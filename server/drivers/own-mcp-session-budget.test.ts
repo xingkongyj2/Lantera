@@ -9,7 +9,6 @@ import { describe, expect, it } from "vitest";
 import { TOOL_LIST as BROWSER_TOOLS } from "../browser/tools.ts";
 import { CLOUD_COMPUTER_TOOLS } from "../cloud-computer-tools.ts";
 import { DATA_TOOLS } from "../data/tools.ts";
-import { EMAIL_TOOLS } from "../email/tools.ts";
 import { PHONE_TOOLS } from "../phones/tools.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { AGENTS_ENV_HEADER, TOOL_SHARE_HEADER } from "../routes/own-mcp-http-path.ts";
@@ -98,7 +97,7 @@ describe("a native Antigravity CLI session's own tools", () => {
   });
 
   it("even with every own server and the fullest Chief, the CLI's largest-first drop never takes a protected tool", () => {
-    const lists = [agentsList(FULLEST), catalog(BROWSER_TOOLS), catalog(DATA_TOOLS), catalog(CLOUD_COMPUTER_TOOLS), catalog(EMAIL_TOOLS), catalog(PHONE_TOOLS)];
+    const lists = [agentsList(FULLEST), catalog(BROWSER_TOOLS), catalog(DATA_TOOLS), catalog(CLOUD_COMPUTER_TOOLS), catalog(PHONE_TOOLS)];
     const tools = shown(lists).lists.flatMap((list) => list.tools);
     expect(tools.map((tool) => tool.name)).toEqual(lists.flat().map((tool) => tool.name));
     expect(cliDrops(tools, CLI_DROP_FLOOR).filter((name) => PROTECTED_TOOLS.includes(name))).toEqual([]);
@@ -160,8 +159,8 @@ describe("sharing out a session's budget", () => {
 
   it("logs one line when the session cannot fit, by how much, and which servers it did not count", () => {
     const logged: string[] = [];
-    withSessionToolShares([agentsServer(FULLEST), ...["browser", "data", "computer", "email", "device"].map(harnessServer), notes], 40_000, (line) => logged.push(line));
-    expect(logged).toEqual([expect.stringMatching(/^\[mcp\] this session's own MCP tools \(agents, browser, data, computer, email, device\) come to (\d+) bytes at their shortest, \d+ over the 40000-byte tool budget; the engine leaves out its largest tools first \(notes not counted\)$/)]);
+    withSessionToolShares([agentsServer(FULLEST), ...["browser", "data", "computer", "device"].map(harnessServer), notes], 40_000, (line) => logged.push(line));
+    expect(logged).toEqual([expect.stringMatching(/^\[mcp\] this session's own MCP tools \(agents, browser, data, computer, device\) come to (\d+) bytes at their shortest, \d+ over the 40000-byte tool budget; the engine leaves out its largest tools first \(notes not counted\)$/)]);
     expect(withSessionToolShares([notes], 40_000, (line) => logged.push(line))).toEqual([notes]);
     expect(logged).toHaveLength(1);
   });

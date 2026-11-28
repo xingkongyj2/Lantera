@@ -58,10 +58,10 @@ describe("default skin", () => {
   it("stops following the computer once someone picks a skin", async () => {
     await boot();
     const skins = await import("./skins");
-    skins.applySkin("meadow");
+    skins.applySkin("sheetmate");
     setOsDark(true);
-    expect(document.documentElement.dataset.skin).toBe("meadow");
-    expect(values.get("omb-skin")).toBe("meadow");
+    expect(document.documentElement.dataset.skin).toBe("sheetmate");
+    expect(values.get("omb-skin")).toBe("sheetmate");
   });
 
   it("keeps an install that ran before in Midnight when nobody picked a skin", async () => {

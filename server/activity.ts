@@ -62,17 +62,7 @@ const COMPOSIO_TOOL = /^([A-Z][A-Z0-9]+)_([A-Z0-9_]+)$/;
 
 type Described = { app: string | null; label: string; labelKey?: string; appKey?: string };
 
-const APP_KEYS: Record<string, string> = { Team: "activity.app.team", Computer: "activity.app.computer", Research: "activity.app.research" };
-
-/** The agents server's X and research tools read as their own app. */
-const RESEARCH_TOOL_LABELS: Record<string, Described> = {
-  x_search: { app: "X", label: "Searched X", labelKey: "activity.tool.searchedX" },
-  x_user_posts: { app: "X", label: "Read X posts", labelKey: "activity.tool.readXPosts" },
-  x_post: { app: "X", label: "Read an X post", labelKey: "activity.tool.readXPost" },
-  x_profile: { app: "X", label: "Looked up an X profile", labelKey: "activity.tool.lookedUpXProfile" },
-  research_search: { app: "Research", appKey: "activity.app.research", label: "Searched research tools", labelKey: "activity.tool.searchedResearch" },
-  research_endpoint: { app: "Research", appKey: "activity.app.research", label: "Read a research tool", labelKey: "activity.tool.readResearchTool" },
-};
+const APP_KEYS: Record<string, string> = { Team: "activity.app.team", Computer: "activity.app.computer" };
 
 const TEAM_ACTION_KEYS: Record<string, string> = {
   cancel_wait: "activity.tool.team.cancelWait",
@@ -123,8 +113,6 @@ const TEAM_ACTION_KEYS: Record<string, string> = {
   propose_profile: "activity.tool.team.proposeProfile",
   propose_team_memory: "activity.tool.team.proposeTeamMemory",
   propose_team_setup: "activity.tool.team.proposeTeamSetup",
-  check_app_hosting: "activity.tool.team.checkAppHosting",
-  publish_app: "activity.tool.team.publishApp",
   publish_page: "activity.tool.team.publishPage",
   raise_escalation: "activity.tool.team.raiseEscalation",
   report_bug: "activity.tool.team.reportBug",
@@ -170,21 +158,6 @@ const COMPUTER_ACTION_KEYS: Record<string, string> = {
 };
 
 
-/** treg's catalog ids name their platform and what they return (`apollo.people.search`): a research call reads as the
- * kind of thing it looked up, never the vendor. */
-const RESEARCH_CATEGORIES: ReadonlyArray<[RegExp, string, string]> = [
-  [/^(?:x|twitter|tweets?)$/, "Searched X", "activity.tool.searchedX"],
-  [/^(?:people|persons?|contacts?|emails?|employees?|leads?|prospects?)$/, "Looked up people", "activity.tool.lookedUpPeople"],
-  [/^(?:compan(?:y|ies)|organi[sz]ations?|orgs?|firmographics?|business(?:es)?)$/, "Looked up companies", "activity.tool.lookedUpCompanies"],
-  [/^(?:funding|investors?|investments?|rounds?)$/, "Looked up funding", "activity.tool.lookedUpFunding"],
-  [/^news$/, "Read the news", "activity.tool.readNews"],
-  [/^(?:linkedin|instagram|tiktok|youtube|reddit|facebook|threads|social)$/, "Looked up social data", "activity.tool.lookedUpSocial"],
-  [/^trends?$/, "Looked up trends", "activity.tool.lookedUpTrends"],
-  [/^(?:serp|google|bing|web)$/, "Searched the web", "activity.tool.searchedWeb"],
-  [/^(?:seo|backlinks?|keywords?|domains?|rankings?)$/, "Looked up SEO data", "activity.tool.lookedUpSeo"],
-  [/^(?:images?|video|voice|tts|speech|generate|generation)$/, "Generated media", "activity.tool.generatedMedia"],
-];
-
 /** A call's own arguments from its recorded input, which may be a JSON preview. */
 function callArguments(input: unknown): unknown {
   let args = input;
@@ -193,14 +166,6 @@ function callArguments(input: unknown): unknown {
   }
   // A bridged call (use_tool) carries the tool's own arguments under `arguments`.
   return args && typeof args === "object" && "arguments" in args ? (args as { arguments?: unknown }).arguments : args;
-}
-
-function researchCallLabel(input: unknown): { label: string; labelKey: string } {
-  const own = callArguments(input);
-  const id = own && typeof own === "object" && typeof (own as { id?: unknown }).id === "string" ? (own as { id: string }).id : "";
-  const words = id.toLowerCase().split(/[._@-]+/).slice(1);
-  for (const [pattern, label, labelKey] of RESEARCH_CATEGORIES) if (words.some((word) => pattern.test(word))) return { label, labelKey };
-  return { label: "Ran a research call", labelKey: "activity.tool.ranResearchCall" };
 }
 
 const ownApp = (app: string): Pick<Described, "app" | "appKey"> => ({ app, ...(Object.hasOwn(APP_KEYS, app) ? { appKey: APP_KEYS[app] } : {}) });
@@ -222,14 +187,9 @@ export function describedTool(name: string, input?: unknown): Described {
     if (server === "composio") return describeTool(action);
     if (server === "computer") return ownAction("Computer", action, COMPUTER_ACTION_KEYS);
     if (server === "agents") {
-      if (action === "research_call") {
-        const call = researchCallLabel(input);
-        return { ...ownApp(call.label === "Searched X" ? "X" : "Research"), ...call };
-      }
       const member = (AGENTS_ACTION_TOOLS[action]?.members.length ?? 0) > 1 ? agentsCallMember(action, callArguments(input)) : action;
-      return Object.hasOwn(RESEARCH_TOOL_LABELS, member) ? RESEARCH_TOOL_LABELS[member]! : ownAction("Team", member, TEAM_ACTION_KEYS);
+      return ownAction("Team", member, TEAM_ACTION_KEYS);
     }
-    if (server === "email") return { app: "Email", appKey: "activity.app.email", label: humanize(action.replace(/^EMAIL_/, "")) };
     if (server === "device") return { app: "Phone", label: humanize(action.replace(/^PHONE_/, "")) };
     if (server.startsWith("claude_ai_")) {
       return { app: server.slice("claude_ai_".length).replace(/_/g, " "), label: humanize(action) };

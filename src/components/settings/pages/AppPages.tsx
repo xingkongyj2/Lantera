@@ -22,7 +22,6 @@ import { RemoteComputerSection } from "../../RemoteComputerSection";
 import { SettingRow, SettingsGroup, SettingsLinkRow, SettingsRows, Switch } from "../../SettingsPrimitives";
 import { SkinPicker } from "../../SkinPicker";
 import { useSkinChoice, ThemeRow } from "../../ThemeRow";
-import { WindowFrameRow } from "../../WindowFrameRow";
 import { resolveSkin, SKINS } from "@/lib/skins";
 import { useSettingsShell } from "../settings-shell";
 import { PlaceBadge } from "../SettingsNav";
@@ -150,7 +149,6 @@ export function AppearancePage() {
     <AdvancedSection anchor="appearance"><SettingsGroup label={t("settings.appearance.layout")} block="appearance">
       <SettingsRows>
         <ChromeRailRow />
-        <WindowFrameRow />
         <ShowThreadsRow />
         <SidebarToolsLayoutRow />
         <PinnedCirclesRow />

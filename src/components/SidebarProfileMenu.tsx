@@ -261,7 +261,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   });
   const needsYou = account?.automationsNeedYou === true;
   const initials = profileInitials(profile);
-  const nameless = simple && initials === "?" ? <UserRound size={16} aria-hidden /> : undefined;
+  const nameless = (simple || !iconOnly) && initials === "?" ? <UserRound size={14} aria-hidden /> : undefined;
   const label = accountLabel(name, { automationsNeedYou: needsYou });
   const dot = accountDot({ automationsNeedYou: needsYou });
 
@@ -272,46 +272,51 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         items={items}
         ariaLabel={name}
         onOpenChange={setMenuOpen}
-        triggerClassName={iconOnly || simple ? cn("shrink-0", circle || simple ? "rounded-full" : "rounded-xl") : "w-full"}
-        triggerTitle={iconOnly || simple ? label : undefined}
+        triggerClassName={iconOnly ? cn("shrink-0", circle ? "rounded-full" : "rounded-xl") : "w-full rounded-xl"}
+        triggerTitle={iconOnly ? label : undefined}
         triggerLabel={label}
         triggerTour={account?.place.switchable ? "server-switcher" : undefined}
-        renderTrigger={({ open }) => simple ? (
+        renderTrigger={({ open }) => simple && !iconOnly ? (
           <span
             ref={triggerRef}
             data-sidebar-account=""
-            className={cn("relative flex size-9 items-center justify-center rounded-full ring-2 transition-shadow", open ? "ring-ink/15" : "ring-transparent hover:ring-ink/10")}
+            className={cn(
+              "flex h-9 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 text-left transition-colors",
+              open ? "bg-ink/[0.07]" : "hover:bg-ink/[0.05]",
+            )}
           >
-            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={36} fallback={nameless} fontSize={14} className="ring-1 ring-inset ring-ink/[0.04]" />
-            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
+            <span className="relative flex shrink-0">
+              <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={26} fallback={nameless} fontSize={12} className="bg-ink/[0.06] text-ink" />
+              {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-card", DOT_COLOR[dot])} />}
+            </span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-[18px] text-ink">{name}</span>
           </span>
         ) : iconOnly ? (
           <span
             ref={triggerRef}
+            data-sidebar-account={simple ? "" : undefined}
             className={cn(
               "relative flex items-center justify-center rounded-xl transition-colors",
-              rail ? "size-10" : "size-[46px]",
+              rail ? "size-9" : "size-[46px]",
               circle && "size-10 rounded-full border border-hairline bg-card",
-              open ? "bg-raised" : "hover:bg-raised/50",
+              open ? "bg-ink/[0.08]" : "hover:bg-ink/[0.06]",
             )}
           >
-            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={rail ? 30 : circle ? 26 : 28} />
-            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute end-1 top-1 size-2.5 rounded-full ring-2 ring-app", DOT_COLOR[dot])} />}
+            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={rail ? 26 : circle ? 26 : 28} fallback={simple && initials === "?" ? <UserRound size={14} aria-hidden /> : undefined} fontSize={rail ? 12 : undefined} className={rail ? "bg-ink/[0.06] text-ink" : undefined} />
+            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute end-1 top-1 size-2 rounded-full ring-2 ring-card", DOT_COLOR[dot])} />}
           </span>
         ) : (
           <span
             ref={triggerRef}
             className={cn(
-              "flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors",
-              open ? "bg-raised" : "hover:bg-raised/50",
+              "flex h-9 w-full min-w-0 items-center gap-2.5 rounded-xl px-2 text-left transition-colors",
+              open ? "bg-ink/[0.07]" : "hover:bg-ink/[0.05]",
             )}
           >
             <span className="relative flex shrink-0">
-              <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={28} />
+              <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={26} fallback={nameless} fontSize={12} className="bg-ink/[0.06] text-ink" />
             </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[14px] font-medium leading-5 text-ink">{name}</span>
-            </span>
+            <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-[18px] text-ink">{name}</span>
           </span>
         )}
       />

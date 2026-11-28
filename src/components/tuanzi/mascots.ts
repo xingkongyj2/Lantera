@@ -1,7 +1,6 @@
 /**
  * 个人 IP 形象「小团子 / 墨墨家族」全套配置：
  * - 10 套色系 × 9 款独立表情 = 90 款原创小团子
- * - 16 款历史兼容彩蛋小团子（煤球、芝麻、番茄、布丁等）
  * - 支持按任意主题色或自定义十六进制色实时生成配套小团子配色
  */
 
@@ -14,21 +13,7 @@ export type Accessory =
   | "sprout-droop"
   | "sprout-bandaid"
   | "party"
-  | "party-tilt"
-  | "cat"
-  | "glasses"
-  | "headphones"
-  | "ninja"
-  | "halo"
-  | "flower"
-  | "bowtie"
-  | "antenna"
-  | "calyx"
-  | "bow"
-  | "crown"
-  | "scarf"
-  | "beret"
-  | "beanie";
+  | "party-tilt";
 
 export type MascotFace =
   | "normal"
@@ -332,32 +317,12 @@ export const EXTRA_SERIES: ReadonlyArray<{ id: string; label: string; items: Rec
   { id: "rose", label: "草莓奶昔", items: ROSE_MASCOTS },
 ];
 
-export const LEGACY_MASCOTS: Record<string, MascotStyle> = {
-  "ink-cat": { ...INK, accessory: "cat", accent: "#f29bb6", name: "煤球" },
-  "ink-glasses": { ...INK, accessory: "glasses", accent: "#e9b949", name: "芝麻" },
-  "ink-headphones": { ...INK, accessory: "headphones", accent: "#f38230", name: "可乐" },
-  "ink-ninja": { ...INK, accessory: "ninja", accent: "#e5484d", name: "海苔" },
-  "ink-halo": { ...INK, accessory: "halo", accent: "#f5c84c", name: "黑豆" },
-  "ink-flower": { ...INK, accessory: "flower", accent: "#ffc94a", name: "黑米" },
-  "ink-bowtie": { ...INK, accessory: "bowtie", accent: "#e5484d", name: "乌龙" },
-  briefcase: { body: "#e85d53", shade: "#d1443d", line: "#6b1e1b", accessory: "calyx", accent: "#3f9b5a", name: "番茄" },
-  beret: { body: "#f38230", shade: "#dc6b00", line: "#672700", accessory: "beret", accent: "#1d1d1f", blush: "#ffb08a", name: "橘子" },
-  folder: { body: "#f9c647", shade: "#e3af20", line: "#563600", accessory: "bow", accent: "#ef6f97", blush: "#ff9c7a", name: "布丁" },
-  book: { body: "#48b06c", shade: "#2b9b56", line: "#004c1d", accessory: "scarf", accent: "#f08a4b", name: "青豆" },
-  mint: { body: "#31b5a1", shade: "#00a08c", line: "#004e3f", accessory: "beanie", accent: "#2f3b66", name: "薄荷" },
-  puzzle: { body: "#46b1e3", shade: "#259bcd", line: "#00446c", accessory: "glasses", accent: "#1d1d1f", name: "汽水" },
-  megaphone: { body: "#3a72e9", shade: "#255bd3", line: "#132457", accessory: "headphones", accent: "#1d1d1f", name: "蓝莓" },
-  crown: { body: "#8667db", shade: "#7351c5", line: "#412e71", accessory: "crown", accent: "#f7c548", blush: "#ff9fc8", name: "葡萄" },
-  rocket: { body: "#e573a3", shade: "#ce5c8e", line: "#661e40", accessory: "antenna", accent: "#f7c548", blush: "#ffa3c4", name: "桃桃" },
-};
-
 const COLOR_MASCOTS: Record<string, MascotStyle> = Object.assign({}, ...EXTRA_SERIES.map((series) => series.items));
 
 export const MASCOTS: Record<string, MascotStyle> = {
   ...SPROUT_MASCOTS,
   ...PARTY_MASCOTS,
   ...COLOR_MASCOTS,
-  ...LEGACY_MASCOTS,
 };
 
 export function mascotStyle(key?: string | null): MascotStyle {
@@ -376,8 +341,6 @@ export const MASCOT_GROUPS: TuanziVariantKey[][] = [
 ];
 
 export const MASCOT_KEYS: TuanziVariantKey[] = MASCOT_GROUPS.flat();
-
-export const LEGACY_MASCOT_KEYS: TuanziVariantKey[] = Object.keys(LEGACY_MASCOTS) as TuanziVariantKey[];
 
 const DEFAULT_COLOR_STYLES: Record<MausColor, MascotStyle> = {
   chrome: SPROUT_MASCOTS.blob!,

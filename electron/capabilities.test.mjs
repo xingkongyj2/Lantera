@@ -75,15 +75,23 @@ describe("desktop capabilities", () => {
     expect(localComputer).toMatchObject({ available: false, enabled: false, status: "unavailable" });
   });
 
-  it("reports the renderer-caption window chrome on Windows", () => {
-    const capabilities = desktopCapabilities({
+  it("reports native chrome by default on Windows and renderer-caption chrome only when framed", () => {
+    const defaultCaps = desktopCapabilities({
       platform: "win32",
       env: { DISPLAY: ":0" },
       localConnection: readyConnection(),
     });
+    expect(defaultCaps.windowChrome).toBe("native");
+    expect(defaultCaps.windowFrame).toBe(false);
 
-    expect(capabilities.windowChrome).toBe("win-caption");
-    expect(capabilities.windowFrame).toBe(true);
+    const framedCaps = desktopCapabilities({
+      platform: "win32",
+      env: { DISPLAY: ":0" },
+      localConnection: readyConnection(),
+      frame: true,
+    });
+    expect(framedCaps.windowChrome).toBe("win-caption");
+    expect(framedCaps.windowFrame).toBe(true);
   });
 
   it("reports the frame as the window draws it: macOS keeps its inset title bar, Windows its own title bar once made without the frame", () => {

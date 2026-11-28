@@ -14,7 +14,7 @@
 ## 个人品牌、IP 形象与统一视觉体系
 
 - **主 IP 形象**：**小团子（墨墨家族）**（源自用户项目 `/Users/xingkong/PycharmProjects/sheetmate`），作为用户的个人品牌与项目主形象，替代原 OpenMausBot 的 SupaMaus 鼠标指针形象。
-- **代码位置**：全套小团子 React IP 组件与 106 款变体目录位于 `src/components/tuanzi/`（含渲染引擎 `TuanziMascot`、加载器 `TuanziLoader`、状态徽章 `RunStatusTuanzi`、欢迎与空态场景插画、家族选择器 `TuanziPicker` 及玻璃球头像库 `avatar-orbs.ts`），协议层形象 ID 定义位于 `packages/phone-protocol/src/tuanzi-bodies.ts`（经 `shared/tuanzi-bodies.ts` 导出）。
+- **代码位置**：全套小团子 React IP 组件与 90 款变体目录位于 `src/components/tuanzi/`（含渲染引擎 `TuanziMascot`、加载器 `TuanziLoader`、状态徽章 `RunStatusTuanzi`、欢迎与空态场景插画、家族选择器 `TuanziPicker` 及玻璃球头像库 `avatar-orbs.ts`），协议层形象 ID 定义位于 `packages/phone-protocol/src/tuanzi-bodies.ts`（经 `shared/tuanzi-bodies.ts` 导出）。
 - **设计约定**：后续新增空状态、加载态、引导页、应用图标或自定义 Bot 外观时，优先复用 `src/components/tuanzi/` 中的小团子形象体系。
 - **统一视觉体系（与 SheetMate 同系）**：本项目与 SheetMate 归属同一套个人产品家族，默认使用 `sheetmate` 主题（`src/lib/skins.ts`、`src/styles.css`、`electron/skin-overlay.cjs`）：
   - **画布与悬浮面板结构**：底层画布与左侧边栏为温润浅暖灰 `#f5f4f2`，右侧主内容区与侧边详情面板为悬浮圆角暖白面板（`#fdfdfc`、`rounded-[16px]`、无边框线、轻暖阴影），侧栏选中项为纯白浮卡（`#ffffff` + 轻阴影）。
@@ -23,12 +23,14 @@
 
 ## 已彻底移除的上游模块（保持精简本地优先架构）
 
-以下 5 类上游模块已按用户要求彻底清除，后续开发**不得重新引入**：
+以下上游模块与外围子系统已按用户要求彻底清除，后续开发**不得重新引入**：
 
 1. **MausBot Cloud / 计费订阅**：`cloud-buy/`、`cloud-welcome/`、套餐账单、Team Cloud、Cloud 主页/迁移/同步/存储、`cloudflare/control-plane/`、托管页面发布（`mausbot.page`）及云端控制平面中继。
 2. **企业 / 组织与多租户舰队**：`enterprise/`、Fleet 多工作区管理、成员权限 People/RBAC/可见性隔离、组织模板库/品牌化、企业备份与许可证横幅。
-3. **上游运营壳子**：What's New 弹窗、官方公告（`announcements/`）、PostHog 埋点（`posthog-js`、`analytics`）、自动更新器（`electron-updater`）、官方文档站（`apps/docs/`）与 `@devs` 上游缺陷上报。
+3. **上游运营壳子与文档/评测杂项**：What's New 弹窗、官方公告（`announcements/`）、PostHog 埋点（`posthog-js`）、自动更新器（`electron-updater`）、官方文档站（`apps/docs/`）、`@devs` 上游缺陷上报、`docs/` 历史截图与冗长文档（仅留 `docs/verification/README.md`）、`evals/`、`.github/`、`.oss-scanner/`、`CLA.md` / `CONTRIBUTING.md` / `CODE_OF_CONDUCT.md` / `SECURITY.md` 及内部 `*-preview.html`。
 4. **连接应用模块（Composio）**：`SidebarConnectApps`、`PluginsPanel`、`ConnectorCard`、`cloudflare/composio-broker/`、Composio 代理/应用触发器及托管第三方连接器卡片（Postiz/Whop/X 等）。
 5. **语音朗读与实时通话**：全部 TTS 语音合成（ElevenLabs/Fish/Gemini/OpenAI/DeepSeek/Chatterbox/系统朗读、`SpeakButton`、`VoiceSettings`、`send_voice_note`、`speakReplies`）、全部实时语音通话（`live-call*`、`CallView`、`GroupCallView` 等）以及桌面听写/按住说话助手（`electron/speech*`、`TalkShortcutRow`、`push-to-talk`）。
+6. **多余语言包与上游皮肤**：`src/locales/` 仅保留简体中文 `zh.json` 与英文 `en.json`（移除其余 13 种语言与 `source-hashes.json`）；皮肤仅保留默认亮色 `sheetmate` 与暗色 `midnight`（移除其余 12 套上游皮肤、`aurora-field`、`festival-dress` 与 `src/assets/mausbot-steel/`）。
+7. **外围垂直模块**：Netlify 托管发布（`server/host/netlify-sites.ts`、`server/routes/published-apps.ts`、`agents-hosting-tools.ts`，保留本地保存的 Local Apps）、Grok Bot 迁移向导（`GrokMoveDialog`、`grok-move-*`、`grok-history.ts`）、X / treg 调研工具（`x-research.ts`、`research.ts`、`agents-research-tools.ts`）以及内置 IMAP/SMTP 邮件收发客户端（`server/email/`、`routes/email.ts`、`imapflow`/`mailparser`/`nodemailer`）。
 
-**保留的核心本地能力**：本地多 Bot 协作房间/部门分组/团队地图、本地 MCP 服务器与 Skills、本地 AI 引擎与个人套餐用量查看、本地 HTML/Chat App、本地日程/例行任务/Webhook、本地邮箱（IMAP/SMTP）、局域网/Tailscale 手机配对、本地独立工作区（`electron/workspace-rail.mjs`）及小团子视觉体系。
+**保留的核心本地能力**：本地多 Bot 协作房间/部门分组/团队地图、本地 MCP 服务器与 Skills、本地 AI 引擎与个人套餐用量查看、本地 HTML/Chat App（Local Apps）、本地日程/例行任务/Webhook、局域网/Tailscale 手机配对、本地独立工作区（`electron/workspace-rail.mjs`）及小团子视觉体系。

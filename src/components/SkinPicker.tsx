@@ -5,11 +5,8 @@ import { SKINS, applySkin, resolveSkin, type SkinId } from "@/lib/skins";
 import { takeOffTheme } from "@/lib/theme/runtime";
 import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
-import { setDressUp, useDressUp } from "@/lib/festival-dress";
-import { FESTIVALS, isFestival, type CostumeColor, type FestivalId } from "../../shared/bot-body";
-import { MausAvatar } from "./Avatar";
 import { useContext } from "react";
-import { SettingsLook, Switch } from "./SettingsPrimitives";
+import { SettingsLook } from "./SettingsPrimitives";
 import { useSkinChoice } from "./ThemeRow";
 
 function Miniature({ skin }: { skin: SkinId }) {
@@ -55,97 +52,67 @@ function Miniature({ skin }: { skin: SkinId }) {
   );
 }
 
-const DRESS_UP_PREVIEW: Record<FestivalId, readonly CostumeColor[]> = {
-  halloween: ["orange", "purple", "teal", "red"],
-  diwali: ["red", "orange", "pink", "coral"],
-};
-
-export function DressUpRow({ festival }: { festival: FestivalId }) {
-  const dressed = useDressUp();
-  const title = t("settings.skin.dressUp.title");
-  return (
-    <div data-dress-up className="mt-4 flex items-center gap-4 rounded-xl border border-accent-border/40 bg-accent/[0.06] p-3">
-      <div className="flex shrink-0 -space-x-1.5" aria-hidden="true">
-        {DRESS_UP_PREVIEW[festival].map((color) => (
-          <MausAvatar key={color} color={color} bodyId={FESTIVALS[festival].costumes[color]} size={30} animated={false} trackPointer={false} />
-        ))}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="text-[14px] font-medium text-ink">{title}</div>
-        <div className="mt-1 text-[12px] leading-relaxed text-ink-secondary">{t("settings.skin.dressUp.subtitle")}</div>
-      </div>
-      <Switch checked={dressed} aria-label={title} onClick={() => setDressUp(!dressed)} />
-    </div>
-  );
-}
-
 export function SkinPicker() {
   const active = resolveSkin(useSkinChoice());
   const settings = useContext(SettingsLook);
   if (settings) {
     // Settings: no tile borders; an 80 px preview, the name under it, and the chosen one ringed in ink.
     return (
-      <>
-        <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4" role="radiogroup" aria-label={t("settings.theme.title")}>
-          {SKINS.map((skin) => {
-            const selected = skin.id === active;
-            return (
-              <button key={skin.id} type="button" role="radio" aria-checked={selected} onClick={() => { applySkin(skin.id); takeOffTheme(); }}
-                title={tFromServer(`skins.tagline.${skin.id}`, skin.tagline)}
-                className="group flex cursor-pointer flex-col gap-2 rounded-lg text-left focus-visible:outline-none">
-                {/* Every preview: a 0.5 px frame. The chosen one adds the 2 px ink ring and a 16 px check at its top right. */}
-                <span className={cn("relative block rounded-lg ring-offset-2 ring-offset-(--color-menu) [&>[data-skin-preview]]:h-20 [&>[data-skin-preview]]:ring-0",
-                  "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_0.5px_var(--settings-edge)] after:content-['']",
-                  selected ? "ring-2 ring-ink" : "group-hover:ring-[0.5px] group-hover:ring-ink/25 group-focus-visible:ring-2 group-focus-visible:ring-focus")}>
-                  <Miniature skin={skin.id} />
-                  {selected && <span aria-hidden="true" data-skin-check="" className="absolute -right-2 -top-2 flex size-4 items-center justify-center rounded-full bg-ink text-app"><Check size={12} strokeWidth={2.5} /></span>}
-                </span>
-                <span className="truncate text-[13px] leading-[18px] text-ink">{skin.name}</span>
-              </button>
-            );
-          })}
-        </div>
-        {isFestival(active) && <DressUpRow festival={active} />}
-      </>
-    );
-  }
-
-  return (
-    <>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4" role="radiogroup" aria-label={t("settings.theme.title")}>
         {SKINS.map((skin) => {
           const selected = skin.id === active;
           return (
-            <button
-              key={skin.id}
-              type="button"
-              onClick={() => {
-                applySkin(skin.id);
-                takeOffTheme();
-              }}
-              aria-pressed={selected}
-              className={cn(
-                "cursor-pointer flex flex-col gap-2 rounded-xl border p-2 text-left transition-colors",
-                selected
-                  ? "border-accent-border bg-control"
-                  : "border-hairline/60 hover:border-hairline hover:bg-control/50",
-              )}
-            >
-              <Miniature skin={skin.id} />
-              <div className="flex items-start gap-1.5 px-0.5 pb-0.5">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-medium text-ink">{skin.name}</div>
-                  <div className="mt-0.5 text-[11px] leading-snug text-ink-secondary">
-                    {tFromServer(`skins.tagline.${skin.id}`, skin.tagline)}
-                  </div>
-                </div>
-                {selected && <Check size={13} className="mt-0.5 shrink-0 text-accent-text" />}
-              </div>
+            <button key={skin.id} type="button" role="radio" aria-checked={selected} onClick={() => { applySkin(skin.id); takeOffTheme(); }}
+              title={tFromServer(`skins.tagline.${skin.id}`, skin.tagline)}
+              className="group flex cursor-pointer flex-col gap-2 rounded-lg text-left focus-visible:outline-none">
+              {/* Every preview: a 0.5 px frame. The chosen one adds the 2 px ink ring and a 16 px check at its top right. */}
+              <span className={cn("relative block rounded-lg ring-offset-2 ring-offset-(--color-menu) [&>[data-skin-preview]]:h-20 [&>[data-skin-preview]]:ring-0",
+                "after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:shadow-[inset_0_0_0_0.5px_var(--settings-edge)] after:content-['']",
+                selected ? "ring-2 ring-ink" : "group-hover:ring-[0.5px] group-hover:ring-ink/25 group-focus-visible:ring-2 group-focus-visible:ring-focus")}>
+                <Miniature skin={skin.id} />
+                {selected && <span aria-hidden="true" data-skin-check="" className="absolute -right-2 -top-2 flex size-4 items-center justify-center rounded-full bg-ink text-app"><Check size={12} strokeWidth={2.5} /></span>}
+              </span>
+              <span className="truncate text-[13px] leading-[18px] text-ink">{skin.name}</span>
             </button>
           );
         })}
       </div>
-      {isFestival(active) && <DressUpRow festival={active} />}
-    </>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      {SKINS.map((skin) => {
+        const selected = skin.id === active;
+        return (
+          <button
+            key={skin.id}
+            type="button"
+            onClick={() => {
+              applySkin(skin.id);
+              takeOffTheme();
+            }}
+            aria-pressed={selected}
+            className={cn(
+              "cursor-pointer flex flex-col gap-2 rounded-xl border p-2 text-left transition-colors",
+              selected
+                ? "border-accent-border bg-control"
+                : "border-hairline/60 hover:border-hairline hover:bg-control/50",
+            )}
+          >
+            <Miniature skin={skin.id} />
+            <div className="flex items-start gap-1.5 px-0.5 pb-0.5">
+              <div className="min-w-0 flex-1">
+                <div className="text-[13px] font-medium text-ink">{skin.name}</div>
+                <div className="mt-0.5 text-[11px] leading-snug text-ink-secondary">
+                  {tFromServer(`skins.tagline.${skin.id}`, skin.tagline)}
+                </div>
+              </div>
+              {selected && <Check size={13} className="mt-0.5 shrink-0 text-accent-text" />}
+            </div>
+          </button>
+        );
+      })}
+    </div>
   );
 }

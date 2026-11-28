@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { DATA_DIR, type AppConfig } from "./config.ts";
 import { loadEnvironmentId } from "./environment.ts";
 import { COMMAND_WALL, runToEnd, type CommandOutcome } from "./boat-command.ts";
-import type { ServiceCredential } from "./x-research.ts";
+export interface ServiceCredential { token: string; api: string; included: boolean }
 
 export const BOAT_API_DEFAULT = "https://boat.dev/api/v1";
 export const boatProviderApi = (env: NodeJS.ProcessEnv = process.env): string => env.OMB_BOAT_API || BOAT_API_DEFAULT;

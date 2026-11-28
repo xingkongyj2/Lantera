@@ -27,7 +27,7 @@ beforeAll(async () => {
   url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
 afterAll(async () => { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); });
-const connection = (kind: "browser" | "computer" | "data" | "email" | "device" = "browser") => ({ url, token: "scoped-capability", kind });
+const connection = (kind: "browser" | "computer" | "data" | "device" = "browser") => ({ url, token: "scoped-capability", kind });
 const frame = (method: string, params: unknown = {}) => ({ jsonrpc: "2.0", id: 1, method, params });
 
 describe("harness MCP capability proxy", () => {
@@ -68,19 +68,6 @@ describe("harness MCP capability proxy", () => {
     expect(textOnly.result.content[1]).toEqual({ type: "text", text: expect.stringContaining("[Image from this tool's result not shown: this model reads text only (image/jpeg, ~1 kB).]") });
     const asSent = await harnessMcpRequest(frame("tools/call", { name: "agent_browser_snapshot" }), connection()) as any;
     expect(asSent.result.content[1]).toEqual({ type: "image", data: "jpeg", mimeType: "image/jpeg" });
-  });
-
-  it("sends Email calls to their own harness route with the Email instructions", async () => {
-    status = 200;
-    payload = { result: { tools: [{ name: "EMAIL_READ_MESSAGE" }], instructions: "mail" } };
-    await expect(harnessMcpRequest(frame("initialize"), connection("email"))).resolves.toMatchObject({ result: { serverInfo: { name: "openmausbot-email" }, instructions: expect.stringContaining("OpenMausBot holds the password") } });
-    await expect(harnessMcpRequest(frame("tools/list"), connection("email"))).resolves.toEqual({ jsonrpc: "2.0", id: 1, result: { tools: [{ name: "EMAIL_READ_MESSAGE" }], instructions: "mail" } });
-    expect(requests.at(-1)).toEqual({ path: "/api/internal/email/mcp", auth: "Bearer scoped-capability", body: { method: "tools/list", params: {} } });
-    status = 401;
-    payload = { error: "the internal turn capability has expired" };
-    const refused = await harnessMcpRequest(frame("tools/call", { name: "EMAIL_SEND_MESSAGE", arguments: {} }), connection("email")) as any;
-    expect(refused.result.isError).toBe(true);
-    expect(refused.result.content[0].text).toContain("look in the Sent folder");
   });
 
   it("forwards device calls to /api/internal/device/mcp with the phone recovery text", async () => {

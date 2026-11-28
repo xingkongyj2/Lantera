@@ -86,8 +86,8 @@ describe("what is sent", () => {
 
   it("asks only when there is something to go on, or the fixed answers are not in the app's language", () => {
     const nothing: SuggestionBasis = { otherJobs: [], language: "English", languageCode: "en", canBrowse: true };
-    expect(isPickedBotName("Pesto")).toBe(true);
-    expect(isPickedBotName("Pesto 2")).toBe(true);
+    expect(isPickedBotName("望舒")).toBe(true);
+    expect(isPickedBotName("望舒 2")).toBe(true);
     expect(isPickedBotName("Bookkeeper")).toBe(false);
     expect(worthAsking(nothing, null)).toBe(false);
     expect(worthAsking(nothing, { known: [] })).toBe(false);
@@ -107,7 +107,7 @@ describe("what is sent", () => {
   });
 
   it("sends a typed name, the title, the department and what the other bots do, and on a shared place no About me or other bots", () => {
-    const bot = (extra: Record<string, unknown>) => ({ id: "b", name: "Pesto", title: "", description: "", ...extra }) as unknown as BotRecord;
+    const bot = (extra: Record<string, unknown>) => ({ id: "b", name: "望舒", title: "", description: "", ...extra }) as unknown as BotRecord;
     const made = bot({ id: "new", name: "Ledger", title: "Bookkeeper", section: "Finance" });
     const bots = [made, bot({ id: "a", title: "Travel planner" }), bot({ id: "b", description: "Plans meals\nand shops" }),
       bot({ id: "c", title: "Hidden", hidden: true }), bot({ id: "d", title: "Default", defaultBot: {} }),
@@ -115,7 +115,7 @@ describe("what is sent", () => {
     const place = { bots, shared: false, aboutMe: "I keep the books for a bakery.", languageCode: "pt-BR", canBrowse: true };
     expect(suggestionBasis(made, place)).toEqual({ name: "Ledger", title: "Bookkeeper", department: "Finance", aboutMe: "I keep the books for a bakery.",
       otherJobs: ["Travel planner", "Plans meals"], language: "Brazilian Portuguese", languageCode: "pt-BR", canBrowse: true });
-    expect(suggestionBasis(bot({ id: "new", name: "Pesto 2" }), { ...place, shared: true })).toEqual({ otherJobs: [], language: "Brazilian Portuguese",
+    expect(suggestionBasis(bot({ id: "new", name: "望舒 2" }), { ...place, shared: true })).toEqual({ otherJobs: [], language: "Brazilian Portuguese",
       languageCode: "pt-BR", canBrowse: true });
   });
 });

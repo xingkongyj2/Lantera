@@ -23,7 +23,7 @@ const rail: RailState = { places: [{ id: "home", name: "This computer", color: n
 beforeEach(() => {
   setLocale("en");
   fixture.windowChrome = "mac-inset";
-  fixture.windowFrame = undefined;
+  fixture.windowFrame = true;
   Object.assign(window, { ogb: {
     workspaces: { places: async () => rail, onChanged: () => () => {} },
     rail: { expand: async () => {}, onSkin: () => () => {}, onFramed: (callback: (framed: boolean) => void) => { tell = callback; return () => {}; } },

@@ -40,33 +40,26 @@ describe("skins", () => {
     }
   });
 
-  it("tints a hovered menu row with ink at 6% in SheetMate, Midnight and Daylight, and with raised at 70% in every other skin", () => {
+  it("tints a hovered menu row with ink at 6% in SheetMate and Midnight", () => {
     for (const id of SKIN_IDS) {
       const body = css.match(new RegExp(`\\[data-skin="${id}"\\]\\s*\\{([^}]*)\\}`))?.[1] ?? "";
       const token = (name: string) => body.match(new RegExp(`(?:^|\\s)${name}:\\s*([^;]+);`))?.[1]?.trim();
-      const expected = id === "sheetmate" || id === "midnight" || id === "daylight"
-        ? `${token("--color-ink")}0f`
-        : "color-mix(in srgb, var(--color-raised) 70%, transparent)";
-      expect(token("--color-menu-hover"), id).toBe(expected);
+      expect(token("--color-menu-hover"), id).toBe(`${token("--color-ink")}0f`);
     }
   });
 
   it("selects a code-only light or dark palette in every nearest skin", () => {
     for (const id of SKIN_IDS) {
       const body = css.match(new RegExp(`\\[data-skin="${id}"\\]\\s*\\{([^}]*)\\}`))?.[1] ?? "";
-      const scheme = ["sheetmate", "atelier", "lagoon", "linen", "daylight", "meadow", "pop"].includes(id) ? "light" : "dark";
+      const scheme = id === "sheetmate" ? "light" : "dark";
       expect(body).toContain(`--code-color-scheme: ${scheme};`);
     }
     expect(css).toMatch(/\.chat-md \.shiki\s*\{\s*color-scheme:\s*var\(--code-color-scheme\);\s*\}/);
     expect(css).toMatch(/@supports \(-webkit-touch-callout: none\) \{\s*html\s*\{\s*background-color:\s*var\(--color-app\);\s*color-scheme:\s*var\(--code-color-scheme\);\s*\}\s*\}/);
   });
 
-  it("leads with SheetMate and keeps the original skins available", () => {
-    expect(SKIN_IDS[0]).toBe("sheetmate");
-    expect(SKIN_IDS).toContain("meadow");
-    expect(SKIN_IDS.slice(1, 9)).toEqual([
-      "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight",
-    ]);
+  it("leads with SheetMate and pairs it with Midnight", () => {
+    expect(SKIN_IDS).toEqual(["sheetmate", "midnight"]);
     expect(PRIOR_INSTALL_SKIN).toBe("sheetmate");
   });
 
@@ -76,38 +69,7 @@ describe("skins", () => {
     expect(resolveSkin("system", false)).toBe("sheetmate");
     expect(resolveSkin("system", true)).toBe("midnight");
     expect(resolveSkin("sheetmate", true)).toBe("sheetmate");
-    expect(resolveSkin("meadow", true)).toBe("meadow");
-  });
-
-  it("keeps Meadow's own bubble light, in the page's ink", () => {
-    expect(css).not.toMatch(/@scope \(\[data-skin="meadow"\]\) to \(\[data-skin\]\)\s*\{\s*\.bg-bubble-user\s*\{/);
-    expect(css).toMatch(/\[data-skin="meadow"\] \{[^}]*--color-bubble-user-ink: #0f1a13;/);
-  });
-
-  it("adds Pop after Meadow with its own inverted bubble and sticker scope", () => {
-    expect(SKIN_IDS.slice(1, 10)).toEqual([
-      "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "meadow",
-    ]);
-    expect(SKIN_IDS[10]).toBe("pop");
-    expect(css).toMatch(/@scope \(\[data-skin="pop"\]\) to \(\[data-skin\]\)\s*\{\s*\.bg-bubble-user\s*\{/);
-    expect(css).toMatch(/@scope \(\[data-skin="pop"\]:not\(\[data-skin-preview\]\)\) to \(\[data-skin\]\)/);
-  });
-
-  it.each([["halloween", "Halloween"], ["diwali", "Diwali"]] as const)(
-    "adds the %s festival skin after Pop, with its atmosphere kept off the picker miniature",
-    (id, name) => {
-      expect(SKIN_IDS.slice(11, 13)).toEqual(["halloween", "diwali"]);
-      expect(SKINS.find((s) => s.id === id)?.name).toBe(name);
-      expect(css).toMatch(new RegExp(`@scope \\(\\[data-skin="${id}"\\]:not\\(\\[data-skin-preview\\]\\)\\) to \\(\\[data-skin\\]\\)\\s*\\{\\s*main\\.bg-app\\s*\\{`));
-      expect(css).toMatch(new RegExp(`@media \\(prefers-reduced-motion: reduce\\)\\s*\\{\\s*\\[data-skin="${id}"\\] main\\.bg-app::before`));
-    },
-  );
-
-  it("adds Aurora last, dark, with its light field kept off the picker miniature", () => {
-    expect(SKIN_IDS.at(-1)).toBe("aurora");
-    expect(SKINS.find((s) => s.id === "aurora")?.name).toBe("Aurora");
-    expect(css).toMatch(/\[data-skin="aurora"\] \{[^}]*--code-color-scheme: dark;/);
-    expect(css).toMatch(/@scope \(\[data-skin="aurora"\]:not\(\[data-skin-preview\]\)\) to \(\[data-skin\]\)\s*\{\s*main\.bg-app\s*\{/);
+    expect(resolveSkin("midnight", false)).toBe("midnight");
   });
 
   it("describes each skin exactly once", () => {

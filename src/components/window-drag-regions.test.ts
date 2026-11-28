@@ -71,10 +71,15 @@ describe("caption chrome", () => {
     },
   );
 
-  it("frames the window on macOS and Windows: nothing under the frame's top bar moves out of the window's buttons", () => {
-    expect([windowFramed({ windowChrome: "mac-inset" }), windowFramed({ windowChrome: "win-caption" }), windowFramed({ windowChrome: "native" }), windowFramed(undefined)])
-      .toEqual([true, true, false, false]);
-    expect(windowFramed({ windowChrome: "mac-inset", windowFrame: false }), "the person turned it off").toBe(false);
+  it("keeps the window frame off by default and enables it only when explicitly requested", () => {
+    expect([
+      windowFramed({ windowChrome: "mac-inset" }),
+      windowFramed({ windowChrome: "mac-inset", windowFrame: true }),
+      windowFramed({ windowChrome: "win-caption", windowFrame: true }),
+      windowFramed({ windowChrome: "native", windowFrame: true }),
+      windowFramed(undefined),
+    ]).toEqual([false, true, true, false, false]);
+    expect(windowFramed({ windowChrome: "mac-inset", windowFrame: false })).toBe(false);
     expect(captionChrome("mac-inset").draggable, "the headers still drag a window with no title bar of its own").toBe(true);
     for (const chrome of ["mac-inset", "win-caption", "native"] as const) {
       expect(Object.keys(captionChrome(chrome))).not.toContain("padClass");
@@ -94,8 +99,8 @@ describe.each([
   ["chat", () => createElement(ChatView, { bot }), "[data-chathead-row]"],
   ["room", () => createElement(GroupView, { group: room }), "[data-roomhead-row]"],
 ] as const)("%s header", (_name, view, rowSelector) => {
-  it.each<Chrome>(["mac-inset", "win-caption"])("is a drag region with every control cut out on %s", (chrome) => {
-    fixture.chrome = chrome;
+  it("is a drag region with every control cut out on mac-inset", () => {
+    fixture.chrome = "mac-inset";
     const document = dom(view());
     const header = document.querySelector(rowSelector)!.parentElement!;
     expect(header.hasAttribute("data-window-drag")).toBe(true);
@@ -106,7 +111,7 @@ describe.each([
     expect(region(header.querySelector("[data-chathead-identity], [data-roomhead-identity]"))).toBe("no-drag");
   });
 
-  it("keeps the right-hand controls level on Windows too: the caption buttons sit in the frame's top bar above it", () => {
+  it("keeps the right-hand controls level on Windows and macOS", () => {
     const controls = (chrome: Chrome) => {
       fixture.chrome = chrome;
       return dom(view()).querySelector("[data-chathead-controls], [data-roomhead-controls]");
@@ -115,16 +120,18 @@ describe.each([
     expect(styleValue(controls("mac-inset"), "margin-top")).toBe("");
   });
 
-  it("leaves Linux's native title bar alone", () => {
-    fixture.chrome = "native";
-    const document = dom(view());
-    expect(document.querySelector("[data-window-drag]")).toBeNull();
-    expect(document.body.innerHTML).not.toContain("app-region");
+  it("leaves Linux and unframed Windows native title bars alone", () => {
+    for (const chrome of ["native", "win-caption"] as const) {
+      fixture.chrome = chrome;
+      const document = dom(view());
+      expect(document.querySelector("[data-window-drag]")).toBeNull();
+      expect(document.body.innerHTML).not.toContain("app-region");
+    }
   });
 });
 
 describe("headerless views", () => {
-  it.each<[Chrome, boolean]>([["mac-inset", true], ["win-caption", true], ["native", false]])(
+  it.each<[Chrome, boolean]>([["mac-inset", true], ["win-caption", false], ["native", false]])(
     "get a top drag strip on %s: %s",
     (chrome, drags) => {
       fixture.chrome = chrome;

@@ -125,25 +125,6 @@ export const ROSE_TUANZI_KEYS = [
   "rose-silly",
 ] as const;
 
-export const LEGACY_TUANZI_KEYS = [
-  "ink-cat",
-  "ink-glasses",
-  "ink-headphones",
-  "ink-ninja",
-  "ink-halo",
-  "ink-flower",
-  "ink-bowtie",
-  "briefcase",
-  "beret",
-  "folder",
-  "book",
-  "mint",
-  "puzzle",
-  "megaphone",
-  "crown",
-  "rocket",
-] as const;
-
 export const TUANZI_VARIANT_KEYS = [
   ...SPROUT_TUANZI_KEYS,
   ...PARTY_TUANZI_KEYS,
@@ -155,7 +136,6 @@ export const TUANZI_VARIANT_KEYS = [
   ...PEACH_TUANZI_KEYS,
   ...TARO_TUANZI_KEYS,
   ...ROSE_TUANZI_KEYS,
-  ...LEGACY_TUANZI_KEYS,
 ] as const;
 
 export type TuanziVariantKey = (typeof TUANZI_VARIANT_KEYS)[number];

@@ -4194,6 +4194,7 @@
   "botPanel.avatar.tabGenerate": "生成",
   "botPanel.avatar.tabUpload": "上传",
   "botPanel.avatar.reset": "重置",
+  "botPanel.avatar.bodyEverywhere": "将此形象应用到其他机器人（{count}）",
   "botPanel.avatar.face": "表情",
   "botPanel.avatar.halloween": "万圣节",
   "botPanel.avatar.more": "更多造型",

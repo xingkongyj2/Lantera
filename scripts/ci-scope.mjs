@@ -88,8 +88,6 @@ export const VITEST_SUBSETS = {
       "scripts/ci-workflow.test.ts",
       "scripts/pre-push-check.test.ts",
       "server/host/wait-words.test.ts",
-      "server/email/host.test.ts",
-      "server/email/inline-images.test.ts",
       "server/memory-move.test.ts",
       "server/skill-switch.test.ts",
     ],

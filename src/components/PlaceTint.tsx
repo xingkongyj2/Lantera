@@ -12,10 +12,10 @@ export function PlaceTop({ banner, color }: { banner: BannerSummary | null | und
   const picture = src && src !== broken ? src : null;
   const tint = placeTint(color);
   return <>
-    {picture && <div aria-hidden="true" data-place-banner className="place-banner pointer-events-none absolute inset-x-0 top-0">
+    {picture && <div aria-hidden="true" data-place-banner className="place-banner pointer-events-none absolute inset-x-0 top-0 z-0">
       <img src={picture} alt="" draggable={false} onError={() => setBroken(picture)} />
     </div>}
-    {tint && <div aria-hidden="true" data-place-tint data-under-banner={picture ? "" : undefined} className="place-tint pointer-events-none absolute inset-x-0 top-0" style={tint as CSSProperties} />}
+    {tint && <div aria-hidden="true" data-place-tint data-under-banner={picture ? "" : undefined} className="place-tint pointer-events-none absolute inset-x-0 top-0 z-0" style={tint as CSSProperties} />}
   </>;
 }
 

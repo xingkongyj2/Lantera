@@ -203,7 +203,7 @@ describe("preloadScreens", () => {
     preloadScreens("cloud.example");
     for (const preload of preloads) expect(preload).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(60_000);
-    const rarelyOpened = [screens.GrokMoveDialog, screens.PhoneAppDialog, screens.ShareTemplateDialog, screens.ImportDialog];
+    const rarelyOpened = [screens.PhoneAppDialog, screens.ShareTemplateDialog, screens.ImportDialog];
     const stubbed = Object.values(screens).filter(isScreen);
     for (const screen of stubbed) expect(screen.preload).toHaveBeenCalledTimes(rarelyOpened.includes(screen as never) ? 0 : 1);
     expect(preloads.length).toBe(stubbed.length);

@@ -6,9 +6,6 @@ import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { api, useStore, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import { ASK_FIELD, askPrimary, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
-import { EmailConnectForm, type EmailConnectRefusal } from "./EmailCard";
-import { EmailOutgoingRequestForm, EmailRequestSettled } from "./EmailRequestCard";
-import type { EmailConnectRequest, EmailOutgoingFields } from "../../shared/email";
 import { productName } from "@/lib/brand";
 import { VaultChoices } from "./VaultChoices";
 import { desktopStore } from "./keys/key-save";
@@ -43,7 +40,6 @@ export function SecretRequestCard({
   const [saving, setSaving] = useState(false);
   const [savedLocally, setSavedLocally] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
-  const email = secret.delivery === "email";
   const endpoint = `/api/bots/${encodeURIComponent(botId)}/secret-cards/${encodeURIComponent(message.id)}`;
   const error = localError ?? secret.error;
   const custom = secret.target === CUSTOM_SECRET_TARGET;
@@ -56,7 +52,7 @@ export function SecretRequestCard({
   const superseded = secret.superseded === true;
   const stopped = secret.stopped === true;
   const authorName = message.from?.name ?? botName;
-  const deliveryDescription = custom && !email && authorName ? t(secret.delivery === "file" ? "secretCard.delivery.fileNamed" : "secretCard.delivery.refNamed", { botName: authorName }) : null;
+  const deliveryDescription = custom && authorName ? t(secret.delivery === "file" ? "secretCard.delivery.fileNamed" : "secretCard.delivery.refNamed", { botName: authorName }) : null;
   const customDescription = activeLocale() !== "en" && deliveryDescription ? [secret.reason, deliveryDescription].filter(Boolean).join(" ") : suppliedDescription;
   const description = superseded
     ? t("chat.secret.superseded")
@@ -74,7 +70,7 @@ export function SecretRequestCard({
     : declined
     ? t("chat.secret.declinedFailed")
     : secret.resumed
-      ? custom && (secret.delivery === "file" || email) ? t("secretCard.resumed") : t("chat.secret.resumedWithout")
+      ? custom && secret.delivery === "file" ? t("secretCard.resumed") : t("chat.secret.resumedWithout")
       : error
         ? t("chat.secret.resumeFailed")
         : t("chat.secret.waiting");
@@ -117,27 +113,6 @@ export function SecretRequestCard({
       setLocalError(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
-    }
-  };
-
-  const saveEmail = async ({ password, ...fields }: EmailConnectRequest): Promise<EmailConnectRefusal | null> => {
-    try {
-      await api(`${endpoint}/save`, { method: "POST", body: JSON.stringify({ threadId, value: password, ...fields }) });
-      returnFocusToComposer();
-      return null;
-    } catch (error) {
-      const body = (error as { body?: Partial<EmailConnectRefusal> }).body;
-      return { error: error instanceof Error ? error.message : String(error), ...(body?.needsServer === true ? { needsServer: true } : {}), ...(body?.signIn ? { signIn: body.signIn } : {}) };
-    }
-  };
-
-  const saveOutgoing = async (fields: EmailOutgoingFields): Promise<string | null> => {
-    try {
-      await api(`${endpoint}/save`, { method: "POST", body: JSON.stringify({ threadId, ...fields }) });
-      returnFocusToComposer();
-      return null;
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
     }
   };
 
@@ -221,7 +196,6 @@ export function SecretRequestCard({
         <span className={declined ? "text-danger" : undefined}> · {footerLabel}</span>
       </AskSettledLine>
     );
-    if (email && provided && secret.address && !retry) return <EmailRequestSettled address={secret.address} label={label} settled={line} />;
     return line;
   }
 
@@ -239,25 +213,6 @@ export function SecretRequestCard({
         <div className="text-[13px] leading-relaxed text-ink-secondary">
           {t("chat.secret.remoteClient")}
         </div>
-      ) : email && secret.emailOutgoing && secret.address ? (
-        <EmailOutgoingRequestForm
-          address={secret.address}
-          initial={secret.emailOutgoing}
-          submit={saveOutgoing}
-          fieldClassName={cn(ASK_FIELD, "w-full")}
-          submitClassName={askPrimary(color).className}
-          submitStyle={askPrimary(color).style}
-        />
-      ) : email ? (
-        <EmailConnectForm
-          initialAddress={secret.address ?? ""}
-          reading={secret.emailReading}
-          submit={saveEmail}
-          fieldClassName={cn(ASK_FIELD, "w-full")}
-          submitClassName={askPrimary(color).className}
-          submitStyle={askPrimary(color).style}
-          footer={<span className="flex items-center gap-1 text-[12px] text-ink-tertiary"><LockKeyhole size={11} /> {t("secretCard.email")}</span>}
-        />
       ) : (<>
         {custom && <VaultChoices kind="secret" botId={botId} botName={authorName} threadId={threadId} messageId={message.id} />}
         <form onSubmit={(event) => void save(event)}>

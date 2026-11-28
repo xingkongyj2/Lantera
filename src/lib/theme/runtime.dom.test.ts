@@ -51,7 +51,6 @@ it("still wears the theme's own skin when it has no block for the other mode", a
   expect(await wear({ name: "Night", skin: "midnight", dark: bothModes.dark }, "daylight")).toBe("midnight");
   expect(await wear({ name: "Night", canvas: "#121212" }, "daylight")).toBe("midnight");
   expect(await wear({ name: "Plain", accent: "#d97757" }, "midnight")).toBe("midnight");
-  expect(await wear({ name: "Spooky", skin: "halloween", ...bothModes }, "daylight")).toBe("halloween");
 });
 
 it("follows the system's light or dark change while a theme with both blocks is worn", async () => {

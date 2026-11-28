@@ -40,7 +40,6 @@ import {
 import { loginPlace } from "../shared/logins.ts";
 import { PUBLISH_HABIT, REPLY_HABITS_PROMPT, replyHabitsPrompt } from "./reply-habits.ts";
 import { readFileSync } from "node:fs";
-import { HOSTING_TOOL_DEFINITIONS } from "./drivers/agents-hosting-tools.ts";
 
 describe("the stable half", () => {
   it("leaves out a conversation's folder, so a new thread can read the bot's cached prompt", () => {
@@ -640,7 +639,6 @@ describe("how every bot replies", () => {
   });
 
   it("says the same about publishing everywhere: only what others will open, public to anyone with the link, never private details", () => {
-    expect(HOSTING_TOOL_DEFINITIONS.find((tool) => tool.name === "publish_app")!.description).toContain("a page or report to share goes through publish_page instead");
     const dashboards = readFileSync(new URL("../skills/data-dashboards/SKILL.md", import.meta.url), "utf8");
     expect(dashboards).toContain("Publish only when the person wants others to open it (share, send to someone, post) or asks to publish; a page just for them stays in the chat.");
     expect(dashboards).toContain("A published page is public to anyone with its link, so say so");

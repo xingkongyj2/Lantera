@@ -3,31 +3,28 @@ import { describe, expect, it } from "vitest";
 import { windowBackground, windowChromeOptions } from "./window-chrome.mjs";
 
 describe("window chrome", () => {
-  it("uses inset traffic lights on macOS", () => {
+  it("opens macOS unframed by default with traffic lights inset into the sidebar header, and leaves Windows/Linux native", () => {
     expect(windowChromeOptions("darwin")).toEqual({
       titleBarStyle: "hiddenInset",
-      trafficLightPosition: { x: 12, y: 7 },
+      trafficLightPosition: { x: 16, y: 20 },
     });
-  });
-
-  it("hides the native title bar on Windows; caption buttons are renderer-drawn", () => {
-    expect(windowChromeOptions("win32")).toEqual({
-      titleBarStyle: "hidden",
-    });
-  });
-
-  it("keeps Linux window chrome native", () => {
+    expect(windowChromeOptions("win32")).toEqual({});
     expect(windowChromeOptions("linux")).toEqual({});
   });
 
-  it("with the frame turned off, opens macOS's traffic lights where the frame-less window keeps them, and gives Windows its own title bar back", () => {
-    expect(windowChromeOptions("darwin", false)).toEqual({ titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 } });
-    expect(windowChromeOptions("win32", false), "the system's title bar and caption buttons").toEqual({});
-    expect(windowChromeOptions("linux", false)).toEqual({});
+  it("supports an explicit framed top bar when opted in", () => {
+    expect(windowChromeOptions("darwin", true)).toEqual({
+      titleBarStyle: "hiddenInset",
+      trafficLightPosition: { x: 12, y: 7 },
+    });
+    expect(windowChromeOptions("win32", true)).toEqual({
+      titleBarStyle: "hidden",
+    });
+    expect(windowChromeOptions("linux", true)).toEqual({});
   });
 
   it("paints the light or dark canvas before the renderer loads", () => {
     expect(windowBackground(true)).toBe("#121212");
-    expect(windowBackground(false)).toBe("#fcfcfc");
+    expect(windowBackground(false)).toBe("#f5f4f2");
   });
 });

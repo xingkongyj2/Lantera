@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, type MouseEvent } from "react";
-import { isNetlifySiteUrl } from "../../shared/published-apps";
 import type { Bot } from "@/state/store";
 import { useOptionalStoreRef } from "@/state/store-ref";
 import { openExternalLink } from "./app-links";
 import { openAppPreview, type AppPreview } from "./app-preview";
 import { browserAvailable, builtInBrowserEnabled, type FeatureFlagConfig } from "./feature-flags";
-import { knownPublishedApp, showable } from "./published-apps";
+import { showable } from "./published-apps";
 
 export function isPublishedPageUrl(_value: string | null | undefined): _value is string {
   return false;
@@ -62,13 +61,8 @@ export function usePanelPage(botId: string, open: (page: PanelPage) => void): vo
   }, [botId]);
 }
 
-/** A link to something a bot put online: an app in the loaded Published apps list, a Netlify site's own address, or a
- * published page. */
-export function publishedLink(href: string | null | undefined): AppPreview | null {
-  if (typeof href !== "string") return null;
-  const app = knownPublishedApp(href);
-  if (app) return { url: href, title: app.title, ...(app.access === "netlify-team" ? { loginOnly: true } : {}) };
-  return isNetlifySiteUrl(href) || isPublishedPageUrl(href) ? { url: href, title: new URL(href).host } : null;
+export function publishedLink(_href: string | null | undefined): AppPreview | null {
+  return null;
 }
 
 const SIDE_PANELS = ["toggleComputer", "toggleSettings", "toggleInspector", "toggleActivity"] as const;

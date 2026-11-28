@@ -16,7 +16,10 @@ const fixture = vi.hoisted(() => ({
   notificationsOpen: false,
 }));
 vi.mock("@/lib/chrome-rail", () => ({ useChromeRail: () => fixture.rail, setChromeRailHidden: () => {}, sayFrameDrawn: fixture.frameDrawn }));
-vi.mock("@/lib/place-look", () => ({ usePlaceLook: () => fixture.look }));
+vi.mock("@/lib/place-look", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/place-look")>(),
+  usePlaceLook: () => fixture.look,
+}));
 vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: fixture.config, notifications: fixture.notifications, notificationsOpen: fixture.notificationsOpen }, dispatch: fixture.dispatch }) }));
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -38,7 +41,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   fixture.windowChrome = "mac-inset";
-  fixture.windowFrame = undefined;
+  fixture.windowFrame = true;
   fixture.rail = { available: true, hidden: false };
   fixture.config = {};
   fixture.look = null;

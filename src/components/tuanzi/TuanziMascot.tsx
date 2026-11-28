@@ -104,7 +104,7 @@ function dynamicFaceForState(state: CursorState | undefined): { face?: MascotFac
   }
 }
 
-function renderAccessory(acc: Accessory, style: MascotStyle, clipId: string) {
+function renderAccessory(acc: Accessory, style: MascotStyle) {
   switch (acc) {
     case "sprout":
       return (
@@ -166,125 +166,6 @@ function renderAccessory(acc: Accessory, style: MascotStyle, clipId: string) {
           <circle cx="60" cy="3.8" r="4.1" fill="#ffc94a" />
         </g>
       );
-    case "glasses":
-      return (
-        <g fill="none" stroke={style.accent} strokeWidth="2.6" strokeLinecap="round">
-          <ellipse cx="47" cy="62" rx="13.4" ry="15.4" />
-          <ellipse cx="73" cy="62" rx="13.4" ry="15.4" />
-          <path d="M57.5 52 Q60 49.5 62.5 52" />
-          <path d="M33.6 58 L24 55" />
-          <path d="M86.4 58 L96 55" />
-        </g>
-      );
-    case "headphones":
-      return (
-        <g>
-          <path d="M21 62 C21 5 99 5 99 62" fill="none" stroke={style.accent} strokeWidth="4.6" strokeLinecap="round" />
-          <rect x="12.5" y="52" width="14" height="23" rx="7" fill={style.accent} />
-          <rect x="93.5" y="52" width="14" height="23" rx="7" fill={style.accent} />
-        </g>
-      );
-    case "ninja":
-      return (
-        <g>
-          <path d="M93 36 C101 30 108 31 116 23 C116 33 108 40 96 41 Z" fill={style.accent} />
-          <path d="M95 40 C103 44 108 50 114 55 C105 57 99 51 93 44 Z" fill={style.accent} />
-          <path d="M95 40 C103 44 108 50 114 55 C105 57 99 51 93 44 Z" fill="#000" opacity="0.18" />
-          <path clipPath={`url(#${clipId})`} d="M10 29 Q60 40 110 29 L110 40 Q60 51 10 40 Z" fill={style.accent} />
-          <circle cx="93" cy="38" r="4.4" fill={style.accent} />
-          <circle cx="93" cy="38" r="4.4" fill="#000" opacity="0.18" />
-        </g>
-      );
-    case "halo":
-      return (
-        <g>
-          <ellipse cx="60" cy="11" rx="17" ry="4.6" fill="none" stroke={style.accent} strokeWidth="3.2">
-            <animateTransform attributeName="transform" type="translate" values="0 0;0 -2;0 0" dur="2.8s" repeatCount="indefinite" />
-          </ellipse>
-        </g>
-      );
-    case "flower":
-      return (
-        <g transform="translate(76 35) rotate(12)">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <ellipse key={i} cy="-5.2" rx="3.3" ry="5" fill="#ffffff" transform={`rotate(${i * 60})`} />
-          ))}
-          <circle r="3.6" fill={style.accent} />
-        </g>
-      );
-    case "bowtie":
-      return (
-        <g strokeLinejoin="round">
-          <path d="M60 97 L47 90 Q44.5 97 47 104 Z" fill={style.accent} stroke={style.accent} strokeWidth="2.4" />
-          <path d="M60 97 L73 90 Q75.5 97 73 104 Z" fill={style.accent} stroke={style.accent} strokeWidth="2.4" />
-          <rect x="56.4" y="93" width="7.2" height="8" rx="2.4" fill={style.accent} />
-          <rect x="56.4" y="93" width="7.2" height="8" rx="2.4" fill="#000" opacity="0.2" />
-        </g>
-      );
-    case "antenna":
-      return (
-        <g>
-          <path d="M60 23 L60 11" stroke={style.line} strokeWidth="2.4" strokeLinecap="round" />
-          <circle cx="60" cy="8.5" r="4.8" fill={style.accent}>
-            <animate attributeName="r" values="4.3;5.4;4.3" dur="1.6s" repeatCount="indefinite" />
-          </circle>
-        </g>
-      );
-    case "calyx":
-      return (
-        <g fill={style.accent}>
-          <path d="M60 25 C54 20 46 20 38 25 C46 29.5 54 29.5 60 27 Z" />
-          <path d="M60 25 C66 20 74 20 82 25 C74 29.5 66 29.5 60 27 Z" />
-          <path d="M59 26 C56 30 51 34 45 37 C50 31 54 27 58 25 Z" />
-          <path d="M61 26 C64 30 69 34 75 37 C70 31 66 27 62 25 Z" />
-          <path d="M60 25 C59 21 59 17 61 13" fill="none" stroke={style.accent} strokeWidth="3" strokeLinecap="round" />
-        </g>
-      );
-    case "bow":
-      return (
-        <g transform="rotate(-14 76 25)">
-          <path d="M76 25 C70 16 61 17 61.5 24 C62 31 70 31 76 25 Z" fill={style.accent} />
-          <path d="M76 25 C82 16 91 17 90.5 24 C90 31 82 31 76 25 Z" fill={style.accent} />
-          <ellipse cx="76" cy="25" rx="3.4" ry="3.9" fill={style.accent} />
-          <ellipse cx="76" cy="25" rx="3.4" ry="3.9" fill="#000" opacity="0.15" />
-        </g>
-      );
-    case "crown":
-      return (
-        <g>
-          <path d="M46 29 L44 15 L52.5 21 L60 11 L67.5 21 L76 15 L74 29 Z" fill={style.accent} stroke={style.accent} strokeWidth="2.4" strokeLinejoin="round" />
-          <circle cx="60" cy="23.5" r="2.3" fill="#ffffff" opacity="0.85" />
-        </g>
-      );
-    case "scarf":
-      return (
-        <g>
-          <g clipPath={`url(#${clipId})`}>
-            <path d="M10 80 Q60 97 110 80 L110 92 Q60 110 10 92 Z" fill={style.accent} />
-            <path d="M10 87 Q60 104.5 110 87 L110 92 Q60 110 10 92 Z" fill="#000" opacity="0.12" />
-          </g>
-          <path d="M70.5 96 C72 99.5 71.8 103.5 70 108 L79.5 108.5 C80.2 104 80 99.5 78.5 94 Z" fill={style.accent} />
-          <path d="M70.5 96 C72 99.5 71.8 103.5 70 108 L79.5 108.5 C80.2 104 80 99.5 78.5 94 Z" fill="#000" opacity="0.08" />
-        </g>
-      );
-    case "beret":
-      return (
-        <g>
-          <path d="M31 31 C31 20 50 13 68 14 C84 15 93 22 91 29 C88 33 72 33 58 33 C46 33 34 34 31 31 Z" fill={style.accent} />
-          <path d="M63 14.5 L64.5 9" stroke={style.accent} strokeWidth="3" strokeLinecap="round" />
-        </g>
-      );
-    case "beanie":
-      return (
-        <g>
-          <circle cx="60" cy="9" r="6.5" fill={style.accent} />
-          <circle cx="60" cy="9" r="6.5" fill="#ffffff" opacity="0.28" />
-          <path d="M26 42 C26 4 94 4 94 42 Z" fill={style.accent} />
-          <rect x="23.5" y="35" width="73" height="11" rx="5.5" fill={style.accent} />
-          <path d="M33 38v5 M40 38v5 M47 38v5 M54 38v5 M61 38v5 M68 38v5 M75 38v5 M82 38v5 M89 38v5" stroke="#000" strokeOpacity="0.16" strokeWidth="2" strokeLinecap="round" />
-        </g>
-      );
-    case "cat":
     default:
       return null;
   }
@@ -938,7 +819,6 @@ export const TuanziMascot = forwardRef<CursorAvatarHandle, TuanziMascotProps>(fu
         ? "happy"
         : null;
 
-  const clipId = `${uid}-body`;
   const shadeId = `${uid}-shade`;
   const darkInkRim = !baseStyle.stroke && baseStyle.dark && baseStyle.body.toLowerCase() === "#111113";
 
@@ -963,9 +843,6 @@ export const TuanziMascot = forwardRef<CursorAvatarHandle, TuanziMascotProps>(fu
     >
       {label ? <title>{label}</title> : null}
       <defs>
-        <clipPath id={clipId}>
-          <path d={BODY_PATH} />
-        </clipPath>
         <linearGradient id={shadeId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0.5" stopColor={baseStyle.shade} stopOpacity="0" />
           <stop offset="1" stopColor={baseStyle.shade} stopOpacity="0.85" />
@@ -973,15 +850,6 @@ export const TuanziMascot = forwardRef<CursorAvatarHandle, TuanziMascotProps>(fu
       </defs>
 
       {shadow && <ellipse cx="60" cy="113" rx="30" ry="4" fill="#000" opacity="0.08" />}
-
-      {baseStyle.accessory === "cat" && (
-        <g strokeLinejoin="round">
-          <path d="M32 38 L25 14 L52 25 Z" fill={baseStyle.body} stroke={baseStyle.body} strokeWidth="7" />
-          <path d="M88 38 L95 14 L68 25 Z" fill={baseStyle.body} stroke={baseStyle.body} strokeWidth="7" />
-          <path d="M34 31 L30.5 20.5 L43 25.5 Z" fill={baseStyle.accent} stroke={baseStyle.accent} strokeWidth="3.5" />
-          <path d="M86 31 L89.5 20.5 L77 25.5 Z" fill={baseStyle.accent} stroke={baseStyle.accent} strokeWidth="3.5" />
-        </g>
-      )}
 
       {/* 小手 */}
       <ellipse
@@ -1014,8 +882,8 @@ export const TuanziMascot = forwardRef<CursorAvatarHandle, TuanziMascotProps>(fu
         <path d={BODY_PATH} fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="2.4" />
       ) : null}
 
-      {/* 头顶/身体配饰 */}
-      {renderAccessory(baseStyle.accessory, baseStyle, clipId)}
+      {/* 头顶配饰 */}
+      {renderAccessory(baseStyle.accessory, baseStyle)}
 
       {/* 腮红 */}
       {baseStyle.blush && (

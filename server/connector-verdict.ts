@@ -2,7 +2,6 @@
 // where the loopback token names the bot. Unrecognized argument shapes are denied: "this bot may call exactly these tools"
 // must hold even against a model that garbles the protocol.
 import { CONNECTOR_TOOL_NAME_PATTERN, type ConnectorToolGrant } from "../shared/wire.ts";
-import { EMAIL_SLUG } from "../shared/email.ts";
 
 /** The connected apps' sandbox: Composio's code tools. Code run there can reach any connected app, past a bot's per-app
  * grants and scopes, so a bot with per-app grants runs it only at Full access, only by a direct call, and never while its
@@ -196,8 +195,6 @@ export function connectorScopeRefusalText(call: ConnectorCall, reason: "app" | "
     : `OpenMausBot did not run this: ${app} is read-only for ${bot}, and ${tool} would write to it. Ask the user before trying again.`;
 }
 
-/** Connected-app services a connectorTools grant names. The built-in Email app is never in the connected-apps inventory or
- * catalog; its own tools check its grant when called. */
 export function connectedAppGrantSlugs(grants: Record<string, ConnectorToolGrant>): string[] {
-  return Object.keys(grants).filter((slug) => slug !== EMAIL_SLUG);
+  return Object.keys(grants);
 }

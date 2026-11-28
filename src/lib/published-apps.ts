@@ -1,4 +1,3 @@
-import type { PublishedApp } from "../../shared/published-apps";
 import { isAppOrigin } from "./web-panels";
 
 /** Security: a published site is untrusted content. Its frame keeps the site's own origin (so it runs like a normal
@@ -21,34 +20,4 @@ export function showable(url: string, appOrigin: string): boolean {
 export function appInitial(title: string): string {
   const first = [...title.trim()].find((character) => /[\p{L}\p{N}]/u.test(character));
   return first ? first.toLocaleUpperCase() : "·";
-}
-
-let known: readonly PublishedApp[] = [];
-const listeners = new Set<() => void>();
-
-/** The viewer's Published apps list as last loaded (at startup, by the Published apps page, or when a reply links a
- * site it doesn't hold yet): a link to one of these opens beside the chat, and a reply gets its preview card. */
-export function rememberPublishedApps(apps: readonly PublishedApp[]): void {
-  known = apps;
-  for (const listener of listeners) listener();
-}
-
-export function knownPublishedApps(): readonly PublishedApp[] {
-  return known;
-}
-
-export function onPublishedAppsChange(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
-
-/** The app in the loaded list that this address is inside. */
-export function knownPublishedApp(href: string): PublishedApp | undefined {
-  let url: URL;
-  try { url = new URL(href); } catch { return undefined; }
-  return known.find((app) => {
-    if (!app.url) return false;
-    const base = new URL(app.url);
-    return url.origin === base.origin && url.pathname.startsWith(base.pathname);
-  });
 }
