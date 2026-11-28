@@ -14,8 +14,6 @@ import { RESERVED_MCP_NAMES } from "../../shared/mcp-name";
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
 import { isSkillSwitchAction, type SkillShareRecord } from "../../shared/skill-request";
 import { cardAutomation } from "@/lib/automations";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import { useCloudGuest } from "@/lib/cloud-guest";
 import { yourComputerAsk } from "@/lib/your-computer";
 import { computerAskWords } from "@/lib/computer-ask";
 import { mcpRequestActionLabel } from "@/lib/mcp-request-label";
@@ -67,14 +65,13 @@ const SKILL_APPLIED_LINE = {
   delete: "approval.applied.skill.delete",
 } as const;
 
-const PROFILE_FIELD_LABEL: Record<ProfileRequestField, LocaleKey> = {
+const PROFILE_FIELD_LABEL: Partial<Record<ProfileRequestField, LocaleKey>> = {
   name: "approval.applied.field.name",
   title: "approval.applied.field.title",
   description: "approval.applied.field.description",
   soul: "approval.applied.field.soul",
   cwd: "approval.applied.field.cwd",
   notifications: "approval.applied.field.notifications",
-  speakReplies: "approval.applied.field.speakReplies",
 };
 
 /** A routine card no one answered is from before Triggers v2 applied changes on their own: nothing can confirm it now. */
@@ -197,7 +194,7 @@ export function appliedChange(card: OptionCardData, name: string): { line: strin
   const profile = card.profileRequest;
   if (profile) {
     const title = PROFILE_REQUEST_FIELDS.filter((field) => profile.changes[field] !== undefined)
-      .map((field) => t(PROFILE_FIELD_LABEL[field])).join(", ");
+      .map((field) => PROFILE_FIELD_LABEL[field] ? t(PROFILE_FIELD_LABEL[field]!) : field).join(", ");
     const line = profile.targetBotId === profile.botId
       ? t("approval.applied.profileOwn", { name, title })
       : t("approval.applied.profileOther", { name, target: `@${profile.targetName}`, title });
@@ -245,8 +242,7 @@ function AppliedChangeLine({
   // Kept until the card's own patch arrives, so the Share button cannot come back in between.
   const [sharedNow, setSharedNow] = useState<{ requestId: string; shared: SkillShareRecord }>();
   const config = useContext(StoreContext)?.state.config ?? null;
-  const reviewsTeamMemory = useOwnerOrAdmin() !== false;
-  const canUndo = summary.canUndo && (!card.teamMemoryRequest || reviewsTeamMemory);
+  const canUndo = summary.canUndo;
   const undone = card.undone === true;
   const cancels = summary.cancels === true;
   const skill = card.skillRequest;
@@ -440,11 +436,8 @@ function CompactApprovalRow({
   );
 }
 
-/** A guest on someone's My Cloud sees why the card waits: only that Cloud's owner may answer it. `guest` overrides the session. */
-export function CloudGuestApprovalNote({ guest, className }: { guest?: boolean; className?: string }) {
-  const known = useCloudGuest();
-  if (!(guest ?? known)) return null;
-  return <p data-cloud-guest-note className={cn("text-[13px] text-ink-secondary", className)}>{t("chat.cloudGuest.ownerApproves")}</p>;
+export function CloudGuestApprovalNote(_props: { guest?: boolean; className?: string }) {
+  return null;
 }
 
 export function ApprovalCard({

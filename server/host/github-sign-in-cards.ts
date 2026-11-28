@@ -71,7 +71,7 @@ export function createGithubSignInCards(deps: GithubSignInCardDeps) {
   const lastShown = new Map<string, number>();
   const audienceOf = (threadId: string, generation?: string): string | null => (deps.team ? deps.turnPerson(threadId, generation) : OWNER);
   /** Whose sign-in a card asks for: the person it was raised for, never whoever the chat's turns act for now. */
-  const cardAudience = (card: GithubCard): string | null => (deps.team ? card.connector.person ?? null : OWNER);
+  const cardAudience = (_card: GithubCard): string | null => OWNER;
   const open = (threadId: string, botId: string | undefined) => store.messagesFor(threadId).find((message): message is GithubCard =>
     isGithubSignInCard(message) && (message.from?.botId ?? null) === (botId ?? null)
     && !message.connector.dismissed && !message.connector.stopped && message.connector.status !== "connected");

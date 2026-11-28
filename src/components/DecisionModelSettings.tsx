@@ -88,14 +88,11 @@ const BY: Record<"jev" | "workersai" | "openrouter" | "custom" | "gemini", Local
   gemini: "decider.status.byGemini",
 };
 
-/** Who decides and who reads, in a word each: the person's own key, the Cloud plan's, or nothing yet. */
 export function helpersStatusLine(config: ConfigStatus | null): string {
   const decider = config?.decider;
   const extraction = config?.helpers?.extraction;
-  const decisions = !decider?.configured ? t("decider.status.notSetUp")
-    : decider.included ? t("decider.status.byCloud") : t(BY[decider.provider] ?? BY.jev);
-  const reading = !extraction?.provider ? t("decider.status.notSetUp")
-    : extraction.included ? t("decider.status.byCloud") : t(BY[extraction.provider]);
+  const decisions = !decider?.configured ? t("decider.status.notSetUp") : t(BY[decider.provider] ?? BY.jev);
+  const reading = !extraction?.provider ? t("decider.status.notSetUp") : t(BY[extraction.provider]);
   return t("decider.status.line", { decisions, extraction: reading });
 }
 
@@ -159,13 +156,12 @@ export function DecisionModelSettings() {
   const openrouter = provider === "openrouter";
   const custom = provider === "custom";
   const configured = decider?.configured ?? false;
-  const included = configured && decider?.included === true;
   // The shared OpenRouter key decides, whether OpenRouter is chosen or it stands in for a chosen Jev with no key yet.
   const usingShared = configured && decider?.keySource === "shared";
   const sharedOpenRouter = openrouter && usingShared;
   const sharedKey = openrouter && decider?.sharedKey === true;
   const borrowedGemini = configured && decider?.provider === "gemini";
-  const ownKey = configured && !included && !usingShared && !borrowedGemini;
+  const ownKey = configured && !usingShared && !borrowedGemini;
   const enabled = decider?.enabled ?? false;
   const roomRouting = decider?.jobs.roomRouting ?? true;
   const [value, setValue] = useState("");
@@ -178,7 +174,7 @@ export function DecisionModelSettings() {
   const [more, setMore] = useState(false);
   const draft = value.trim();
   const clearing = !draft && ownKey;
-  const keyHint: LocaleKey | null = !openrouter || included
+  const keyHint: LocaleKey | null = !openrouter
     ? null
     : usingShared
       ? "decider.openrouter.status.sharedHint"
@@ -242,7 +238,6 @@ export function DecisionModelSettings() {
     setTesting(true);
     setVerdict(null);
     setError(null);
-    const testingIncluded = !draft && included;
     const testingShared = !draft && usingShared;
     // The saved Gemini key answers a test with no draft; its verdict must not name Jev or OpenRouter.
     const testingGemini = !draft && borrowedGemini;
@@ -260,7 +255,7 @@ export function DecisionModelSettings() {
         }
         : { ok: false, text: testingGemini
           ? t(result.reason === "rejected" ? "decider.gemini.error.rejected" : "decider.error.other")
-          : deciderFailureText(result, testingIncluded, testingShared ? "openrouter" : provider) });
+          : deciderFailureText(result, false, testingShared ? "openrouter" : provider) });
     } catch (cause) {
       setVerdict({ ok: false, text: cause instanceof Error ? cause.message : String(cause) });
     } finally {
@@ -269,13 +264,11 @@ export function DecisionModelSettings() {
   };
 
   const keyLabel = t(COPY[provider].keyLabel);
-  const keyStatus = included
-    ? t("keys.includedWithCloudPro")
-    : usingShared
-      ? t("decider.openrouter.status.shared")
-      : configured
-        ? t(sharedKey ? "decider.openrouter.status.own" : "decider.status.connected")
-        : t("decider.status.notConnected");
+  const keyStatus = usingShared
+    ? t("decider.openrouter.status.shared")
+    : configured
+      ? t(sharedKey ? "decider.openrouter.status.own" : "decider.status.connected")
+      : t("decider.status.notConnected");
   return (
     <>
       <SettingsGroup label={t("settings.ai.routing")} block="routing"

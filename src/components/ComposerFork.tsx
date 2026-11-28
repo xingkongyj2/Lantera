@@ -3,7 +3,7 @@ import { draftRevision } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
 import { useStoreDispatch } from "@/state/store-select";
 
-export function useComposerFork({ ownerId, kind, threadId, branchLeafId, draftId, text, editText, stopDictation }: {
+export function useComposerFork({ ownerId, kind, threadId, branchLeafId, draftId, text, editText }: {
   ownerId?: string;
   kind: "bot" | "group";
   threadId: string;
@@ -11,7 +11,6 @@ export function useComposerFork({ ownerId, kind, threadId, branchLeafId, draftId
   draftId: string;
   text: string;
   editText: (text: string) => void;
-  stopDictation: () => void;
 }) {
   const dispatch = useStoreDispatch();
   const pending = useRef(false);
@@ -23,7 +22,6 @@ export function useComposerFork({ ownerId, kind, threadId, branchLeafId, draftId
   function submit() {
     if (!command || !ownerId || pending.current) return;
     pending.current = true;
-    stopDictation();
     const revision = draftRevision(draftId);
     setFailure(undefined);
     dispatch({

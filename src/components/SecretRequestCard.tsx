@@ -2,10 +2,8 @@ import { useState, type FormEvent } from "react";
 import { ExternalLink, KeyRound, Loader2, LockKeyhole, RefreshCw, X } from "lucide-react";
 
 import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, credentialSaveRequest, desktopCredentialSlot, isConfigCredentialTarget, isProviderCredentialTarget } from "../../shared/credential-request";
-import { credentialProvider } from "@/lib/analytics-allowlist";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
-import { keySaved, keySaveFailure, savedKeyResult } from "@/lib/product-events";
 import { api, useStore, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import { ASK_FIELD, askPrimary, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
 import { EmailConnectForm, type EmailConnectRefusal } from "./EmailCard";
@@ -35,9 +33,8 @@ export function SecretRequestCard({
   const localize = activeLocale() !== "en";
   const greenference = localize && secret.target === "greenferenceApiKey";
   const modelgo = localize && secret.target === "modelgoApiKey";
-  const gemini = localize && secret.target === "geminiTtsKey";
-  const label = greenference ? t("keys.greenference.label") : modelgo ? t("keys.modelgo.label") : gemini ? t("keys.label.geminiTts") : secret.label;
-  const placeholder = greenference ? t("keys.greenference.placeholder") : modelgo ? t("keys.modelgo.placeholder") : gemini ? t("voice.gemini.keyPlaceholder") : secret.placeholder;
+  const label = greenference ? t("keys.greenference.label") : modelgo ? t("keys.modelgo.label") : secret.label;
+  const placeholder = greenference ? t("keys.greenference.placeholder") : modelgo ? t("keys.modelgo.placeholder") : secret.placeholder;
   const parts = secret.descriptionParts;
   const suppliedDescription = localize && parts
     ? [t(parts.baseCode), parts.reason, t("server.connect.secretNeverRead", { bot: parts.bot })].filter(Boolean).join(" ")
@@ -150,8 +147,6 @@ export function SecretRequestCard({
     if (saving || (!value.trim() && !savedLocally)) return;
     setSaving(true);
     setLocalError(null);
-    const provider = credentialProvider(secret.target);
-    let saved = savedLocally;
     try {
       if (!savedLocally && secret.target !== CUSTOM_SECRET_TARGET) {
         const next = value.trim();
@@ -165,15 +160,12 @@ export function SecretRequestCard({
             : await api(request.path, { method: request.method, body: JSON.stringify(request.body) });
           dispatch({ type: "configStatus", config: status });
         } else await api(request.path, { method: request.method, body: JSON.stringify(request.body) });
-        saved = true;
-        keySaved(provider, "chat_request", savedKeyResult(provider));
         setValue("");
         setSavedLocally(true);
       }
       await notifyProvided();
       returnFocusToComposer();
     } catch (error) {
-      if (!saved) keySaved(provider, "chat_request", keySaveFailure(error));
       setLocalError(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);

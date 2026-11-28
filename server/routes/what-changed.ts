@@ -10,7 +10,7 @@ import { formatChangePage, TEXT_CHANGES_MAX_SENTENCES } from "../../shared/text-
 import { decodeAttachmentAttribute } from "../../src/lib/composer-attachments.ts";
 import { keptOriginal, keptOriginalsDir } from "../attachment-originals.ts";
 import { boxUploadsDir } from "../bot-box/plan.ts";
-import { botFileSource, canonicalRoots, containedBy, PageBundleError, readContained } from "../pages/bundle.ts";
+import { botFileSource, canonicalRoots, containedBy, PageBundleError, readContained } from "../page-bundle.ts";
 import { compareInWorker, type WorkerComparison } from "../text-changes-worker.ts";
 import type { HelperToolContext } from "./helper-tools.ts";
 import { PASS } from "./table.ts";

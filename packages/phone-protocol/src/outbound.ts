@@ -3,7 +3,6 @@
 // without asking; at Full access they run unless the bot has a rule of its own.
 // A read-and-draft routine run never reaches them: the relay refuses every send
 // there. Shared by the harness (which enforces it) and the app.
-import { isConnectedAppsServer } from "./own-apps.ts";
 
 export type OutboundPolicy = {
   /** ask: every outbound call waits for a tap. allow: outbound calls go out without asking. */
@@ -58,24 +57,16 @@ export const KNOWN_READ_SLUGS: ReadonlySet<string> = new Set([
   "GOOGLECALENDAR_LIST_CALENDARS",
 ]);
 
-/** The action part of a tool name, as upper-case word tokens. Composio's
- * TOOLKIT_ACTION drops its toolkit; an MCP server's mcp__server__action
- * drops its server; a bare built-in like Bash stays as it is. */
+/** The action part of a tool name, as upper-case word tokens. An MCP server's
+ * mcp__server__action drops its server; a bare built-in like Bash stays as it is. */
 function actionTokens(name: string): string[] {
   let action = name;
   if (name.startsWith("mcp__")) {
-    const [, server = "", ...rest] = name.split("__");
+    const [, , ...rest] = name.split("__");
     action = rest.join("_");
-    if (isConnectedAppsServer(server)) return actionTokens(action);
   } else if (/^mcp_/i.test(name)) {
-    const flatConnected = /^mcp_(?:composio|own_apps)_(.+)$/i.exec(name);
-    if (flatConnected) return actionTokens(flatConnected[1]!);
     const flatMcp = /^mcp_([^_]+)_(.+)$/i.exec(name);
-    if (flatMcp) {
-      const [, server, rest] = flatMcp;
-      if (isConnectedAppsServer(server!)) return actionTokens(rest!);
-      action = rest!;
-    }
+    if (flatMcp) action = flatMcp[2]!;
   } else if (/^(?:[A-Z][A-Z0-9]*|_[A-Z0-9]+)_[A-Z0-9_]+$/.test(name)) {
     const start = name.startsWith("_") ? 1 : 0;
     action = name.slice(name.indexOf("_", start) + 1);
@@ -91,7 +82,7 @@ function actionTokens(name: string): string[] {
  * narrower than "not outbound": updates, deletes and other writes do not
  * become reads merely because they send nothing to another person. */
 export function isReadOnlyTool(name: string): boolean {
-  if (KNOWN_READ_SLUGS.has(name.replace(/^mcp(?:__|_)(?:composio|own_apps)(?:__|_)/, ""))) return true;
+  if (KNOWN_READ_SLUGS.has(name)) return true;
   const tokens = actionTokens(name);
   return tokens.length > 0 && READ_VERBS.has(tokens[0]);
 }

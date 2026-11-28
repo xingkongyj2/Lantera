@@ -189,9 +189,6 @@ export function computerPrompt(kind: ComputerPromptKind | null): string {
 
 export const CLOUD_HOME_PLACE = "the user's My Cloud, their always-on OpenMausBot in the cloud, not on their own computer";
 
-// The Cloud prompt names the synced folders; index.ts reads the registry through here.
-export { syncedFolders } from "./cloud-sync-store.ts";
-
 /** The AIs a Cloud's bots run on run on the Cloud itself: a sign-in or install anywhere else never reaches them. */
 export const CLOUD_ENGINES_HERE = " The AIs bots run on (Claude, Codex, Cursor and the rest) run here, on My Cloud, not on their computer or their cloud computer."
   + " If one needs installing or signing in, tell them to choose it in the model picker: its card does that here, with a sign-in link they open on any device."

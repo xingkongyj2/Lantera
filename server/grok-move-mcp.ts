@@ -6,7 +6,7 @@
 import { z } from "zod";
 
 import { GROK_EXPORT_FORMAT, GrokImportError, grokExportDocument, parseGrokExport, type GrokBot } from "../shared/grok-import.ts";
-import { productName } from "./brand.ts";
+const productName = () => "OpenMausBot";
 
 export const MOVE_MAX_DOCUMENTS = 100;
 export const MOVE_MAX_BYTES = 16 * 1024 * 1024;

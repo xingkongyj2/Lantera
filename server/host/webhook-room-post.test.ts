@@ -226,12 +226,12 @@ describe("postWebhookToRoom", () => {
 
 describe("createWebhookRoomPost", () => {
   const stored = () => (existsSync(ATTACHMENTS_DIR) ? readdirSync(ATTACHMENTS_DIR).filter((name) => !name.startsWith(".")) : []);
-  function host(cfg: Record<string, unknown>, fetchImpl: typeof fetch) {
+  function host() {
     rmSync(ATTACHMENTS_DIR, { recursive: true, force: true });
     mkdirSync(ATTACHMENTS_DIR, { recursive: true });
     __resetAttachmentAccountingForTests();
     const group = { id: "room-1", threadId: "room-1-thread", name: "Ops", dm: false, memberIds: ["maus-1"], section: "Build" } as unknown as GroupRecord;
-    const bot = { id: "maus-1", name: "Maus", color: "teal", section: "Build", voice: "voice-1" } as unknown as BotRecord;
+    const bot = { id: "maus-1", name: "Maus", color: "teal", section: "Build" } as unknown as BotRecord;
     const appended: Array<{ threadId: string; message: Record<string, unknown> }> = [];
     const store = {
       bot: (id: string) => (id === bot.id ? bot : undefined),
@@ -241,102 +241,28 @@ describe("createWebhookRoomPost", () => {
     } as unknown as Store;
     const { roomPost, roomMember } = createWebhookRoomPost({
       store,
-      cfg: cfg as never,
       roomTalks: (speaker, target): RoomTalksVerdict =>
         target.memberIds.includes(speaker.id) ? { ok: true } : { ok: false, problem: "not-member" },
     });
-    globalThis.fetch = fetchImpl;
     return { group, appended, roomPost: roomPost!, roomMember: roomMember! };
   }
-  const chatterbox = { tts: { provider: "chatterbox", baseUrl: "http://127.0.0.1:9", voice: "voice-1" } };
-  const mp3 = (async () => new Response(new Uint8Array([0xff, 0xf1, 0xa0]), { status: 200, headers: { "content-type": "audio/mpeg" } })) as typeof fetch;
   const image = { data: pngBytes.toString("base64"), mime: "image/png" };
-  const realFetch = globalThis.fetch;
-  const restore = () => { globalThis.fetch = realFetch; };
 
-  it("appends one bot-authored webhook line with the voice note and the image, both stored", async () => {
-    try {
-      const h = host(chatterbox, mp3);
-      const result = await h.roomPost({ ...trigger, groupId: "room-1" } as WebhookTrigger, { text: "Deploy done", voiceNote: "deploy done", images: [image] });
-      expect(result).toEqual({ posted: true, attachments: 2, threadId: "room-1-thread" });
-      expect(h.appended).toHaveLength(1);
-      expect(h.appended[0]).toMatchObject({
-        threadId: "room-1-thread",
-        message: { role: "bot", kind: "text", text: "Deploy done", from: { botId: "maus-1", name: "Maus", color: "teal" }, webhookPost: true,
-          attachments: [{ kind: "audio", mime: "audio/mpeg" }, { kind: "image", mime: "image/png" }] },
-      });
-      expect(stored()).toHaveLength(2);
-    } finally {
-      restore();
-    }
-  });
-
-  it("re-checks the room after synthesis and deletes every staged file when the room turned it down", async () => {
-    try {
-      const h = host(chatterbox, (async () => {
-        await new Promise<void>((resolve) => setTimeout(resolve, 30));
-        return new Response(new Uint8Array([0xff, 0xf1, 0xa0]), { status: 200, headers: { "content-type": "audio/mpeg" } });
-      }) as typeof fetch);
-      const delivery = h.roomPost({ ...trigger, groupId: "room-1" } as WebhookTrigger, { text: "Deploy done", voiceNote: "deploy done", images: [image] });
-      // The bot leaves the room while the voice note is still being synthesized.
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      h.group.memberIds = ["someone-else"];
-
-      await expect(delivery).rejects.toMatchObject({ status: 403, message: "@Maus is not a member of the room “Ops”. Add @Maus to the room, or point the webhook at a room it is in." });
-      expect(h.appended).toEqual([]);
-      expect(stored()).toEqual([]);
-    } finally {
-      restore();
-    }
-  });
-
-  it("receipts the actual thread when the room changes conversations during synthesis", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
-    try {
-      const h = host(chatterbox, (async () => {
-        await gate;
-        return mp3("http://fixture.invalid");
-      }) as typeof fetch);
-      const delivery = h.roomPost({ ...trigger, groupId: "room-1" } as WebhookTrigger, { text: "Deploy done", voiceNote: "deploy done" });
-      h.group.threadId = "room-1-new-thread";
-      release();
-      expect(await delivery).toEqual({ posted: true, attachments: 1, threadId: "room-1-new-thread" });
-      expect(h.appended).toHaveLength(1);
-      expect(h.appended[0]?.threadId).toBe("room-1-new-thread");
-    } finally {
-      release();
-      restore();
-    }
-  });
-
-  it("answers 409 with the owner's next step when no voice is set up, and stores nothing", async () => {
-    try {
-      const h = host({ tts: { provider: "chatterbox", voice: "voice-1" } }, mp3);
-      await expect(h.roomPost({ ...trigger, groupId: "room-1" } as WebhookTrigger, { text: "Deploy done", voiceNote: "deploy done", images: [image] }))
-        .rejects.toMatchObject({ status: 409, message: expect.stringMatching(/^The voice note could not be made: Add the address of your Chatterbox server/) });
-      expect(h.appended).toEqual([]);
-      expect(stored()).toEqual([]);
-    } finally {
-      restore();
-    }
-  });
-
-  it("never passes a voice provider's own 401 through as the webhook's", async () => {
-    try {
-      const h = host(chatterbox, (async () => new Response("bad key", { status: 401 })) as typeof fetch);
-      const failure = await h.roomPost({ ...trigger, groupId: "room-1" } as WebhookTrigger, { text: "Deploy done", voiceNote: "deploy done" })
-        .catch((error: { status?: number; message: string }) => error);
-      expect(failure).toMatchObject({ status: 502, message: expect.stringMatching(/^The voice note could not be made: /) });
-      expect(h.appended).toEqual([]);
-    } finally {
-      restore();
-    }
+  it("appends one bot-authored webhook line with the image stored", async () => {
+    const h = host();
+    const result = await h.roomPost({ ...trigger, groupId: "room-1" } as WebhookTrigger, { text: "Deploy done", images: [image] });
+    expect(result).toEqual({ posted: true, attachments: 1, threadId: "room-1-thread" });
+    expect(h.appended).toHaveLength(1);
+    expect(h.appended[0]).toMatchObject({
+      threadId: "room-1-thread",
+      message: { role: "bot", kind: "text", text: "Deploy done", from: { botId: "maus-1", name: "Maus", color: "teal" }, webhookPost: true,
+        attachments: [{ kind: "image", mime: "image/png" }] },
+    });
+    expect(stored()).toHaveLength(1);
   });
 
   it("names the room and the way out when the bot is not in it, and when the room is gone", () => {
-    const h = host(chatterbox, mp3);
-    restore();
+    const h = host();
     expect(h.roomMember("maus-1", "room-1")).toEqual({ ok: true });
     h.group.memberIds = ["someone-else"];
     expect(h.roomMember("maus-1", "room-1")).toEqual({ ok: false, status: 403,

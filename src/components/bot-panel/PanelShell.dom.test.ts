@@ -15,10 +15,6 @@ vi.mock("@/state/store", async (importOriginal) => {
     useStore: () => ({ state: { ...original.initialState, settingsOpen: fixture.settingsOpen, bots: fixture.bots }, dispatch: fixture.dispatch, flushBotPatches: () => Promise.resolve(null) }),
   };
 });
-vi.mock("@/state/team-people", async (importOriginal) => ({
-  ...await importOriginal<typeof import("@/state/team-people")>(),
-  useTeamPeople: () => fixture.team,
-}));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => false, readAdvancedMode: () => false, setAdvancedMode: vi.fn() }));
 vi.mock("../DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("../DesktopCapabilities")>(),
@@ -159,8 +155,8 @@ describe("named links into the bot panel", () => {
     expect(scrolled.mock.contexts).toContain(host.querySelector('[data-panel-card="approval"]'));
   });
 
-  it("lands usage, history, voice and visibility links on the Details tab, with no Advanced page", async () => {
-    for (const section of ["usage", "history", "voice", "visibility", "overview"] as const) {
+  it("lands usage and history links on the Details tab, with no Advanced page", async () => {
+    for (const section of ["usage", "history", "overview"] as const) {
       openBotSettings(fixture.dispatch, section);
       render(section);
       await settle();

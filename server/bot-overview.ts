@@ -54,7 +54,6 @@ export interface OverviewFacts {
     | "cwd"
     | "autoApprove"
     | "approvalMode"
-    | "composio"
     | "connectorTools"
     | "browser"
     | "chiefOfStaff"
@@ -197,8 +196,8 @@ export async function connectedAppsFacts(
   return { configured, authoritative, services };
 }
 
-function couldUseApps(facts: OverviewFacts): boolean {
-  return facts.bot.composio !== false && facts.connectedApps.configured && Boolean(facts.engine?.composioMcp);
+function couldUseApps(_facts: OverviewFacts): boolean {
+  return false;
 }
 
 export function grantsSummary(connectorTools: BotRecord["connectorTools"]): BotOverviewGrant[] | undefined {

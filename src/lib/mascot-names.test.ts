@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { BOT_BODY_IDS } from "../../shared/bot-body";
+import { BOT_BODY_IDS, isTuanziBody } from "../../shared/bot-body";
 import { en, locales } from "@/locales";
 import { setLocale } from "./i18n";
 import { MAUS_COLOR_NAMES, PICKABLE_STATES } from "./mascot";
@@ -12,7 +12,7 @@ afterEach(() => {
 
 describe("mascot names", () => {
   const keys = [
-    ...BOT_BODY_IDS.map((id) => `mascot.body.${id}`),
+    ...BOT_BODY_IDS.filter((id) => !isTuanziBody(id)).map((id) => `mascot.body.${id}`),
     ...MAUS_COLOR_NAMES.map((color) => `mascot.color.${color}`),
     ...PICKABLE_STATES.map((state) => `mascot.expression.${state}`),
   ];
@@ -21,6 +21,9 @@ describe("mascot names", () => {
     for (const key of keys) {
       expect(Object.hasOwn(en, key), key).toBe(true);
       expect(Object.hasOwn(locales["pt-br"]!, key), key).toBe(true);
+    }
+    for (const id of BOT_BODY_IDS.filter(isTuanziBody)) {
+      expect(bodyName(id).length, id).toBeGreaterThan(0);
     }
   });
 

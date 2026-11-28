@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { appFrame, createExecutors, shellQuote } from "./executors.ts";
+import { createExecutors, shellQuote } from "./executors.ts";
 import { draftWorkflow } from "../../shared/skill-burger/draft.ts";
 import type { RunMessage } from "../../shared/skill-burger/layers.ts";
 import { startRun } from "./runner.ts";
@@ -12,14 +12,6 @@ const folder = () => mkdtempSync(join(tmpdir(), "burger-exec-"));
 const signal = () => new AbortController().signal;
 
 describe("where a Skill Burger's steps run", () => {
-  it("sends an app action through the one multi-execute tool, and a plain app tool by its own name", () => {
-    expect(appFrame("GMAIL_SEND_EMAIL", { to: "a" }, "acct-1", 7).frame).toEqual({
-      jsonrpc: "2.0", id: 7, method: "tools/call",
-      params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: "GMAIL_SEND_EMAIL", arguments: { to: "a" }, account: "acct-1" }] } },
-    });
-    expect(appFrame("gmail.search_emails", { query: "invoice" }, undefined, 8).slug).toMatch(/^GMAIL_/);
-  });
-
   it("opens a page with the browser's own open tool", async () => {
     const sent: unknown[] = [];
     const exec = createExecutors({ botId: "b", cwd: folder(), internal: async (kind, path, body) => { sent.push([kind, path, body]); return { ok: true, body: { result: { content: [{ type: "text", text: "Opened example.com" }] } } }; } });

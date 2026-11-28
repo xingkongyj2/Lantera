@@ -6,8 +6,8 @@ import type { BotRecord, TaskRecord } from "./store.ts";
 
 export const BOT_SAFETY_FIELDS = [
   "approvalMode", "autoApprove", "alwaysAllow", "approvalGrant", "toolScope", "toolsOff", "connectorTools", "connectorScopes",
-  "outbound", "composio", "computer", "cloudBackend", "browser", "browserProfile", "mcpServers", "phoneApps", "cwd",
-  "chiefOfStaff", "managedSections", "reportsTo", "visibility", "access", "onlyPeopleAdded", "createdBy", "hidden",
+  "outbound", "computer", "cloudBackend", "browser", "browserProfile", "mcpServers", "phoneApps", "cwd",
+  "chiefOfStaff", "managedSections", "hidden",
 ] as const satisfies readonly (keyof BotRecord)[];
 
 export const THREAD_SAFETY_FIELDS = [

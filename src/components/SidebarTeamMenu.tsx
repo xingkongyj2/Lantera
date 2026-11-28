@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, CheckCheck, Loader2, Pause, Play, Share2, SlidersHorizontal, SquarePen, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, CheckCheck, Loader2, Pause, Play, Share2, SquarePen, Trash2, Users } from "lucide-react";
 import { isPausedHere, setPaused } from "@/lib/bot-pause";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { cn } from "@/lib/cn";
 import { departmentUnread, markDepartmentRead } from "@/lib/folder-read";
 import { t } from "@/lib/i18n";
@@ -12,7 +11,6 @@ function Label({ children }: { children: string }) {
   return <span className="min-w-0 truncate">{children}</span>;
 }
 
-/** Reads every conversation of the department's bots and its group chats; shown only while something there is unread. */
 function MarkDepartmentRead({ name, className, onDone }: { name: string; className: string; onDone: () => void }) {
   const { state, dispatch } = useStore();
   const [reading, setReading] = useState(false);
@@ -34,11 +32,9 @@ function MarkDepartmentRead({ name, className, onDone }: { name: string; classNa
   </button>;
 }
 
-/** Pause or resume every bot in the department: only the owner or an admin. */
 function PauseDepartment({ name, className, onDone }: { name: string; className: string; onDone: () => void }) {
   const { state, dispatch } = useStore();
   const [saving, setSaving] = useState(false);
-  if (useOwnerOrAdmin() !== true) return null;
   const paused = isPausedHere(state.config, "department", name);
   const toggle = async () => {
     setSaving(true);
@@ -56,19 +52,13 @@ function PauseDepartment({ name, className, onDone }: { name: string; className:
   </button>;
 }
 
-/** A department's menu, from its line's ⋯ or a right-click on its name. */
-export function TeamMenuItems({ onAddBots, onRename, onShare, onDelete, onSetForAll, onMoveUp, onMoveDown, department, onRead }: {
-  /** The department this menu is for: with it, the menu offers Mark all as read. */
+export function TeamMenuItems({ onAddBots, onRename, onShare, onDelete, onMoveUp, onMoveDown, department, onRead }: {
   department?: string;
   onRead?: () => void;
   onAddBots: () => void;
   onRename: () => void;
-  /** Absent for a department this computer's server does not have (the one list's place department, which only the app
-   * keeps): sharing it would name a department the server lacks. */
   onShare?: () => void;
   onDelete: () => void;
-  onSetForAll?: () => void;
-  /** Only on the phone layout, which has no Alt+Up/Down and where a touch drag of a heading can't be relied on. */
   onMoveUp?: () => void;
   onMoveDown?: () => void;
 }) {
@@ -77,7 +67,6 @@ export function TeamMenuItems({ onAddBots, onRename, onShare, onDelete, onSetFor
     <>
       <button type="button" role="menuitem" autoFocus className={item} onClick={onAddBots}><Users size={16} /><Label>{t("team.addBots")}</Label></button>
       <button type="button" role="menuitem" className={item} onClick={onRename}><SquarePen size={16} /><Label>{t("team.rename")}</Label></button>
-      {onSetForAll && <button type="button" role="menuitem" data-team-settings className={item} onClick={onSetForAll}><SlidersHorizontal size={16} /><Label>{t("teamSettings.menu")}</Label></button>}
       {department !== undefined && <PauseDepartment name={department} className={cn(item, "disabled:opacity-60")} onDone={onRead ?? (() => {})} />}
       {department !== undefined && <MarkDepartmentRead name={department} className={cn(item, "disabled:opacity-60")} onDone={onRead ?? (() => {})} />}
       {onShare && <button type="button" role="menuitem" className={item} onClick={onShare}><Share2 size={16} /><Label>{t("team.shareDepartment")}</Label></button>}

@@ -109,14 +109,5 @@ describe("a config frame", () => {
     const { routinesUnreadable: _unreadable, ...readable } = place;
     await configFrame({ ...settings, ...readable });
     expect(seen.config?.routinesUnreadable).toBeUndefined();
-    expect(seen.config?.botLimit).toBe(3);
-  });
-
-  it("drops the Starter turns once a frame no longer carries them, as GET would", async () => {
-    flushSync(() => dispatch({ type: "configStatus", config: { ...settings, ...place } as unknown as ConfigStatus }));
-    const { planTurns: _planTurns, ...offStarter } = place;
-    await configFrame({ ...settings, ...offStarter, cloudStarter: false });
-    expect(seen.config?.planTurns).toBeUndefined();
-    expect(seen.config?.cloudStarter).toBe(false);
   });
 });

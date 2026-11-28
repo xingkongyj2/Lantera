@@ -4,8 +4,10 @@
 // - Anyone else uses their own keys, in this order: ElevenLabs (realtime; the computer gets single-use tokens minted
 //   here, POST {api}/single-use-token/realtime_scribe, 15 minutes for one connection), Groq, then OpenAI (their
 //   transcription APIs are called from this server on audio the computer sends back), then Whisper on the computer.
-import { voiceCredential } from "../included-services.ts";
 import type { SpeechGrant } from "./engine.ts";
+
+const ELEVENLABS_API = "https://api.elevenlabs.io/v1";
+const elevenLabsProviderApi = (env: NodeJS.ProcessEnv = process.env): string => (env.OMB_ELEVENLABS_API_BASE?.trim() || ELEVENLABS_API).replace(/\/+$/, "");
 
 /** An included (relay) token is spent in blocks: the bot reconnects with a fresh token every so often, which the relay meters. */
 export const RELAY_ROTATE_MS = 10 * 60_000;
@@ -32,13 +34,10 @@ export class SpeechRefusal extends Error {}
 
 export function speechSource(keys: SpeechKeys, options: { local?: boolean } = {}, fetchImpl: typeof fetch = fetch, env: NodeJS.ProcessEnv = process.env): SpeechSource {
   if (options.local) return { kind: "whisper" };
-  const included = voiceCredential(undefined, env);
-  if (included?.included) return { kind: "relay", grant: (signal) => mint(included.api, included.token, true, fetchImpl, signal) };
   const own = (value: string | undefined) => value?.trim() || undefined;
   const eleven = own(keys.tts?.key);
   if (eleven) {
-    const credential = voiceCredential(eleven, env)!;
-    return { kind: "eleven", grant: (signal) => mint(credential.api, credential.token, false, fetchImpl, signal) };
+    return { kind: "eleven", grant: (signal) => mint(elevenLabsProviderApi(env), eleven, false, fetchImpl, signal) };
   }
   const groq = own(keys.groq?.key);
   if (groq) return { kind: "chunks", provider: "groq", transcribe: (audio, signal) => transcribe(own(keys.groq?.url) ?? GROQ_API, groq, GROQ_MODEL, "Groq", audio, fetchImpl, signal) };

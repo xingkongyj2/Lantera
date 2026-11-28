@@ -6,7 +6,6 @@
 import type { ServerResponse } from "node:http";
 import { z } from "zod";
 import type { json as sendJson } from "../harness/http.ts";
-import type { ServiceCredential } from "../included-services.ts";
 import { costLine, createResearchClient, RESEARCH_ID, RESEARCH_SEARCH_MAX, type ResearchClient } from "../research.ts";
 import {
   createXClient,
@@ -16,6 +15,7 @@ import {
   parsePostRef,
   X_MESSAGES,
   XResearchError,
+  type ServiceCredential,
   type XResearchClient,
   type XResearchErrorCode,
 } from "../x-research.ts";

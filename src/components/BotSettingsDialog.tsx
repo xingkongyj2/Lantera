@@ -4,8 +4,7 @@ import { ChevronDown, Search, X } from "lucide-react";
 import { type Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { useCaptionChrome } from "./DesktopCapabilities";
-import { BOT_SECTIONS, appSearchPhase, searchEmptyText, sectionLabel, sectionMatches } from "./bot-settings/sections";
-import { useBotApps } from "./bot-settings/useBotApps";
+import { BOT_SECTIONS, searchEmptyText, sectionLabel, sectionMatches } from "./bot-settings/sections";
 import { useBotSettingsDerived } from "./bot-settings/useBotSettingsDerived";
 import { OverviewSection } from "./bot-settings/OverviewSection";
 import { IdentitySection } from "./bot-settings/IdentitySection";
@@ -18,18 +17,14 @@ import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { AccessSection } from "./bot-settings/AccessSection";
 import { ModelSection } from "./bot-settings/ModelSection";
 import { PermissionsSection } from "./bot-settings/PermissionsSection";
-import { VoiceSection } from "./bot-settings/VoiceSection";
 import { HistorySection } from "./bot-settings/HistorySection";
 import { UsageSection } from "./bot-settings/UsageSection";
-import { VisibilitySection } from "./bot-settings/VisibilitySection";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { BotPanel } from "./bot-panel/PanelShell";
 import { LibraryTab } from "./bot-panel/LibraryTab";
 import { BOT_PANEL_ID, sidePanelCls, useSidePanelLeave } from "./bot-panel/side-panel";
 import { HistoryRollbackDialog, useBotHistory, useBotOverview } from "./bot-settings/useBotOverview";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import { ShareBotButton, useTeamName } from "./bot-access/ShareBotButton";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 /** The avatar moves with every turn of the bot, so only this section follows its motion. */
@@ -55,15 +50,8 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const simpleView = !advanced;
   const linkedSection = !collapsed && !state.botSettingsExpandRemembered ? section : null;
   const slackUrl = useSlackManagementUrl(bot.id);
-  const ownerOrAdmin = useOwnerOrAdmin();
-  const teamName = useTeamName();
-  const sections = BOT_SECTIONS
-    .filter((entry) => entry.id !== "slack" || slackUrl !== null)
-    .filter((entry) => entry.id !== "visibility" || (!window.ogb && ownerOrAdmin === true && !teamName));
-  // Connected apps load only once the person searches; their names find the Access section.
-  const searchApps = useBotApps(bot, q !== "");
-  const appNames = searchApps.apps.flatMap((app) => [app.label, app.slug]);
-  const visibleSections = sections.filter((entry) => sectionMatches(entry, q, appNames));
+  const sections = BOT_SECTIONS.filter((entry) => entry.id !== "slack" || slackUrl !== null);
+  const visibleSections = sections.filter((entry) => sectionMatches(entry, q));
 
   const { overview, overviewError, prompt, promptError } = useBotOverview(bot, {
     overview: section === "overview" && !simpleView,
@@ -146,10 +134,6 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         return <ModelSection bot={bot} />;
       case "permissions":
         return <PermissionsSection bot={bot} derived={derived} />;
-      case "voice":
-        return <VoiceSection bot={bot} derived={derived} />;
-      case "visibility":
-        return <VisibilitySection bot={bot} />;
       case "history":
         return history.rows === null && history.error ? (
           <div className="rounded-xl bg-card p-4 text-[13px] text-ink-secondary">{t("botSettings.historyFailed")}</div>
@@ -192,7 +176,6 @@ export function BotSettingsDialog({ bot, overlay = false }: {
             {bot.name}
           </span>
           <span className="flex shrink-0 items-center gap-1">
-            <ShareBotButton bot={bot} className="rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink" />
             <button
               type="button"
               onClick={() => dispatch({ type: "toggleSettings", open: false })}
@@ -227,13 +210,13 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {visibleSections.length === 0 && (
             <div className="px-4 py-4 text-[13px] leading-relaxed text-ink-secondary">
-              {searchEmptyText(query.trim(), appSearchPhase(searchApps))}
+              {searchEmptyText(query.trim())}
             </div>
           )}
           {sections.map((entry) => {
             const { id, icon: Icon } = entry;
             const label = sectionLabel(entry);
-            const matched = sectionMatches(entry, q, appNames);
+            const matched = sectionMatches(entry, q);
             if (!matched && id !== "memory") return null;
             const open = !collapsed && section === id;
             return (

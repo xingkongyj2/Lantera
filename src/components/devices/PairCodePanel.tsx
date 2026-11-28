@@ -4,14 +4,11 @@ import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { readMembership } from "@/lib/membership";
 import type { SessionState } from "@/lib/session";
 import { readSharedSessionState } from "@/lib/shared-session";
 import { api } from "@/state/api";
-import { useStoreSelector } from "@/state/store-select";
 import { canPairDevices, computerLink, pairingBlockedReason, phoneSecretNote, sameWifiOnlyLink, type PairingOffer } from "../ServerPairingCard";
 import { Select } from "../Select";
-import { TeamPhoneCard } from "../TeamPhoneCard";
 import { PhoneCodeCard, TypedCode, Waiting } from "./CodeCard";
 
 /** One copyable line to run on a new server: the sign-in a tunnel needs, then the server, in one go. */
@@ -67,36 +64,24 @@ function TypeInstead({ address, code, expiresAt }: { address: string; code: stri
   );
 }
 
-/** Who is asking here and whether this place makes pairing codes at all (an organization's Admin may sign people in
- * instead); null while unread. */
 export function usePairAccess(): { session: SessionState | null; pairingCodes: boolean | null } {
   const [session, setSession] = useState<SessionState | null>(null);
-  const [pairingCodes, setPairingCodes] = useState<boolean | null>(null);
   useEffect(() => {
     let alive = true;
     void readSharedSessionState().then((state) => {
-      if (!alive) return;
-      setSession(state);
-      if (canPairDevices(state)) void api("/api/config").then((body) => { if (alive) setPairingCodes(readMembership(body).pairingCodes); }).catch(() => { if (alive) setPairingCodes(false); });
+      if (alive) setSession(state);
     });
     return () => { alive = false; };
   }, []);
-  return { session, pairingCodes };
+  return { session, pairingCodes: session ? canPairDevices(session) : null };
 }
 
 /** What a device paired with a code may do here: everything, or chat and approvals only. */
 type Scope = "admin" | "client";
 
-/**
- * A pairing code for another device: only the owner or an admin may make one, never a chat-only session, a team member
- * or a place whose organization turned remote access off. It watches the signed-in devices until one more appears, and
- * cancels a code still unused when it closes or a new one replaces it. `advanced` offers a chat-only code (never on a
- * Cloud, where every device is its owner's).
- */
-export function PairCodePanel({ kind, address, onConnected, cloudHome = false, advanced = false }: {
-  kind: "phone" | "computer"; address: string | null; onConnected: () => void; cloudHome?: boolean; advanced?: boolean;
+export function PairCodePanel({ kind, address, onConnected, advanced = false }: {
+  kind: "phone" | "computer"; address: string | null; onConnected: () => void; advanced?: boolean;
 }) {
-  const config = useStoreSelector((state) => state.config);
   const { session, pairingCodes } = usePairAccess();
   const [scope, setScope] = useState<Scope>("admin");
   const [offer, setOffer] = useState<PairingOffer | null>(null);
@@ -105,9 +90,8 @@ export function PairCodePanel({ kind, address, onConnected, cloudHome = false, a
   const [now, setNow] = useState(() => Date.now());
   const known = useRef<Set<string> | null>(null);
   const open = useRef<PairingOffer | null>(null);
-  const policyBlocked = config?.managedPolicy?.remoteAccess === false ? t("policy.remoteBlocked", { organization: config.managedPolicy.organizationName }) : null;
-  const allowed = canPairDevices(session) && pairingCodes === true && !policyBlocked && !(session?.kind === "session" && session.team);
-  const chooseScope = advanced && !cloudHome && kind === "phone";
+  const allowed = canPairDevices(session) && pairingCodes === true;
+  const chooseScope = advanced && kind === "phone";
 
   const create = useCallback(async (asked: Scope = "admin") => {
     setError(null);
@@ -162,13 +146,9 @@ export function PairCodePanel({ kind, address, onConnected, cloudHome = false, a
   const link = offer ? (kind === "computer" ? computerLink(offer, address) : offer.url ? { link: offer.url, address: "" } : null) : null;
   const { state: copied, copy } = useCopyFeedback(link?.link ?? "");
 
-  if (session?.kind === "session" && session.team && config?.team?.name) {
-    return <TeamPhoneCard team={config.team.name} blocked={config.managedPolicy?.remoteAccess === false ? t("policy.teamRemoteBlocked", { organization: config.managedPolicy.organizationName }) : null} />;
-  }
   if (session && !canPairDevices(session)) {
     return <p data-pair-blocked="" className="text-[13px] leading-[18px] text-ink-secondary">{t(pairingBlockedReason(session) === "chat-only" ? "remote.serverPairing.chatOnlyShort" : "devicesPage.addFlow.adminOnly")}</p>;
   }
-  if (policyBlocked) return <p data-pair-blocked="" className="text-[13px] leading-[18px] text-ink-secondary">{policyBlocked}</p>;
   if (pairingCodes === false) return <p data-pair-blocked="" className="text-[13px] leading-[18px] text-ink-secondary">{t("remote.serverPairing.portalShort")}</p>;
   if (error) return <p role="alert" className="text-[13px] leading-[18px] text-danger">{error}</p>;
   if (!offer) return <p className="flex items-center gap-2 text-[13px] leading-[18px] text-ink-secondary"><Loader2 size={14} aria-hidden="true" className="motion-safe:animate-spin" />{t("remote.serverPairing.creating")}</p>;
@@ -189,7 +169,7 @@ export function PairCodePanel({ kind, address, onConnected, cloudHome = false, a
         <option value="admin">{t("remote.serverPairing.scope.admin")}</option>
         <option value="client">{t("remote.serverPairing.scope.client")}</option>
       </Select>}
-      <p className="text-[12px] leading-4 text-ink-secondary">{t(cloudHome ? "phone.pair.cloudPersonal" : "remote.serverPairing.subtitle", { app: productName() })}</p>
+      <p className="text-[12px] leading-4 text-ink-secondary">{t("remote.serverPairing.subtitle", { app: productName() })}</p>
       {secretNote && <p data-pair-no-phone-secrets="" className="text-[12px] leading-4 text-ink-secondary">{secretNote}</p>}
       {sameWifiOnlyLink(offer.url) && <p data-pair-same-wifi="" className="text-[12px] leading-4 text-ink-secondary">{t("remote.serverPairing.sameWifiOnly", { app: productName() })}</p>}
     </>;

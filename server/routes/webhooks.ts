@@ -2,11 +2,12 @@
 // exposes the rest of the control surface. Only the list is a client route; the rest, the address included, needs admin.
 import { randomUUID } from "node:crypto";
 
-import { webhookVisible } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { webhookCredential } from "../webhook-ingress.ts";
 import type { WebhookManager } from "../webhooks.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
+
+const webhookVisible = (_webhook: unknown, _seen: unknown): boolean => true;
 
 export interface WebhookRouteDeps {
   webhooks: WebhookManager;

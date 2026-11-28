@@ -2,8 +2,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { memberAudience } from "./audience.ts";
-import { memberBot, VisibleSet } from "./bot-visibility.ts";
 
 let home: string | undefined;
 
@@ -46,23 +44,5 @@ describe("archived threads and bot.unread", () => {
     reloaded.patchTask(bot.id, hidden.threadId, { archivedAt: undefined });
     expect(reloaded.bot(bot.id)!.unread).toBe(true);
     expect(reloaded.bot(bot.id)!.threadId).toBe(open);
-  });
-
-  it("excludes archived threads when narrowing Team Cloud shownConversations unread state", () => {
-    const bot = {
-      id: "b1",
-      threadId: "t-open",
-      unread: true,
-      tasks: [
-        { threadId: "t-private", title: "Alice private", createdAt: 1, unread: true },
-        { threadId: "t-archived", title: "Team archived", createdAt: 2, unread: true, archivedAt: 500 },
-        { threadId: "t-open", title: "Team open", createdAt: 3, unread: false },
-      ],
-    };
-    const visible = new VisibleSet([bot], [], { kind: "member", email: "bob@example.com" }, undefined, {
-      person: "bob",
-      of: (threadId) => (threadId === "t-private" ? memberAudience("alice") : "team"),
-    });
-    expect(memberBot(bot, visible).unread).toBe(false);
   });
 });

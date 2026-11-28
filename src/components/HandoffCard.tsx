@@ -13,7 +13,7 @@ import { ASK_DARK_PRIMARY, ASK_QUIET_BUTTON, ASK_SECONDARY_BUTTON, AskCard, AskE
 import { ELEVATED_CARD } from "./elevated";
 import { CookieImportDialog } from "./browser/cookie-import";
 import { HandoffPreview } from "./HandoffPreview";
-import { HandoffSuggestion, useSignInImport, useSuggestedApp } from "./HandoffSuggestion";
+import { useSignInImport } from "./HandoffSuggestion";
 
 export const placeIcon = (place: Surface) => place === "browser" ? <Globe /> : <Monitor />;
 
@@ -53,7 +53,6 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
   const card = message.signIn!;
   const newest = useStoreSelector((state) => newestWaitingHandoff(state.bots.find((bot) => bot.id === botId)?.messages ?? []));
   const end = handoffEnd(card);
-  const suggested = useSuggestedApp(card.need === "sign_in" && !end ? card.site : "", botId);
   const [pending, setPending] = useState<"done" | "cancel" | null>(null);
   const [noting, setNoting] = useState(false);
   const [note, setNote] = useState("");
@@ -159,9 +158,6 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
         <CookieImportDialog open={importing} botId={botId} botName={botName} threadId={importFor.threadId} site={importFor.site}
           onClose={() => setImporting(false)}
           onImported={(imported) => void answerSignIn(ref, "done", `imported the person's sign-in for ${imported.site} from their own ${imported.browser}`).catch(() => undefined)} />
-      )}
-      {suggested && (
-        <HandoffSuggestion app={suggested.card} status={suggested.status} request={ref} botName={botName} />
       )}
     </>
   );

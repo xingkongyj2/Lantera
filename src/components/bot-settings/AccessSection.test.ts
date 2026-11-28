@@ -13,18 +13,12 @@ const fixture = vi.hoisted(() => ({
   config: null as unknown,
   instances: [] as unknown[],
   capabilities: { host: { homeDir: undefined } as { homeDir: undefined; platform?: string }, localComputer: { available: false, reasonCode: "unsupported" } },
-  apps: { phase: "loading", apps: [], connectedSlugs: [] } as import("./useBotApps").BotApps,
 }));
 vi.mock("@/state/store-select", async (importOriginal) => (await import("@/testing/plain-store-select")).plainStoreSelect(await importOriginal()));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, config: fixture.config ?? original.initialState.config, instances: fixture.instances as typeof original.initialState.instances }, dispatch: fixture.dispatch }) };
 });
-// The connected-apps list (Composio accounts plus the native Email connection) is seeded per test.
-vi.mock("./useBotApps", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./useBotApps")>(),
-  useBotApps: () => fixture.apps,
-}));
 vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/mcp-servers")>(),
   useMcpServers: () => ({ servers: fixture.servers, error: fixture.mcpError, refresh: vi.fn() }),
@@ -47,7 +41,6 @@ beforeEach(() => {
   fixture.instances = [];
   fixture.capabilities.host = { homeDir: undefined };
   fixture.capabilities.localComputer = { available: false, reasonCode: "unsupported" };
-  fixture.apps = { phase: "loading", apps: [], connectedSlugs: [] };
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -334,18 +327,6 @@ describe("Research (treg) card", () => {
     expect(html).not.toContain("Open AI › Other services");
   });
 
-  it("is on by default with a Cloud plan, and turns off for one bot with one patch", () => {
-    fixture.config = { xResearch: { included: true } } as Partial<ConfigStatus>;
-    expect(render(makeBot())).toContain("Included with your MausBot Cloud plan");
-    const { card, derived } = capture(makeBot());
-    const toggle = card.find((node) => node.props["aria-label"] === "Let this bot use research")!;
-    (toggle.props.onClick as () => void)();
-    expect(derived.patch).toHaveBeenCalledWith({ xResearch: false });
-    const off = render(makeBot({ xResearch: false }));
-    expect(off).toMatch(new RegExp(`${SWITCH}[^>]*aria-checked="false"`));
-    expect(off).toContain("Off for this bot.");
-  });
-
   it("is not offered while a new bot or the New bot defaults are being drafted", async () => {
     fixture.config = { xResearch: { included: true } } as Partial<ConfigStatus>;
     const { BotEditorContext } = await import("./BotEditorContext");
@@ -406,23 +387,6 @@ describe("AccessSection Record browser steps", () => {
     fixture.config = { browserEngine: { myChrome: true }, browserProfiles: [{ id: "mine", browser: "chrome" }] } as unknown as Partial<ConfigStatus>;
     expect(render(makeBot({ recordBrowserSteps: true, browserProfile: "mine" }), browserOn())).toContain("This bot uses your own Chrome, so the screenshots show your Chrome.");
     expect(render(makeBot({ recordBrowserSteps: true }), browserOn())).not.toContain("your own Chrome");
-  });
-});
-
-describe("AccessSection per-app scopes", () => {
-  const app = (slug: string, label: string) => ({ slug, label, blurb: "", card: { logo: null, domain: null, label }, scope: "write" as const });
-
-  it("lists Email by name next to the Composio apps once the server reports a mailbox connected", () => {
-    fixture.apps = { phase: "ready", connectedSlugs: ["email", "gmail"], apps: [app("email", "Email"), app("gmail", "Gmail")] };
-    const html = render(makeBot({ connectorScopes: { apps: { gmail: "write" } } }));
-    expect(html).toContain('aria-label="email access"');
-    expect(html).toMatch(/<span class="min-w-0 text-\[13px\] text-ink">Email</);
-    expect(html).not.toContain("not connected");
-  });
-
-  it("shows no scope rows until the account list is known", () => {
-    const html = render(makeBot({ connectorScopes: { apps: { gmail: "write" } } }));
-    expect(html).not.toContain("Limit this bot to specific apps");
   });
 });
 

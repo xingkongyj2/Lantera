@@ -7,8 +7,6 @@ import { BotBox, BoxRunner, BOX_EGRESS_PORT } from "./box.ts";
 import { visibleInBox } from "./plan.ts";
 import { CACHE_TAG, CACHE_TAG_FILE, TOOL_CACHES, ensureToolCacheRoot, hasCacheTag, toolCacheEnvironment, toolCacheRoot, toolCachesOn } from "./tool-caches.ts";
 import { engineInstallRoots } from "../engine-roots.ts";
-import { memberAudience } from "../audience.ts";
-import { audienceHome } from "../engine-homes/layout.ts";
 
 const bridge = { socat: "/usr/bin/socat", bridgeScript: "/app/dist-server/bot-box/box-bridge.js", node: "/usr/local/bin/node" };
 const dataDir = "/data/.openmausbot", home = "/data";
@@ -50,14 +48,11 @@ describe("a box's environment", () => {
     expect(asked).toEqual([]);
   });
 
-  it("the bubblewrap arguments are the same with the switch on or off: no mount is added, a personal or a Team HOME", () => {
-    const member = audienceHome(dataDir, memberAudience("ana@example.com"));
-    for (const request of [turn, { ...turn, home: member, env: { ...turn.env, HOME: member } }]) {
-      const on = runner(true).wrap(request), off = runner(false).wrap(request);
-      expect(on.env.npm_config_cache).toBeDefined();
-      expect(on.args).toEqual(off.args);
-      expect(on.plan).toEqual(off.plan);
-    }
+  it("the bubblewrap arguments are the same with the switch on or off: no mount is added", () => {
+    const on = runner(true).wrap(turn), off = runner(false).wrap(turn);
+    expect(on.env.npm_config_cache).toBeDefined();
+    expect(on.args).toEqual(off.args);
+    expect(on.plan).toEqual(off.plan);
   });
 
   it("on, a HOME whose cache folder the server did not make keeps every tool's own place; each folder is asked once", () => {
@@ -140,17 +135,6 @@ describe.skipIf(process.platform === "win32")("what the box can reach", () => {
     for (const name of cacheNames) expect(visibleInBox(wrapped.plan, wrapped.env[name]!), name).toBe("rw");
     expect(visibleInBox(wrapped.plan, join(dataDir, "cache"))).toBe("none");
     expect(visibleInBox(wrapped.plan, join(dataDir, "cache", "node-compile"))).toBe("none");
-  });
-
-  it("a Team Cloud: each audience's box has its own cache folder in its engine home, and no other audience's", () => {
-    const member = audienceHome(dataDir, memberAudience("ana@example.com"));
-    const other = audienceHome(dataDir, memberAudience("ben@example.com"));
-    expect(member).not.toBe(other);
-    const wrapped = runner(true).wrap({ ...turn, home: member, env: { ...turn.env, HOME: member } });
-    expect(wrapped.env.npm_config_cache).toBe(join(member, "cache", "npm"));
-    for (const name of cacheNames) expect(visibleInBox(wrapped.plan, wrapped.env[name]!), name).toBe("rw");
-    expect(visibleInBox(wrapped.plan, join(other, "cache"))).toBe("none");
-    expect(visibleInBox(wrapped.plan, "/data/cache")).toBe("none");
   });
 });
 

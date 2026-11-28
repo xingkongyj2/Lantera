@@ -74,7 +74,7 @@ export function ThreadSwitcherPill({ bot, tabs, head, label, panelOpen, onToggle
   const [fade, setFade] = useState<string | undefined>();
   const active = openTabId(bot);
   const current = tabs.find((tab) => tab.threadId === active);
-  const canWrite = bot.yourAccess !== "view";
+  const canWrite = true;
 
   const close = (refocus: boolean) => {
     setOpen(false);

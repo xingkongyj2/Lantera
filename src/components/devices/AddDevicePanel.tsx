@@ -204,7 +204,7 @@ export function AddDevicePanel(props: AddDeviceProps) {
       {kind && (
         <div data-add-card="" className={CARD}>
           {joined ? <Connected device={joined} onDone={(id) => onBack(id)} /> : <>
-            {kind === "phone" && (phoneSteps ?? <PairCodePanel kind="phone" address={null} onConnected={onConnected} cloudHome={cloud} advanced={props.advanced} />)}
+            {kind === "phone" && (phoneSteps ?? <PairCodePanel kind="phone" address={null} onConnected={onConnected} advanced={props.advanced} />)}
             {kind === "computer" && (cloud
               ? <p className={BODY}>{t("devicesPage.addFlow.computerCloud", { app: productName() })}</p>
               : <Steps>

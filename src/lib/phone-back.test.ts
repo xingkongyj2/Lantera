@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { phoneBackStep, phoneBackSteps, type PhoneBackPlace } from "./phone-back";
 
-const CHAT: PhoneBackPlace = { calendar: false, drawerOpen: false, panelOpen: false, preview: false, appsPage: false, drawerSteps: 0 };
+const CHAT: PhoneBackPlace = { calendar: false, drawerOpen: false, panelOpen: false, preview: false, drawerSteps: 0 };
 
 describe("the phone's back button", () => {
   it("has nothing to step back from on the first chat, so back leaves the app", () => {
@@ -13,13 +13,6 @@ describe("the phone's back button", () => {
     expect(phoneBackSteps(calendar)).toBe(2);
     expect(phoneBackStep(calendar)).toBe("calendar");
     expect(phoneBackStep({ ...calendar, calendar: false })).toBe("drawer");
-  });
-
-  it("closes the apps page reached from the list as the list comes back", () => {
-    const apps = { ...CHAT, appsPage: true, drawerSteps: 1 };
-    expect(phoneBackSteps(apps)).toBe(1);
-    expect(phoneBackStep(apps)).toBe("apps-page");
-    expect(phoneBackStep({ ...apps, drawerOpen: true }), "the list open over it closes first").toBe("drawer");
   });
 
   it("closes the open list before a side panel, and a side panel before going back to the list", () => {

@@ -11,7 +11,6 @@ import { addPointedChip, forgetPointedChips, setPointedNote, takePointedChips, u
 import { setWebPanels } from "@/lib/web-panel-preferences";
 import { MAX_WEB_PANELS } from "@/lib/web-panels";
 import type { AppPayload } from "../../../shared/app";
-import type { PublishedPageCard } from "../../../shared/published-page";
 import { botHtmlDocument } from "../../../shared/app-frame/document";
 import { marksMessage, POINT_LIMITS, POINTED_METHOD } from "../../../shared/app-frame/point";
 import { createAppPool, type AppPool } from "./app-pool";
@@ -24,15 +23,12 @@ import { PointedChips } from "./PointedChips";
 const payload = (more: Partial<AppPayload> = {}): AppPayload => ({
   v: 1, source: "html", title: "Pricing", doc: "d0", rev: 0, bytes: 900, border: true, network: { connect: [], resources: [] }, ...more,
 });
-const row = (app: AppPayload, publishedPage?: PublishedPageCard): Message => ({ id: "a1", role: "bot", kind: "app", at: 1, text: "[App] Pricing", app,
-  ...(publishedPage ? { publishedPage } : {}) });
+const row = (app: AppPayload): Message => ({ id: "a1", role: "bot", kind: "app", at: 1, text: "[App] Pricing", app });
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const fetchMock = vi.fn<(path: string, init?: RequestInit) => Promise<Response>>();
 const openExternal = vi.fn(async () => true);
 const store = { state: {}, dispatch: vi.fn(), flushBotPatches: vi.fn(async () => null) } as unknown as ReturnType<typeof useStore>;
-const LINK = "https://page000000000000000000001.mausbot.page/";
-const LIVE: PublishedPageCard = { state: "live", title: "Pricing", pageId: "page000000000000000000001", url: LINK, usage: { pages: 1, limit: 5 } };
 
 let host: HTMLDivElement;
 let root: Root;
@@ -61,7 +57,6 @@ const button = (label: string, within: ParentNode = document) => Array.from(with
 const click = (label: string, within?: ParentNode) => act(async () => { button(label, within).click(); await new Promise((resolve) => setTimeout(resolve, 0)); });
 const chips = () => JSON.parse(host.querySelector("[data-chips]")!.getAttribute("data-chips")!) as unknown[];
 const documents = () => fetchMock.mock.calls.map(([path]) => new URL(path, "http://omb.test")).filter((url) => url.pathname.endsWith("/app"));
-const posts = (ending: string) => fetchMock.mock.calls.filter(([path, init]) => path.endsWith(ending) && init?.method === "POST").map(([, init]) => JSON.parse(String(init!.body)));
 const fromFrame = (data: unknown, source: unknown) => act(async () => {
   window.dispatchEvent(new MessageEvent("message", { data, source: source as MessageEventSource }));
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -72,8 +67,6 @@ beforeEach(() => {
   fetchMock.mockReset();
   fetchMock.mockImplementation(async (path) => {
     const url = new URL(path, "http://omb.test");
-    if (url.pathname.endsWith("/app/publish")) return json(200, { ok: true, card: LIVE });
-    if (url.pathname.endsWith("/unpublish")) return json(200, { ok: true, card: { ...LIVE, state: "unpublished" } });
     const rev = url.searchParams.get("rev");
     return json(200, botHtmlDocument({ messageId: "a1", rev: rev === null ? 0 : Number(rev), html: `<p>${rev === null ? "newest" : `version ${Number(rev) + 1}`}</p>` }));
   });
@@ -163,36 +156,6 @@ describe("a bot's page in the chat", () => {
       { jsonrpc: "2.0", method: "mausbot/point", params: { on: true } },
       marksMessage(["main > section:nth-of-type(2) > button"]),
     ]);
-  });
-
-  it("shares the version on screen; the card the server patches shows the link with Copy, opens it, and unpublishes it", async () => {
-    await render(row(payload()));
-    await click("Share", card());
-    await settle();
-    expect(posts("/app/publish")).toEqual([{ rev: 0 }]);
-    await render(row(payload(), LIVE));
-    expect(card().querySelector("[data-page-link]")?.textContent).toContain(LINK);
-    expect(button("Copy link", card())).toBeDefined();
-    expect(button("Open in new tab", card()).disabled).toBe(false);
-    await click("Open in new tab", card());
-    expect(openExternal).toHaveBeenCalledWith(LINK);
-    await click("Update link", card());
-    await settle();
-    expect(card().querySelector("[data-page-link]")?.textContent).toContain("Updated at the same link");
-    await click("Unpublish", card());
-    await settle();
-    expect(fetchMock.mock.calls.some(([path, init]) => path === `/api/published-pages/${LIVE.pageId}/unpublish` && init?.method === "POST")).toBe(true);
-    await render(row(payload(), { ...LIVE, state: "unpublished" }));
-    expect(card().querySelector("[data-page-link]")).toBeNull();
-    expect(card().textContent).toContain("Unpublished. The link no longer opens.");
-    expect(button("Open in new tab", card()).disabled).toBe(true);
-  });
-
-  it("shows publish_page's link on the page it published", async () => {
-    await render(row(payload(), LIVE));
-    expect(card().querySelector("[data-page-link]")?.textContent).toContain("Published");
-    expect(button("Open in new tab", card()).disabled).toBe(false);
-    expect(fetchMock.mock.calls.some(([path]) => path.includes("/publish"))).toBe(false);
   });
 
   it("opens Full screen over the chat, points there too, and closes on Escape or when Point ends after a pick", async () => {

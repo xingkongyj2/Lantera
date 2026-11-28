@@ -29,8 +29,7 @@ afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
 });
 
-/** `seen`: which conversations a paired person (x-session) can read; the owner on this computer sees everything. */
-async function fixture(seen: (person: string, threadId: string) => boolean = () => true, options: { everything?: boolean; live?: (person: string) => boolean; starters?: StarterSource } = {}) {
+async function fixture(options: { live?: (person: string) => boolean; starters?: StarterSource } = {}) {
   const store = new Store(() => sonnet);
   const bot = store.createBot({ name: "Scout" });
   const other = store.createBot({ name: "Other" });
@@ -39,11 +38,7 @@ async function fixture(seen: (person: string, threadId: string) => boolean = () 
   closers.push(chatApps, localApps);
   const routes = [createLocalAppsRoutes({
     apps: localApps, store,
-    visibleFor: (auth) => auth.kind === "session"
-      ? { everything: options.everything === true, thread: (threadId) => seen(auth.session.id, threadId) }
-      : { everything: true, thread: () => true },
     live: (auth) => auth.kind !== "session" || (options.live?.(auth.session.id) ?? true),
-    threadRefusal: (auth, threadId) => (auth.kind === "session" && auth.session.id === "guest" && threadId === bot.threadId ? "Guests change only their own conversations." : null),
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -194,28 +189,6 @@ describe("local apps", () => {
     expect((await save(mine, undefined, room.threadId)).status).toBe(409);
   });
 
-  it("shows a paired person only the apps they saved, from conversations they can still read", async () => {
-    let annSees = true;
-    const { page, save, call, bot } = await fixture((person, threadId) => person === "ann" && threadId === bot.threadId && annSees);
-    const messageId = page();
-    expect((await save(messageId, "bob")).status).toBe(404);
-    const ann = await save(messageId, "ann");
-    expect(ann.status).toBe(201);
-    const id = ann.body.app.id;
-    expect((await call("GET", "/api/local-apps", undefined, "bob")).body.apps).toEqual([]);
-    expect((await call("GET", `/api/local-apps/${id}`, undefined, "bob")).status).toBe(404);
-    expect((await call("DELETE", `/api/local-apps/${id}`, undefined, "bob")).status).toBe(404);
-    expect((await call("GET", "/api/local-apps", undefined, "ann")).body.apps).toHaveLength(1);
-    annSees = false;
-    expect((await call("GET", `/api/local-apps/${id}/app`, undefined, "ann")).status).toBe(404);
-    expect((await call("GET", "/api/local-apps")).body.apps).toHaveLength(1);
-  });
-
-  it("a guest can't save from a conversation they may not change", async () => {
-    const { page, save } = await fixture();
-    expect((await save(page(), "guest")).status).toBe(403);
-  });
-
   it("carries the abilities the page declared into the app's manifest, and its newest version's after", async () => {
     const { save, chatApps, bot, call } = await fixture();
     const shown = chatApps.createAppCard({ bot, threadId: bot.threadId, input: { tool: "show_html", html: "<p>x</p>", title: "Sales board", uses: ["data", "state"] } });
@@ -228,40 +201,19 @@ describe("local apps", () => {
     expect((await call("GET", `/api/local-apps/${app.id}`)).body.app.manifest).toEqual({ name: "Sales board" });
   });
 
-
-  it("lets only whoever saved an app, or an admin, rename or remove it, and never from a conversation they may not change", async () => {
-    const { page, save, call } = await fixture(() => true, { everything: true });
-    const mine = (await save(page())).body.app.id;
-    expect((await call("GET", `/api/local-apps/${mine}`, undefined, "bob")).status).toBe(200);
-    expect((await call("PATCH", `/api/local-apps/${mine}`, { name: "Bob's now" }, "bob")).status).toBe(403);
-    expect((await call("DELETE", `/api/local-apps/${mine}`, undefined, "bob")).status).toBe(403);
-    const bobs = (await save(page("<p>bob</p>", "Bob's"), "bob")).body.app.id;
-    expect((await call("PATCH", `/api/local-apps/${bobs}`, { name: "Bob's board" }, "bob")).body.app.name).toBe("Bob's board");
-    expect((await call("PATCH", `/api/local-apps/${bobs}`, { name: "Owner's" })).status).toBe(200);
-    const guests = (await save(page("<p>g</p>", "Guest's"), "ann")).body.app.id;
-    expect((await call("DELETE", `/api/local-apps/${guests}`, undefined, "guest")).status).toBe(403);
-    expect((await call("DELETE", `/api/local-apps/${bobs}`, undefined, "bob")).body).toEqual({ ok: true });
-  });
-
-  it("shows a starter app to whoever sees everything; only this computer or an admin removes it, and for good", async () => {
+  it("shows a starter app and removes it for good", async () => {
     const starters: StarterSource = { apps: [{ id: "la_starter_sample__", name: "Sample", file: "sample.html" }], html: () => "<p>Sample data</p>" };
-    const narrow = await fixture(() => true, { starters });
-    expect((await narrow.call("GET", "/api/local-apps")).body.apps.map((app: any) => [app.id, app.sample])).toEqual([["la_starter_sample__", true]]);
-    expect((await narrow.call("GET", "/api/local-apps", undefined, "ann")).body.apps).toEqual([]);
-    expect((await narrow.call("GET", "/api/local-apps/la_starter_sample__/app", undefined, "ann")).status).toBe(404);
-
-    const wide = await fixture(() => true, { everything: true, starters });
-    expect((await wide.call("GET", "/api/local-apps", undefined, "bob")).body.apps.map((app: any) => app.id)).toEqual(["la_starter_sample__"]);
-    expect((await wide.call("DELETE", "/api/local-apps/la_starter_sample__", undefined, "bob")).status).toBe(403);
+    const wide = await fixture({ starters });
+    expect((await wide.call("GET", "/api/local-apps")).body.apps.map((app: any) => [app.id, app.sample])).toEqual([["la_starter_sample__", true]]);
     expect((await wide.call("GET", "/api/local-apps/la_starter_sample__/app")).body.srcdoc).toContain("Sample data");
     expect((await wide.call("DELETE", "/api/local-apps/la_starter_sample__")).body).toEqual({ ok: true });
     expect(readRemovedStarters(DATA_DIR)).toEqual(new Set(["la_starter_sample__"]));
-    expect((await (await fixture(() => true, { starters })).call("GET", "/api/local-apps")).body.apps).toEqual([]);
+    expect((await (await fixture({ starters })).call("GET", "/api/local-apps")).body.apps).toEqual([]);
   });
 
   it("stops serving a folder app's files once the session that opened it has ended", async () => {
     let live = true;
-    const { folderPage, save, call, base } = await fixture(() => true, { live: () => live });
+    const { folderPage, save, call, base } = await fixture({ live: () => live });
     const id = (await save(await folderPage(), "ann")).body.app.id;
     const doc = (await call("GET", `/api/local-apps/${id}/app?origin=${encodeURIComponent(base)}`, undefined, "ann")).body;
     const files = /<base href="([^"]+)"/.exec(doc.srcdoc)![1]!;

@@ -10,16 +10,16 @@ import { APP_HELPER_SOURCE, APP_ROOM_HELPER_SOURCE } from "../shared/app-frame/h
 import { AppDocs } from "./app-docs.ts";
 import {
   appContextBlock, appDocument, AppMessageRate, createAppCard, createChatApps, pageVersion, prepareAppMessage, publishablePage, rowRate, setAppContext,
-  showPublishedPage, withAppContext, type ChatApps,
+  withAppContext, type ChatApps,
 } from "./chat-apps.ts";
 import { folderPageCsp } from "../shared/app-frame/csp.ts";
-import { PageBundleError, readPageBundle } from "./pages/bundle.ts";
+import { PageBundleError, readPageBundle } from "./page-bundle.ts";
 import { createAgentCard, type AgentCardStore } from "./chat-widgets.ts";
 import type { Message, StoreChange } from "./store.ts";
 
 // The real reader, wrapped so a test can make one read fail or wait.
-vi.mock("./pages/bundle.ts", async (importOriginal) => {
-  const real = await importOriginal<typeof import("./pages/bundle.ts")>();
+vi.mock("./page-bundle.ts", async (importOriginal) => {
+  const real = await importOriginal<typeof import("./page-bundle.ts")>();
   return { ...real, readPageBundle: vi.fn(real.readPageBundle) };
 });
 
@@ -335,77 +335,6 @@ describe("a folder page", () => {
     expect(row("m1").app).toMatchObject({ rev: 1, title: "Dash" });
     expect(docs.readFile(row("m1").app!.doc, "app.js")?.toString()).toBe("drawMore()");
     expect(docs.readFile(row("m1").app!.history![0]!, "app.js")?.toString()).toBe("draw()");
-  });
-});
-
-describe("publish_page in the chat", () => {
-  const LIVE = { state: "live" as const, title: "Dash", pageId: "page000000000000000000001", url: "https://page000000000000000000001.mausbot.page/", usage: { pages: 1, limit: 5 } };
-
-  async function folder() {
-    const base = realpathSync(mkdtempSync(join(tmpdir(), "omb-published-")));
-    mkdirSync(join(base, "dash"));
-    writeFileSync(join(base, "dash", "index.html"), "<h1>Dash</h1>");
-    writeFileSync(join(base, "dash", "data.csv"), "a\n1");
-    return { base, bundle: async () => readPageBundle("dash", [base]) };
-  }
-
-  it("shows the published page as its own inline card, with the link", async () => {
-    const { store, docs, row } = setup();
-    const { bundle } = await folder();
-    const id = showPublishedPage({ store, docs, bot: SCOUT, threadId: THREAD, card: LIVE, bundle: await bundle() });
-    expect(id).toBe("m1");
-    expect(row("m1")).toMatchObject({ kind: "app", text: "[App] Dash\nDash", publishedPage: LIVE, app: { source: "html", title: "Dash", rev: 0 } });
-    expect(docs.readFile(row("m1").app!.doc, "data.csv")?.toString()).toBe("a\n1");
-  });
-
-  it("gives the link to the card that already shows the folder, as its next version, instead of posting a second card", async () => {
-    const { store, docs, row, rows } = setup();
-    const { base, bundle } = await folder();
-    await createAppCard({ store, docs, bot: SCOUT, threadId: THREAD, input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [base], vmWorkspace: null }) });
-    writeFileSync(join(base, "dash", "data.csv"), "a\n2");
-    expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: THREAD, card: LIVE, bundle: await bundle() })).toBe("m1");
-    expect(rows(THREAD)).toHaveLength(1);
-    expect(row("m1")).toMatchObject({ publishedPage: LIVE, app: { rev: 1 } });
-    expect(row("m1").text).toBe("[App] Dash\nDash");
-    expect(docs.readFile(row("m1").app!.doc, "data.csv")?.toString()).toBe("a\n2");
-    expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: THREAD, card: { ...LIVE, url: `${LIVE.url}?again` }, bundle: await bundle() })).toBe("m1");
-    expect(row("m1")).toMatchObject({ app: { rev: 1 }, publishedPage: { url: `${LIVE.url}?again` } });
-  });
-
-  it("keeps the card's video playing when the same folder is published", async () => {
-    const { store, docs, row } = setup();
-    const { base, bundle } = await folder();
-    writeFileSync(join(base, "dash", "clip.webm"), "webm");
-    await createAppCard({ store, docs, bot: SCOUT, threadId: THREAD, input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [base], vmWorkspace: null }) });
-    writeFileSync(join(base, "dash", "index.html"), "<h1>Dash, edited</h1>");
-    const published = await bundle();
-    expect(published.skipped).toEqual([{ path: "clip.webm", why: "video" }]);
-    expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: THREAD, card: LIVE, bundle: published })).toBe("m1");
-    expect(row("m1")).toMatchObject({ publishedPage: LIVE, app: { rev: 1 } });
-    expect(docs.read(row("m1").app!.doc)!.html).toBe("<h1>Dash, edited</h1>");
-    expect(docs.video(row("m1").app!.doc, "clip.webm")).toMatchObject({ bytes: 4 });
-  });
-
-  it("shows it in a room too, as the publishing bot's card, and gives the link only to that bot's own card", async () => {
-    const { store, docs, row, rows } = setup(["room-1"]);
-    const { base, bundle } = await folder();
-    const other = { id: "bot-other", name: "Other", color: "red" as const };
-    await createAppCard({ store, docs, bot: other, threadId: "room-1", input: { tool: "show_html", path: "dash", title: "Dash" }, folders: async () => ({ roots: [base], vmWorkspace: null }) });
-    expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: "room-1", card: LIVE, bundle: await bundle() })).toBe("m2");
-    expect(row("m2", "room-1")).toMatchObject({ kind: "app", publishedPage: LIVE, from: { botId: SCOUT.id, name: "Scout", color: "blue" }, app: { rev: 0 } });
-    expect(row("m1", "room-1")).not.toHaveProperty("publishedPage");
-    expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: "room-1", card: { ...LIVE, url: `${LIVE.url}?again` }, bundle: await bundle() })).toBe("m2");
-    expect(rows("room-1")).toHaveLength(2);
-    const doc = appDocument({ store, docs, threadId: "room-1", messageId: "m2" });
-    expect(doc).toMatchObject({ room: true, can: { message: false, modelContext: false, serverTools: false, openLinks: true } });
-  });
-
-  it("leaves a limit card and a page with no index.html to the plain link card", async () => {
-    const { store, docs, rows } = setup();
-    const { bundle } = await folder();
-    expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: THREAD, card: { state: "limit", title: "Dash", message: "Used up." }, bundle: await bundle() })).toBeNull();
-    expect(showPublishedPage({ store, docs, bot: SCOUT, threadId: THREAD, card: LIVE, bundle: { source: "/x", files: [{ path: "a.csv", data: Buffer.from("a") }], bytes: 1, skipped: [] } })).toBeNull();
-    expect(rows(THREAD)).toEqual([]);
   });
 });
 

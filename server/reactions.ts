@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 
 import { formatQuestionAnswers } from "../shared/ask-question.ts";
-import { NO, YES } from "../shared/call-consent.ts";
 import { liveCardKind } from "../shared/live-approval.ts";
+
+const YES = /^(?:yes|yeah|yep|yup|ok|okay|sure|allow|approve|confirm|go ahead)\b/i;
+const NO = /^(?:no|nope|nah|deny|reject|cancel|don't|stop)\b/i;
 import { reactionAnswer, type Reaction, type ReactionDelivery } from "../shared/reactions.ts";
 import type { OptionCardData } from "../shared/wire.ts";
 import { peerName } from "./peer-roster.ts";

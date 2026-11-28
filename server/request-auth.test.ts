@@ -29,7 +29,6 @@ import {
   serializeSessionCookie,
   sessionCookieName,
 } from "./request-auth.ts";
-import { desktopMainMover } from "./move-back.ts";
 import { SESSION_TTL_MS, SessionRegistry } from "./sessions.ts";
 import { webSessionHeaders } from "../companion/src/session-route.ts";
 
@@ -802,11 +801,6 @@ describe("loopback trust: owner on one person's machine, service on a shared wor
     expect(check("GET", "/api/cloud-send", desktop).auth, "a program here without the capability").toEqual({ kind: "loopback", scopes: ["admin", "client"] });
     expect(check("PUT", "/api/cloud-send/kind", desktop).auth, "and it may not write").toBeNull();
     expect(check("GET", "/api/cloud-send", { headers: { "x-openmausbot-desktop-owner": "owner-token" } }).auth, "no desktop on this server").toEqual({ kind: "loopback", scopes: ["admin", "client"] });
-    const place = { desktopManaged: true, managed: false };
-    expect(desktopMainMover(main!, place)).toBe(true);
-    expect([desktopMainMover(page!, place), desktopMainMover(main!, { desktopManaged: false, managed: false }), desktopMainMover(main!, { desktopManaged: true, managed: true })]).toEqual([false, false, false]);
-    expect(desktopMainMover({ ...main!, companionDevice: "phone-1" } as never, place), "a paired phone never is").toBe(false);
-    expect(desktopMainMover({ kind: "loopback", scopes: ["client"], trust: "service", desktopMain: true } as never, place), "nor a shared workspace's program").toBe(false);
   });
 
   it("defaults to service on a hosted workspace, owner elsewhere, and lets the operator choose", () => {

@@ -1,11 +1,10 @@
 // A bot's Skills page for a skill on all of the person's bots: put one of this bot's own skills on all of them, or take a
 // shared one off every bot. A bot's copy is one of its own skills, so its switch is the per-bot routes'. On a Team Cloud
 // only the member the bot reports to may change what all of their bots have.
-import { ownerEmail } from "../../shared/bot-owner.ts";
 import type { SkillsForAllBotsHost } from "../host/skills-for-all-bots-host.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { listSkills } from "../skills.ts";
-import { allBotsScopeOfBot, allBotsScopeOfPerson, allBotsUnavailable, SHARED_WITHOUT_TEAM, skillsForAllBotsOnTeam } from "../skills-for-all-bots.ts";
+import { allBotsScopeOfBot, allBotsUnavailable, SHARED_WITHOUT_TEAM } from "../skills-for-all-bots.ts";
 import { removeFromAllBots } from "../skills-for-all-bots-ops.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -15,17 +14,10 @@ export interface SkillsForAllBotsRouteDeps {
   host: Pick<SkillsForAllBotsHost, "fromSkillsPage">;
 }
 
-/** The store this request may change through this bot: the bot's person's, and on a Team Cloud only when that is who
- * is asking. */
-export function requesterScope(bot: BotRecord, auth: RequestAuth): { scope: string } | { status: number; error: string } {
+export function requesterScope(bot: BotRecord, _auth: RequestAuth): { scope: string } | { status: number; error: string } {
   if (allBotsUnavailable()) return { status: 409, error: SHARED_WITHOUT_TEAM };
   const scope = allBotsScopeOfBot(bot);
   if (!scope) return { status: 409, error: "This bot belongs to no one, so it has no \"all my bots\"." };
-  if (!skillsForAllBotsOnTeam()) return { scope };
-  const email = auth.kind === "session" ? auth.session.email : undefined;
-  if (!email || allBotsScopeOfPerson(ownerEmail(email), true) !== scope) {
-    return { status: 403, error: "Only the person this bot reports to can change the skills on all of their bots." };
-  }
   return { scope };
 }
 

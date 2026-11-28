@@ -19,7 +19,7 @@ export type PageId =
   | "overview" | "prompt" | "history";
 
 /** The pages Simple mode draws; a link to any other page lands where its section does. */
-export const SIMPLE_PAGES = ["settings", "apps", "routines", "visibility", "memory", "skills", "folder", "browser", "where"] as const satisfies readonly PageId[];
+export const SIMPLE_PAGES = ["settings", "apps", "routines", "memory", "skills", "folder", "browser", "where"] as const satisfies readonly PageId[];
 export type SimplePageId = (typeof SIMPLE_PAGES)[number];
 
 export function isSimplePage(page: PageId): page is SimplePageId {
@@ -40,7 +40,7 @@ export const PAGES: Record<PageId, PageMeta> = {
   instructions: { title: "botSettings.simple.instructions", home: "details" },
   approvals: { title: "botPanel.page.approvals", home: "details" },
   routines: { title: "botSettings.simple.routines", home: "details" },
-  apps: { title: "botPanel.appsRow", home: "details", intro: "botPanel.apps.intro" },
+  apps: { title: "connectors.tab.mcp", home: "details" },
   memory: { title: "botPanel.memoryRow", home: "details" },
   skills: { title: "botSettings.simple.skills", home: "details", intro: "botSettings.simple.skillsHint" },
   browser: { title: "settings.sites.title", home: "computer" },
@@ -83,8 +83,6 @@ const SECTION_TARGET: Record<BotSettingsSection, PanelTarget> = {
   access: { tab: "computer" },
   model: { tab: "details", anchor: "model" },
   permissions: { tab: "details", page: "settings", anchor: "approval" },
-  voice: { tab: "details" },
-  visibility: { tab: "details" },
   history: { tab: "details" },
   usage: { tab: "details" },
 };

@@ -1,5 +1,3 @@
-import { liveSavePatch } from "../live-config.ts";
-import { signInEnvRefusal } from "../sign-in-env.ts";
 import * as boat from "../boat.ts";
 import { boatCreateRecoverySnapshot, retireDeletedBoatCreate } from "../boat-create-idempotency.ts";
 import { boatDeletionSnapshot } from "../boat-delete-journal.ts";
@@ -10,7 +8,6 @@ import { finalizeBrowserCleanupMutation, requireBrowserCleanupAcknowledged } fro
 import type { BrowserLive } from "../browser-live.ts";
 import type { BrowserRuntime } from "../browser-runtime.ts";
 import { boatAccountResourceChangeError, vpsAliasLeftBehindNotice, vpsAliasResourceChangeError } from "../cloud-backend.ts";
-import * as composio from "../composio.ts";
 import {
   browserProfilePartitionTarget,
   browserProfileReplacementConflict,
@@ -29,25 +26,19 @@ import {
 import type { InstanceConfigMap, ModelSelection } from "../contracts.ts";
 import { fromPairedDevice, type RequestAuth } from "../request-auth.ts";
 import { parseConfigPatchForPerson } from "../decider/config-errors.ts";
-import { teamPersonalHint } from "../../shared/cloud-hints.ts";
 import { DECIDER_KEY_ERROR, deciderIncludedHere, deciderPatchKey, deciderSavePatch, deciderBorrowedKey, type Decider } from "../decider/index.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import { HOSTED_PROVIDER_SETTINGS_ERROR } from "../hosted-models.ts";
 import { forgetKey } from "../key-rejections.ts";
 import type { ComputerIdleTimer } from "../computer-idle.ts";
 import { isPhoneKeyPatch, PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
-import type { SessionRegistry } from "../sessions.ts";
 import type { SharedComputerControl } from "../shared-computer-control.ts";
 import type { SharedComputers } from "../shared-computers.ts";
 import { parseSkillMd } from "../skills.ts";
 import type { BotRecord, Store } from "../store.ts";
-import * as tts from "../tts/index.ts";
-import { DEFAULT_DEEPSEEK_VOICE } from "../../shared/deepseek-voice.ts";
 import * as vps from "../vps-computer.ts";
 import { vpsHostLimitProblem } from "../vps-host-limits.ts";
-import { refusalBody, userError, userErrorFields } from "../user-errors.ts";
+import { refusalBody, userError } from "../user-errors.ts";
 import type { ServerErrorBody } from "../../shared/server-text.ts";
-import type { Postiz } from "../postiz/service.ts";
 import { patchMayChangeEngineStatus } from "./config-engine-effect.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -63,10 +54,9 @@ export type ModelSelectionCheck = { ok: true; selection: ModelSelection } | ({ o
 export type ConfigStatus = Record<string, unknown>;
 
 export interface ConfigRouteDeps {
-  store: Pick<Store, "bots" | "patchBot" | "clearVoiceSelections">;
+  store: Pick<Store, "bots" | "patchBot">;
   cfg: AppConfig;
   registry: Pick<ProviderRegistry, "get" | "forgetSnapshots">;
-  sessions: Pick<SessionRegistry, "revalidateEmailSessions">;
   browserCleanup: Pick<BrowserCleanupCoordinator, "hasPendingProfile" | "prepare" | "abort" | "commit" | "ensure">;
   browserLive: Pick<BrowserLive, "closeAll" | "closeForSession">;
   browserRuntime: Pick<BrowserRuntime, "heldBy">;
@@ -77,12 +67,6 @@ export interface ConfigRouteDeps {
   decider: Pick<Decider, "testKey">;
   sharedComputers: Pick<SharedComputers, "close">;
   sharedComputerControl: Pick<SharedComputerControl, "close">;
-  hostedModels: boolean;
-  cloudHome: boolean;
-  /** A Team Cloud shares one browser egress policy across every member. */
-  cloudTeam?: boolean;
-  /** Security: a Team Cloud never takes over another installation's Composio user, since every member's bots would then get that person's apps. */
-  sharedMembership: () => boolean;
   lendingEnabled(): boolean;
   providerConfigs(): InstanceConfigMap;
   vpsIdleMs(): number;
@@ -105,21 +89,11 @@ export interface ConfigRouteDeps {
   policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined;
   browserSessionSpec(binaryPath: string, session: string, profile: string | undefined): { command: string; env: Record<string, string> };
   configStatus(): ConfigStatus;
-  /** What this caller is shown: a client sees configured-or-not only; on a Team Cloud the profile is the caller's own. */
   configForAccess(status: ConfigStatus, auth: RequestAuth): unknown;
-  /** A Team Cloud only: Settings → Profile saves the signed-in person's own profile, never the server's. False: nobody
-   * signed in to save it for. */
-  ownProfile?(auth: RequestAuth, profile: { name?: string; avatarUrl?: string; aboutMe?: string }): boolean;
-  /** On a Team Cloud: the welcome's own hints (TEAM_PERSONAL_HINTS) go to this person's record, never the team's; false
-   * for a caller with no team session. */
-  ownHints?(auth: RequestAuth, hints: string[]): boolean;
-  resyncOpenCodeProviderKeys(): void;
   revokeEngineCapabilities(engines: ReadonlySet<string>): void;
   reloadProviders(before: Record<string, unknown>): Promise<void>;
   broadcast(payload: Record<string, unknown>): void;
   drainQueuedSends(): void;
-  /** Postiz: a key is checked at its address before it is saved, and the `postiz` server follows the saved key. */
-  postiz?: Pick<Postiz, "configCheck" | "configSaved">;
 }
 
 /** The label that lists only this installation's VPS computers, or null when its ID can't be read. */
@@ -129,12 +103,12 @@ function vpsEnvironmentFilter(): string | null {
 
 export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
   const {
-    store, cfg, registry, sessions, browserCleanup, browserLive, browserRuntime, usedBrowserSessions, decider,
-    closeBrowser, browserEngineSwitched, sharedComputers, sharedComputerControl, hostedModels, cloudHome: CLOUD_HOME, sharedMembership, lendingEnabled, providerConfigs,
+    store, cfg, registry, browserCleanup, browserLive, browserRuntime, usedBrowserSessions, decider,
+    closeBrowser, browserEngineSwitched, sharedComputers, sharedComputerControl, lendingEnabled, providerConfigs,
     vpsIdleMs, vpsIdles, localVmIdleMs, localVmIdles, localVmActiveThreads, localVmLifecycleBusy, localVmImageBusy, localVmModeChangeBusy, localVmModeChanging,
     providerConfigBusy, computerProviderConfigTransitions, managedBoatOwners, providerOperationConflict,
     perBotLocalVmCountForModeChange, checkedModelSelection, policyModelRefusal, browserSessionSpec, configStatus,
-    configForAccess, resyncOpenCodeProviderKeys, revokeEngineCapabilities, reloadProviders, broadcast, drainQueuedSends, ownProfile, ownHints, postiz,
+    configForAccess, revokeEngineCapabilities, reloadProviders, broadcast, drainQueuedSends,
   } = deps;
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     // API keys are never echoed back: booleans only.
@@ -147,35 +121,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       if (pairedDevice && !isPhoneKeyPatch(body)) {
         return json(res, 403, { error: "From a phone, only API keys can be changed. Change other settings on your computer." });
       }
-      if (hostedModels && ["instances", "anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "cerebras", "groq", "greenference", "modelgo", "meta", "opencodeGo"].some(key => Object.hasOwn(body, key))) return json(res, 403, { error: HOSTED_PROVIDER_SETTINGS_ERROR });
       const patch = parseConfigPatchForPerson(body);
-      if (deps.cloudTeam && patch.browserEngine?.egress?.proxy !== undefined && !(auth.kind === "session" && auth.session.teamRole === "owner")) {
-        return json(res, 403, { error: "Only the Team Cloud owner can configure the browser proxy." });
-      }
-      if (patch.profile && ownProfile) {
-        // The address is the verified claim's; a profile names no other.
-        const { email: _email, ...own } = patch.profile;
-        if (!ownProfile(auth, own)) return json(res, 403, { error: "Sign in to this team to have a profile." });
-        delete patch.profile;
-        if (!Object.keys(patch).length) {
-          broadcast({ kind: "config", ...configStatus() });
-          return json(res, 200, configForAccess(configStatus(), auth));
-        }
-      }
-      if (patch.onboarding?.hintsSeen && ownHints) {
-        const mine = patch.onboarding.hintsSeen.filter(teamPersonalHint);
-        if (mine.length && ownHints(auth, mine)) {
-          // The team's record keeps what it had of these; only this person's changes.
-          const kept = (cfg.onboarding?.hintsSeen ?? []).filter(teamPersonalHint);
-          patch.onboarding = { ...patch.onboarding, hintsSeen: [...new Set([...patch.onboarding.hintsSeen.filter((hint) => !teamPersonalHint(hint)), ...kept])] };
-        }
-      }
-      if (CLOUD_HOME && (patch.signIn?.admins?.length || patch.signIn?.members?.length)) {
-        return json(res, 403, { ...userError("serverError.cloud.personal"), code: "cloud_personal" });
-      }
-      // Saved, it would be overruled by the environment at once: say so instead of answering 200 with nothing changed.
-      const signInPinned = signInEnvRefusal(patch.signIn);
-      if (signInPinned) return json(res, 409, { error: signInPinned, code: "signin_env" });
       if (patch.newBotDefaults) {
         if (patch.newBotDefaults.profile.modelSelection) {
           const checked = checkedModelSelection(patch.newBotDefaults.profile.modelSelection);
@@ -186,10 +132,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           const parsed = parseSkillMd(skill.text);
           if ("error" in parsed || parsed.name !== skill.name) return json(res, 400, { error: "Skill name does not match its contents" });
         }
-      }
-      if (hostedModels && patch.defaultModelSelection) {
-        const checked = checkedModelSelection(patch.defaultModelSelection);
-        if (!checked.ok) return json(res, checked.status, refusalBody(checked));
       }
       if (patch.automaticRecovery?.enabled) {
         const checked = checkedModelSelection(patch.automaticRecovery.backup, undefined, true);
@@ -206,13 +148,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         if (!planned.ok) return json(res, 400, refusalBody(planned));
         patch.decider = planned.patch;
       }
-      const changingVoiceProvider = patch.tts?.provider !== undefined
-        && patch.tts.provider !== tts.voiceProvider(cfg);
-      if (changingVoiceProvider && patch.tts?.voice === undefined) {
-        // Voice ids are provider-owned: never carry one from one catalog into another.
-        patch.tts = { ...patch.tts, voice: patch.tts?.provider === "deepseek" ? DEFAULT_DEEPSEEK_VOICE : "" };
-      }
-      if (changingVoiceProvider && patch.tts?.model === undefined) patch.tts = { ...patch.tts, model: "" };
       if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
       if (patch.vps !== undefined || patch.vpsServers !== undefined) {
         providerConfigBusy.set(true);
@@ -406,21 +341,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
             }
           }
         }
-      const requestedComposioKey = patch.composio?.apiKey;
-      if (requestedComposioKey !== undefined) {
-        if (requestedComposioKey.trim()) {
-          try {
-            const prepared = await composio.prepareProjectSession(requestedComposioKey, cfg.composio, undefined, { reuseEarlierUser: !sharedMembership() });
-            patch.composio = { ...patch.composio, ...prepared };
-          } catch (error) {
-            return json(res, 400, { error: error instanceof Error ? error.message : String(error) });
-          }
-        } else {
-          patch.composio = { ...patch.composio, apiKey: "", sessionId: "" };
-        }
-      }
-      const postizRefusal = await postiz?.configCheck(patch);
-      if (postizRefusal) return json(res, postizRefusal.status, { error: postizRefusal.error, code: postizRefusal.code, ...userErrorFields(postizRefusal) });
       const newBoatToken = patch.box?.token;
       if (newBoatToken?.trim()) {
         const check = await boat.verifyToken(newBoatToken);
@@ -493,21 +413,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         );
         if (resourceError) return json(res, 409, { error: resourceError });
       }
-      // Validated against each voice provider's own credential, so no service is ever sent another's key.
-      const newTts = patch.tts;
-      if (newTts?.key?.trim()) {
-        const check = await tts.verifyKey("elevenlabs", newTts.key.trim());
-        if (!check.ok) return json(res, 400, { error: check.message });
-      }
-      if (newTts?.fishKey?.trim()) {
-        const check = await tts.verifyKey("fish", newTts.fishKey.trim());
-        if (!check.ok) return json(res, 400, { error: check.message });
-      }
-      if (newTts?.geminiKey !== undefined) newTts.geminiKey = newTts.geminiKey.trim();
-      if (newTts?.geminiKey) {
-        const check = await tts.verifyKey("gemini", newTts.geminiKey);
-        if (!check.ok) return json(res, 400, { error: check.message });
-      }
       const deciderKey = patch.decider ? deciderPatchKey(patch.decider, cfg.decider) : null;
       if (deciderKey) {
         const check = await decider.testKey(deciderKey.check);
@@ -578,9 +483,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       // Only the desktop's own save has put the key in the encrypted store; a phone's must land in config.json.
       const externalSecretStorage = !pairedDevice && url.searchParams.get("secretStorage") === "external";
       try {
-        if (patch.live) patch.live = liveSavePatch(cfg.live, patch.live);
-        // Before the provider commit, so a failed write never leaves a foreign voice id to speak.
-        if (changingVoiceProvider) store.clearVoiceSelections();
         if (externalSecretStorage) {
           // Supplied credentials are already in the OS-encrypted store: tombstone them so no older plaintext survives the merge.
           const persisted = structuredClone(patch);
@@ -596,12 +498,8 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           if (persisted.deepseek?.key !== undefined) persisted.deepseek.key = "";
           if (persisted.openaiCompat?.key !== undefined) persisted.openaiCompat.key = "";
           if (persisted.xai?.key !== undefined) persisted.xai.key = "";
-          if (persisted.composio?.apiKey !== undefined) persisted.composio.apiKey = "";
           if (persisted.box?.token !== undefined) persisted.box.token = "";
           if (persisted.opencodeGo?.apiKey !== undefined) persisted.opencodeGo.apiKey = "";
-          if (persisted.tts?.key !== undefined) persisted.tts.key = "";
-          if (persisted.tts?.fishKey !== undefined) persisted.tts.fishKey = "";
-          if (persisted.tts?.geminiKey !== undefined) persisted.tts.geminiKey = "";
           if (persisted.decider?.key !== undefined) persisted.decider.key = "";
           if (persisted.decider?.openrouterKey !== undefined) persisted.decider.openrouterKey = "";
           if (persisted.decider?.workersAiToken !== undefined) persisted.decider.workersAiToken = "";
@@ -609,9 +507,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           if (persisted.imageGen?.key !== undefined) persisted.imageGen.key = "";
           if (persisted.imageGen?.customApiKey !== undefined) persisted.imageGen.customApiKey = "";
           if (persisted.imageGen?.geminiKey !== undefined) persisted.imageGen.geminiKey = "";
-          if (persisted.live?.key !== undefined) persisted.live.key = "";
           if (persisted.treg?.key !== undefined) persisted.treg.key = "";
-          if (persisted.postiz?.key !== undefined) persisted.postiz.key = "";
           saveConfig(persisted);
           configWriteCommitted = true;
           savedVpsNotice = vpsNotice;
@@ -638,7 +534,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       }
       for (const key of resetKeys) if (key) forgetKey(key);
       localVmModeChanged?.();
-      postiz?.configSaved(patch);
       // A saved key reaches an engine through the environment its status read uses, often with no reload.
       if (patchMayChangeEngineStatus(patch)) registry.forgetSnapshots();
       if (changingVpsAlias) {
@@ -653,10 +548,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         for (const idle of localVmIdles.values()) idle.setIdleMs(localVmIdleMs());
       }
       let browserReferenceCleanupError: unknown = null;
-      if (patch.signIn !== undefined) {
-        sessions.revalidateEmailSessions();
-        resyncOpenCodeProviderKeys();
-      }
       if (!lendingEnabled()) {
         sharedComputers.close();
         sharedComputerControl.close();

@@ -3,7 +3,6 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PublishedApp } from "../../shared/published-apps.ts";
-import type { VisibleSet } from "../bot-visibility.ts";
 import { json, readBody } from "../harness/http.ts";
 import type { PublishedApps } from "../host/published-apps.ts";
 import { requiredScope, type RequestAuth } from "../request-auth.ts";
@@ -15,18 +14,17 @@ afterEach(async () => { await Promise.all(servers.splice(0).map((server) => new 
 
 const APP: PublishedApp = { id: "netlify-mira-s1", source: "netlify", title: "Bakery", url: "https://bakery.netlify.app/", bot: { id: "mira", name: "Mira" }, publishedAt: 5, access: "public", canDelete: true };
 const AUTH = { kind: "session", scopes: ["client"], session: { id: "s1", email: "ada@acme.test" } } as unknown as RequestAuth;
-const VISIBLE = { marker: "ada's view" } as unknown as VisibleSet;
 
 async function fixture() {
   const apps = {
     list: vi.fn(async () => [APP]),
     allowance: vi.fn(async (): Promise<{ used: number; max: number } | null> => null),
-    lists: vi.fn(async (_visible: VisibleSet, _auth: RequestAuth, url: string) => url.startsWith(APP.url)),
-    remove: vi.fn(async (_visible: VisibleSet, _auth: RequestAuth, id: string) => id === APP.id
+    lists: vi.fn(async (url: string) => url.startsWith(APP.url)),
+    remove: vi.fn(async (_auth: RequestAuth, id: string) => id === APP.id
       ? { status: 200 as const, body: { ok: true as const } } : { status: 404 as const, body: { error: "No such published app.", code: "gone" as const } }),
   };
   const framing = vi.fn(async () => "allowed" as const);
-  const routes = [createPublishedAppsRoutes({ apps: apps as unknown as PublishedApps, visibleFor: (auth) => (auth === AUTH ? VISIBLE : (undefined as never)), framing })];
+  const routes = [createPublishedAppsRoutes({ apps: apps as unknown as PublishedApps, framing })];
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", "http://127.0.0.1");
     void dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: AUTH, json, readBody })
@@ -56,7 +54,7 @@ describe("the Published apps routes", () => {
   it("lists what the asking viewer is shown", async () => {
     const { apps, call } = await fixture();
     expect(await call("GET", "/api/published-apps")).toEqual({ status: 200, body: { apps: [APP] } });
-    expect(apps.list).toHaveBeenCalledWith(VISIBLE, AUTH);
+    expect(apps.list).toHaveBeenCalledWith();
   });
 
   it("adds how many of the plan's included apps are in use, only where there is such a plan", async () => {
@@ -86,7 +84,7 @@ describe("the Published apps routes", () => {
   it("deletes by id, passes the host's refusal through, and refuses a malformed request", async () => {
     const { apps, call } = await fixture();
     expect(await call("POST", "/api/published-apps/delete", { id: APP.id })).toEqual({ status: 200, body: { ok: true } });
-    expect(apps.remove).toHaveBeenCalledWith(VISIBLE, AUTH, APP.id);
+    expect(apps.remove).toHaveBeenCalledWith(AUTH, APP.id);
     expect(await call("POST", "/api/published-apps/delete", { id: "netlify-mira-other" })).toEqual({ status: 404, body: { error: "No such published app.", code: "gone" } });
     for (const bad of [{}, { id: "" }, { id: 7 }, { id: APP.id, token: "x" }, { id: "x".repeat(301) }]) expect((await call("POST", "/api/published-apps/delete", bad)).status, JSON.stringify(bad).slice(0, 40)).toBe(400);
     expect(apps.remove).toHaveBeenCalledTimes(2);

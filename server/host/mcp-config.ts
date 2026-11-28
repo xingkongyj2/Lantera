@@ -3,21 +3,17 @@ import { withMcpSignIn, type McpOAuthManager } from "../mcp-oauth.ts";
 import { brokeredServer, type BrokerPath } from "../bot-box/broker-probe.ts";
 import { probeMcpServer, sendsCredentials, type McpProbeOptions, type McpProbeResult } from "../mcp-probe.ts";
 import { isRemoteMcpServer, mcpServerLimitError, mcpServerNotFound, parseStoredMcpServer, type McpRunsOn, type StoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
-import { postizKeyHeaders } from "../postiz/connection.ts";
 import type { AppConfig } from "../config.ts";
 import type { ChatAppsMcp } from "../chat-apps-mcp.ts";
-import type { CloudHomeConfig } from "../cloud-home.ts";
 import type { BusyFlag } from "../routes/config.ts";
 import type { SessionRegistry } from "../sessions.ts";
 import type { McpKeys } from "../vault/mcp-keys.ts";
-import type { TeamConnectionsHost } from "./team-connections-host.ts";
 
 export interface McpConfigDeps {
-  cfg: Pick<AppConfig, "mcpServers" | "postiz">;
+  cfg: Pick<AppConfig, "mcpServers">;
   sessions: Pick<SessionRegistry, "isLive">;
   mcpOAuth: McpOAuthManager;
-  teamConnections: Pick<TeamConnectionsHost, "personMcp" | "people">;
-  cloudHome: Pick<CloudHomeConfig, "publicOrigin"> | null;
+  cloudHome: { publicOrigin: string } | null;
   fallbackPublicUrl: string | null;
   mcpConfigBusy: BusyFlag;
   /** Secrets as booleans, sign-in state attached. */
@@ -100,7 +96,7 @@ export const MCP_CONFIG_BUSY = "MCP servers are already being updated.";
 
 export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpConfig {
   const { cfg, mcpOAuth, mcpConfigBusy, mcpServerResponse, mcpPolicyRefusal, persistMcpServers, appCatalog, forgetPeople, health } = deps;
-  const personalHeaderRefusal = (name: string, server: StoredMcpServer) => personalHeaderValueRefusal(deps.teamConnections.personMcp(), name, server);
+  const personalHeaderRefusal = (name: string, server: StoredMcpServer) => personalHeaderValueRefusal([], name, server);
   let mcpProbesInFlight = 0;
 
   const held = async <T,>(run: () => T | Promise<T>): Promise<T | McpConfigRefusal> => {
@@ -253,14 +249,13 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
       try {
         let target = parsed.server;
         let oauth = mcpOAuth;
-        const personal = deps.teamConnections.personMcp().includes(name);
+        const personal = false;
         if (personal && isRemoteMcpServer(target) && !target.oauth && Object.keys(target.headers).length > 0) {
           const own = person?.(target.url);
           if (!own) return { status: 403, ...userError("serverError.mcp.testSignInFirst") };
           oauth = own.oauth;
           target = { ...target, headers: own.key ? { [own.key.header]: own.key.value } : {} };
         } else if (!personal && isRemoteMcpServer(target)) {
-          target = { ...target, headers: { ...target.headers, ...postizKeyHeaders(cfg.postiz, name, target) } };
         }
         // Plain servers keep probing as they are saved; the app catalog is keyed by what actually runs.
         let cataloged: StoredMcpServer = parsed.server;

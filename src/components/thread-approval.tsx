@@ -1,6 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from "react";
 
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { approvalModeFor, type ApprovalMode } from "../../shared/approval-mode";
@@ -16,7 +15,6 @@ export type ApprovalChoice = ComponentProps<typeof ApprovalModeSelector>;
 export function useThreadApproval(bot: Bot | undefined): { choice: ApprovalChoice | undefined; dialogs: ReactNode } {
   const dispatch = useStoreDispatch(), instances = useStoreSelector((state) => state.instances);
   const { capabilities } = useDesktopCapabilities();
-  const ownerOrAdmin = useOwnerOrAdmin();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const [warning, setWarning] = useState<{ botId: string; threadId: string } | null>(null);
   const [allowlist, setAllowlist] = useState<{ botId: string; botName: string; threadId: string } | null>(null);
@@ -39,7 +37,7 @@ export function useThreadApproval(bot: Bot | undefined): { choice: ApprovalChoic
     onSelect,
     busy: Boolean(bot.busy),
     trustedModesAvailable: trusted,
-    onManageCommandAllowlist: ownerOrAdmin === true ? () => setAllowlist({ botId: bot.id, botName: bot.name, threadId: bot.threadId }) : undefined,
+    onManageCommandAllowlist: () => setAllowlist({ botId: bot.id, botName: bot.name, threadId: bot.threadId }),
   } : undefined;
   const dialogs = (
     <>

@@ -85,11 +85,4 @@ describe("setup navigation", () => {
     expect(reducer(start, { type: "newBot" })).toMatchObject({ settingsOpen: false, appSettingsOpen: false, pluginsOpen: false, shortcutsOpen: false, computerOpen: true });
     expect(reducer(start, { type: "newBot", section: "Sales", preserveSelection: true })).toBe(start);
   });
-
-  it("opens the requested Plugins surface and remembers it on reopen", () => {
-    const next = reducer({ ...initialState, settingsOpen: true }, { type: "togglePlugins", open: true, surface: "mcp" });
-    expect(next).toMatchObject({ pluginsOpen: true, pluginsSurface: "mcp", settingsOpen: false });
-    const closed = reducer(next, { type: "togglePlugins", open: false });
-    expect(reducer(closed, { type: "togglePlugins", open: true })).toMatchObject({ pluginsSurface: "mcp" });
-  });
 });

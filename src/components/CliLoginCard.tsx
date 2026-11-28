@@ -1,12 +1,10 @@
 import { useEffect, useState } from "react";
-import { TerminalSquare } from "lucide-react";
+import { TerminalSquare, X } from "lucide-react";
 
 import type { CliLoginWire } from "../../shared/cli-login";
 import { t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { api } from "@/state/api";
-import { NoticeCard, PRIMARY_BUTTON } from "./NoticeCard";
 
 /** The oldest waiting request that has not run out, if any. */
 export function cliLoginShown(requests: readonly CliLoginWire[], now: number): CliLoginWire | null {
@@ -60,25 +58,42 @@ export function CliLoginPrompt() {
     }
   };
   const chatOnly = !request.scopes.includes("admin");
-  return <NoticeCard titleId="cli-login-title" notice="cli-login" layer={CLI_LOGIN_LAYER} icon={TerminalSquare} title={t("cliLogin.title")}
-    dismissLabel={t("cliLogin.deny")} onDismiss={() => void answer(false)}>
-    <p className="mt-1 text-[13px] text-ink-secondary">
-      {request.local ? t("cliLogin.bodyHere") : t("cliLogin.bodyElsewhere", { source: request.source })}
-    </p>
-    <p data-cli-login-code className="my-2 font-mono text-[20px] font-semibold tracking-[0.2em]">{request.code}</p>
-    <p className="mb-1 text-[12px] text-ink-secondary">{t("cliLogin.match")}</p>
-    <p className="mb-3 text-[12px] text-ink-secondary">
-      {chatOnly ? t("cliLogin.scopeChat") : t("cliLogin.scopeAll")} · {request.label}
-    </p>
-    <div className="flex flex-wrap items-center gap-3">
-      <button type="button" className={PRIMARY_BUTTON} disabled={busy} onClick={() => void answer(true)}>{t("cliLogin.allow")}</button>
-      <button type="button" className="py-2 text-[12px] text-ink-secondary hover:text-ink" disabled={busy} onClick={() => void answer(false)}>{t("cliLogin.deny")}</button>
-    </div>
-    {failed && <p role="alert" className="mt-2 text-[12px] text-danger">{failed}</p>}
-  </NoticeCard>;
+  return (
+    <section
+      role="dialog"
+      aria-labelledby="cli-login-title"
+      data-notice="cli-login"
+      className={`fixed bottom-4 right-4 ${CLI_LOGIN_LAYER} w-[360px] max-w-[calc(100vw-2rem)] rounded-2xl border border-hairline/40 bg-card p-4 shadow-2xl`}
+    >
+      <div className="flex items-start gap-3">
+        <TerminalSquare size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <h2 id="cli-login-title" className="text-[14px] font-semibold text-ink">{t("cliLogin.title")}</h2>
+            <button type="button" aria-label={t("cliLogin.deny")} onClick={() => void answer(false)} className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink">
+              <X size={14} />
+            </button>
+          </div>
+          <p className="mt-1 text-[13px] text-ink-secondary">
+            {request.local ? t("cliLogin.bodyHere") : t("cliLogin.bodyElsewhere", { source: request.source })}
+          </p>
+          <p data-cli-login-code className="my-2 font-mono text-[20px] font-semibold tracking-[0.2em]">{request.code}</p>
+          <p className="mb-1 text-[12px] text-ink-secondary">{t("cliLogin.match")}</p>
+          <p className="mb-3 text-[12px] text-ink-secondary">
+            {chatOnly ? t("cliLogin.scopeChat") : t("cliLogin.scopeAll")} · {request.label}
+          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="ui-button ui-button-primary rounded-full" disabled={busy} onClick={() => void answer(true)}>{t("cliLogin.allow")}</button>
+            <button type="button" className="py-2 text-[12px] text-ink-secondary hover:text-ink" disabled={busy} onClick={() => void answer(false)}>{t("cliLogin.deny")}</button>
+          </div>
+          {failed && <p role="alert" className="mt-2 text-[12px] text-danger">{failed}</p>}
+        </div>
+      </div>
+    </section>
+  );
 }
 
-/** A terminal running `openmausbot login` waits here for one click. Only the owner or an admin sees it. */
+/** A terminal running `openmausbot login` waits here for one click. */
 export function CliLoginCard() {
-  return useOwnerOrAdmin() === true ? <CliLoginPrompt /> : null;
+  return <CliLoginPrompt />;
 }

@@ -15,7 +15,6 @@ const { createSkillsForAllBotsHost } = await import("./host/skills-for-all-bots-
 const { requesterScope, withAllBotsOffer } = await import("./routes/skills-for-all-bots.ts");
 const { learnSource } = await import("./skill-learn.ts");
 const { flushDecisionLog } = await import("./decision-log.ts");
-const { personKey } = await import("./person-key.ts");
 const { workspaceDir } = await import("./workspace.ts");
 const { saveWorkflowSkill, workflowSkillsPrompt } = await import("./skill-burger/store.ts");
 const { DATA_DIR } = await import("./config.ts");
@@ -288,19 +287,6 @@ describe("changing them through skill_manage and the Skills page", () => {
     wire(true);
     const nobodys = bot("Department Chief");
     expect(await call(nobodys, { action: "create", all_bots: true, skill_md: SKILL("x-skill"), source: "conversation" })).toMatchObject({ status: 422 });
-  });
-
-  it("on a Team Cloud, changes a member's bots only in a turn that acts for that member", async () => {
-    wire(true);
-    const alicesChief = bot("Alice's Chief", { createdBy: "alice@acme.test" });
-    const alicesWriter = bot("Alice's Writer", { createdBy: "alice@acme.test" });
-    const { call } = host(true);
-    const create = { action: "create", all_bots: true, skill_md: SKILL("team-thing"), source: "conversation" };
-    expect(await call(alicesChief, create, personKey({ id: "", email: "bob@acme.test" }))).toMatchObject({ status: 403 });
-    expect(await call(alicesChief, create, null)).toMatchObject({ status: 403 });
-    expect(skills.listSkills(alicesWriter.id)).toEqual([]);
-    expect(await call(alicesChief, create, personKey({ id: "", email: "alice@acme.test" }))).toMatchObject({ status: 201, body: { state: "applied" } });
-    expect(shared(alicesWriter.id)).toEqual(["team-thing"]);
   });
 
   it("the page's Use on all bots posts a receipt in the bot's chat whose Undo gives each bot back what it had", () => {

@@ -6,25 +6,19 @@
 // No answer ever carries a token. Changes must come from this server's own page.
 import { GITHUB_SIGN_IN_PATH } from "../../shared/github-sign-in.ts";
 import { GithubSignInError, type GithubSignIn } from "../github/sign-in.ts";
-import { personKey } from "../person-key.ts";
 import { fromBrowser, isSameOrigin, ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
-import { sessionMember } from "./team-phone.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface GithubSignInRouteDeps {
   signIn: Pick<GithubSignIn, "status" | "start" | "cancel" | "saveToken" | "signOut">;
-  /** This server is a Team Cloud: each member signs in for themselves. */
   team: boolean;
 }
 
 const ACTIONS = new Set(["start", "cancel", "token", "sign-out"]);
 const TOKEN_BODY_MAX = 4 * 1024;
 
-/** Whose sign-in this request may reach, or null. */
-export function githubAudience(auth: RequestAuth, team: boolean): string | null {
-  if (!team) return ownerOrAdmin(auth) ? "owner" : null;
-  const member = auth.kind === "session" ? sessionMember(auth.session) : null;
-  return member ? personKey({ id: "", email: member.member.email }) : null;
+export function githubAudience(auth: RequestAuth, _team: boolean): string | null {
+  return ownerOrAdmin(auth) ? "owner" : null;
 }
 
 export function createGithubSignInRoutes(deps: GithubSignInRouteDeps): RouteHandler {

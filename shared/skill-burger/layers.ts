@@ -3,7 +3,6 @@
 // tools) is not a layer, and a failed attempt a later call of the same tool replaced is dropped as a retry.
 import { connectorCallsIn } from "../outbound.ts";
 import { isReadOnlyAction } from "../connector-scopes.ts";
-import { isConnectedAppsServer } from "../own-apps.ts";
 import { parseRunCommand } from "../run-command.ts";
 import { nameIsCommand } from "../tool-name.ts";
 import { PLAIN_APP_TOOL } from "./apps.ts";
@@ -302,13 +301,13 @@ function layersIn(message: RunMessage, live: ReadonlySet<string>): RawLayer[] {
     });
   }
   const plain = PLAIN_APP_TOOL.exec(bare);
-  if (plain && (!server || isConnectedAppsServer(server))) {
+  if (plain && !server) {
     return [{
       ...base, id: message.id, kind: "app", app: plain[1]!, tool: `${plain[1]}.${plain[2]}`, words: sentence(plain[2]!),
       read: /^(?:search|read|list|get|find|fetch)/.test(plain[2]!), replay: clipped || !input ? "ai" : "exact", ...(input ? { args: input } : {}),
     }];
   }
-  if (APP_SLUG.test(bare) && (!server || isConnectedAppsServer(server))) {
+  if (APP_SLUG.test(bare) && !server) {
     const layer = appLayer({ ...base, id: message.id }, bare, input, clipped);
     return layer ? [layer] : [];
   }
@@ -322,7 +321,7 @@ function layersIn(message: RunMessage, live: ReadonlySet<string>): RawLayer[] {
     }
     return [{ ...base, id: message.id, kind: "ai", tool: bare, words: sentence(bare.replace(/^(?:agent_)?browser_/, "")), read: false, replay: "ai", ...(input ? { args: input } : {}) }];
   }
-  if (server && !isConnectedAppsServer(server)) {
+  if (server) {
     // Another MCP server the person added: an app step only its own engine can call.
     return [{ ...base, id: message.id, kind: "app", app: server.toLowerCase(), tool: tool.name, words: sentence(bare), read: /^(?:get|list|search|read|find|fetch|query)/i.test(bare), replay: "ai", ...(input ? { args: input } : {}) }];
   }

@@ -8,7 +8,6 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import type { BotComputersPayload } from "../../shared/bot-computers.ts";
 import * as boat from "../boat.ts";
 import { boatHealth } from "../boat-health.ts";
-import { teamRoleScopes, type TeamRole } from "../cloud-team.ts";
 import { createComputerFrames } from "../computer-frames.ts";
 import * as container from "../container-computer.ts";
 import { requiredScope, resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
@@ -205,8 +204,8 @@ describe("who may read it", () => {
     const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });
     const ask = (token: string) => resolveRequestAuth({ method: "GET", headers: { host: "127.0.0.1:1", authorization: `Bearer ${token}` }, socket: { remoteAddress: "127.0.0.1" } } as unknown as IncomingMessage,
       { sessions, cookieName: "c", streamPath: "/api/events", url: new URL(`http://127.0.0.1:1${BOT_COMPUTERS_PATH}`) });
-    const teamSession = (role: TeamRole) => {
-      const opened = sessions.openPairing({ scopes: teamRoleScopes(role), member: { email: `${role}@acme.test`, role }, memberCheckedAt: Date.now() });
+    const teamSession = (role: "admin" | "member") => {
+      const opened = sessions.openPairing({ scopes: role === "admin" ? ["admin", "client"] : ["client"], member: { email: `${role}@acme.test`, role }, memberCheckedAt: Date.now() });
       const paired = sessions.exchange({ code: opened.code, label: "Device", source: "203.0.113.9" });
       if (!paired.ok) throw new Error(paired.error);
       return paired.token;

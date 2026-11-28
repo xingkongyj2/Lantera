@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import type { WireBot } from "../../shared/wire.ts";
-import type { VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { TeamComputers } from "../team-computers.ts";
@@ -25,7 +24,7 @@ export interface SidebarSectionRouteDeps {
   assertTeamComputerChangeIdle(before: BotRecord, after: BotRecord): void;
   wireBot(bot: BotRecord): WireBot;
   /** The same filter the live department list (the `sections` frame) applies to this caller. */
-  visibleFor(auth: RequestAuth): Pick<VisibleSet, "sections">;
+  visibleFor(auth: RequestAuth): { sections(all: readonly string[]): string[] };
   /** A department was renamed (`to`) or deleted (null): what is kept about it by name follows. */
   renamed?(from: string, to: string | null): void;
 }

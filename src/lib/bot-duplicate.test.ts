@@ -6,13 +6,7 @@ import { duplicateBotProfile, restrictedCopyRequest } from "./bot-duplicate";
 describe("what a duplicated bot is created with", () => {
   it("asks for nothing when the source is not restricted", () => {
     expect(restrictedCopyRequest({})).toEqual({});
-    // "everyone" is the default audience, and allowed is the default for the helper model
-    expect(restrictedCopyRequest({ visibility: "everyone", helperModel: true })).toEqual({});
-  });
-
-  it("carries who may see the bot", () => {
-    expect(restrictedCopyRequest({ visibility: "admins" })).toEqual({ visibility: "admins" });
-    expect(restrictedCopyRequest({ visibility: { people: ["ada@example.test"] } })).toEqual({ visibility: { people: ["ada@example.test"] } });
+    expect(restrictedCopyRequest({ helperModel: true })).toEqual({});
   });
 
   it("carries the tool selection whenever the source has one, an empty one included", () => {
@@ -30,10 +24,10 @@ describe("what a duplicated bot is created with", () => {
   });
 
   it("carries every restriction together, in the one request that creates the copy", () => {
-    const source = { visibility: "admins" as const, toolScope: { allow: [] }, helperModel: false };
-    expect(restrictedCopyRequest(source)).toEqual({ visibility: "admins", settings: { toolScope: { allow: [] }, helperModel: false } });
+    const source = { toolScope: { allow: [] }, helperModel: false };
+    expect(restrictedCopyRequest(source)).toEqual({ settings: { toolScope: { allow: [] }, helperModel: false } });
     // what the request body looks like on the wire
-    expect(JSON.parse(JSON.stringify(restrictedCopyRequest(source)))).toEqual({ visibility: "admins", settings: { toolScope: { allow: [] }, helperModel: false } });
+    expect(JSON.parse(JSON.stringify(restrictedCopyRequest(source)))).toEqual({ settings: { toolScope: { allow: [] }, helperModel: false } });
   });
 
   it("keeps a copy of a VPS bot on its source's own server, and on the default when the source has none", () => {
@@ -45,14 +39,5 @@ describe("what a duplicated bot is created with", () => {
     expect(duplicateBotProfile(source)).toMatchObject({ name: "Rio copy", computer: "cloud", cloudBackend: "vps", autoStartVps: true, vpsAlias: "alpha-vps" });
     const { vpsAlias: _alias, ...onDefault } = source;
     expect(duplicateBotProfile(onDefault as Bot).vpsAlias).toBeUndefined();
-  });
-
-  it("a team's User gives a copy only who it is and how it looks: nothing an admin alone sets", () => {
-    const source = { name: "Quotes", title: "Prices", description: "d", soul: "s", notifications: true, modelSelection: { instanceId: "claude", model: "m" },
-      computer: "cloud", cloudBackend: "vps", autoStartVps: true, vpsAlias: "box", avatarUrl: "/a.png", visibility: { people: ["rui@acme.test"] }, toolScope: { allow: [] }, helperModel: false } as unknown as Bot;
-    expect(restrictedCopyRequest(source, true)).toEqual({});
-    expect(Object.keys(duplicateBotProfile(source, true)).sort()).toEqual(["avatarCrop", "avatarFocusX", "avatarFocusY", "avatarUrl", "avatarZoom", "description", "modelSelection", "name", "notifications", "soul", "title"]);
-    expect(duplicateBotProfile(source, true).name).toBe("Quotes copy");
-    expect(Object.keys(duplicateBotProfile(source, false))).toEqual(expect.arrayContaining(["computer", "cloudBackend", "autoStartVps", "vpsAlias"]));
   });
 });

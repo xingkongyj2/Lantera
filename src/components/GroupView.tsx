@@ -12,7 +12,7 @@ import {
   type Message,
 } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { useStoreRef } from "@/state/store-ref"; import { localSystemVoiceActive } from "@/lib/local-voice";
+import { useStoreRef } from "@/state/store-ref";
 import { RoomTextMessage } from "./RoomTextMessage";
 import { BotAvatar } from "./Avatar";
 import { ScreenFrame } from "./ScreenFrame";
@@ -36,19 +36,17 @@ import { isCancelledTranscriptRow } from "../../shared/client-cancel";
 import { roomRetryRequest } from "@/lib/room-retry";
 import { botEngine, failedTurnCause } from "@/lib/failed-turn";
 import { CitationSelectionToolbar } from "./CitationUI";
-import { RoomComposer } from "./bot-access/RoomComposer";
+import { Composer } from "./Composer";
 import { ChatErrorBanner, ChatNotice } from "./ChatErrorBanner";
 import { RoomContextWarnings } from "./ContextWarning"; import { RoomChiefAbsent } from "./RoomChiefAbsent";
 import { ChatFindBar } from "./ChatFindBar";
 import { isPureLeakedSystemHarnessMessage } from "../../shared/system-message-guard.ts";
-import { ConnectorCard } from "./ConnectorCard";
 import { SecretRequestCard } from "./SecretRequestCard";
 import { SignInRequestCard } from "./SignInRequestCard";
 import { isPinnedSignIn, NO_PINNED_SIGN_INS, PinnedSignInSlot } from "./PinnedSignInSlot";
 import { hasRoutineExecutionTask, RoutineRunCard } from "./RoutineRunCard";
 import { GoalRunCard } from "./GoalRunCard";
 import { OptionCard } from "./OptionCard";
-import { GroupCallOverlay } from "./GroupCallView";
 
 import { ApprovalCard } from "./ApprovalCard";
 import { isQuestionCard, QuestionCard } from "./QuestionCard";
@@ -69,13 +67,13 @@ import { NewMessagesDivider } from "./NewMessagesDivider";
 import { appendDraftAttachments, useReplyDraft } from "@/lib/drafts";
 import { latestFailure, latestReply, type TranscriptSnapshot } from "@/lib/transcript-announcer";
 import { pendingApprovals } from "./PendingApproval";
-import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard"; import { TemplateChatCard } from "./TemplateCard"; import { RoomRichRow } from "./RichMessageRow";
+import { DataResultChip } from "./DataResultChip"; import { TemplateChatCard } from "./TemplateCard"; import { RoomRichRow } from "./RichMessageRow";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
 import { dayLabel, localDay } from "@/lib/transcript-derivations";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { RoomQueueList } from "./RoomQueueList";
 import { JumpToLatestButton } from "./JumpToLatestButton";
-import { HandoffChip } from "./HandoffReply"; import { TeammateChip } from "./TeammateChip"; import { useTeammates } from "@/state/team-people";
+import { HandoffChip } from "./HandoffReply";
 import { RoomWorkingFolder } from "./RoomWorkingFolder";
 import { RoomBulletin } from "./RoomBulletin";
 import { RoomHeader } from "./RoomHeader";
@@ -86,7 +84,7 @@ export const RoomToolChip = memo(function RoomToolChip({ message, roomId, thread
   const bots = useStoreSelector((s) => s.bots), instances = useStoreSelector((s) => s.instances), dispatch = useStoreDispatch(), store = useStoreRef();
   const tool = message.tool;
   if (!tool) return null;
-  if (message.threadRef) return <ThreadChip message={message} threadId={threadId} />; if (message.relay) return <TeammateChip message={message} />;
+  if (message.threadRef) return <ThreadChip message={message} threadId={threadId} />;
   if (failedTurnCause(tool.name) !== null) {
     return <FailedTurnRow tool={tool} engine={botEngine(bots.find((b) => b.id === message.from?.botId), instances)} botId={message.from?.botId} messageAt={message.at} />;
   }
@@ -111,15 +109,15 @@ export const RoomToolChip = memo(function RoomToolChip({ message, roomId, thread
 });
 
 /** A text message's speaker; one still streaming names whom it @-mentions as its words arrive. */
-function TextSpeakerLabel({ threadId, message, bot, members, transcript, teammates, locale }: { threadId: string; message: Message; bot?: Bot; members: Bot[]; transcript: Message[]; teammates: Parameters<typeof roomAddressees>[3]; locale: string }) {
+function TextSpeakerLabel({ threadId, message, bot, members, transcript, locale }: { threadId: string; message: Message; bot?: Bot; members: Bot[]; transcript: Message[]; locale: string }) {
   const m = useLiveRow(threadId, message);
-  return m.from ? <ClusterLabel bot={bot} name={m.from.name} color={m.from.color} to={roomAddressees(m, members, transcript, teammates)} locale={locale} /> : null;
+  return m.from ? <ClusterLabel bot={bot} name={m.from.name} color={m.from.color} to={roomAddressees(m, members, transcript)} locale={locale} /> : null;
 }
 
 export const Transcript = memo(function Transcript({
   group,
   members,
-  locale, localVoice = false,
+  locale,
   messages: saved,
   transcript,
   pinnedSignInIds = NO_PINNED_SIGN_INS,
@@ -130,7 +128,7 @@ export const Transcript = memo(function Transcript({
 }: {
   group: Group;
   members: Bot[];
-  locale: string; localVoice?: boolean;
+  locale: string;
   messages: Message[];
   transcript: Message[];
   pinnedSignInIds?: ReadonlySet<string>;
@@ -143,7 +141,7 @@ export const Transcript = memo(function Transcript({
   const phone = useMediaQuery(PHONE_LAYOUT);
   const showThreads = useShowThreads();
   const showToolCalls = showToolCallsEnabled(config);
-  const canReact = useCanReact(group.threadId); const teammatePeers = useTeammates().peers;
+  const canReact = useCanReact(group.threadId);
   const memberOf = (id?: string) => members.find((b) => b.id === id), speakingNow = roomThreadSpeakerId(group, group.threadId);
   const messages = useLiveTranscriptLayout(group.threadId, saved, transcript, useMemo(() => roomLiveSpeaker(members, speakingNow), [members, speakingNow]));
   const folds = useMemo(() => roomTurnFolds(messages), [messages, locale]);
@@ -184,7 +182,7 @@ export const Transcript = memo(function Transcript({
   const textRow = (message: Message, emerging: boolean, eager: boolean) => (
     <RoomTextMessage groupId={group.id} threadId={group.threadId} dm={Boolean(group.dm)} pinned={group.pinnedMessageId === message.id} working={roomBusy}
       message={message} members={members} replyTarget={message.replyToId ? byId.get(message.replyToId) : undefined}
-      emerging={emerging} eager={eager} onReply={onReply} canReact={canReact} phone={phone} locale={locale} localVoice={localVoice} />
+      emerging={emerging} eager={eager} onReply={onReply} canReact={canReact} phone={phone} locale={locale} />
   );
   const unreadIds = useMemo(() => unreadMessageIds(messages, unreadDividerId), [messages, unreadDividerId]);
   let dividerPlaced = false;
@@ -241,8 +239,6 @@ export const Transcript = memo(function Transcript({
             <SecretRequestCard botId={m.from.botId} color={m.from.color} threadId={group.threadId} message={m} />
           ) : m.kind === "signin" && m.signIn && m.from?.botId && !pinnedSignInIds.has(m.id) ? (
             <SignInRequestCard botId={m.from.botId} botName={m.from.name} color={m.from.color} threadId={group.threadId} message={m} />
-          ) : m.kind === "connector" && m.connector && m.from?.botId ? (
-            <ConnectorCard botId={m.from.botId} color={m.from.color} threadId={group.threadId} message={m} />
           ) : m.kind === "options" && isQuestionCard(m.card) ? (
             <div className="flex justify-start">
               <MessageBoundary fallbackText={m.card?.subtitle || m.card?.title || ""}>
@@ -284,7 +280,7 @@ export const Transcript = memo(function Transcript({
             <CompactionChip message={m} />
           ) : m.kind === "digest" ? (
             showToolCalls ? <DigestChip message={m} /> : null
-          ) : (m.kind === "app" || m.kind === "widget") && m.from ? <RoomRichRow message={m} from={m.from} threadId={group.threadId} /> : m.template ? <TemplateChatCard message={m} /> : m.publishedPage ? <PublishedPageCard message={m} /> : m.kind === "text" && (m.text || m.attachments?.length || isLiveReply(m)) ? (
+          ) : (m.kind === "app" || m.kind === "widget") && m.from ? <RoomRichRow message={m} from={m.from} threadId={group.threadId} /> : m.template ? <TemplateChatCard message={m} /> : m.kind === "text" && (m.text || m.attachments?.length || isLiveReply(m)) ? (
             !user && isPureLeakedSystemHarnessMessage(m.text) && !m.attachments?.length ? null : (
               textRow(m, m.id === emergingId, m.id === newestMessageId || m.id === newestUserMessageId)
             )
@@ -300,7 +296,7 @@ export const Transcript = memo(function Transcript({
             )}
             {divider}
             {m.from && m.kind === "text" && botTextShowsSpeaker(items, i) ? (
-              <TextSpeakerLabel threadId={group.threadId} message={m} bot={memberOf(m.from.botId)} members={members} transcript={transcript} teammates={teammatePeers} locale={locale} />
+              <TextSpeakerLabel threadId={group.threadId} message={m} bot={memberOf(m.from.botId)} members={members} transcript={transcript} locale={locale} />
             ) : m.from && !user && m.kind !== "text" && newCluster && !(m.kind === "activity" && m.comm) && !laterTextOwns(items, i, m.from.botId, m.at) && (
               <ClusterLabel bot={memberOf(m.from.botId)} name={m.from.name} color={m.from.color} locale={locale} />
             )}
@@ -440,7 +436,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
 
   return (
     <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
-      <ChatBackdrop /><GroupCallOverlay group={group} members={members} />
+      <ChatBackdrop />
       {membersOpen && !remoteClient && !group.dm && (
         <ManageMembersPanel group={group} onClose={closeMembers} triggerRef={membersTriggerRef} />
       )}
@@ -539,7 +535,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
           <Transcript
             group={group}
             members={members}
-            locale={activeLocale()} localVoice={localSystemVoiceActive()}
+            locale={activeLocale()}
             messages={windowedMessages}
             transcript={group.messages}
             pinnedSignInIds={pinnedSignInIds}
@@ -604,7 +600,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
       )}
 
       <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2] chat-column-dock">
-      <RoomComposer
+      <Composer
         key={group.threadId}
         group={group}
         members={members}

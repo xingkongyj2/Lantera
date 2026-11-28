@@ -3,43 +3,23 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  cloudUsageSummary,
   phoneDevicesItem,
   phoneDevicesSubtitle,
-  placeMenuItems,
   planUsageSummary,
   profileInitials,
   profileMenuItems,
   resetsIn,
-  simpleUpdateTop,
   accountDot,
   accountLabel,
   toolMenuItems,
   type PlanUsageWindows,
-  selectPhoneDestination,
   profileLabel,
-  updateBusy,
-  updateNoteworthy,
-  updateLabel,
-  updatePhase,
 } from "./SidebarProfileMenu";
 import { DOCS_URL, FEEDBACK_URL, HELP_CENTER_URL, platformLabel } from "@/lib/app-links";
 import { profileForSession } from "@/lib/session";
-import {
-  cloudPhoneDestination,
-  connectPhoneEntry,
-  phoneDestinations,
-  phonePairingSettingsAction,
-} from "@/lib/phone-pairing";
-import type { CloudAccountState } from "../../electron/cloud-account.mjs";
 import { PhoneAppDialog, type PhoneAppConnect } from "./PhoneAppDialog";
-import type { UpdaterState } from "@/lib/updater";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
-import { moveMenuItems } from "./AccountMove";
-import { moveLine } from "@/lib/cloud-send";
 import { InitialsAvatar } from "./Avatar";
-
-const state = (patch: Partial<UpdaterState>): UpdaterState => ({ status: "idle", ...patch }) as UpdaterState;
 
 describe("profileInitials", () => {
   it("takes the first letter of the first two words", () => {
@@ -88,81 +68,6 @@ describe("the sidebar profile for a signed-in visitor", () => {
   });
 });
 
-describe("updatePhase", () => {
-  it("reports the bridge's own in-flight states", () => {
-    expect(updatePhase(state({ status: "checking" }), false)).toBe("checking");
-    expect(updatePhase(state({ status: "downloading" }), false)).toBe("downloading");
-    expect(updatePhase(state({ status: "preparing" }), false)).toBe("preparing");
-    expect(updatePhase(state({ status: "installing" }), false)).toBe("installing");
-  });
-
-  it("acknowledges a check that found nothing", () => {
-    expect(updatePhase(null, true)).toBe("up-to-date");
-    expect(updatePhase(null, false)).toBe("idle");
-  });
-
-  it("lets a real status outrank the acknowledgement", () => {
-    expect(updatePhase(state({ status: "downloading" }), true)).toBe("downloading");
-  });
-});
-
-describe("updateLabel", () => {
-  it("names the version it is ready to install", () => {
-    expect(updateLabel("downloaded", state({ status: "downloaded", version: "0.2.0" }))).toBe(
-      "Restart to update to MausBot 0.2.0",
-    );
-  });
-
-  it("shows progress only once there is a percentage", () => {
-    expect(updateLabel("downloading", state({ status: "downloading" }))).toBe("Starting download…");
-    expect(updateLabel("downloading", state({ status: "downloading", percent: 41.6 }))).toBe("Downloading… 42%");
-  });
-
-  it("distinguishes native preparation from restart readiness", () => {
-    expect(updateLabel("preparing", state({ status: "preparing", percent: 100 }))).toBe("Preparing update…");
-    expect(updateLabel("installing", state({ status: "installing", message: "Restart is taking longer than expected." })))
-      .toBe("Restart is taking longer than expected.");
-    expect(updateLabel("downloaded", state({ status: "downloaded", version: "0.2.0", installMode: "handoff" })))
-      .toBe("Install MausBot 0.2.0");
-    expect(updateLabel("installing", state({ status: "installing", installMode: "handoff" })))
-      .toBe("Opening a terminal…");
-  });
-
-  it("carries the updater's own message when something failed", () => {
-    expect(updateLabel("error", state({ status: "error", message: "Network unreachable" }))).toBe(
-      "Network unreachable",
-    );
-    expect(updateLabel("error", state({ status: "error" }))).toBe("The update didn't finish. Try again.");
-  });
-
-  it("points a hand-off at the terminal that finishes it", () => {
-    expect(updateLabel("handed-off", state({ status: "handed-off" }))).toBe(
-      "Finish the update in your terminal",
-    );
-  });
-
-  it("defaults to the invitation to check", () => {
-    expect(updateLabel("idle", null)).toBe("Check for updates");
-    expect(updateLabel("up-to-date", null)).toBe("You're up to date");
-  });
-});
-
-describe("updateBusy", () => {
-  it("blocks clicks while something is in flight", () => {
-    expect(updateBusy("checking")).toBe(true);
-    expect(updateBusy("downloading")).toBe(true);
-    expect(updateBusy("preparing")).toBe(true);
-    expect(updateBusy("installing")).toBe(true);
-    expect(updateBusy("downloaded")).toBe(false);
-    expect(updateBusy("idle")).toBe(false);
-  });
-
-  it("blocks the gap between the click and the bridge catching up", () => {
-    expect(updateBusy("downloaded", true)).toBe(true);
-    expect(updateBusy("error", true)).toBe(true);
-  });
-});
-
 describe("platformLabel", () => {
   it("names the platforms we ship, and stays quiet otherwise", () => {
     expect(platformLabel("darwin")).toBe("macOS");
@@ -170,27 +75,6 @@ describe("platformLabel", () => {
     expect(platformLabel("linux")).toBe("Linux");
     expect(platformLabel("freebsd")).toBeNull();
     expect(platformLabel(undefined)).toBeNull();
-  });
-});
-
-describe("updateNoteworthy", () => {
-  it("puts a real update on the profile row", () => {
-    expect(updateNoteworthy("downloading")).toBe(true);
-    expect(updateNoteworthy("preparing")).toBe(true);
-    expect(updateNoteworthy("downloaded")).toBe(true);
-    expect(updateNoteworthy("installing")).toBe(true);
-    expect(updateNoteworthy("error")).toBe(true);
-    expect(updateNoteworthy("handed-off")).toBe(true);
-  });
-
-  it("leaves a quiet updater quiet", () => {
-    expect(updateNoteworthy("idle")).toBe(false);
-    expect(updateNoteworthy("checking")).toBe(false);
-    expect(updateNoteworthy("up-to-date")).toBe(false);
-  });
-
-  it("shows the click that has not landed yet", () => {
-    expect(updateNoteworthy("idle", true)).toBe(true);
   });
 });
 
@@ -232,37 +116,6 @@ describe("the Devices row", () => {
   });
 });
 
-describe("choosing where the phone connects", () => {
-  const destinations = (account: CloudAccountState | null) => phoneDestinations(connectPhoneEntry("computer", null), cloudPhoneDestination(account));
-  const readyCloud: CloudAccountState = { status: "connected", entitlement: { plan: "pro", status: "active", expiresAt: null, version: 1 }, machine: { status: "ready", origin: "https://home-7f3k2.fly.dev" } };
-  const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
-
-  it("to My Cloud opens the Cloud on its phone pairing, as Use the Cloud on your phone does, sending nothing", async () => {
-    const bridge = { connectHomeForPhone: vi.fn().mockResolvedValue({ status: "connected" }) };
-    const dispatch = vi.fn();
-    selectPhoneDestination(destinations(readyCloud)[0]!, { bridge, dispatch });
-    await flush();
-    expect(bridge.connectHomeForPhone).toHaveBeenCalledExactlyOnceWith();
-    expect(dispatch).not.toHaveBeenCalled();
-  });
-
-  it("when the Cloud cannot be opened, lands on Settings → MausBot Cloud, which says what to do", async () => {
-    const bridge = { connectHomeForPhone: vi.fn().mockRejectedValue(new Error("offline")) };
-    const dispatch = vi.fn();
-    selectPhoneDestination(destinations(readyCloud)[0]!, { bridge, dispatch });
-    await flush();
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith({ type: "toggleAppSettings", open: true, section: "cloudAccount" });
-  });
-
-  it("to this computer opens this computer's phone pairing and never touches the Cloud", () => {
-    const bridge = { connectHomeForPhone: vi.fn() };
-    const dispatch = vi.fn();
-    selectPhoneDestination(destinations(readyCloud)[1]!, { bridge, dispatch });
-    expect(dispatch).toHaveBeenCalledExactlyOnceWith(phonePairingSettingsAction());
-    expect(bridge.connectHomeForPhone).not.toHaveBeenCalled();
-  });
-});
-
 describe("the Connect your phone choice", () => {
   const render = (connect?: PhoneAppConnect[]) => {
     vi.stubGlobal("window", { addEventListener: () => {}, removeEventListener: () => {} });
@@ -297,99 +150,36 @@ describe("profileMenuItems", () => {
   const noop = () => {};
   const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
     phone: { key: "phone-devices", label: "Phone & devices", onSelect: noop },
-    update: null,
-    header: { name: "Ada Lovelace", line: "Pro · ada@example.com", avatar: null, onOpen: noop },
-    plan: { key: "plan", label: "Plan & billing", onSelect: noop },
-    onSettings: noop, onShortcuts: noop, onAbout: noop, onHelp: noop, onFeedback: noop,
+    header: { name: "Ada Lovelace", line: "ada@example.com", avatar: null, onOpen: noop },
+    onSettings: noop, onShortcuts: noop, onAbout: noop,
     ...patch,
   });
 
-  it("starts with your account, then Phone & devices, Settings and Plan & billing, then Help after a divider", () => {
+  it("starts with your account, then Phone & devices and Settings", () => {
     const items = build();
-    expect(items.map((item) => item.key)).toEqual(["account", "phone-devices", "settings", "plan", "support"]);
-    expect(items.filter((item) => item.separatorBefore).map((item) => item.key)).toEqual(["phone-devices", "support"]);
-    expect(items.find((item) => item.key === "support")!.submenu!.map((item) => item.key)).toEqual(["help", "shortcuts", "feedback", "about"]);
-    expect(items[0]).toMatchObject({ label: "Ada Lovelace", subtitle: "Pro · ada@example.com", large: true, chevron: true });
+    expect(items.map((item) => item.key)).toEqual(["account", "phone-devices", "settings", "support"]);
+    expect(items[0]).toMatchObject({ label: "Ada Lovelace", subtitle: "ada@example.com", large: true, chevron: true });
   });
 
-  it("only offers what this window has: no Phone & devices for a paired client, no Plan & billing without a plan", () => {
-    expect(build({ phone: null, plan: null }).map((item) => item.key)).toEqual(["account", "settings", "support"]);
+  it("only offers what this window has: no Phone & devices for a paired client", () => {
+    expect(build({ phone: null }).map((item) => item.key)).toEqual(["account", "settings", "support"]);
   });
 
-  it("keeps Check for updates in Help in both modes, and raises a ready update to the top", () => {
-    const update = { key: "update", label: "Check for updates", onSelect: noop };
-    expect(build({ update }).find((item) => item.key === "support")!.submenu!.map((item) => item.key)).toEqual(["help", "shortcuts", "feedback", "update", "about"]);
-    const raised = build({ update, updateTop: { label: "Update ready", action: "Restart" } });
-    expect(raised[0]!.key).toBe("update");
-    expect(raised[0]!.label).toBe("Update ready");
-    expect(raised.find((item) => item.key === "support")!.submenu!.map((item) => item.key)).not.toContain("update");
-  });
-
-  it("opens Your account from the header, whether signed in or not", () => {
+  it("opens Your account from the header", () => {
     const onOpen = vi.fn();
-    for (const line of ["Pro · ada@example.com", "Not signed in"]) build({ header: { name: "Ada", line, avatar: null, onOpen } })[0]!.onSelect();
+    for (const line of ["ada@example.com", "Local"]) build({ header: { name: "Ada", line, avatar: null, onOpen } })[0]!.onSelect();
     expect(onOpen).toHaveBeenCalledTimes(2);
-  });
-
-  it("ends with the other accounts and Sign out, under a divider", () => {
-    const accounts = [{ key: "accounts-sign-out", label: "Sign out", onSelect: noop }];
-    const items = build({ accounts });
-    expect(items.at(-1)).toMatchObject({ key: "accounts-sign-out", separatorBefore: true });
-  });
-});
-
-describe("Announcements in the profile menu", () => {
-  const noop = () => {};
-  const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
-    phone: { key: "phone-devices", label: "Phone & devices", onSelect: noop },
-    update: null,
-    header: { name: "Ada", line: "Not signed in", avatar: null, onOpen: noop },
-    plan: { key: "plan", label: "Plan & billing", onSelect: noop },
-    onSettings: noop, onShortcuts: noop, onAbout: noop, onHelp: noop, onFeedback: noop,
-    ...patch,
-  });
-
-  it("sits first in Help's group, in Simple and in Advanced, red-dotted while one is new, lit while its page is open", () => {
-    const open = vi.fn();
-    const advanced = build({ announcements: { unread: true, active: false, onSelect: open } });
-    expect(advanced.map((item) => item.key)).toEqual(["account", "phone-devices", "settings", "plan", "announcements", "support"]);
-    expect(advanced.find((item) => item.key === "announcements")).toMatchObject({ label: "Announcements", attention: true, active: false, separatorBefore: true });
-    advanced.find((item) => item.key === "announcements")!.onSelect();
-    expect(open).toHaveBeenCalledOnce();
-    const simple = build({ simple: { tools: toolMenuItems({ activeView: "announcements", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop }) },
-      announcements: { unread: false, active: true, onSelect: noop } });
-    expect(simple.map((item) => item.key)).toEqual(["account", "phone-devices", "settings", "automations", "team-map", "plan", "announcements", "support"]);
-    expect(simple.find((item) => item.key === "announcements")).toMatchObject({ attention: false, active: true, separatorBefore: true });
-  });
-
-  it("raises the avatar's dot red, and names it on the button, while an announcement is new", () => {
-    expect(accountDot({ automationsNeedYou: false, update: null, move: null, announcements: true })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: false, update: "news", move: null, announcements: true })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: false, update: null, move: null, announcements: false })).toBeNull();
-    expect(accountLabel("Ada", { automationsNeedYou: false, update: null, announcements: true })).toBe("Ada · New announcements");
-    expect(accountLabel("Ada", { automationsNeedYou: false, update: null })).toBe("Ada");
   });
 });
 
 describe("Simple mode's account menu", () => {
   const noop = () => {};
   const tools = toolMenuItems({ activeView: "routines", automationsNeedYou: true, onAutomations: noop, onTeamMap: noop });
-  const place = (patch: Partial<Parameters<typeof placeMenuItems>[0]> = {}) => ({
-    bridge: { state: async () => ({ local: true, name: "This computer" }), menu: async () => {} },
-    current: { local: true, name: "This computer" },
-    cloudHome: false,
-    onLine: "",
-    openMenu: vi.fn(),
-    switchable: true,
-    ...patch,
-  });
   const build = (patch: Partial<Parameters<typeof profileMenuItems>[0]> = {}) => profileMenuItems({
     phone: { key: "phone-devices", label: "Phone & devices", onSelect: noop },
-    update: { key: "update", label: "Check for updates", onSelect: noop },
-    header: { name: "Ada", line: "Not signed in", avatar: null, onOpen: noop },
-    plan: { key: "plan", label: "Plan & billing", onSelect: noop },
+    header: { name: "Ada", line: "", avatar: null, onOpen: noop },
     simple: { tools },
-    onSettings: noop, onShortcuts: noop, onAbout: noop, onHelp: noop, onFeedback: noop,
+    onSettings: noop, onShortcuts: noop, onAbout: noop,
     ...patch,
   });
   const groups = (items: SidebarMenuItem[]) => items.reduce<string[][]>((all, item) => {
@@ -398,118 +188,39 @@ describe("Simple mode's account menu", () => {
     return all;
   }, []);
 
-  it("is the same menu as Advanced, with Automations and Team map in their own group between Settings and Plan & billing, and Help on its own", () => {
+  it("puts Automations and Team map in their own group after Settings", () => {
     const items = build();
     expect(groups(items)).toEqual([
       ["account"],
       ["phone-devices", "settings"],
       ["automations", "team-map"],
-      ["plan"],
       ["support"],
     ]);
-    expect(items.find((item) => item.key === "support")!.submenu!.map((item) => item.key)).toEqual(["help", "shortcuts", "feedback", "update", "about"]);
   });
 
-  it("raises an update that is ready or failed to its own top row with a pill, and keeps it out of support", () => {
-    const update = { key: "update", label: "Restart to update to MausBot 0.2.0", subtitle: "notes", attention: true, onSelect: noop };
-    const items = build({ update, updateTop: { label: "Update ready", action: "Restart" } });
-    expect(groups(items)[0]).toEqual(["update"]);
-    expect(items[0]).toMatchObject({ label: "Update ready", subtitle: undefined, attention: false });
-    expect(renderToStaticMarkup(createElement("div", null, items[0]!.trailing))).toContain(">Restart</span>");
-    expect(items[1]!.separatorBefore).toBe(true);
-    expect(items.find((item) => item.key === "support")!.submenu!.map((item) => item.key)).not.toContain("update");
-  });
-
-  it("raises a downloaded or failed app update and a newer server, and nothing else", () => {
-    expect(simpleUpdateTop({ source: "desktop", phase: "downloaded" })).toEqual({ label: "Update ready", action: "Restart" });
-    expect(simpleUpdateTop({ source: "desktop", phase: "downloaded", installMode: "handoff" })).toEqual({ label: "Update ready", action: "Install" });
-    expect(simpleUpdateTop({ source: "desktop", phase: "error" })).toEqual({ label: "Update failed", action: "Retry" });
-    expect(simpleUpdateTop({ source: "server", phase: "available" })).toEqual({ label: "Update ready", action: "Install" });
-    expect(simpleUpdateTop({ source: "server", phase: "reload" })).toEqual({ label: "Update ready", action: "Restart" });
-    for (const phase of ["idle", "checking", "downloading", "up-to-date"] as const) expect(simpleUpdateTop({ source: "desktop", phase })).toBeNull();
-    expect(simpleUpdateTop({ source: "server", phase: "error" })).toBeNull();
-    expect(simpleUpdateTop(null)).toBeNull();
-  });
-
-  it("adds Files once My Cloud's files are ready and Archived bots while there are any, after Team map", () => {
+  it("adds Archived bots while there are any, after Team map", () => {
     const open = vi.fn();
-    const items = toolMenuItems({ activeView: "files", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, onFiles: noop, archived: { count: 3, open } });
-    expect(items.map((item) => [item.key, item.active, item.value])).toEqual([["automations", false, undefined], ["team-map", false, undefined], ["files", true, undefined], ["archived", undefined, "3"]]);
-    items[3]!.onSelect();
+    const items = toolMenuItems({ activeView: "chat", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, archived: { count: 3, open } });
+    expect(items.map((item) => [item.key, item.active, item.value])).toEqual([["automations", false, undefined], ["team-map", false, undefined], ["archived", undefined, "3"]]);
+    items[2]!.onSelect();
     expect(open).toHaveBeenCalledOnce();
     expect(toolMenuItems({ activeView: "chat", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, archived: { count: 0, open } }).map((item) => item.key)).toEqual(["automations", "team-map"]);
   });
 
-  it("has Published apps among the tools, after Files and before Archived bots, lit while its page is open", () => {
+  it("has Published apps among the tools, before Archived bots, lit while its page is open", () => {
     const openApps = vi.fn();
-    const items = toolMenuItems({ activeView: "published-apps", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, onFiles: noop, onPublishedApps: openApps, archived: { count: 1, open: noop } });
-    expect(items.map((item) => [item.key, item.label, item.active])).toEqual([["automations", "Automations", false], ["team-map", "Team map", false], ["files", "Files", false],
+    const items = toolMenuItems({ activeView: "published-apps", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, onPublishedApps: openApps, archived: { count: 1, open: noop } });
+    expect(items.map((item) => [item.key, item.label, item.active])).toEqual([["automations", "Automations", false], ["team-map", "Team map", false],
       ["published-apps", "Published apps", true], ["archived", "Archived bots", undefined]]);
-    items[3]!.onSelect();
+    items[2]!.onSelect();
     expect(openApps).toHaveBeenCalledOnce();
   });
 
-  it("names the account button after the person and whatever its dot is raised for", () => {
-    expect(accountLabel("You", { automationsNeedYou: false, update: null })).toBe("You");
-    expect(accountLabel("Ada", { automationsNeedYou: true, update: "Update failed. Try again." })).toBe("Ada · Automations need you · Update failed. Try again.");
-  });
-
-  it("adds the move to My Cloud: a short warning once failing, shared with automations, and a quiet segment on its way", () => {
-    expect(accountLabel("Omkar", { automationsNeedYou: false, update: null, move: "failed" })).toBe("Omkar · My Cloud move needs you");
-    expect(accountLabel("Omkar", { automationsNeedYou: true, update: null, move: "failed" })).toBe("Omkar · My Cloud move and automations need you");
-    expect(accountLabel("Omkar", { automationsNeedYou: true, update: "Update ready", move: "failed" })).toBe("Omkar · My Cloud move and automations need you · Update ready");
-    expect(accountLabel("Omkar", { automationsNeedYou: false, update: null, move: "sending" })).toBe("Omkar · Moving to My Cloud…");
-    expect(accountLabel("Omkar", { automationsNeedYou: true, update: null, move: "sending" })).toBe("Omkar · Automations need you · Moving to My Cloud…");
-    expect(accountLabel("Omkar", { automationsNeedYou: false, update: null, move: "done" })).toBe("Omkar");
-    expect(accountLabel("Omkar", { automationsNeedYou: true, update: null, move: "done" })).toBe("Omkar · Automations need you");
-    expect(accountLabel("Omkar", { automationsNeedYou: false, update: null, move: null })).toBe("Omkar");
-  });
-
-  it("raises the avatar's dot red for a failing move like automations, and none on its way or once done", () => {
-    expect(accountDot({ automationsNeedYou: false, update: null, move: "failed" })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: true, update: null, move: "failed" })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: false, update: "news", move: "failed" })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: false, update: null, move: "sending" })).toBeNull();
-    expect(accountDot({ automationsNeedYou: false, update: null, move: "done" })).toBeNull();
-    expect(accountDot({ automationsNeedYou: false, update: "news", move: "done" })).toBe("accent");
-    expect(accountDot({ automationsNeedYou: false, update: null, move: null })).toBeNull();
-    expect(accountDot({ automationsNeedYou: true, update: null, move: null })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: false, update: "failed", move: null })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: false, update: "news", move: "sending" })).toBe("accent");
-  });
-
-  it("puts the move's row first, in its own group, above a raised update", () => {
-    const move = [{ key: "cloud-move", label: "Try My Cloud move again", title: "My Cloud did not answer.", onSelect: noop }];
-    const update = { key: "update", label: "OpenMausBot 0.2.0 ready, restart", onSelect: noop };
-    expect(groups(build({ move }))).toEqual([
-      ["cloud-move"],
-      ["account"],
-      ["phone-devices", "settings"],
-      ["automations", "team-map"],
-      ["plan"],
-      ["support"],
-    ]);
-    expect(groups(build({ move, update, updateTop: { label: "Update ready", action: "Restart" } })).slice(0, 2)).toEqual([["cloud-move"], ["update"]]);
-    expect(groups(build({ move: [] }))[0]).toEqual(["account"]);
-  });
-
-  it("gives a moving move one plain row, and a failing one the reason written under its Try again", () => {
-    const shape = (item: SidebarMenuItem) => ({ lines: [item.subtitle, item.note].filter(Boolean).length, wrap: item.wrap === true, icon: Boolean(item.icon) });
-    const failing = moveMenuItems(moveLine({ phase: "copy", failing: { error: "Some of this computer's things did not reach My Cloud." } }, "local"), { onOpen: noop, onRetry: noop, onClose: noop });
-    const moving = moveMenuItems(moveLine({ phase: "copy", chats: { done: 34, total: 120 } }, "local"), { onOpen: noop, onRetry: noop, onClose: noop });
-    const items = build({ move: moving });
-    expect(groups(items)[0]).toEqual(["cloud-move"]);
-    expect(shape(items[0]!)).toEqual({ lines: 0, wrap: false, icon: true });
-    const failed = build({ move: failing });
-    expect(groups(failed)[0]).toEqual(["cloud-move"]);
-    expect(shape(failed[0]!)).toEqual({ lines: 1, wrap: true, icon: true });
-    expect(failed[0]!.note).toBe("Some of this computer's things did not reach My Cloud.");
-  });
-
-  it("puts the move's row first in Advanced's account menu too, under its own divider", () => {
-    const move = [{ key: "cloud-move", label: "Moving to My Cloud…", title: "Moving your bots to My Cloud… 34 of 120 chats", onSelect: noop }];
-    expect(groups(build({ simple: undefined, move }))).toEqual([["cloud-move"], ["account"], ["phone-devices", "settings", "plan"], ["support"]]);
-    expect(groups(build({ simple: undefined }))).toEqual([["account"], ["phone-devices", "settings", "plan"], ["support"]]);
+  it("names the account button after the person and raises its dot when automations need you", () => {
+    expect(accountLabel("You", { automationsNeedYou: false })).toBe("You");
+    expect(accountLabel("Ada", { automationsNeedYou: true })).toBe("Ada · Automations need you");
+    expect(accountDot({ automationsNeedYou: false })).toBeNull();
+    expect(accountDot({ automationsNeedYou: true })).toBe("danger");
   });
 
   it("draws a person instead of a question mark for someone with no name, at the trigger's own size", () => {
@@ -523,30 +234,6 @@ describe("Simple mode's account menu", () => {
 
   it("marks Automations open and needing attention, and Team map plain", () => {
     expect(tools.map((item) => [item.key, item.active, item.attention])).toEqual([["automations", true, true], ["team-map", false, undefined]]);
-  });
-
-  it("ticks the current place and switches through the same native menu as the server pill", () => {
-    const here = place();
-    const items = placeMenuItems(here, { owner: null, onCloudSettings: noop });
-    expect(items.map((item) => [item.key, item.label])).toEqual([["place", "This computer"], ["switch-place", "Switch to…"]]);
-    expect(items[0]!.trailing).toBeTruthy();
-    items[0]!.onSelect();
-    items[1]!.onSelect();
-    expect(here.openMenu).toHaveBeenCalledTimes(2);
-  });
-
-  it("names My Cloud and opens its settings when it is the window's only place, and offers nothing without either", () => {
-    const onCloudSettings = vi.fn();
-    const home = placeMenuItems(place({ switchable: false, cloudHome: true, onLine: "always on" }), { owner: "ada@example.test", onCloudSettings });
-    expect(home.map((item) => [item.label, item.subtitle])).toEqual([["My Cloud", "always on · ada@example.test’s Cloud"]]);
-    home[0]!.onSelect();
-    expect(onCloudSettings).toHaveBeenCalledOnce();
-    expect(placeMenuItems(place({ bridge: undefined, switchable: false }), { owner: null, onCloudSettings })).toEqual([]);
-  });
-
-  it("names a team's Cloud by the team", () => {
-    const team = placeMenuItems(place({ switchable: false, cloudHome: true, onLine: "" }), { owner: null, name: "Acme Labs", onCloudSettings: noop });
-    expect(team.map((item) => item.label)).toEqual(["Acme Labs"]);
   });
 });
 
@@ -577,12 +264,5 @@ describe("the usage meta", () => {
     expect(resetsIn(now + 3 * 86_400_000, now)).toBe("Resets in 3 days");
     expect(resetsIn(now - 1, now)).toBeUndefined();
     expect(resetsIn(null, now)).toBeUndefined();
-  });
-
-  it("reads a paid Cloud's tightest meter, and nothing without one", () => {
-    const usage = { tier: "pro", resetsAt: Date.parse("2026-11-01T00:00:00Z"), meters: [{ kind: "voice", used: 30, max: 100 }, { kind: "decisions", used: 85, max: 100 }] };
-    expect(cloudUsageSummary({ status: "paid", tier: "pro", usage } as never)).toMatchObject({ value: "85% used" });
-    expect(cloudUsageSummary({ status: "paid", tier: "pro" } as never)).toBeNull();
-    expect(cloudUsageSummary({ status: "none" } as never)).toBeNull();
   });
 });

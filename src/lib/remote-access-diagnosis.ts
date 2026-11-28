@@ -2,9 +2,8 @@
 // T3 Tools Inc. (full text in third_party/t3-code/LICENSE); modified: the steps are this computer's own (phone link,
 // account, relay, the phone's way in) read from the state the desktop already holds, every line is localised, and the
 // copied text carries only fixed words and codes.
-import type { CompanionAccountState } from "../types/ogb";
+import type { CompanionAccountState, CompanionState } from "./companion-types";
 import { companionPairingRoute, type CompanionPairingRouteSource } from "./companion-pairing";
-import type { CompanionState } from "./companion-types";
 import { t } from "./i18n";
 
 export type RemoteAccessStepId = "computer" | "account" | "relay" | "route";

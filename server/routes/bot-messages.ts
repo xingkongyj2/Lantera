@@ -20,7 +20,6 @@ import { preparePointed } from "../pointed.ts";
 import type { Handoffs } from "../delta-context.ts";
 import type { OneOnOneGoals } from "../host/one-on-one-goals.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import { spokenLineFields } from "../live-call-record.ts";
 import { messageTextRefusal } from "../message-text.ts";
 import { stopReachesLiveTurn } from "../person-stops.ts";
 import type { PhoneSecretSubmissionRegistry } from "../phone-secret.ts";
@@ -30,8 +29,16 @@ import type { RoutineManager } from "../routines.ts";
 import { acceptedSendMatch, parseSendId } from "../send-idempotency.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import { cancelSteeredMessage, holdSteeredQueue, queuedSteerSender, queuedSteeredMessage, restoreHeldSteeredQueue, settleHeldSteeredQueue } from "../steer-queue.ts";
-import { routeRunOwners, type Actor, type RouteRunOwners } from "../host/run-owner.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
+
+const NO_OWNERS = {
+  admin: (auth: RequestAuth) => auth.scopes.includes("admin"),
+  removeRefusal: (_auth: RequestAuth, _threadId: string, _sender: unknown): string | null => null,
+  joinRefusal: (_auth: RequestAuth, _threadId: string, _senders: unknown): string | null => null,
+  decidesRetry: (_threadId: string): boolean => false,
+  retryRefusal: (_auth: RequestAuth, _threadId: string, _sender: unknown): string | null => null,
+  stopRefusal: (_auth: RequestAuth, _threadId: string): string | null => null,
+};
 import { extractSteerImages } from "../turn-images.ts";
 import { followupFacts, helperFollowup, helperFollowupBody, mayFollowUp } from "../helper-followup.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
@@ -116,8 +123,6 @@ export interface BotMessageRouteDeps {
   deliverLateQuestionAnswer(auth: RequestAuth, threadId: string, requestId: string, answer: string, cardMessage: Message, owner: BotRecord): Promise<{ queued: boolean }>;
   stopThreadForPerson(botId: string, threadId: string, by?: ResolvedSender): Promise<void>;
   /** Whoever asked owns the run, where several people write. */
-  runOwners?: RouteRunOwners;
-  runActor?(auth: RequestAuth): Actor;
   cancelDirectTurnDispatch(botId: string, expectedThreadId?: string): unknown;
   revokeInternalCapabilitiesForThread(threadId: string): void;
   cancelGroupTurnOperations(groupId: string, threadId: string): void;
@@ -181,7 +186,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
     resolveAndSendRoutine, resolveAndSendProfile, resolveAndSendModel, resolveSkillRequest, sendSkillResolution, answerRequest,
     deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
     cancelGroupTurnOperations, closeOpenApprovals, harnessCardOutcome, pressRecords, serverPress, relayedReaction, answeredIn, fromPhone, notePhoneSend, goals,
-  } = deps; const owners = routeRunOwners(deps.runOwners, deps.runActor);
+  } = deps; const owners = NO_OWNERS;
   const pinnedClientThread = pinnedClientThreadGuard(store);
   /** Security: a bot's own shell must never approve its own card, so a local request counts only from the desktop app, or
    * from a browser while every bot is idle. */
@@ -446,7 +451,6 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           peerAsk: item.peerAsk,
           steered: true,
           sender: item.sender,
-          ...spokenLineFields(item.via, item.callId),
           ...(item.fromApp ? { fromApp: item.fromApp } : {}),
         }));
         const asked = messages.filter((_, index) => !held.items[index]?.unattended && !held.items[index]?.peerAsk).at(-1);

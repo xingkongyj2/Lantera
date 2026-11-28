@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { mayRead, type Audience } from "../audience.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { appendUsage, type UsageRow } from "../usage-ledger.ts";
 import { createBotUsageRoute } from "./bot-usage.ts";
@@ -20,10 +19,10 @@ const row = (fields: Partial<UsageRow> = {}): UsageRow => ({
   trigger: { kind: "user", email: "private@example.test" }, ...fields,
 });
 
-const audiences = new Map<string, Audience>([["here", "team"], ["older", "team"], ["private", "member:other"], ["peer", "team"]]);
+const audiences = new Map<string, string>([["here", "team"], ["older", "team"], ["private", "member:other"], ["peer", "team"]]);
 const readableFrom = (threadId: string) => (otherThreadId: string) => {
   const audience = audiences.get(otherThreadId);
-  return audience !== undefined && mayRead(audience, audiences.get(threadId)!);
+  return audience !== undefined && audience === audiences.get(threadId);
 };
 
 async function query(args: string, deps: Partial<Parameters<typeof createBotUsageRoute>[0]> = {}, botId = "scout") {

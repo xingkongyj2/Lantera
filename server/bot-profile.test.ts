@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { BOT_BODY_IDS } from "../shared/bot-body.ts";
 import { parseBotProfilePatch } from "./bot-profile.ts";
 
 describe("parseBotProfilePatch (strict — the paired boundary)", () => {
@@ -29,12 +30,12 @@ describe("parseBotProfilePatch (strict — the paired boundary)", () => {
 
   it("accepts the full identity surface", () => {
     const result = parseBotProfilePatch(
-      { name: "Mira", title: "Lead", description: "plans", notifications: true, voice: "vx", speakReplies: false },
+      { name: "Mira", title: "Lead", description: "plans", notifications: true },
       true,
     );
     expect(result).toEqual({
       ok: true,
-      patch: { name: "Mira", title: "Lead", description: "plans", notifications: true, voice: "vx", speakReplies: false },
+      patch: { name: "Mira", title: "Lead", description: "plans", notifications: true },
     });
   });
 });
@@ -105,7 +106,7 @@ describe("mascotBody", () => {
     });
   });
 
-  it.each(["pumpkin", "laddu", "obj-mug"])("accepts the festival or object body %s", (mascotBody) => {
+  it.each(["tuanzi-blob", "tuanzi-indigo-nerd", "pumpkin", "laddu", "obj-mug"])("accepts the personal IP, festival, or object body %s", (mascotBody) => {
     expect(parseBotProfilePatch({ mascotBody } as never, true)).toEqual({
       ok: true,
       patch: { mascotBody },
@@ -113,15 +114,10 @@ describe("mascotBody", () => {
   });
 
   it("maps an unknown body to a readable message", () => {
+    const expected = `mascotBody must be ${BOT_BODY_IDS.slice(0, -1).join(", ")}, or ${BOT_BODY_IDS.at(-1)}`;
     expect(parseBotProfilePatch({ mascotBody: "hexagram" } as never, true)).toEqual({
       ok: false,
-      error:
-        "mascotBody must be cursor, blob, circle, squircle, capsule, drop, shield, hexagon, diamond, star, " +
-        "pumpkin, ghost, witch, bat, cat, skull, monster, mummy, vampire, spider, " +
-        "rocket, anaar, chakri, sparkler, bomb, laddu, chakli, jalebi, katli, karanji, " +
-        "obj-controller, obj-barbell, obj-mug, obj-lightbulb, obj-chat, obj-sprout, obj-watering-can, obj-book, " +
-        "obj-brain, obj-bull, obj-bunny, obj-camera, obj-cat, obj-cloud, obj-egg, obj-ghost, obj-magnifier, " +
-        "obj-paint-brush, obj-palette, obj-rocket, or obj-witch-hat",
+      error: expected,
     });
   });
 });

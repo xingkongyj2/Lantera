@@ -10,7 +10,7 @@ import {
   type GeneratedImage, type ImageCredentials, type ImageInput,
 } from "../image-generation.ts";
 import { IMAGE_MAX_BYTES } from "../attachments.ts";
-import { botFileSource, PageBundleError, type BotFolders } from "../pages/bundle.ts";
+import { botFileSource, PageBundleError, type BotFolders } from "../page-bundle.ts";
 import { createImageDailyCap, type ImageDailyCap } from "../image-daily-cap.ts";
 import type { json } from "../harness/http.ts";
 import { PASS } from "./table.ts";

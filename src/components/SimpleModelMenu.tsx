@@ -269,7 +269,7 @@ export function SimpleModelMenu(props: SimpleModelMenuProps) {
               aria-pressed="true"
               title={current.title}
               onClick={(event) => {
-                const setUp = current.warning && current.instance && !current.instance.policy && !current.blocked ? current.instance : undefined;
+                const setUp = current.warning && current.instance && !current.blocked ? current.instance : undefined;
                 if (setUp) props.onSetUp(setUp, event.detail === 0);
                 else props.onPickCurrent();
               }}

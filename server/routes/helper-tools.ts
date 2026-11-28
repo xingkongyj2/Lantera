@@ -12,7 +12,7 @@ import { EXTRACT_LIMITS, extractRequestProblem } from "../extractor/contract.ts"
 import type { Extractor } from "../extractor/index.ts";
 import type { ExtractImage, ExtractInput, FieldSchema } from "../extractor/types.ts";
 import type { json as sendJson } from "../harness/http.ts";
-import { botFileSource, PageBundleError, type BotFolders } from "../pages/bundle.ts";
+import { botFileSource, PageBundleError, type BotFolders } from "../page-bundle.ts";
 import { PASS } from "./table.ts";
 
 export interface HelperToolDeps {

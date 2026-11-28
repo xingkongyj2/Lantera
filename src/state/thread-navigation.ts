@@ -1,7 +1,5 @@
 import { notificationTrayPinned } from "@/lib/notification-preferences";
 import type { Action, AppState } from "./store";
-import { openOwnTeamChat, teamChats } from "./team-chats";
-import { teamThreadToOpen } from "./team-side";
 import { openFeedThread, roomFeedShows, type FeedRoom } from "@/lib/room-feed";
 
 interface NotificationThreadOwner extends Partial<FeedRoom> {
@@ -38,16 +36,11 @@ export function awayFromMainThread(bot: Pick<NotificationThreadOwner, "threadId"
   return !threadsShown && botOpensTo(bot, false) !== bot.threadId;
 }
 
-/** On a team's Cloud, the bot's conversation on the side the sidebar shows: the person's own with it under "Just me", its
- * shared chat under "Team". */
 export function openBot(
   dispatch: (action: Action) => void,
-  bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks"> & { yourAccess?: string },
+  bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
   threadsShown: boolean,
 ) {
-  const shared = teamThreadToOpen(bot, teamChats());
-  if (shared) return openBotThread(dispatch, bot, shared, threadsShown);
-  if (openOwnTeamChat(dispatch, bot, (threadId) => openBotThread(dispatch, bot, threadId, threadsShown))) return;
   const opened = botOpensTo(bot, threadsShown);
   if (opened === bot.threadId) dispatch({ type: "select", id: bot.id });
   else openBotThread(dispatch, bot, opened, threadsShown);
@@ -71,15 +64,13 @@ export function markedThread(bot: Pick<NotificationThreadOwner, "threadId" | "ma
   return marked[0]?.task.threadId ?? null;
 }
 
-/** A click on a bot's row or tile opens the thread its mark is about; with no mark, or with that thread already on screen,
- * the bot as ever. Every other way into a bot is `openBot`. On a team a bot's row is the person's own chat. */
 export function openBotRow(
   dispatch: (action: Action) => void,
-  bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks"> & { yourAccess?: string },
+  bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
   threadsShown: boolean,
   onScreen: boolean,
 ) {
-  const marked = teamChats() ? null : markedThread(bot, threadsShown);
+  const marked = markedThread(bot, threadsShown);
   if (!marked || marked === botOpensTo(bot, threadsShown) || (onScreen && marked === bot.threadId)) openBot(dispatch, bot, threadsShown);
   else openBotThread(dispatch, bot, marked, threadsShown);
 }

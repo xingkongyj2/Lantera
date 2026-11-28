@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from "react";
 
 import { api } from "@/state/api";
-import { chiefScope, type OwnedBot } from "../../shared/bot-owner";
 import { defaultBotPerson, viewersDefaultBot, type DefaultBotFields } from "../../shared/default-bot";
+
+function chiefScope(bot: { section?: string }): string {
+  return bot.section?.trim() || "";
+}
 
 export { DEFAULT_BOT_NAME } from "../../shared/default-bot";
 
@@ -44,7 +47,7 @@ export function myDefaultBot<T extends DefaultBotFields>(bots: readonly T[], vie
   return viewer === undefined ? undefined : viewersDefaultBot(bots, viewer);
 }
 
-type ChiefCandidate = DefaultBotFields & OwnedBot & { id: string; hidden?: boolean };
+type ChiefCandidate = DefaultBotFields & { id: string; hidden?: boolean; section?: string; chiefOfStaff?: boolean };
 
 /** The Chief of Staff in MausBot's scope (its department, or its person on a Team Cloud), if one is there to see. */
 export function chiefFor<T extends ChiefCandidate>(bots: readonly T[], maus: T | undefined): T | undefined {
@@ -89,30 +92,22 @@ export function createChiefPatch(maus: DefaultBotFields, chief: { id: string } |
   return { welcomed: true, ...(maus.sidebarHidden ? { sidebarHidden: false as const } : {}), ...(chief ? {} : { chiefOfStaff: true as const }) };
 }
 
-export type SetupStep = "ai" | "bots" | "apps" | "phone" | "cloud";
+export type SetupStep = "ai" | "bots" | "phone";
 
-/** What MausBot's intro offers to set up in Advanced mode, each optional: only what is still to do, and on a place with
- * bots of the person's own only an AI, which nothing works without. On a Team Cloud the team's admins set those up. */
-export function setupSteps(input: { aiReady: boolean; ownBots: number; onCloud: boolean; team: boolean; remote: boolean }): SetupStep[] {
-  if (input.team) return [];
+export function setupSteps(input: { aiReady: boolean; ownBots: number; remote?: boolean }): SetupStep[] {
   const fresh = input.ownBots === 0;
   return [
     ...(input.aiReady ? [] : ["ai" as const]),
-    ...(fresh ? ["bots" as const, "apps" as const, "phone" as const] : []),
-    ...(fresh && !input.onCloud && !input.remote ? ["cloud" as const] : []),
+    ...(fresh ? ["bots" as const, "phone" as const] : []),
   ];
 }
 
-export type IntroChip = "ai" | "apps" | "import" | "phone" | "cloud";
+export type IntroChip = "ai" | "import" | "phone";
 
 export interface IntroFacts {
   aiReady: boolean;
   ownBots: number;
-  onCloud: boolean;
-  team: boolean;
-  remote: boolean;
-  /** Known to have a connected app or a paired phone; unknown counts as not yet. */
-  appsConnected?: boolean;
+  remote?: boolean;
   phonePaired?: boolean;
   /** This computer has skills or MCP servers from another AI tool to bring in. */
   importFound?: boolean;
@@ -121,17 +116,12 @@ export interface IntroFacts {
 /** At most this many chips under MausBot's look around: a step done or tapped leaves, and the next takes its place. */
 export const INTRO_CHIPS = 3;
 
-/** The chips under MausBot's look around (Simple mode), in order, before the cap: what is still missing, and on a place
- * with bots of the person's own only an AI. Adding a bot lives on the sidebar's +. */
 export function introChips(input: IntroFacts): IntroChip[] {
-  if (input.team) return [];
   const fresh = input.ownBots === 0;
   return [
     ...(input.aiReady ? [] : ["ai" as const]),
-    ...(fresh && !input.appsConnected ? ["apps" as const] : []),
     ...(fresh && input.importFound ? ["import" as const] : []),
     ...(fresh && !input.phonePaired ? ["phone" as const] : []),
-    ...(fresh && !input.onCloud && !input.remote ? ["cloud" as const] : []),
   ];
 }
 

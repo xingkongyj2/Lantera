@@ -4,7 +4,10 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, un
 import { dirname } from "node:path";
 import { z } from "zod";
 import { writeFileAtomic } from "./atomic.ts";
-import { teamSessionExpiresAt, type TeamMember, type TeamRole } from "./cloud-team.ts";
+
+export type TeamRole = "owner" | "admin" | "member";
+export interface TeamMember { email: string; role: TeamRole }
+const teamSessionExpiresAt = (checkedAt: number, proposed: number) => Math.min(proposed, checkedAt + 60 * 60_000);
 import {
   formatPairingCode,
   normalizePairingCode,

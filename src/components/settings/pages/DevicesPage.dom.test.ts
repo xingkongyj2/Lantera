@@ -1003,29 +1003,9 @@ describe("pairing asked for from elsewhere", () => {
     await new Promise((resolve) => window.requestAnimationFrame(() => resolve(null)));
     expect(document.activeElement?.getAttribute("data-add-group")).toBe("phones");
   });
-
-  it("makes a code in the page on a Cloud's page", async () => {
-    delete (window as unknown as { ogb?: unknown }).ogb;
-    takePhonePairingRequest("http://127.0.0.1/?desktop-settings=phone&pair=open", true);
-    await render({ here: false, cloud: true }, {}, 1);
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-    expect(requests).toContain("POST /api/auth/pairing");
-    expect($("[data-pairing-code]")?.textContent).toBe("7KQ2-M9XD-H4TP");
-    expect(layers()).toBe(0);
-  });
 });
 
-describe("what a Cloud's or server's page says about pairing", () => {
-  it("shows a team member their own phone card on the page", async () => {
-    delete (window as unknown as { ogb?: unknown }).ogb;
-    session = { kind: "session", id: "s1", label: "Chrome", scopes: ["client"], expiresAt: 0, team: { id: "t", name: "Acme", role: "member" } };
-    config = { ...config, team: { name: "Acme" } };
-    await render({ here: false, cloud: true, team: true, admin: false });
-    expect($("[data-settings-block=phones] [data-team-phone]")).not.toBeNull();
-    expect($("[data-add-group=phones]")).toBeNull();
-    expect(layers()).toBe(0);
-  });
-
+describe("what a server's page says about pairing", () => {
   it("says pairing codes are off where an organization's Admin signs people in", async () => {
     delete (window as unknown as { ogb?: unknown }).ogb;
     vi.mocked(fetch).mockImplementation(async (input) => {

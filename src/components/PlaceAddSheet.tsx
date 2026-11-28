@@ -1,32 +1,46 @@
-// ＋ at the end of the rail: one sheet of choices. A new workspace on this computer (named here, then main opens it), a new
-// organization on the Team plan the person pays for (when they run one), buy a Cloud (the buying sheet: another Cloud right
-// here, or the first one on this computer's own sheet), or connect to another computer of the person's own.
 import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { Building2, Check, CircleAlert, Cloud, Copy, Laptop, Loader2, Server, UserRound, X } from "lucide-react";
-import type { CloudSwatch } from "../../electron/cloud-list.mjs";
-import type { RailAddChoices, RailPlace } from "../../electron/cloud-rail.mjs";
+import { ArrowLeft, Check, CircleAlert, Copy, Laptop, Loader2, Server, X } from "lucide-react";
 import { EXAMPLE_ADDRESS, parseServerInput } from "../../electron/server-address.mjs";
 import { CONNECT_PROBLEM_KEYS, type ServerProbe, type ServerProbeProblem } from "../../electron/server-probe.mjs";
-import { track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
 import { nameKey } from "@/lib/devices";
-import { CLOUD_LIST_NAME_LIMIT, CLOUD_SWATCH_ORDER, SWATCH_COLOR, swatchFill } from "@/lib/cloud-extra";
+import { PLACE_SWATCH_ORDER, swatchFill, type PlaceColor, type PlaceSwatch } from "@/lib/place-look";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { computerName, createLocal, placeInitials, suggestedLocalName } from "@/lib/places";
-import { AddCloudFlow } from "./cloud-buy/AddCloudFlow";
-import { NewOrganization } from "./cloud-buy/NewOrganization";
-import { BackLink, FIELD, Heading, PRIMARY_WIDE } from "./cloud-buy/parts";
+import { computerName, createLocal, placeInitials, suggestedLocalName, type RailAddChoices, type RailPlace } from "@/lib/places";
 import { Layer, useIsTopLayer } from "./Layer";
 import { SwatchRadios } from "./SwatchRadios";
 import { AddFormLendSwitch } from "./LendComputerSwitch";
 import { SETTINGS_INPUT } from "./SettingsPrimitives";
 
 const PAIR_COMMAND = "npx openmausbot pair";
+const LOCAL_NAME_LIMIT = 80;
+const SWATCH_COLOR: Record<PlaceSwatch, PlaceColor | null> = {
+  blue: "blue", green: "teal", amber: "orange", rose: "red", violet: "purple", slate: null,
+};
 
-/** A command to run on the server, with its own Copy button. */
+const FIELD = "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[14px] font-normal text-ink outline-none focus:border-accent/50";
+const PRIMARY_WIDE = "ui-button ui-button-primary inline-flex w-full items-center justify-center gap-2";
+
+function BackLink({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-secondary hover:text-ink">
+      <ArrowLeft size={14} aria-hidden="true" />{label}
+    </button>
+  );
+}
+
+function Heading({ title, sub }: { title: string; sub?: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <h2 id="cloud-add-title" tabIndex={-1} className="text-[19px] font-semibold tracking-[-0.015em] text-ink outline-none">{title}</h2>
+      {sub && <p className="text-[13px] leading-relaxed text-ink-secondary">{sub}</p>}
+    </div>
+  );
+}
+
 function CommandLine({ command, inline = false }: { command: string; inline?: boolean }) {
   const { state, copy } = useCopyFeedback(command);
   if (inline) {
@@ -47,28 +61,19 @@ function problemText(problem: ServerProbeProblem, host?: string): string {
   return t(CONNECT_PROBLEM_KEYS[problem] as LocaleKey, { host: host ?? "", example: EXAMPLE_ADDRESS });
 }
 
-/** The host the person typed, for a line about a check that failed before it could name one. */
 function hostOf(address: string, code: string): string | undefined {
   const parsed = parseServerInput(address, code);
   if (parsed.ok && parsed.candidates[0]) return new URL(parsed.candidates[0]).host;
   try { return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(address.trim()) ? address.trim() : `http://${address.trim()}`).host || undefined; } catch { return undefined; }
 }
 
-/** What a pasted or typed code, rather than the address, got wrong. */
 const CODE_PROBLEMS: ReadonlySet<string> = new Set(["emailCode", "oldCode", "scriptKey", "notACode"]);
-
 const TRANSPORT_KEY = { https: "connect.found.https", tailscale: "connect.found.tailscale", "private-http": "connect.found.privateHttp", loopback: "connect.found.loopback" } as const;
 
-/** Connect to another computer: a link, or an address with the pairing code typed apart (a code pasted alone is moved to its
- * field). Main looks the address up as the person types and connects only to the server it found, opening that server's
- * own /pair page with the code. `connect`: a server of theirs that signed in with their account, not connected yet. */
 export function OwnServerLink({ onBack, onConnected, connect = null, start = null, inline = false, aside = null, expect = null }: { onBack: (() => void) | null; onConnected: () => void; connect?: { name: string } | null;
   start?: { address: string; locked: boolean; title: string } | null;
-  /** In a page that gives it its own heading (Settings → Devices): no sheet padding, heading or other-computer hint. */
   inline?: boolean;
-  /** Beside Connect: the page's own way out (Cancel). */
   aside?: ReactNode;
-  /** The server this form pairs again: a link that finds another one is said to, before Connect. */
   expect?: string | null }) {
   const [address, setAddress] = useState(start?.address ?? "");
   const [code, setCode] = useState("");
@@ -114,7 +119,6 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!address.trim() || busy || (canProbe && !found)) return;
-    track("rail_add", { step: "link" });
     setBusy(true);
     setFailure(null); setFailureKind(null);
     try {
@@ -131,8 +135,6 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
   };
   const problemKind = failureKind ?? (probe?.outcome === "problem" && probe.problem !== "empty" ? probe.problem : null);
   const shownProblem = failure ?? (probe?.outcome === "problem" && probe.problem !== "empty" ? problemText(probe.problem, probe.host) : null);
-  // In a page, the code field shows once the server is found (or the code is what went wrong), and each problem sits
-  // under the field it is about.
   const showCode = inline ? movedCode || (codeAsked && (!canProbe || Boolean(found))) || (codeAsked && CODE_PROBLEMS.has(problemKind ?? "")) : codeAsked;
   const codeProblem = inline && showCode && CODE_PROBLEMS.has(problemKind ?? "");
   const problemId = useId();
@@ -163,7 +165,6 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
       {codeProblem && <span ref={problemLine} id={problemId} role="alert" data-connect-problem="code" className="text-[13px] font-normal leading-[18px] text-danger">{shownProblem}</span>}
       <span className="flex flex-col gap-1 text-[12px] font-normal text-ink-secondary">{t("connect.noCode")}<CommandLine command={PAIR_COMMAND} inline={inline} /></span>
     </label>}
-    {/* The question after pairing lives here: on, a server of the person's own may use this computer once paired. */}
     {!start?.locked && address.trim() && (!inline || !canProbe || found) && <AddFormLendSwitch address={address} />}
     {shownProblem && !inline && <p role="alert" data-connect-problem className="text-[13px] text-danger">{shownProblem}</p>}
     {canProbe && probing && !found && !shownProblem && <p data-connect-checking className="inline-flex items-center gap-1.5 text-[13px] text-ink-secondary">
@@ -189,7 +190,6 @@ function Choice({ icon, title, sub, onClick, kind }: { icon: ReactNode; title: s
 
 const FOCUSABLE = "button:not([disabled]):not([tabindex='-1']), input:not([disabled]):not([tabindex='-1']), [href], [tabindex='0']";
 
-/** The sheet over the app, like the buying sheet's: Escape and Close close it, Tab stays in it, focus goes back after. */
 export function RailSheet(props: { wide?: boolean; focusKey: string; onClose: () => void; children: ReactNode }) {
   return <Layer modal><RailSheetCard {...props} /></Layer>;
 }
@@ -226,18 +226,15 @@ function RailSheetCard({ wide = false, focusKey, onClose, children }: { wide?: b
   </div>;
 }
 
-/** The names and colours already on the rail: a new workspace's first name and colour are ones no place has yet. */
-function placesTaken(places: readonly RailPlace[]): { names: string[]; swatches: Set<CloudSwatch> } {
+function placesTaken(places: readonly RailPlace[]): { names: string[]; swatches: Set<PlaceSwatch> } {
   const names = places.map((place) => (place.kind === "computer" ? computerName(place) : place.name));
-  return { names, swatches: new Set(places.map((place) => place.paint?.swatch ?? CLOUD_SWATCH_ORDER.find((swatch) => place.color !== null && SWATCH_COLOR[swatch] === place.color)).filter((swatch): swatch is CloudSwatch => Boolean(swatch))) };
+  return { names, swatches: new Set(places.map((place) => place.paint?.swatch ?? PLACE_SWATCH_ORDER.find((swatch) => place.color !== null && SWATCH_COLOR[swatch] === place.color)).filter((swatch): swatch is PlaceSwatch => Boolean(swatch))) };
 }
 
-/** A new workspace on this computer: its name (Work, Personal or Workspace 2 to start) and its colour, then main makes it
- * and opens it. A name another place here has is said at once; main says it too, for one the rail doesn't list. */
 export function NewLocalWorkspace({ places, onBack, onDone }: { places: readonly RailPlace[]; onBack: (() => void) | null; onDone: () => void }) {
   const [taken] = useState(() => placesTaken(places));
   const [name, setName] = useState(() => suggestedLocalName(taken.names));
-  const [color, setColor] = useState<CloudSwatch>(() => CLOUD_SWATCH_ORDER.find((swatch) => swatch !== "slate" && !taken.swatches.has(swatch)) ?? "slate");
+  const [color, setColor] = useState<PlaceSwatch>(() => PLACE_SWATCH_ORDER.find((swatch) => swatch !== "slate" && !taken.swatches.has(swatch)) ?? "slate");
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<"taken" | "failed" | null>(null);
   const shown = name.trim().replace(/\s+/g, " ");
   const clash = taken.names.some((other) => other.toLocaleLowerCase() === shown.toLocaleLowerCase());
@@ -247,14 +244,14 @@ export function NewLocalWorkspace({ places, onBack, onDone }: { places: readonly
     setBusy(true); setProblem(null);
     const outcome = await createLocal(shown, color === "slate" ? null : color);
     setBusy(false);
-    if (outcome === "made") { track("rail_add", { step: "local" }); onDone(); return; }
+    if (outcome === "made") { onDone(); return; }
     setProblem(outcome === "taken" ? "taken" : "failed");
   };
   return <form data-place-add="local" className="flex flex-col gap-4 px-[30px] pb-[26px] pt-7" onSubmit={(event) => { event.preventDefault(); void create(); }}>
     {onBack && <div><BackLink label={t("rail.back")} onClick={onBack} /></div>}
     <Heading title={t("rail.local")} sub={t("rail.localSub")} />
     <label className="flex flex-col gap-1.5 text-[13px] font-medium text-ink">{t("rail.orgName")}
-      <input data-autofocus data-local-name value={name} maxLength={CLOUD_LIST_NAME_LIMIT} disabled={busy} aria-invalid={problem === "taken" || undefined}
+      <input data-autofocus data-local-name value={name} maxLength={LOCAL_NAME_LIMIT} disabled={busy} aria-invalid={problem === "taken" || undefined}
         onChange={(event) => { setName(event.target.value); setProblem(null); }} onFocus={(event) => event.currentTarget.select()} className={FIELD} />
     </label>
     <div className="flex flex-col gap-1.5">
@@ -278,8 +275,6 @@ export function NewLocalWorkspace({ places, onBack, onDone }: { places: readonly
   </form>;
 }
 
-/** The Server menu's New workspace on this computer, where no rail stands beside this computer's own page: the same step
- * on a sheet of its own. */
 export function NewLocalFromMenu() {
   const [open, setOpen] = useState(false);
   useEffect(() => (window.ogb?.remoteClient?.active ? undefined : window.ogb?.workspaces?.onNewLocal?.(() => setOpen(true))), []);
@@ -289,31 +284,19 @@ export function NewLocalFromMenu() {
   </RailSheet>;
 }
 
-export function PlaceAddSheet({ choices, places = [], connect = null, onClose, onAccount }: { choices: RailAddChoices; places?: readonly RailPlace[]; connect?: { name: string } | null; onClose: () => void; onAccount?: () => void }) {
-  const server = choices.link, organization = choices.organization === true, account = choices.account === true && Boolean(onAccount), local = choices.local === true;
-  const several = [local, organization, choices.cloud, server, account].filter(Boolean).length > 1;
-  const [view, setView] = useState<"choose" | "local" | "cloud" | "server" | "organization">(connect ? "server" : several ? "choose" : local ? "local" : organization ? "organization" : choices.cloud ? "cloud" : "server");
-  const [wide, setWide] = useState(false);
-  const workspaces = window.ogb?.workspaces;
-  const firstCloud = () => {
-    track("rail_add", { step: "cloud" });
-    onClose();
-    void workspaces?.add?.("cloud").catch(() => {});
-  };
-  return <RailSheet wide={view === "cloud" && wide} focusKey={view} onClose={onClose}>
+export function PlaceAddSheet({ choices, places = [], connect = null, onClose }: { choices: RailAddChoices; places?: readonly RailPlace[]; connect?: { name: string } | null; onClose: () => void }) {
+  const server = choices.link, local = choices.local === true;
+  const several = [local, server].filter(Boolean).length > 1;
+  const [view, setView] = useState<"choose" | "local" | "server">(connect ? "server" : several ? "choose" : local ? "local" : "server");
+  return <RailSheet focusKey={view} onClose={onClose}>
     {view === "choose" && <div data-place-add="choose" className="flex flex-col gap-5 px-[30px] pb-[26px] pt-7">
       <Heading title={t(local ? "rail.addAny" : "rail.add")} />
       {local && <Choice kind="local" icon={<Laptop size={19} />} title={t("rail.local")} sub={t("rail.localSub")} onClick={() => setView("local")} />}
       <div className="flex flex-col gap-3 sm:flex-row">
-        {organization && <Choice kind="organization" icon={<Building2 size={19} />} title={t("rail.org")} sub={t("rail.orgSub")} onClick={() => setView("organization")} />}
-        {choices.cloud && <Choice kind="cloud" icon={<Cloud size={19} />} title={t("rail.buy")} sub={t("rail.buySub")} onClick={() => setView("cloud")} />}
         {server && <Choice kind="server" icon={<Server size={19} />} title={t("connect.otherTitle")} sub={t("connect.otherChoiceSub", { app: productName() })} onClick={() => setView("server")} />}
-        {account && <Choice kind="account" icon={<UserRound size={19} />} title={t("accounts.add")} sub={t("rail.accountSub")} onClick={() => onAccount!()} />}
       </div>
     </div>}
     {view === "local" && <NewLocalWorkspace places={places} onBack={several ? () => setView("choose") : null} onDone={onClose} />}
     {view === "server" && <OwnServerLink onBack={several && !connect ? () => setView("choose") : null} onConnected={onClose} connect={connect} />}
-    {view === "cloud" && <AddCloudFlow onClose={onClose} onFirstCloud={firstCloud} onWide={setWide} onBack={several ? () => setView("choose") : null} />}
-    {view === "organization" && <NewOrganization onClose={onClose} onBack={several ? () => setView("choose") : null} />}
   </RailSheet>;
 }

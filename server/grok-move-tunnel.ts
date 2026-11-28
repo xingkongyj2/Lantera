@@ -10,14 +10,15 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 
-import { minimalCloudflaredEnvironment } from "../electron/managed-companion-guardian.mjs";
-import { resolveCloudflaredBinary } from "../electron/managed-companion-tunnel.mjs";
 import { GROK_EXPORT_MAX_CHARS } from "../shared/grok-import.ts";
 import { createMoveInbox, moveMcp, moveRpcError, type MoveInbox, type MoveMcpAnswer } from "./grok-move-mcp.ts";
 import { readBody } from "./harness/http.ts";
+
+function minimalCloudflaredEnvironment(): NodeJS.ProcessEnv {
+  return { PATH: process.env.PATH, HOME: process.env.HOME, TMPDIR: process.env.TMPDIR };
+}
 
 export const MOVE_TTL_MS = 60 * 60 * 1000;
 export const MOVE_PATH_PREFIX = "/mcp/move/";
@@ -43,11 +44,8 @@ export interface GrokMove {
   end(): GrokConnector;
 }
 
-/** The desktop app's own cloudflared: the one shipped in Resources when packaged; from source, the staged copy or PATH. */
-export function grokMoveCloudflared(env: NodeJS.ProcessEnv = process.env, fromSource = import.meta.url.endsWith(".ts")): string | null {
-  return resolveCloudflaredBinary(fromSource
-    ? { isPackaged: false, appPath: resolve(dirname(fileURLToPath(import.meta.url)), ".."), environment: env }
-    : { isPackaged: true, resourcesPath: env.OMB_RESOURCES_PATH });
+export function grokMoveCloudflared(_env: NodeJS.ProcessEnv = process.env, _fromSource = import.meta.url.endsWith(".ts")): string | null {
+  return null;
 }
 
 interface Link { connectorUrl: string; expiresAt: number; inbox: MoveInbox; live: boolean; close(): void }

@@ -7,9 +7,8 @@ import { randomBytes } from "node:crypto";
 import { constants, lstatSync, mkdirSync, realpathSync, renameSync, rmSync, statfsSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, posix, relative, win32 } from "node:path";
-import { assertBoatNotDeleting, boatAccount, boatErrorMessage, boatFetch } from "./boat.ts";
+import { assertBoatNotDeleting, boatAccount, boatErrorMessage, boatFetch, boatProviderApi } from "./boat.ts";
 import type { AppConfig } from "./config.ts";
-import { boatProviderApi } from "./included-services.ts";
 import { inSecretFolder, SECRET_FILE_REFUSAL } from "./secret-folder.ts";
 import { isInside, resolveThroughLinks } from "./sentinel/paths.ts";
 

@@ -19,11 +19,7 @@ const MAPPINGS: Array<[ConfigCredentialTargetId, CredentialConfig]> = [
   ["xaiApiKey", { xai: { key: "secret" } }],
   ["boxToken", { box: { token: "secret" } }],
   ["opencodeGoApiKey", { opencodeGo: { apiKey: "secret" } }],
-  ["ttsKey", { tts: { key: "secret" } }],
-  ["fishAudioKey", { tts: { fishKey: "secret" } }],
-  ["geminiTtsKey", { tts: { geminiKey: "secret" } }],
   ["openaiImageApiKey", { imageGen: { key: "secret" } }],
-  ["composioApiKey", { composio: { apiKey: "secret" } }],
   ["openaiApiKey", { openai: { key: "secret" } }],
   ["anthropicApiKey", { anthropic: { key: "secret", everyClaudeBot: false } }],
   ["openrouterApiKey", { openrouter: { key: "secret" } }],
@@ -64,11 +60,11 @@ describe("credential request allowlist", () => {
   });
 
   it("checks configured state without exposing values", () => {
-    expect(credentialIsConfigured({ tts: { key: "secret" } }, "ttsKey")).toBe(true);
-    expect(credentialIsConfigured({ tts: { key: "" } }, "ttsKey")).toBe(false);
-    expect(credentialIsConfigured({ tts: { fishKey: "secret" } }, "fishAudioKey")).toBe(true);
-    expect(credentialIsConfigured({ tts: { fishKey: "" } }, "fishAudioKey")).toBe(false);
-    expect(Object.keys(CREDENTIAL_TARGETS)).toHaveLength(19);
+    expect(credentialIsConfigured({ openai: { key: "secret" } }, "openaiApiKey")).toBe(true);
+    expect(credentialIsConfigured({ openai: { key: "" } }, "openaiApiKey")).toBe(false);
+    expect(credentialIsConfigured({ imageGen: { key: "secret" } }, "openaiImageApiKey")).toBe(true);
+    expect(credentialIsConfigured({ imageGen: { key: "" } }, "openaiImageApiKey")).toBe(false);
+    expect(Object.keys(CREDENTIAL_TARGETS)).toHaveLength(15);
   });
 
   it("names the desktop slot a key is saved in, and none for the 1Password token", () => {

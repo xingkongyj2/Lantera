@@ -182,7 +182,6 @@ describe("a new conversation opens blank and is made by its first send", () => {
   it.each<[string, Action]>([
     ["opens another conversation", { type: "switchTask", botId: "bot", threadId: "a" }],
     ["opens Routines", { type: "showRoutines" }],
-    ["opens Files", { type: "showFiles" }],
   ])("closes the blank chat when the person %s", async (_, leave) => {
     openBlank();
     flushSync(() => dispatch(leave));

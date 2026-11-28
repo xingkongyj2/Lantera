@@ -261,7 +261,6 @@ function ModelRow({ slot, slotLabel, provider, model, openrouterModels, disabled
 }
 
 function HiggsfieldCard({ connected }: { connected: boolean }) {
-  const dispatch = useStoreDispatch();
   return (
     <SettingsGroup label={PROVIDER_LABEL.higgsfield} block="images-higgsfield">
       <SettingsRows>
@@ -271,11 +270,6 @@ function HiggsfieldCard({ connected }: { connected: boolean }) {
             {t(connected ? "imageGen.higgsfield.connected" : "imageGen.higgsfield.notConnected")}
           </span>
           <p className="text-[13px] leading-[18px] text-ink-secondary">{t("imageGen.higgsfield.help", { app: productName() })}</p>
-          <div className="flex items-center justify-end gap-2" data-settings-form-foot="">
-            <button type="button" onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "apps" })} className="ui-button ui-button-md cursor-pointer rounded-full">
-              {t("imageGen.higgsfield.open")}
-            </button>
-          </div>
         </div>
       </SettingsRows>
     </SettingsGroup>

@@ -1,5 +1,4 @@
 import { SKIN_IDS } from "../../shared/app-settings";
-import { paintAuroraField } from "./aurora-field";
 import { syncBrowserChrome } from "./browser-chrome";
 import { hasPriorRun } from "./prior-run";
 import { windowPrefChanged } from "./window-pref-changes";
@@ -14,30 +13,37 @@ export type Skin = {
 };
 
 export const SKINS: readonly Skin[] = [
+  { id: "sheetmate", name: "SheetMate", tagline: "Warm light canvas, floating white cards, ink-black accents." },
   { id: "midnight", name: "Midnight", tagline: "The original. Cool and dark." },
-  { id: "atelier", name: "Atelier", tagline: "Daylight on paper, warm and quiet." },
-  { id: "foundry", name: "Foundry", tagline: "Night shift. Dark, warm, lit in brass." },
-  { id: "lagoon", name: "Lagoon", tagline: "Cool daylight. Porcelain and deep teal." },
-  { id: "graphite", name: "Graphite", tagline: "Quiet charcoal and softened steel blue." },
-  { id: "linen", name: "Linen", tagline: "Clean daylight with a restrained navy accent." },
-  { id: "dusk", name: "Dusk", tagline: "Muted plum after dark, calm and low-key." },
-  { id: "daylight", name: "Daylight", tagline: "Midnight in reverse. Near-white, ink-black bubbles." },
-  { id: "meadow", name: "Meadow", tagline: "Fresh white with a calm green. The MausBot look." },
-  { id: "pop", name: "Pop", tagline: "Cream paper, thick ink outlines, hard shadows. Chunky and cheerful." },
-  { id: "halloween", name: "Halloween", tagline: "Plum after dark, lit in pumpkin orange. Bats optional." },
-  { id: "diwali", name: "Diwali", tagline: "Indigo night, lit in marigold and diya gold. Fireworks optional." },
-  { id: "aurora", name: "Aurora", tagline: "Near-black, crossed by a band of green light. Glass on top." },
 ];
 
 /** "system" follows the OS between the light and dark skins below; anything else pins one skin. */
 export type SkinChoice = SkinId | "system";
-export const THEME_SKINS = { light: "daylight", dark: "midnight" } as const satisfies Record<"light" | "dark", SkinId>;
+export const THEME_SKINS = { light: "sheetmate", dark: "midnight" } as const satisfies Record<"light" | "dark", SkinId>;
 
-export const DEFAULT_SKIN_CHOICE: SkinChoice = "system";
-export const PRIOR_INSTALL_SKIN: SkinId = "midnight";
+export const DEFAULT_SKIN_CHOICE: SkinChoice = "sheetmate";
+export const PRIOR_INSTALL_SKIN: SkinId = "sheetmate";
 
 const KEY = "omb-skin";
+const BRAND_EPOCH_KEY = "omb-skin-epoch";
+const BRAND_EPOCH = "sheetmate-v2";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+export function migrateDefaultBrandSkin(): void {
+  try {
+    const store = getStore();
+    if (!store || store.getItem(BRAND_EPOCH_KEY) === BRAND_EPOCH) return;
+    store.setItem(BRAND_EPOCH_KEY, BRAND_EPOCH);
+    const current = store.getItem(KEY);
+    if (!current || current === "system" || current === "midnight" || current === "daylight") {
+      store.setItem(KEY, DEFAULT_SKIN_CHOICE);
+    }
+    if (store.getItem("omb-color-user-bubbles") !== "0") {
+      store.setItem("omb-color-user-bubbles", "0");
+    }
+  } catch {
+  }
+}
 
 function isSkinId(value: unknown): value is SkinId {
   return SKIN_IDS.includes(value as SkinId);
@@ -96,7 +102,6 @@ export function subscribeSkin(listener: () => void): () => void {
 
 function paintSkin(id: SkinId): void {
   document.documentElement.dataset.skin = id;
-  if (id === "aurora") paintAuroraField();
   syncBrowserChrome();
   for (const listener of listeners) listener();
   // On Windows the caption buttons sit in a native overlay the main process paints, out of CSS's reach.

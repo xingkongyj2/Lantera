@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { setEmailGateDone, track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
 import { chiefStepFits, myDefaultBot, setChiefStepOpen, useViewerEmail } from "@/lib/default-bot";
 import { beatsFor, completionPatch, firstRunPatch, markWelcomeFinished, resumeBeat, showWelcome, type BeatId } from "@/lib/onboarding";
@@ -18,7 +17,7 @@ type Config = ReturnType<typeof useStore>["state"]["config"];
  * (never on a Cloud, a Team Cloud or a remote page). The name stays theirs to change in Settings. */
 async function nameFromComputer(config: Config, done: (config: NonNullable<Config>) => void): Promise<void> {
   const bridge = window.ogb;
-  if (!config || config.onboarding?.completedAt || config.profile?.name?.trim() || config.cloudHome || config.team) return;
+  if (!config || config.onboarding?.completedAt || config.profile?.name?.trim()) return;
   if (!localDesktopPage() || bridge?.remoteClient?.active) return;
   const name = await bridge?.desktopProfile?.systemName().catch(() => null);
   if (!name) return;
@@ -74,11 +73,9 @@ export function WelcomeFlow({
   record.current = state.config?.onboarding;
 
   useEffect(() => {
-    track("onboarding_step", { step: beat, replay });
     if (keepsDraft && !finishing.current) saveWelcomeDraft({ beat });
-  }, [beat, replay, keepsDraft]);
+  }, [beat, keepsDraft]);
 
-  // A Cloud sheet opened over the welcome never switches the window away from it (CloudAddDialog).
   useEffect(() => (embedded ? undefined : showWelcome()), [embedded]);
   useEffect(() => {
     if (!replay && !embedded && !hosted) void nameFromComputer(state.config, (config) => dispatch({ type: "configStatus", config }));
@@ -86,11 +83,9 @@ export function WelcomeFlow({
   }, []);
 
   const finish = useCallback(
-    async (reason: "completed" | "skipped", botId: string | null) => {
+    async (_reason: "completed" | "skipped", botId: string | null) => {
       if (finishing.current) return;
       finishing.current = true;
-      track("onboarding_completed", { reason, at: beat, replay });
-      setEmailGateDone("submitted");
       if (!replay && !embedded) markWelcomeFinished();
       if (keepsDraft) clearWelcomeDraft();
       onDone(botId);
@@ -101,7 +96,7 @@ export function WelcomeFlow({
       } catch {
       }
     },
-    [beat, dispatch, onDone, replay, embedded, keepsDraft, hosted],
+    [dispatch, onDone, replay, embedded, keepsDraft],
   );
 
   // The first screen fades away before the Chief step comes up; a timer moves on, since a hidden window runs no

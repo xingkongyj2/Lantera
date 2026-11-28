@@ -39,9 +39,8 @@ async function fixture() {
   const chatApps: ChatApps = createChatApps({ store, dataDir: DATA_DIR, sweeps: false, references: withLocalAppDocs(DATA_DIR) });
   const localApps: LocalApps = createLocalApps({ chat: store, docs: chatApps.docs, dataDir: DATA_DIR });
   closers.push(chatApps, localApps);
-  const everything = { everything: true, thread: () => true };
   const routes = [
-    createLocalAppsRoutes({ apps: localApps, store, visibleFor: () => everything }),
+    createLocalAppsRoutes({ apps: localApps, store }),
     createChatAppRoutes({ store, apps: chatApps, data: engine, dataOff: () => false, threadVisible: () => true }),
   ];
   const server = createServer(async (req, res) => {

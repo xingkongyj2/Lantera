@@ -1,10 +1,11 @@
 // A room follows its department's Chief of Staff. When the Chief changes, a room the old one led goes to the new one; a room
 // that can't be changed then, or that never had its Chief, says so to the person instead.
-import { chiefScope } from "../../shared/bot-owner.ts";
 import type { GroupDefaultResponder } from "../../shared/wire.ts";
 import { chiefLevel } from "../chief-level.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
+
+const chiefScope = (record: { section?: string }): string => `section:${record.section?.trim() || ""}`;
 
 export interface ChiefRoomsDeps {
   store: Pick<Store, "groups" | "appendMessage">;

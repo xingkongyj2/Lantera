@@ -2,6 +2,7 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/outfit";
 
 /* Phones and tablets have no hover, and Tailwind only applies `hover:` and
    `group-hover:` under `@media (hover: hover)`. A control revealed on hover
@@ -268,8 +269,82 @@
 }
 /* Daylight's composer rests on that lift alone; its 0.5px ring comes back on hover and while it holds focus.
    Unlayered, so it wins over the ring utility the shell carries. */
-:root[data-skin="daylight"] .composer-shell:not(:hover, :focus-within) {
+:root:is([data-skin="daylight"], [data-skin="sheetmate"]) .composer-shell:not(:hover, :focus-within) {
   --tw-ring-color: transparent;
+}
+
+/* ── SheetMate ─────────────────────────────────────────────────────────────
+   Warm alabaster canvas (#f5f4f2), floating off-white workspace panels
+   (#fdfdfc), crisp pure-white cards (#ffffff) with #e8e6e3 borders, and
+   monochrome ink-black (#0b0b0c) primary controls & user bubbles so color
+   belongs to the 小团子 mascot family and content.
+   ───────────────────────────────────────────────────────────────────────── */
+[data-skin="sheetmate"] {
+  --code-color-scheme: light;
+  --color-app: #fdfdfc;
+  --color-panel: #f5f4f2;
+  --color-raised: #fdfcfa;
+  --color-raised-hover: #eae8e3;
+  --color-card: #f3f2ef;
+  --color-inset: #eae8e3;
+  --color-control: #e0ddd6;
+  --color-hairline: #c7c3bc;
+  --color-edge: #e4e3e1;
+
+  --color-ink: #0b0b0c;
+  --color-ink-secondary: #5c5853;
+  --color-ink-tertiary: #66625c;
+
+  --color-accent: #2760cf;
+  --color-accent-border: #2f6fe8;
+  --color-accent-text: #2255bc;
+  --color-focus: #45423e;
+  --color-accent-ink: #ffffff;
+  --color-composer: #ffffff;
+  --color-composer-ring: #e8e6e3;
+  --color-menu: #ffffff;
+  --color-menu-hover: #0b0b0c0f;
+  --color-menu-active: #0b0b0c14;
+  --color-bubble-user: #0b0b0c;
+  --color-bubble-user-ink: #ffffff;
+
+  --color-success: #167948;
+  --color-danger: #c62828;
+  --color-danger-ink: #ffffff;
+  --color-success-ink: #ffffff;
+  --color-warning: #8f5600;
+  --color-scrollbar: #c6c4bf;
+  --color-maus-line: #6f6b66;
+
+  --font-sans: "Outfit Variable", "PingFang SC", "HarmonyOS Sans SC",
+    "Microsoft YaHei", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --tracking-ui: 0;
+  --radius-xs: 2px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+  --radius-4xl: 18px;
+  --identity-green: #168a52;
+  --identity-blue: #2568dc;
+  --identity-red: #d4383f;
+  --identity-orange: #c96215;
+  --identity-purple: #7854c8;
+  --identity-cyan: #0b7f99;
+  --identity-pink: #cf3378;
+  --identity-yellow: #967214;
+  --identity-teal: #0b8072;
+  --identity-coral: #d94832;
+  --identity-silver: #6f6b66;
+  --identity-chrome: #111113;
+}
+
+:is([data-skin="sheetmate"]) {
+  --font-mono: "JetBrains Mono", "Geist Mono Variable", "SFMono-Regular", Menlo, Consolas, monospace;
+  --shadow-float: 0 1px 2px rgb(68 54 38 / 0.05), 0 4px 12px -2px rgb(60 50 40 / 0.07);
+  --shadow-composer: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 20px rgb(0 0 0 / 0.07);
 }
 
 /* ── Midnight ──────────────────────────────────────────────────────────────
@@ -303,6 +378,7 @@
   --color-accent: #1084fe;
   --color-accent-border: #459ffe;
   --color-accent-text: #7fc0ff;
+  --color-focus: #459ffe;
   --color-accent-ink: #ffffff;
   --color-bubble-user: #5a5a5a;
   --color-bubble-user-ink: #f5f5f5;   /* = ink: unchanged */
@@ -1168,25 +1244,28 @@
 :root[data-skin="daylight"] .popover-surface {
   box-shadow: 0 10px 20px -3px rgb(28 28 28 / 0.1), 0 4px 6px -4px rgb(28 28 28 / 0.1);
 }
+:root[data-skin="sheetmate"] .popover-surface {
+  border-color: transparent;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.05), 0 12px 32px -6px rgb(0 0 0 / 0.12);
+}
 
-/* In Midnight and Daylight a primary action is a neutral pill: white on dark, black on light. Unlayered, so it wins
-   over the accent fill a call site may still carry. */
-:root:is([data-skin="midnight"], [data-skin="daylight"]) .ui-button-primary {
+/* In Midnight, Daylight, and SheetMate a primary action is a neutral pill: white on dark, black on light. */
+:root:is([data-skin="midnight"], [data-skin="daylight"], [data-skin="sheetmate"]) .ui-button-primary {
   border-color: transparent;
   background: var(--color-ink);
   color: var(--color-app);
 }
-:root:is([data-skin="midnight"], [data-skin="daylight"]) .ui-button-primary:not(:disabled):is(:hover, :active) {
+:root:is([data-skin="midnight"], [data-skin="daylight"], [data-skin="sheetmate"]) .ui-button-primary:not(:disabled):is(:hover, :active) {
   background: color-mix(in srgb, var(--color-ink) 88.5%, var(--color-app));
   color: var(--color-app);
   filter: none;
 }
-:root:is([data-skin="midnight"], [data-skin="daylight"]) .ui-button-primary:disabled {
+:root:is([data-skin="midnight"], [data-skin="daylight"], [data-skin="sheetmate"]) .ui-button-primary:disabled {
   opacity: 1;
   background: color-mix(in srgb, var(--color-ink) 13%, transparent);
   color: color-mix(in srgb, var(--color-ink) 30%, transparent);
 }
-:root[data-skin="daylight"] .ui-button-primary:disabled {
+:root:is([data-skin="daylight"], [data-skin="sheetmate"]) .ui-button-primary:disabled {
   background: color-mix(in srgb, var(--color-ink) 15%, transparent);
 }
 
@@ -1615,7 +1694,7 @@ body {
   :root[data-skin="midnight"] .ui-button:enabled:is(:hover, :active) {
     background: color-mix(in srgb, var(--color-ink) 8%, transparent);
   }
-  :root:is([data-skin="midnight"], [data-skin="daylight"]) :is(.ui-button, .ui-icon-button) {
+  :root:is([data-skin="midnight"], [data-skin="daylight"], [data-skin="sheetmate"]) :is(.ui-button, .ui-icon-button) {
     border-radius: 9999px;
   }
   :root[data-skin="daylight"] .ui-button {
@@ -1624,6 +1703,16 @@ body {
   }
   :root[data-skin="daylight"] .ui-button:enabled:is(:hover, :active) {
     background: color-mix(in srgb, var(--color-ink) 10%, transparent);
+  }
+  :root[data-skin="sheetmate"] .ui-button {
+    border-color: transparent;
+    background: #ffffff;
+    color: var(--color-ink);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.045), 0 2px 6px -1px rgb(60 50 40 / 0.04);
+  }
+  :root[data-skin="sheetmate"] .ui-button:enabled:is(:hover, :active) {
+    border-color: transparent;
+    background: #f3f2ef;
   }
   /* A dialog for the first-run surfaces: the menu tone on a hairline of ink, lifted only in Daylight. */
   .ui-modal {
@@ -1639,8 +1728,17 @@ body {
     border-color: color-mix(in srgb, var(--color-ink) 12%, transparent);
     box-shadow: 0 20px 32px -5px rgb(28 28 28 / 0.1), 0 8px 12px -6px rgb(28 28 28 / 0.1);
   }
+  :root[data-skin="sheetmate"] .ui-modal {
+    border: 0;
+    border-radius: 20px;
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.06), 0 24px 56px -12px rgb(0 0 0 / 0.18);
+  }
   :root[data-skin="daylight"] .ui-modal-divider {
     background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+  }
+  :root[data-skin="sheetmate"] .ui-modal-divider {
+    height: 1px;
+    background: #f1efec;
   }
   /* Dims the app under a first-run dialog as a sheet does: half in a light skin, deeper in a dark one. */
   .ui-scrim {
@@ -1855,9 +1953,13 @@ body {
   --settings-edge: color-mix(in srgb, var(--color-ink) 9%, transparent);
   --switch-outline: color-mix(in srgb, var(--color-ink) 40%, transparent);
 }
-:root:is([data-skin="midnight"], [data-skin="daylight"]) [data-settings-look] {
+:root:is([data-skin="midnight"], [data-skin="daylight"], [data-skin="sheetmate"]) [data-settings-look] {
   --switch-on: var(--color-ink);
   --switch-knob-on: var(--color-app);
+}
+:root[data-skin="sheetmate"] [data-settings-look] {
+  --settings-edge: #f1efec;
+  --switch-knob-on: #ffffff;
 }
 /* One switch in Settings: 32 by 20. Off is a light fill with an outline that keeps 3:1 against the card. */
 [data-settings-look] [data-switch] {
@@ -1974,29 +2076,57 @@ body {
 @media (prefers-reduced-motion: reduce) {
   [data-settings-highlight] { animation: none; }
 }
-:root:is([data-skin="midnight"], [data-skin="daylight"]) [data-settings-look] .glass-surface {
+:root:is([data-skin="midnight"], [data-skin="daylight"], [data-skin="sheetmate"]) [data-settings-look] .glass-surface {
   background: var(--color-app);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
   box-shadow: none;
 }
+:root[data-skin="sheetmate"] [data-settings-look] .glass-surface {
+  border: 0;
+  border-radius: 20px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.06), 0 24px 64px -16px rgb(0 0 0 / 0.2);
+}
 :root:is([data-skin="midnight"], [data-skin="daylight"]) [data-settings-look] .glass-rail {
   background: transparent;
   border-right: 0.5px solid var(--settings-edge);
 }
-:root:is([data-skin="midnight"], [data-skin="daylight"]) [data-settings-look] .glass-surface .bg-card {
+:root[data-skin="sheetmate"] [data-settings-look] .glass-rail {
+  background: #f5f4f2;
+  border-right: 0;
+}
+:root:is([data-skin="midnight"], [data-skin="daylight"], [data-skin="sheetmate"]) [data-settings-look] .glass-surface .bg-card {
   background-color: var(--color-menu);
 }
-:root:is([data-skin="midnight"], [data-skin="daylight"]) [data-settings-look] .bg-inset {
+:root:is([data-skin="midnight"], [data-skin="daylight"], [data-skin="sheetmate"]) [data-settings-look] .bg-inset {
   background-color: transparent;
   border-color: var(--settings-edge);
+}
+:root[data-skin="sheetmate"] [data-settings-look] .settings-card {
+  border-radius: 16px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.03), 0 4px 16px -2px rgb(60 50 40 / 0.055);
+}
+:root[data-skin="sheetmate"] [data-settings-look] .settings-card::after {
+  box-shadow: none;
+}
+:root[data-skin="sheetmate"] [data-settings-look] [data-settings-page][aria-current="page"] {
+  background-color: #ffffff;
+  box-shadow:
+    0 1px 3px rgb(60 50 40 / 0.05),
+    0 2px 8px -2px rgb(60 50 40 / 0.045);
 }
 :root[data-skin="midnight"] [data-settings-look] > .glass-scrim {
   background: rgb(0 0 0 / 0.55);
 }
 :root[data-skin="daylight"] [data-settings-look] > .glass-scrim {
   background: rgb(0 0 0 / 0.18);
+}
+:root[data-skin="sheetmate"] [data-settings-look] > .glass-scrim {
+  background: rgb(0 0 0 / 0.25);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
 }
 /* Settings fades its bottom edge only while more lies below: the fade rides the pane's own scroll, so it is absent
    when nothing scrolls and gone once the end is reached. */
@@ -3161,6 +3291,234 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   color: var(--color-bubble-user-ink);
 }
 
+/* SheetMate's inverted user bubble: matte ink-black (#0b0b0c) with pure white text. */
+@scope ([data-skin="sheetmate"]) to ([data-skin]) {
+  .bg-bubble-user {
+    --color-ink: #ffffff;
+    --color-ink-secondary: #d4d2ce;
+    --color-ink-tertiary: #b5b2ac;
+    --color-panel: #141416;
+    --color-inset: #1c1c1f;
+    --color-raised: #29292d;
+    --color-raised-hover: #36363b;
+    --color-control: #29292d;
+    --color-hairline: #5a5a60;
+    --color-accent: #82b4ff;
+    --color-accent-text: #82b4ff;
+    --color-accent-ink: #0b0b0c;
+    --color-focus: #82b4ff;
+    --color-danger: #ff7a85;
+    --color-danger-ink: #0b0b0c;
+    --color-success: #5cd494;
+    --color-success-ink: #0b0b0c;
+  }
+}
+
+/* SheetMate design system chrome: warm alabaster canvas (#f5f4f2), floating #fdfdfc
+   rounded workspace panels, borderless pure-white #ffffff cards separated by delicate
+   soft shadows, and floating active sidebar rows. Scoped off picker miniatures. */
+@scope ([data-skin="sheetmate"]:not([data-skin-preview])) to ([data-skin]) {
+  [data-look="app"],
+  [data-window-card] {
+    background-color: #f5f4f2;
+  }
+
+  /* Sidebar active rows & tiles: pure white float with soft shadow, no visible border line */
+  [data-sidebar] :is([data-sidebar-bot-row], [data-sidebar-group-row], [data-sidebar-inbox-row])[aria-current="page"],
+  [data-sidebar] .bg-raised {
+    background-color: #ffffff;
+    color: #0b0b0c;
+    box-shadow:
+      0 1px 3px rgb(60 50 40 / 0.05),
+      0 3px 10px -2px rgb(60 50 40 / 0.045);
+  }
+  [data-sidebar] [data-sidebar-tile][aria-current="page"] {
+    --tile: #ffffff;
+    box-shadow:
+      0 1px 3px rgb(60 50 40 / 0.05),
+      0 3px 10px -2px rgb(60 50 40 / 0.045);
+  }
+  [data-sidebar] [data-sidebar-tile]:not([aria-current="page"]):hover {
+    --tile: rgb(0 0 0 / 0.035);
+  }
+  [data-sidebar] :is([data-sidebar-bot-row], [data-sidebar-group-row]):not([aria-current="page"]):hover {
+    background-color: rgb(0 0 0 / 0.035);
+  }
+  [data-sidebar] :is([data-sidebar-top-buttons] button, [data-sidebar-footer="simple"] button, [data-sidebar-search-pill] > div) {
+    border-color: transparent;
+    --tw-ring-color: transparent;
+    background-color: #ffffff;
+    box-shadow:
+      0 1px 3px rgb(60 50 40 / 0.05),
+      0 2px 8px -2px rgb(60 50 40 / 0.04);
+  }
+
+  /* Composer card: pure white surface lifted purely by soft ambient shadow */
+  .composer-shell {
+    background-color: #ffffff;
+    border: 0;
+    --tw-ring-color: transparent;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.04), 0 6px 24px -2px rgb(0 0 0 / 0.075);
+  }
+  .composer-shell:hover,
+  .composer-shell:focus-within {
+    border: 0;
+    --tw-ring-color: transparent;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 0.05), 0 8px 28px -2px rgb(0 0 0 / 0.095);
+  }
+
+  /* Floating chat header pills & icon buttons: clean shadow-only lift, no dark outline */
+  [data-chathead-pill],
+  [data-chathead-controls] > :is(button, a, div > button),
+  #bot-panel button.bg-composer.rounded-full {
+    border: 0;
+    --tw-ring-color: transparent;
+    background-color: #ffffff;
+    box-shadow:
+      0 1px 3px rgb(60 50 40 / 0.055),
+      0 4px 14px -3px rgb(60 50 40 / 0.06);
+  }
+
+  /* Interior content cards: borderless pure white with feather-soft elevation */
+  [data-setup-card],
+  [data-panel-card-surface] {
+    background-color: #ffffff;
+    border: 0;
+    border-radius: 16px;
+    --tw-ring-color: transparent;
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 0.03),
+      0 4px 18px -2px rgb(60 50 40 / 0.06);
+  }
+
+  /* Bot reply bubbles as clean borderless white cards with soft shadow */
+  [data-chat-bubble="simple"].bg-card,
+  [data-reply-bubble].bg-card {
+    background-color: #ffffff;
+    background-image: none;
+    border-color: transparent;
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 0.03),
+      0 4px 14px -3px rgb(60 50 40 / 0.055);
+  }
+
+  /* User messages: crisp ink-black pill card matching SheetMate UserMessage */
+  .bg-bubble-user {
+    box-shadow: 0 2px 8px -2px rgb(0 0 0 / 0.14);
+  }
+
+  /* Popover menus & floating cards: clean shadow-only lift */
+  .menu-surface {
+    background-color: #ffffff;
+    border: 0;
+    border-radius: 14px;
+    box-shadow:
+      0 2px 6px rgb(0 0 0 / 0.05),
+      0 12px 32px -6px rgb(0 0 0 / 0.12);
+  }
+
+  /* SheetMate monochrome ink-black primary action button inside the composer */
+  .composer-shell .bot-button {
+    background-color: #0b0b0c;
+    color: #ffffff;
+  }
+  .composer-shell .bot-button:enabled:hover {
+    background-color: #242427;
+  }
+  .composer-shell .bot-button:enabled:active {
+    background-color: #000000;
+  }
+
+  /* Bot panel segmented tab track & white floating active tab */
+  #bot-panel [role="tablist"] > div {
+    background-color: #f3f2ef;
+    padding: 3px;
+  }
+  #bot-panel [data-panel-tab][aria-selected="true"] {
+    background-color: #ffffff;
+    color: #0b0b0c;
+    box-shadow: 0 1px 3px rgb(60 50 40 / 0.08);
+  }
+
+  /* Bot panel grouped sections: borderless pure-white cards with gentle ambient shadow */
+  #bot-panel :is([data-panel-card="model"], [data-panel-card="keeps"]) {
+    margin-top: 10px;
+    padding: 4px;
+    border-radius: 16px;
+    border: 0;
+    background-color: #ffffff;
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 0.03),
+      0 4px 16px -2px rgb(60 50 40 / 0.055);
+  }
+  #bot-panel :is([data-panel-card="model"], [data-panel-card="keeps"]) > :not(:first-child) {
+    border-top: 1px solid #f4f3f0;
+  }
+
+  /* Desktop floating workspace panels on the #f5f4f2 canvas: clean shadow, no border frame */
+  @media (min-width: 768px) {
+    aside[data-sidebar] {
+      background-color: transparent;
+      border-right-width: 0;
+      border-right-color: transparent;
+    }
+    [data-look="app"] main {
+      margin-block: 8px;
+      margin-inline-end: 8px;
+      height: calc(100% - 16px);
+      border-radius: 16px;
+      border: 0;
+      background-color: #fdfdfc;
+      box-shadow:
+        0 1px 3px rgb(60 50 40 / 0.035),
+        0 6px 20px -4px rgb(60 50 40 / 0.055);
+      overflow: hidden;
+    }
+    [data-look="app"] aside:not([data-sidebar], [data-notice], [data-cloud-setup], [data-cloud-setup-ready], [data-testid="peer-exchange"], .top-1\/2) {
+      margin-block: 8px;
+      margin-inline-end: 8px;
+      height: calc(100% - 16px);
+      border-radius: 16px;
+      border: 0;
+      background-color: #fdfdfc;
+      box-shadow:
+        0 1px 3px rgb(60 50 40 / 0.035),
+        0 6px 20px -4px rgb(60 50 40 / 0.055);
+      overflow: hidden;
+    }
+    [data-look="app"] aside:not([data-sidebar]).md\:shadow-2xl {
+      top: 8px;
+      bottom: 8px;
+      right: 8px;
+      margin: 0;
+      height: calc(100% - 16px);
+      box-shadow: 0 4px 12px rgb(0 0 0 / 0.06), 0 18px 40px -8px rgb(0 0 0 / 0.14);
+    }
+  }
+}
+
+:root[data-skin="sheetmate"] body {
+  background-color: #f5f4f2;
+}
+:root[data-skin="sheetmate"] ::selection {
+  background: #0b0b0c;
+  color: #ffffff;
+}
+:root[data-skin="sheetmate"] .ui-scrim {
+  background: rgb(0 0 0 / 0.25);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+:root[data-skin="sheetmate"] ::-webkit-scrollbar-thumb {
+  background-color: #d9d9de;
+}
+:root[data-skin="sheetmate"] ::-webkit-scrollbar-thumb:hover {
+  background-color: #b6b6be;
+}
+:root[data-skin="sheetmate"] ::-webkit-scrollbar-thumb:active {
+  background-color: #a1a1aa;
+}
+
 /* Daylight's inverted bubble is a dark surface, including its editor,
    quoted replies and attachment controls. Keep their normal semantic tokens
    together; overriding only the parent's color leaves explicit child ink dark.
@@ -3630,6 +3988,9 @@ button:disabled.bg-danger {
 :is([data-skin="daylight"]) {
   --menu-shadow: 0 10px 20px -3px rgb(28 28 28 / 0.1), 0 4px 6px -4px rgb(28 28 28 / 0.1);
 }
+:is([data-skin="sheetmate"]) {
+  --menu-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.1), 0 2px 6px -1px rgb(60 50 40 / 0.04);
+}
 
 /* ── Phone ─────────────────────────────────────────────────────────────────
    Below the width where the sidebar stops being inline (SIDEBAR_INLINE in
@@ -3987,3 +4348,69 @@ button:disabled.bg-danger {
 :root[data-reduced-motion="true"] .thread-tab,
 :root[data-reduced-motion="true"] .thread-tab::before,
 :root[data-reduced-motion="true"] .thread-tab-indicator { animation: none !important; transition: none !important; }
+
+/* Personal IP 小团子 (墨墨家族) animations */
+.tuanzi-blink { animation: tuanzi-blink 4.8s ease-in-out infinite; }
+.tuanzi-bob { animation: tuanzi-bob 3.2s ease-in-out infinite; }
+.tuanzi-spin { animation: tuanzi-spin 0.65s cubic-bezier(0.22, 1, 0.36, 1) 1; }
+.tuanzi-bubble { transform-box: fill-box; transform-origin: center; animation: tuanzi-bubble 2.4s ease-in-out infinite; }
+.tuanzi-note { animation: tuanzi-note 2.6s ease-in-out infinite; }
+.tuanzi-charm-1 { animation: tuanzi-charm-float 4.2s ease-in-out infinite; }
+.tuanzi-charm-2 { animation: tuanzi-charm-float 4.2s ease-in-out 0.6s infinite; }
+.tuanzi-charm-3 { animation: tuanzi-charm-float 4.2s ease-in-out 1.2s infinite; }
+.tuanzi-run-bob { transform-box: fill-box; transform-origin: center; animation: tuanzi-run-bob 1.5s ease-in-out infinite; }
+.tuanzi-run-pulse { transform-box: fill-box; transform-origin: center; animation: tuanzi-run-pulse 1.3s ease-in-out infinite; }
+.tuanzi-loader-hop { transform-box: fill-box; transform-origin: 50% 100%; animation: tuanzi-loader-hop 1.18s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.tuanzi-loader-shadow { transform-box: fill-box; transform-origin: center; animation: tuanzi-loader-shadow 1.18s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite; }
+.tuanzi-loader-sprout { transform-box: fill-box; transform-origin: 50% 100%; animation: tuanzi-sprout-wiggle 1.18s ease-in-out infinite; }
+.tuanzi-loader-eyes { transform-box: fill-box; transform-origin: center; animation: tuanzi-blink 3.8s ease-in-out infinite; }
+.tuanzi-loader-pupils { animation: tuanzi-glance 2.36s ease-in-out infinite; }
+.tuanzi-loader-halo { transform-box: fill-box; transform-origin: center; animation: tuanzi-halo 2.36s ease-in-out infinite; }
+.tuanzi-loader-spark { transform-box: fill-box; transform-origin: center; animation: tuanzi-twinkle 1.8s ease-in-out infinite; }
+.tuanzi-loader-dot-accent { transform-box: fill-box; transform-origin: center; animation: tuanzi-twinkle 2.1s ease-in-out 0.6s infinite; }
+.tuanzi-wave-dot { display: inline-block; width: 4px; height: 4px; border-radius: 9999px; background-color: currentColor; opacity: 0.25; animation: tuanzi-dot-bounce 1.18s ease-in-out infinite; }
+.tuanzi-dot-a { animation-delay: 0s; }
+.tuanzi-dot-b { animation-delay: 0.16s; }
+.tuanzi-dot-c { animation-delay: 0.32s; }
+
+@keyframes tuanzi-blink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.08); } }
+@keyframes tuanzi-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3.5px); } }
+@keyframes tuanzi-spin { 0% { transform: rotate(0deg) scale(1); } 45% { transform: rotate(-10deg) scale(1.08); } 100% { transform: rotate(360deg) scale(1); } }
+@keyframes tuanzi-bubble { 0%, 100% { transform: scale(0.92); opacity: 0.85; } 50% { transform: scale(1.1); opacity: 1; } }
+@keyframes tuanzi-note { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@keyframes tuanzi-charm-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes tuanzi-run-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.6px); } }
+@keyframes tuanzi-run-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.7); } }
+@keyframes tuanzi-loader-hop {
+  0%, 100% { transform: translateY(0) scaleX(1.07) scaleY(0.92); }
+  16% { transform: translateY(-2px) scaleX(0.96) scaleY(1.05); }
+  46% { transform: translateY(-11px) scaleX(0.95) scaleY(1.05); }
+  78% { transform: translateY(0.5px) scaleX(1.06) scaleY(0.93); }
+}
+@keyframes tuanzi-loader-shadow {
+  0%, 100% { opacity: 0.14; transform: scaleX(1.08); }
+  46% { opacity: 0.06; transform: scaleX(0.68); }
+  78% { opacity: 0.13; transform: scaleX(1.04); }
+}
+@keyframes tuanzi-sprout-wiggle { 0%, 100% { transform: rotate(-6deg); } 46% { transform: rotate(8deg); } }
+@keyframes tuanzi-glance { 0%, 100% { transform: translateX(-1.1px); } 50% { transform: translateX(1.1px); } }
+@keyframes tuanzi-halo { 0%, 100% { transform: scale(0.96); opacity: 0.06; } 50% { transform: scale(1.04); opacity: 0.11; } }
+@keyframes tuanzi-twinkle { 0%, 100% { opacity: 0.35; transform: scale(0.8); } 50% { opacity: 0.95; transform: scale(1.15); } }
+@keyframes tuanzi-dot-bounce { 0%, 70%, 100% { opacity: 0.22; transform: translateY(0); } 35% { opacity: 0.72; transform: translateY(-2.5px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tuanzi-blink, .tuanzi-bob, .tuanzi-spin, .tuanzi-bubble, .tuanzi-note,
+  .tuanzi-charm-1, .tuanzi-charm-2, .tuanzi-charm-3,
+  .tuanzi-run-bob, .tuanzi-run-pulse,
+  .tuanzi-loader-hop, .tuanzi-loader-shadow, .tuanzi-loader-sprout,
+  .tuanzi-loader-eyes, .tuanzi-loader-pupils, .tuanzi-loader-halo,
+  .tuanzi-loader-spark, .tuanzi-loader-dot-accent, .tuanzi-wave-dot { animation: none !important; }
+}
+:root[data-reduced-motion="true"] :is(
+  .tuanzi-blink, .tuanzi-bob, .tuanzi-spin, .tuanzi-bubble, .tuanzi-note,
+  .tuanzi-charm-1, .tuanzi-charm-2, .tuanzi-charm-3,
+  .tuanzi-run-bob, .tuanzi-run-pulse,
+  .tuanzi-loader-hop, .tuanzi-loader-shadow, .tuanzi-loader-sprout,
+  .tuanzi-loader-eyes, .tuanzi-loader-pupils, .tuanzi-loader-halo,
+  .tuanzi-loader-spark, .tuanzi-loader-dot-accent, .tuanzi-wave-dot
+) { animation: none !important; }

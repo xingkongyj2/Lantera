@@ -41,7 +41,7 @@ const agents: Stdio = { name: "agents", command: process.execPath, args: [SPAWNE
 const harness = (kind: string): Stdio => ({ name: kind, command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, kind],
   env: pairs({ OMB_HARNESS_URL: HARNESS, [`OMB_MCP_TOKEN_${kind.toUpperCase()}`]: `${kind}-capability`, [TOOL_SCHEMA_PROFILE_ENV]: "gemini" }) });
 const relay = (name: string, script: string): Stdio => ({ name, command: process.execPath, args: [script], env: pairs({ OMB_BOT_ID: "b1", [TOOL_SCHEMA_PROFILE_ENV]: "gemini" }) });
-const composio = relay("composio", SPAWNED_PROXIES.connectors);
+const composio = relay("composio", SPAWNED_PROXIES.mcpGate);
 const workspace = relay("workspace", SPAWNED_PROXIES.mcpGate);
 
 /** What each relayed server really lists, after the gemini profile its relay applies first. */
@@ -185,7 +185,7 @@ describe("the session's tool budget over every server", () => {
         agents: { command: process.execPath, args: [SPAWNED_PROXIES.agents], env: { ...envOf(agents) } },
         browser: { command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "browser"], env: { OMB_HARNESS_URL: HARNESS, OMB_MCP_TOKEN_BROWSER: "b" } },
         data: { command: process.execPath, args: [SPAWNED_PROXIES.harnessMcp, "data"], env: { OMB_HARNESS_URL: HARNESS, OMB_MCP_TOKEN_DATA: "d" } },
-        composio: { command: process.execPath, args: [SPAWNED_PROXIES.connectors], env: { OMB_BOT_ID: "b1" } },
+        composio: { command: process.execPath, args: [SPAWNED_PROXIES.mcpGate], env: { OMB_BOT_ID: "b1" } },
       },
     } as SendTurnInput;
     const built = acpMcpServers(turn, { engine: "antigravityAgent" });

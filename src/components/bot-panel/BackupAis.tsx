@@ -195,7 +195,6 @@ function BackupChooser({ bot, current, exclude, onPick, label, title, buttonRef,
             idPrefix={menuId}
             onQuery={setQuery}
             onPick={(instance, model, variant) => {
-              if (instance.policy) return;
               onPick({ instanceId: instance.instanceId, model, ...(variant === undefined ? {} : { variant }) });
               close(true);
             }}

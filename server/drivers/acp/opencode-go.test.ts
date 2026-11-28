@@ -33,10 +33,8 @@ import { ATTACHMENTS_DIR } from "../../attachments.ts";
 import { enginesBinDir, serverInstallFor } from "../../engine-install.ts";
 import { registerFallbackPathDir, registerPathDir, resetPathCacheForTests } from "../../env-path.ts";
 import { standaloneAssetFor, standaloneEngineDir } from "../../engine-standalone.ts";
-import { cloudHomeConfigured } from "../../cloud-home.ts";
 import { DATA_DIR, OPENCODE_PROVIDER_ENV } from "../../config.ts";
 import * as quietStatus from "./quiet-status.ts";
-import { hostedWorkspaceConfigured } from "../../enterprise.ts";
 import { TASK_WORKSPACES_DIR, workspaceDir } from "../../workspace.ts";
 import type { ModelCatalog, ProviderInstance, SendTurnInput } from "../../contracts.ts";
 
@@ -653,7 +651,7 @@ describe("OpenCode catalog", () => {
       await instance.dispose();
     } finally {
       vi.unstubAllEnvs();
-      setOpenCodeProviderKeyPolicy(() => !cloudHomeConfigured() && !hostedWorkspaceConfigured());
+      setOpenCodeProviderKeyPolicy(() => true);
       await removeTempDir(scratch);
     }
   });
@@ -689,7 +687,7 @@ describe("OpenCode catalog", () => {
       await instance.dispose();
     } finally {
       vi.unstubAllEnvs();
-      setOpenCodeProviderKeyPolicy(() => !cloudHomeConfigured() && !hostedWorkspaceConfigured());
+      setOpenCodeProviderKeyPolicy(() => true);
       await removeTempDir(scratch);
     }
   });

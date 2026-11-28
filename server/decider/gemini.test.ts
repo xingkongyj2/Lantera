@@ -5,7 +5,7 @@ import { GEMINI_DECIDER_MODEL, GEMINI_DECIDER_URL } from "./gemini.ts";
 import type { DeciderQuestion } from "./types.ts";
 
 const KEY = "gemini-private-key";
-const ON: AppConfig = { decider: { enabled: true }, tts: { geminiKey: KEY } };
+const ON: AppConfig = { decider: { enabled: true }, imageGen: { geminiKey: KEY } };
 const STATE = { message: "private message" };
 const QUESTIONS = {
   choice: { type: "choice", instructions: "Who?", options: { a: "A", b: "B" } },
@@ -57,8 +57,7 @@ describe("Gemini decisions", () => {
 });
 
 describe("the saved Gemini key as the decision model's last fallback", () => {
-  it("uses the speech key, else the image key, and only when nothing else decides", () => {
-    expect(deciderAccount({ tts: { geminiKey: "speech" }, imageGen: { geminiKey: "image" } })).toMatchObject({ provider: "gemini", token: "speech" });
+  it("uses the image key only when nothing else decides", () => {
     expect(deciderAccount({ imageGen: { geminiKey: "image" } })).toMatchObject({ provider: "gemini", token: "image" });
     expect(deciderAccount({ ...ON, decider: { key: "jev-key" } })?.provider).toBe("jev");
     expect(deciderAccount({ ...ON, decider: { openrouterKey: "router-key" } })?.provider).toBe("openrouter");
@@ -80,7 +79,7 @@ describe("the saved Gemini key as the decision model's last fallback", () => {
   });
 
   it("stays off until switched on, and never reports the key", () => {
-    expect(describeDecider({ tts: { geminiKey: KEY } })).toMatchObject({ provider: "gemini", configured: true, enabled: false });
+    expect(describeDecider({ imageGen: { geminiKey: KEY } })).toMatchObject({ provider: "gemini", configured: true, enabled: false });
     expect(describeDecider(ON)).toMatchObject({ provider: "gemini", configured: true, enabled: true });
     expect(JSON.stringify(describeDecider(ON))).not.toContain(KEY);
   });
@@ -94,7 +93,7 @@ describe("the saved Gemini key as the decision model's last fallback", () => {
 
   it("calls nothing while the switch is off", async () => {
     const fetchImpl = vi.fn<typeof fetch>();
-    expect(await make({ tts: { geminiKey: KEY } }, fetchImpl).yesNo("botDecide", STATE, "Relevant?")).toMatchObject({ ok: false, reason: "disabled" });
+    expect(await make({ imageGen: { geminiKey: KEY } }, fetchImpl).yesNo("botDecide", STATE, "Relevant?")).toMatchObject({ ok: false, reason: "disabled" });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 });

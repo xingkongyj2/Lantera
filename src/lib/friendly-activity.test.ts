@@ -23,10 +23,6 @@ describe("Simple mode's working line", () => {
     expect(friendlyNowPhrases(null, running("delegate_bot")).phrases).toEqual(["Checking in with the team"]);
   });
 
-  it("reads a step by its tool, not the narration the server writes for calls", () => {
-    expect(friendlyNowPhrases(null, running("Bash", { spoken: "running a command" })).phrases).toEqual(["Running a few commands"]);
-  });
-
   it("says the command, search or page the server could name, as Advanced does, and still no file names", () => {
     expect(friendlyNowPhrases({ activity: "command", itemId: "x", target: "scrape.py" }).phrases).toEqual(["Running scrape.py"]);
     expect(friendlyNowPhrases({ activity: "web", itemId: "s", target: "Acme construction leads" }).phrases).toEqual(["Searching the web for “Acme construction leads”"]);

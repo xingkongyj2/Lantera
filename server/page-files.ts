@@ -17,9 +17,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-import { PAGE_FILE_TYPES } from "../shared/published-page.ts";
 import type { AppDocs } from "./app-docs.ts";
-import type { PageVideo } from "./pages/bundle.ts";
+import { PAGE_FILE_TYPES, type PageVideo } from "./page-bundle.ts";
 
 export const PAGE_FILES_PREFIX = "/api/page-files/";
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;

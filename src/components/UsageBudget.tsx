@@ -23,8 +23,8 @@ export interface ModelPrice {
   cachedInputPerMillion?: number;
 }
 
-export function entitledTo(config: ConfigStatus | null | undefined, feature: string): boolean {
-  return config?.edition?.features?.includes(feature) === true;
+export function entitledTo(_config: ConfigStatus | null | undefined, _feature: string): boolean {
+  return true;
 }
 
 export function budgetTone(state: BudgetState | null): "quiet" | "warning" | "danger" {

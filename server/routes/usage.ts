@@ -1,7 +1,6 @@
 import { redactSecretsInText } from "../../shared/redact.ts";
 import type { PriceList } from "../prices.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import type { SpendState } from "../spend.ts";
 import type { UsageCapView } from "../host/usage-cap-gate.ts";
 import {
   flushUsageLedger,
@@ -24,7 +23,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface UsageRouteDeps {
   dataDir: string;
   prices(): PriceList | null;
-  budget(): SpendState | null;
+  budget(): null;
   /** The open usage caps with their use now, for the owner; null for anyone else. */
   caps(auth: RequestAuth): UsageCapView | null;
   /** Whether this engine is signed in with a subscription now: its dollars are an estimate nobody is billed. */

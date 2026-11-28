@@ -5,8 +5,7 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative } from "node:path";
 
-import type { Audience } from "../audience.ts";
-import { HELD_DAYS, HELD_DIR, audienceHome, engineHomesRoot, homedSpawn } from "./layout.ts";
+import { HELD_DAYS, HELD_DIR, audienceHome, engineHomesRoot, homedSpawn, type EngineHomeAudience } from "./layout.ts";
 
 const MARKER = ".migrated";
 const DAY_MS = 86_400_000;
@@ -26,7 +25,7 @@ export interface MigrationInput {
   /** The server's own environment, whose engine folder variables say where the engines kept their state. */
   env: Record<string, string | undefined>;
   threads: () => Iterable<MigrationThread>;
-  audienceOf(threadId: string): Audience;
+  audienceOf(threadId: string): EngineHomeAudience;
   now?: number;
 }
 
@@ -115,7 +114,7 @@ export function migrateEngineHomes(input: MigrationInput): MigrationResult {
   for (const engine of ENGINE_STATE) {
     const named = input.env[engine.variable];
     const serverFolder = named && isAbsolute(named) ? named : join(input.serverHome, engine.home);
-    const folderIn = (audience: Audience) => {
+    const folderIn = (audience: EngineHomeAudience) => {
       const home = audienceHome(input.dataDir, audience);
       return homedSpawn(input.env, { dataDir: input.dataDir, serverHome: input.serverHome, home }).env[engine.variable] ?? join(home, engine.home);
     };

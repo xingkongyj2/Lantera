@@ -18,11 +18,11 @@ export function AutomaticRecoverySettings() {
   const [more, setMore] = useState(false);
   const inFlight = useRef(false);
   const value = draft ?? state.config?.automaticRecovery ?? { enabled: false };
-  const engines = state.instances.filter((instance) => instance.snapshot.state === "available" && !instance.policy);
+  const engines = state.instances.filter((instance) => instance.snapshot.state === "available");
   const engineOf = (next: Recovery) => engines.find((instance) => instance.instanceId === next.backup?.instanceId);
   const modelsOf = (next: Recovery) => {
     const found = engineOf(next);
-    return found?.models.options.filter((model) => !model.orgBlocked && !model.needsCliUpdate && (found.snapshot.authenticated !== false || model.custom)) ?? [];
+    return found?.models.options.filter((model) => !model.needsCliUpdate && (found.snapshot.authenticated !== false || model.custom)) ?? [];
   };
   const engine = engineOf(value);
   const models = modelsOf(value);

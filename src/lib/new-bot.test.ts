@@ -7,14 +7,7 @@ vi.mock("@/state/thread-navigation", async (importOriginal) => ({
 }));
 
 import type { Action, Bot } from "@/state/store";
-import { setTeamChats } from "@/state/team-chats";
-import { setTeamPeople, type TeamPeople } from "@/state/team-people";
-import { botLimitReason, closeBotLimit, createdPausedBot } from "./bot-limit";
 import { makeNewBot, setNewBotNameAsker, type BotDefaultsAnswer } from "./new-bot";
-
-const ME = { email: "ada@acme.test", name: "Ada", role: "member", you: true as const };
-const BOB = { email: "bob@acme.test", name: "Bob", role: "admin" };
-const team: TeamPeople = { people: [ME, BOB], me: ME, admin: true, needsYou: [] };
 
 function server(answer: Partial<BotDefaultsAnswer> = {}, fail?: { on: "POST" | "PATCH"; error: string }, paused = false) {
   const calls: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
@@ -45,41 +38,9 @@ async function newBot(request: never, action: Partial<Extract<Action, { type: "n
 }
 
 beforeEach(() => { fixture.track.mockReset(); fixture.openBot.mockReset(); });
-afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); setTeamChats(null); closeBotLimit(); setNewBotNameAsker(null); });
+afterEach(() => { vi.unstubAllGlobals(); setNewBotNameAsker(null); });
 
 describe("New bot", () => {
-  it("leaves an older server's refusal of a sixth Starter bot to the popup: no error line beside it, and no onError", async () => {
-    const onError = vi.fn();
-    const request = vi.fn(async (path: string, init?: RequestInit) => {
-      if (path === "/api/bot-defaults") return { defaults: { profile: {}, memory: {}, skills: [], routines: [] }, modelSelection: { instanceId: "claude", model: "sonnet" }, suggestedName: "Pixel" };
-      if (init?.method === "POST") throw Object.assign(new Error("You've reached the 5 bots Starter includes."), { body: { code: "bot_limit" } });
-      return {};
-    });
-    expect(await newBot(request as never, { onError })).toEqual([]);
-    expect(onError).not.toHaveBeenCalled();
-    expect(fixture.track).not.toHaveBeenCalled();
-  });
-
-  it("makes a Starter bot past the five awake, opens its chat, and offers to swap it in", async () => {
-    const { request } = server({}, undefined, true);
-    const sent = await newBot(request);
-    expect(sent[0]).toMatchObject({ type: "botAdded", bot: { id: "created" } });
-    expect([botLimitReason(), createdPausedBot()]).toEqual(["created", "created"]);
-  });
-
-  it("opens no popup for a bot made awake", async () => {
-    await newBot(server().request);
-    expect(botLimitReason()).toBeNull();
-  });
-
-  it("makes a User's own bot on a team with one bare request: no defaults read, no department, nobody named to look after it", async () => {
-    setTeamPeople({ ...team, admin: false });
-    const { calls, request } = server();
-    const sent = await newBot(request, { section: "Sales" });
-    expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: {} }]);
-    expect(sent[0]).toMatchObject({ type: "botAdded", bot: { id: "created" } });
-  });
-
   it("makes a bot at once from the New bot defaults and opens its chat", async () => {
     const { calls, request, created } = server();
     const sent = await newBot(request);
@@ -90,20 +51,7 @@ describe("New bot", () => {
     expect(fixture.track.mock.calls).toEqual([["bot_created", { source: "blank" }]]);
   });
 
-  it("on a team, asks for the bot's name before making anything, and makes nothing when the person backs out", async () => {
-    setTeamPeople(team);
-    const ask = vi.fn<() => Promise<string | null>>().mockResolvedValueOnce("Quotes").mockResolvedValueOnce(null);
-    setNewBotNameAsker(ask);
-    const named = server();
-    const sent = await newBot(named.request);
-    expect(named.created()).toMatchObject({ name: "Quotes" });
-    expect(sent.slice(0, 2), "nothing is under way while the person types").toEqual([{ type: "botCreationPending", on: false }, { type: "botCreationPending", on: true }]);
-    const cancelled = server();
-    expect(await newBot(cancelled.request)).toEqual([{ type: "botCreationPending", on: false }]);
-    expect(cancelled.calls).toEqual([]);
-  });
-
-  it("off a team, never asks: the bot is made at once with a suggested name", async () => {
+  it("never asks: the bot is made at once with a suggested name", async () => {
     const ask = vi.fn(async () => "Quotes");
     setNewBotNameAsker(ask);
     const { request, created } = server();
@@ -128,22 +76,7 @@ describe("New bot", () => {
     expect(sent.map((action) => action.type)).toEqual(["botAdded"]);
   });
 
-  it("on a team, makes it in this place, reporting to the department's person or else to its creator, in their own chat", async () => {
-    setTeamPeople(team);
-    setTeamChats({ teamId: "acme", member: true, opened: [] });
-    const sales = [{ id: "closer", name: "Closer", section: "Sales", reportsTo: BOB.email }] as Bot[];
-    const inSales = server();
-    const sent = await newBot(inSales.request, { section: "Sales" }, sales);
-    expect(inSales.created()).toMatchObject({ section: "Sales", reportsTo: BOB.email });
-    expect(sent[0]).toMatchObject({ type: "botAdded", preserveSelection: false });
-    expect(fixture.openBot).toHaveBeenCalledWith(expect.any(Function), expect.objectContaining({ id: "created" }), false);
-    const general = server();
-    await newBot(general.request, {}, sales);
-    expect(general.created()).toMatchObject({ reportsTo: ME.email });
-  });
-
   it("keeps a department dialog where it is", async () => {
-    setTeamChats({ teamId: "acme", member: true, opened: [] });
     const onCreated = vi.fn();
     const sent = await newBot(server().request, { section: "Sales", preserveSelection: true, onCreated });
     expect(sent).toEqual([expect.objectContaining({ type: "botAdded", preserveSelection: true })]);

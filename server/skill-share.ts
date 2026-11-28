@@ -6,8 +6,8 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
-import { audienceWithin } from "./bot-visibility.ts";
 import type { AppConfig } from "./config.ts";
+const audienceWithin = (_a: unknown, _b: unknown): boolean => true;
 import { redactSecretsInText } from "./redact.ts";
 import { LEARN_SOURCE_PREFIX } from "./skill-learn.ts";
 import {

@@ -52,7 +52,7 @@ export function edgeFade(element: HTMLElement, fade = FADE): string | undefined 
 type StripProps = { bot: Bot; tabs: ThreadTab[]; active: string };
 
 const sameStrip = (a: StripProps, b: StripProps) => a.active === b.active && sameTabs(a.tabs, b.tabs)
-  && a.bot.id === b.bot.id && a.bot.yourAccess === b.bot.yourAccess && sameDrawnBot(a.bot, b.bot);
+  && a.bot.id === b.bot.id && sameDrawnBot(a.bot, b.bot);
 
 const Strip = memo(function Strip({ bot, tabs, active }: StripProps) {
   useActiveLocale();
@@ -67,7 +67,7 @@ const Strip = memo(function Strip({ bot, tabs, active }: StripProps) {
   const finishing = useRef(false);
   const [toast, setToast] = useUndoToast();
   const [fade, setFade] = useState<string | undefined>();
-  const canWrite = bot.yourAccess !== "view";
+  const canWrite = true;
   const behindDraft = useStoreSelector((state) => state.bots.find((each) => each.id === bot.id)?.threadId);
 
   const measure = useCallback(() => {

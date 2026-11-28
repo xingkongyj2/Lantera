@@ -23,12 +23,6 @@ export function mayFollowUp(bot: BotRecord, auth: RequestAuth): boolean {
   return auth.kind === "session" && auth.session.email?.trim().toLowerCase() === person;
 }
 
-function seenBy(bot: BotRecord, person: string): boolean {
-  const visibility = bot.visibility;
-  if (!person || visibility === undefined || visibility === "everyone") return true;
-  return typeof visibility === "object" && visibility.people.some((email) => email.trim().toLowerCase() === person);
-}
-
 /** What MausBot found: what its client saw, with the person's other bots and the routines they run counted here. */
 export function followupFacts(
   maus: BotRecord,
@@ -37,8 +31,7 @@ export function followupFacts(
   routines: readonly { botId: string; enabled: boolean }[],
   connects?: string,
 ): HelperFollowupFacts {
-  const person = defaultBotPerson(maus);
-  const others = bots.filter((bot) => bot.id !== maus.id && !bot.hidden && !bot.defaultBot && !bot.movedTo && seenBy(bot, person));
+  const others = bots.filter((bot) => bot.id !== maus.id && !bot.hidden && !bot.defaultBot);
   const theirs = new Set([maus.id, ...others.map((bot) => bot.id)]);
   return {
     ai: seen.ai,

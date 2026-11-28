@@ -18,10 +18,9 @@ describe("why a line is in the inbox", () => {
     expect(inboxReason(line({ kind: "ask", card: undefined, secret: { label: "OpenAI key" } as unknown as InboxRow["secret"] })), "a password it needs").toBe("asked");
   });
 
-  it("asks for an OK on a change to review and on someone asking for access", () => {
+  it("asks for an OK on a change to review", () => {
     const card = questionRow.card!;
     expect(inboxReason({ ...questionRow, card: { ...card, skillRequest: { name: "x" } as never } })).toBe("approval");
-    expect(inboxReason({ ...questionRow, card: { ...card, accessRequest: { botId: "b", botName: "Ledger", email: "ben@acme.test", name: "Ben" } } })).toBe("approval");
   });
 
   it("takes what the server says when only the server can tell", () => {

@@ -8,8 +8,6 @@ import { api, currentTaskBot, openBotThread, visibleMessages, type Bot, type Mes
 import { lastLine } from "../sidebar-preview";
 import { isArchived, mainThreadFirst, orderedThreadList, SidebarThreadRow, stampClock, threadRecency, threadRowActions, useRelativeNow } from "../SidebarThreadRow";
 import { filterTasks } from "../TaskPicker";
-import { useConversationSide } from "../TeamSideSwitch";
-import { tasksOfSide } from "@/state/team-side";
 import { CardLabel, panelActionCls } from "./rows";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
@@ -86,9 +84,8 @@ export function BotConversations({ bot }: { bot: Bot }) {
     return { onRename, onRegenerateTitle, onDelete, onMove, onPin, onSetMain, onArchive, onMemory };
   }, [bot.id, dispatch]);
 
-  const side = useConversationSide(bot);
   const tasks = bot.tasks ?? [{ threadId: bot.threadId, title: t("task.newShort"), createdAt: 0 }];
-  const threads = (side ? tasksOfSide({ ...bot, tasks }, side) : tasks)
+  const threads = tasks
     .filter((task) => !task.routineRunId)
     .map((task) => {
       const thread = currentTaskBot(bot, task.threadId);
@@ -162,18 +159,16 @@ export function BotConversations({ bot }: { bot: Bot }) {
         </button>
       )}>{t("botPanel.conversations.title")}</CardLabel>
       <div className={cn("flex items-center gap-2", listed && "mb-2")}>
-        {bot.yourAccess !== "view" && side !== "team" && (
-          <button
-            type="button"
-            data-conversations-new
-            aria-label={t("botPanel.conversations.new")}
-            onClick={startNew}
-            className={cn(panelActionCls, "flex-1")}
-          >
-            <SquarePen size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-            <span className="truncate">{t("botPanel.conversations.new")}</span>
-          </button>
-        )}
+        <button
+          type="button"
+          data-conversations-new
+          aria-label={t("botPanel.conversations.new")}
+          onClick={startNew}
+          className={cn(panelActionCls, "flex-1")}
+        >
+          <SquarePen size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />
+          <span className="truncate">{t("botPanel.conversations.new")}</span>
+        </button>
       </div>
       {listed && searching && (
         <input

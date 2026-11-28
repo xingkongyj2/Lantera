@@ -3,7 +3,6 @@
 // bot, browser or other local process can reach (a plain Node server has no such port, so this never answers there).
 // Nothing here is an HTTP answer, a log line or a chat message, and nothing is kept.
 import type { LoginBots } from "../shared/logins.ts";
-import { loginFingerprints, VERIFY_NONCE } from "./cloud-send-verify.ts";
 import type { VaultStore } from "./vault-store.ts";
 import { ONE_PASSWORD_MALFORMED, ONE_PASSWORD_REFUSED } from "./onepassword.ts";
 import type { TotpKey } from "./totp.ts";
@@ -81,7 +80,6 @@ function parse(raw: unknown): { requestId: string; what: Ask } | null {
   if (what?.kind === "connection-release" && typeof what.id === "string" && CONNECTION_ID.test(what.id) && typeof what.digest === "string" && DIGEST.test(what.digest)) {
     return { requestId: message.requestId, what: { kind: "connection-release", id: what.id, digest: what.digest } };
   }
-  if (what?.kind === "verify-secrets" && typeof what.nonce === "string" && VERIFY_NONCE.test(what.nonce)) return { requestId: message.requestId, what: { kind: "verify-secrets", nonce: what.nonce } };
   return null;
 }
 
@@ -126,10 +124,7 @@ export function receiveLoginHandoff(raw: unknown, store: HandoffStore, post: (me
     return true;
   }
   if (what.kind === "verify-secrets") {
-    const logins = loginFingerprints(what.nonce, store);
-    const theirs = connections ? connections({ kind: "connection-fingerprints", nonce: what.nonce }).catch(() => null) : Promise.resolve(null);
-    void theirs.then((answered) => post(answered?.ok && "secrets" in answered ? { type: LOGIN_HANDOFF_RESULT, requestId, ok: true, secrets: { ...logins, ...answered.secrets } }
-      : { type: LOGIN_HANDOFF_RESULT, requestId, ok: false, error: "This computer's apps and keys could not be checked." }));
+    post({ type: LOGIN_HANDOFF_RESULT, requestId, ok: false, error: "Cloud handoff verification is unavailable." });
     return true;
   }
   post({ type: LOGIN_HANDOFF_RESULT, requestId, ...answerLoginHandoff(store, what, onePasswordProblem) });

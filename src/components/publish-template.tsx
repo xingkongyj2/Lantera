@@ -31,11 +31,10 @@ export interface PublishChoice { key: PublishAction; label: string; icon: ReactN
 
 /** A bot's Publish choices here, in order: each makes its template at once and runs on it, no chat message. None for
  * a bot this person may only look at, who can't ask it to share itself either. */
-export function usePublishChoices(): (bot: Pick<Bot, "id" | "name" | "yourAccess">) => PublishChoice[] {
+export function usePublishChoices(): (bot: Pick<Bot, "id" | "name">) => PublishChoice[] {
   const team = useTeamTemplatesOwner();
   const repo = useRepoPublishOffered();
   return (bot) => {
-    if (bot.yourAccess === "view") return [];
     const desktop = Boolean(window.ogb?.pickFolder) && window.ogb?.remoteClient?.active !== true;
     const choices: Array<Omit<PublishChoice, "onSelect">> = [
       { key: "community", label: t("template.publishToCommunity"), icon: <Globe size={16} /> },
@@ -49,7 +48,7 @@ export function usePublishChoices(): (bot: Pick<Bot, "id" | "name" | "yourAccess
 }
 
 /** Publish, with its choices as a submenu; null when there are none. */
-export function usePublishItem(bot: Pick<Bot, "id" | "name" | "yourAccess">): SidebarMenuItem | null {
+export function usePublishItem(bot: Pick<Bot, "id" | "name">): SidebarMenuItem | null {
   const choices = usePublishChoices()(bot);
   if (!choices.length) return null;
   return {

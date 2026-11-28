@@ -4,7 +4,6 @@ import { listenLiveFrames } from "@/lib/live-events";
 import { workStatus, type WorkStatus } from "@/lib/room-work";
 import { api } from "@/state/api";
 import type { Bot } from "@/state/store";
-import { useStoreSelector } from "@/state/store-select";
 
 interface RoomWork {
   groupId: string | null;
@@ -17,7 +16,7 @@ const NONE: RoomWork = { groupId: null, byThread: new Map(), you: null };
 /** The work items of one room on a Team Cloud (GET /api/board?groupId=), kept current by `board.item` frames and read
  * again after missed ones. Anywhere else there are none, and nothing is asked. */
 export function useRoomWork(groupId: string | null | undefined): RoomWork {
-  const team = useStoreSelector((state) => Boolean(state.config?.team));
+  const team = false;
   const [work, setWork] = useState<RoomWork>(NONE);
   useEffect(() => {
     if (!team || !groupId) return;

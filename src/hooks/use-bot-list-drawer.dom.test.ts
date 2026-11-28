@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useBotListDrawer, type DrawerPlace } from "./use-bot-list-drawer";
 
-const START: DrawerPlace = { selectedId: "scout", botThread: "private", groupThread: undefined, view: "chat", pluginsOpen: false, settingsOpen: false };
+const START: DrawerPlace = { selectedId: "scout", botThread: "private", groupThread: undefined, view: "chat", settingsOpen: false };
 
 let root: Root;
 let container: HTMLElement;
@@ -93,7 +93,6 @@ it("forgets an earlier pick each time it opens", async () => {
 it.each([
   ["another chat", { selectedId: "other" }],
   ["another page", { view: "routines" }],
-  ["the apps page", { pluginsOpen: true }],
   ["a bot's settings", { settingsOpen: true }],
 ] as const)("closes when the person goes to %s, however they got there", async (_where, change) => {
   await press('[aria-label="Open bot list"]');
@@ -139,13 +138,4 @@ it("keeps no step when the list is closed without going anywhere", async () => {
   await press('[aria-label="Open bot list"]');
   await press('[data-row="close"]');
   expect(backSteps()).toBe(0);
-});
-
-it("comes back from the apps page reached from the list, and stays open as the page closes", async () => {
-  await press('[aria-label="Open bot list"]');
-  await show({ ...START, pluginsOpen: true });
-  expect(backSteps()).toBe(1);
-  await press("[data-back]");
-  await show(START);
-  expect(expanded(), "closing the apps page is not going somewhere").toBe("true");
 });

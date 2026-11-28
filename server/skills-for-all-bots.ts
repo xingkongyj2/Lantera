@@ -13,14 +13,13 @@ import { z } from "zod";
 
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
-import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import { readLibrarySkillFile, readSkillLibraryIndex, type SkillLibraryEntry } from "./skill-library.ts";
 import type { SharedSkillMark } from "./skills.ts";
 
 export const SKILLS_FOR_ALL_BOTS_DIR = "skills-for-all-bots";
 
 /** A bot as far as whose it is: a stand-in (`home`) lives on another server and has its skills there. */
-export type AllBotsBot = OwnedBot & { id: string; home?: unknown };
+export type AllBotsBot = { id: string; home?: unknown };
 
 interface Wiring {
   team: boolean;
@@ -57,9 +56,9 @@ export function allBotsScopeOfPerson(email: string | null | undefined, team = sk
 
 /** Null for a bot that has no all-bots skills: a stand-in, on a Team Cloud a bot nobody owns, or any bot of a server
  * several people share without a team. */
-export function allBotsScopeOfBot(bot: AllBotsBot | null | undefined, team = skillsForAllBotsOnTeam()): string | null {
+export function allBotsScopeOfBot(bot: AllBotsBot | null | undefined, _team = skillsForAllBotsOnTeam()): string | null {
   if (!bot || bot.home || allBotsUnavailable()) return null;
-  return team ? allBotsScopeOfPerson(botOwner(bot), true) : "mine";
+  return "mine";
 }
 
 export function allBotsRoot(scope: string, dataDir: string = DATA_DIR): string {

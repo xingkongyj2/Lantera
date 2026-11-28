@@ -49,8 +49,6 @@ export function TailnetComputers({ c, state, blocked, simple, status }: { c: Pho
 /** The same row wherever it is shown outside its Settings page: its own link to the app, the organization's policy and Tailscale's state. */
 export function OtherComputersSetting({ simple = true }: { simple?: boolean }) {
   const c = usePhoneSetupController(useStore().state.config?.profile?.email);
-  const policy = useStore().state.config?.managedPolicy;
   if (!c.state) return null;
-  const blocked = policy?.remoteAccess === false ? t("policy.managedBy", { organization: policy.organizationName }) : null;
-  return <TailnetComputers c={c} state={c.state} blocked={blocked} simple={simple} status={deriveTailscalePairingStatus(c.state)} />;
+  return <TailnetComputers c={c} state={c.state} blocked={null} simple={simple} status={deriveTailscalePairingStatus(c.state)} />;
 }

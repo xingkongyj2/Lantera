@@ -18,7 +18,7 @@ export type InboxGroup = "for-you" | "activity";
 type ReasonRow = Pick<InboxRow, "kind" | "card" | "reason">;
 
 export function inboxReason(row: ReasonRow): InboxReason {
-  if (row.kind === "ask") return row.card && (row.card.accessRequest || cardKind(row.card) !== "question") ? "approval" : "asked";
+  if (row.kind === "ask") return row.card && cardKind(row.card) !== "question" ? "approval" : "asked";
   if (row.reason) return row.reason;
   if (row.kind === "result") return "finished";
   return row.kind === "notice" ? "notice" : "messaged";

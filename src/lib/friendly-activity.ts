@@ -92,8 +92,7 @@ export function taskSubject(title: string | undefined, texts: readonly string[])
  * command, search or page the server could name is said by name. A page or write-up says what it makes, and the
  * conversation's `subject`, when known, stands in for words that would only name the tool (thinking, code, commands). */
 export function friendlyNowPhrases(status: LiveStatus | null, message?: Message, subject?: string): LiveActivityPhrases {
-  const plain = message?.kind === "activity" && message.tool?.spoken ? { ...message, tool: { ...message.tool, spoken: undefined } } : message;
-  const now = turnNowPhrases(status, plain);
+  const now = turnNowPhrases(status, message);
   if (now?.phase.startsWith("step:") || now?.phase.startsWith("notice:")) return now;
   const tool = (status && "tool" in status ? status.tool : undefined) ?? (message?.kind === "activity" && message.tool?.ok === undefined ? message.tool?.name : undefined);
   const service = toolService(tool);

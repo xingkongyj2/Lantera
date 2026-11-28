@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { createAutomationDestinations, type AutomationDestinationDeps } from "./automation-destinations.ts";
-import { CLOUD_OUTSIDE_KEY } from "./cloud-sharing.ts";
 import type { Routine } from "./routines.ts";
+
+const CLOUD_OUTSIDE_KEY = "outside";
 
 function world(writer: string, cloud = true, earlier: Array<{ webhookId: string; botId: string; resultsThreadId: string }> = []) {
   const tasks = new Map([["person-chat", { threadId: "person-chat", title: "Person" }], ["hook-chat", { threadId: "hook-chat", title: "Hook · Results" }]]);

@@ -39,10 +39,6 @@ const ENTRY_POINTS = [
   "workspace-backup.worker.ts",
   // the stall watch's thread (perf/stall-watch.ts)
   "stall-watch.worker.ts",
-  // the OMB Cloud Pro home image's entry point
-  "cloud-home-start.ts",
-  // a Cloud server's backup runs it in the home before it packs the volume (cloud-backup-stage.ts)
-  "cloud-backup-db-snapshot.ts",
   // the container image's entry point
   "server-launcher.ts",
   // Imported directly by the packaged smoke probes. An explicit root sibling,
@@ -55,7 +51,6 @@ const ENTRY_POINTS = [
   "container-mcp.ts",
   "vps-container-mcp.ts",
   "permission-proxy.ts",
-  "connector-proxy.ts",
   "mcp-gate.ts",
   "mcp-remote-proxy.ts",
   "harness-mcp-proxy.ts",
@@ -129,24 +124,6 @@ await build({
   allowOverwrite: true,
   logLevel: "info",
 });
-
-// The enterprise layer (enterprise/LICENSE; delete the folder for pure OSS).
-// Shipped bundled to dist-server/enterprise/server/index.js, where the server
-// finds it; its own license travels with it.
-if (existsSync(join(root, "enterprise", "server", "index.ts"))) {
-  await build({
-    entryPoints: [join(root, "enterprise", "server", "index.ts")],
-    bundle: true,
-    platform: "node",
-    target: "node20",
-    format: "esm",
-    outfile: join(root, "dist-server", "enterprise", "server", "index.js"),
-    allowOverwrite: true,
-    logLevel: "info",
-    plugins: [serverLocalePlugin],
-  });
-  copyFileSync(join(root, "enterprise", "LICENSE"), join(root, "dist-server", "enterprise", "LICENSE"));
-}
 
 // The packaged desktop and the container launcher run this bootstrap to turn on Node's compile cache.
 // Copied, not bundled: esbuild would inline index.js into it.

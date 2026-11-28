@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, type MouseEvent } from "react";
 import { isNetlifySiteUrl } from "../../shared/published-apps";
-import { PAGE_ID } from "../../shared/published-page";
 import type { Bot } from "@/state/store";
 import { useOptionalStoreRef } from "@/state/store-ref";
 import { openExternalLink } from "./app-links";
@@ -8,16 +7,8 @@ import { openAppPreview, type AppPreview } from "./app-preview";
 import { browserAvailable, builtInBrowserEnabled, type FeatureFlagConfig } from "./feature-flags";
 import { knownPublishedApp, showable } from "./published-apps";
 
-export const PAGES_DOMAIN = "mausbot.page";
-
-/** A link to a page a bot published: https://<page id>.mausbot.page/… Never an app, chat or prompt link. */
-export function isPublishedPageUrl(value: string | null | undefined): value is string {
-  if (typeof value !== "string") return false;
-  let url: URL;
-  try { url = new URL(value); } catch { return false; }
-  if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
-  const host = url.hostname.toLowerCase(), suffix = `.${PAGES_DOMAIN}`;
-  return host.endsWith(suffix) && PAGE_ID.test(host.slice(0, -suffix.length));
+export function isPublishedPageUrl(_value: string | null | undefined): _value is string {
+  return false;
 }
 
 export interface PageOpenFacts {

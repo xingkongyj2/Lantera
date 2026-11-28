@@ -69,11 +69,8 @@ describe("the Settings window", () => {
     expect(html).not.toMatch(/data-settings-scope[^>]*>[^<]*For /);
   });
 
-  it("says which place a place page changes, and that account and app pages stay the same, without “place” for a person with one place", () => {
+  it("says which place a place page changes, and that app pages stay the same", () => {
     expect(render("devices")).toContain("This computer");
-    const account = render("account");
-    expect(account).toContain("Your MausBot account");
-    expect(account).not.toContain("Same on every place");
     expect(render("appearance")).toContain("MausBot on this device");
   });
 
@@ -218,7 +215,6 @@ describe("the Settings window", () => {
     expect(render("app")).toMatch(/Logs and diagnostics[\s\S]*data-settings-reason/);
     cloudPage(true);
     expect(render("general")).not.toContain('data-settings-inert=""');
-    expect(render("account")).not.toContain("On This computer");
   });
 
   it("in a browser: This browser, saved in this browser, with no startup or window rows", () => {
@@ -257,27 +253,14 @@ describe("the Settings window", () => {
 describe("the outer menu", () => {
   const items = (simple: boolean) => profileMenuItems({
     phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} },
-    update: null,
     header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
-    plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
     ...(simple ? { simple: { tools: [{ key: "automations", label: "Automations", onSelect: () => {} }] } } : {}),
-    onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
+    onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {},
   }).map((item) => item.key);
 
   it("puts your account first, then Phone & devices and Settings, in both modes", () => {
-    expect(items(false)).toEqual(["account", "phone-devices", "settings", "plan", "support"]);
-    expect(items(true)).toEqual(["account", "phone-devices", "settings", "automations", "plan", "support"]);
-  });
-
-  it("keeps Plan & billing in Settings' group in Advanced, with no divider between them", () => {
-    const rows = profileMenuItems({
-      phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} }, update: null,
-      header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
-      plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
-      onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
-    });
-    expect(rows.find((item) => item.key === "plan")?.separatorBefore).toBeFalsy();
-    expect(rows.find((item) => item.key === "support")?.separatorBefore).toBe(true);
+    expect(items(false)).toEqual(["account", "phone-devices", "settings"]);
+    expect(items(true)).toEqual(["account", "phone-devices", "settings", "automations"]);
   });
 });
 

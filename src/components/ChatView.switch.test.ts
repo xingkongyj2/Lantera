@@ -22,7 +22,6 @@ vi.mock("@/lib/after-paint", () => ({ afterPaint: (callback: () => void) => {
     if (at >= 0) painted.splice(at, 1);
   };
 } }));
-vi.mock("@/lib/cloud-guest", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/cloud-guest")>(), useReactor: () => "user" }));
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: vi.fn() }));
 
 class FixtureEventSource {

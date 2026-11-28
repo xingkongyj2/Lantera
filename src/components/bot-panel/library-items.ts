@@ -25,14 +25,8 @@ const fileKey = (file: GalleryFile) => file.private ? file.path : fileIdentity(f
 export function libraryItems(bot: Bot, messages: readonly Message[] = visibleMessages(bot)): LibraryItems {
   const pages: LibraryPage[] = [];
   const apps: LibraryApp[] = [];
-  const seenPages = new Set<string>();
   for (const message of [...messages].reverse()) {
     const made = { threadId: bot.threadId, messageId: message.id, at: message.at };
-    const page = message.publishedPage;
-    if (page?.state === "live" && page.url && !seenPages.has(page.url)) {
-      seenPages.add(page.url);
-      pages.push({ ...made, title: page.title || page.url, url: page.url });
-    }
     if (message.kind === "app" && message.app?.doc) apps.push({ ...made, title: message.app.title });
   }
   const references = sharedFileReferences(bot);

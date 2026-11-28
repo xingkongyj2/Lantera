@@ -30,8 +30,7 @@ describe("Pi session spawn setup", () => {
       environment: { FAKE_PI_DUMP: dump, FAKE_PI_PERSIST_SESSION: "1", FAKE_PI_SESSION_FILE_IN_STATE_ONLY: "1" }, config: { cli, fullAuto: false } });
     const recorder = recordEvents(instance.adapter);
     const spawned = vi.spyOn(procs, "spawnCli");
-    let audience: "member:alice" | "member:bob" | "team" = "member:alice";
-    engineHomes.start({ dataDir: DATA_DIR, audienceOf: () => audience, threads: () => [] });
+    engineHomes.start({ dataDir: DATA_DIR, audienceOf: () => "team", threads: () => [] });
     // Keep the fake process environment unchanged; audience identity still comes from the real async context.
     vi.spyOn(engineHomes, "forSpawn").mockReturnValue(null);
     const turns: Array<{ dir: string; path: string; plan: ReturnType<typeof planBox> }> = [];
@@ -46,7 +45,7 @@ describe("Pi session spawn setup", () => {
       const call = spawned.mock.calls.slice(before).find(([, args]) => args.includes("--session-dir"))!;
       expect(call[2]!.box).toEqual({ rw: [dir, expect.stringContaining("omb-pi-mcp-")], engine: "piAgent" });
       const setup = { dataDir: DATA_DIR, home: join(DATA_DIR, ".."), codeRoots: [], engineRoots: [], bridges: [] };
-      const request = { command: cli, args: call[1], env: {}, audience: { teamReadOnly: audience !== "team" } };
+      const request = { command: cli, args: call[1], env: {}, audience: { teamReadOnly: false } };
       expect(visibleInBox(planBox(setup, request), dir)).toBe("none");
       const plan = planBox(setup, { ...request, ...(call[2]!.box as { rw: string[] }) });
       turns.push({ dir, path: started.sessionId, plan });
@@ -63,20 +62,13 @@ describe("Pi session spawn setup", () => {
         expect(piSessionPath({ resumeCursor: first }, piSessionDir({ threadId: "thread-b", botId: "bot-a" }, "pi-session-spawn"))).toBeNull();
       });
       await send("thread-b", "another conversation");
-      audience = "member:bob";
-      await engineHomes.within("thread-a", async () => {
-        expect(piSessionPath({ resumeCursor: first }, piSessionDir({ threadId: "thread-a", botId: "bot-a" }, "pi-session-spawn"))).toBeNull();
-      });
-      await send("thread-a", "another audience");
-      audience = "team";
-      await send("thread-a", "team conversation");
       for (const own of turns) {
         expect(visibleInBox(own.plan, own.path)).toBe("rw");
         for (const other of turns.filter((entry) => entry.dir !== own.dir)) expect(visibleInBox(own.plan, other.path)).toBe("none");
         expect(visibleInBox(own.plan, join(DATA_DIR, "config.json"))).toBe("none");
         expect(visibleInBox(own.plan, join(DATA_DIR, "pi-sessions", "legacy.jsonl"))).toBe("none");
       }
-      expect(new Set(turns.map((turn) => turn.dir)).size).toBe(4);
+      expect(new Set(turns.map((turn) => turn.dir)).size).toBe(2);
       engineHomes.stop();
       expect(piSessionPath({ resumeCursor: first }, piSessionDir({ threadId: "different-thread", botId: "bot-a" }, "pi-session-spawn"))).toBeNull();
       expect(piSessionPath({ resumeCursor: first }, dirname(first))).toBe(first);

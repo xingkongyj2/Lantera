@@ -10,7 +10,7 @@ import type { NewBotDefaults } from "../../shared/new-bot-defaults";
 const defaults = (): NewBotDefaults => ({
   profile: {
     name: "Suggested", modelSelection: { instanceId: "claude", model: "opus" }, approvalMode: "ask",
-    computer: "local", cwd: "/work/site", composio: true, color: "green",
+    computer: "local", cwd: "/work/site", color: "green",
   },
   memory: { "MEMORY.md": "- The person's own default note" },
   skills: [],

@@ -14,7 +14,6 @@ import { PASS, type RouteHandler } from "./table.ts";
 export { createChatApps };
 export { botApproval, createChatAppsMcp } from "../chat-apps-mcp.ts";
 export { createConnectorGate } from "../connector-gate.ts";
-export { createConnectorGateApps } from "../host/connector-gate-host.ts";
 
 export interface McpRpcRequest {
   auth: RequestAuth;

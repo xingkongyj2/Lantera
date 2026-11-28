@@ -153,7 +153,7 @@ describe.skipIf(process.platform === "win32")("Muse Code's process", () => {
     const home = join(root, "home");
     const dataDir = join(home, ".openmausbot");
     mkdirSync(dataDir, { recursive: true });
-    engineHomes.start({ dataDir, serverHome: home, audienceOf: () => "member:p_bob", threads: () => [], log: () => {} });
+    engineHomes.start({ dataDir, serverHome: home, audienceOf: () => "team", threads: () => [], log: () => {} });
     const spawned = vi.spyOn(procs, "spawnCli");
 
     const instance = await MuseCodeDriver.create({ instanceId: "museCode", displayName: "Muse Code", enabled: true,
@@ -172,7 +172,7 @@ describe.skipIf(process.platform === "win32")("Muse Code's process", () => {
       expect(spawned.mock.calls[bot]![2]).toMatchObject({ cwd: root, box: { allowEnv: ["HOME"] } });
       engine = spawned.mock.results[bot]!.value;
       const launches = readFileSync(log, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { argv: string[]; home: string });
-      expect(launches.find((launch) => launch.argv.includes("--trust-workspace"))?.home).toBe(audienceHome(dataDir, "member:p_bob"));
+      expect(launches.find((launch) => launch.argv.includes("--trust-workspace"))?.home).toBe(audienceHome(dataDir, "team"));
     } finally {
       await instance.dispose();
     }

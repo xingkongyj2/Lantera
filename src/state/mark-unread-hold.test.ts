@@ -108,8 +108,8 @@ it("stops holding it once the person opens a blank new chat", async () => {
   expect(reads).toEqual(["/api/bots/B/read"]);
 });
 
-it("reads it again after the person went to Files and came back", async () => {
-  await act({ type: "showFiles" });
+it("reads it again after the person went to Routines and came back", async () => {
+  await act({ type: "showRoutines" });
   await announceUnread();
   expect(reads).toEqual([]);
   await act({ type: "showChat" });

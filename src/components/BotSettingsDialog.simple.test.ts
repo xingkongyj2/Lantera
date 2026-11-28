@@ -9,7 +9,6 @@ import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN } from "../../shared/bot-avatar";
 import { EVERYDAY_BODY_IDS } from "../../shared/bot-body";
 import type { ManagedSkill } from "./bot-settings/SkillsSection";
 import type { McpServerSummary } from "@/lib/mcp-servers";
-import type { BotApps } from "./bot-settings/useBotApps";
 
 // Hook-by-call-order harness: component state survives between renders, effects never run, and handlers are read off
 // the element tree.
@@ -42,7 +41,6 @@ const fixture = vi.hoisted(() => {
     saveMemory: (() => Promise.resolve({ ok: true })) as (...args: unknown[]) => Promise<unknown>,
     openExternal: (() => Promise.resolve()) as (url: string) => Promise<void>,
     derived: {} as Record<string, unknown>,
-    apps: { phase: "ready", apps: [], connectedSlugs: [] } as BotApps,
     places: {} as Record<string, [boolean, boolean, string]>,
     mcp: { servers: null as McpServerSummary[] | null, error: false },
     slackUrl: null as string | null,
@@ -103,10 +101,6 @@ vi.mock("./PlaceChip", async (importOriginal) => ({
   usePlaceViews: () => Object.fromEntries(Object.entries(fixture.places).map(([place, [policy, reachable, short]]) =>
     [place, { policy, reachable, view: { state: reachable ? "ready" : "blocked", params: {}, short, line: `${short}.`, action: null } }])),
 }));
-vi.mock("./bot-settings/useBotApps", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./bot-settings/useBotApps")>()),
-  useBotApps: () => fixture.apps,
-}));
 vi.mock("@/state/store", async (importOriginal) => {
   const store = await importOriginal<typeof import("@/state/store")>();
   return {
@@ -130,7 +124,6 @@ const { SettingsPage } = await import("./bot-panel/SettingsPage");
 const { LibraryTab } = await import("./bot-panel/LibraryTab");
 const { BotKeeps } = await import("./bot-panel/Keeps");
 const { ApprovalChip } = await import("./ComposerPlusMenu");
-const { callMode, setCallMode } = await import("@/lib/call-mode");
 const { CloudBackendPicker } = await import("./CloudBackendPicker");
 const { CloudPreference } = await import("./bot-settings/AccessSection");
 const { ComputerTab, WherePage } = await import("./bot-panel/ComputerTab");
@@ -153,9 +146,6 @@ const { AvatarFraming } = await import("./avatar-editing");
 const { MascotFaceColorPicker } = await import("./MascotFaceColorPicker");
 const { MascotMaterialPicker } = await import("./MascotMaterialPicker");
 const { MascotBodyColorSwatch } = await import("./MascotBodyColorSwatch");
-const { Switch } = await import("./SettingsPrimitives");
-const { OrgSkillsCard } = await import("./bot-settings/OrgSkillsCard");
-const { PackageProvenance } = await import("./bot-settings/PackageProvenance");
 const { AdvancedSettingsRow } = await import("./bot-panel/AdvancedSettingsRow");
 
 afterAll(() => vi.unstubAllGlobals());
@@ -242,9 +232,6 @@ const routine = (extra: Partial<Routine> = {}): Routine => ({
   schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] }, durationMinutes: 15,
   nextRunAt: Date.UTC(2099, 0, 5, 9), createdAt: 1, updatedAt: 1, ...extra,
 });
-const app = (slug: string, scope: "read" | "write" | null) => ({
-  slug, label: slug[0]!.toUpperCase() + slug.slice(1), blurb: `${slug} things`, card: { logo: null, domain: null, label: slug }, scope,
-});
 const engine = (extra: Partial<InstanceInfo> & { capabilities?: Record<string, unknown> } = {}) => ({
   instanceId: "claude", driverKind: "claudeAgent", snapshot: { state: "available", authenticated: true },
   capabilities: { effortLevels: ["low", "medium", "high", "max"] }, ...extra,
@@ -279,7 +266,6 @@ beforeEach(() => {
     botRoutines: [], canCoordinate: true, sectionName: "General", mascotMotion: null,
     canUseConnectedApps: true, connectedAppsConfigured: true, connectedAppsEnabled: true, browserEnabled: true,
   };
-  fixture.apps = { phase: "ready", apps: [], connectedSlugs: [] };
   fixture.mcp = { servers: [], error: false };
   fixture.places = {
     cloud: [true, true, "Cloud desktop"], vm: [true, true, "Private desktop"], local: [true, true, "Your screen"], browser: [true, true, "Web pages only"],
@@ -389,7 +375,7 @@ describe("the bot panel in Simple mode", () => {
     ["overview", "details", undefined], ["identity", "details", undefined], ["slack", "details", undefined],
     ["soul", "details", "settings"], ["skills", "details", "skills"], ["memory", "details", "memory"],
     ["routines", "details", "routines"], ["access", "computer", undefined], ["model", "details", undefined],
-    ["permissions", "details", "settings"], ["voice", "details", undefined], ["visibility", "details", undefined],
+    ["permissions", "details", "settings"],
     ["history", "details", undefined], ["usage", "details", undefined],
   ] as const)("lands a deep link to %s on %s › %s", (section, tab, page) => {
     expect([sectionTarget(section).tab, sectionTarget(section).page]).toEqual([tab, page]);
@@ -882,26 +868,6 @@ describe("the Bot settings page", () => {
     }
   });
 
-  it("opens Who can see it for an owner or admin of a self-hosted web workspace, once its config is in, and for nobody on a team", () => {
-    fixture.ownerOrAdmin = true;
-    const visibilityPage = () => renderToStaticMarkup(createElement(PageBody, { page: "visibility", bot: makeBot(), derived: derived() }));
-    expect(has(settingsPage(makeBot()), "data-panel-page", "visibility")).toBe(false);
-    expect(visibilityPage()).toBe("");
-    fixture.storeState = { ...fixture.storeState, config: {} };
-    const rendered = settingsPage(makeBot({ visibility: "admins" }));
-    expect(rowValue(rendered, "visibility")).toBe("Admins only");
-    click(find(rendered, "data-panel-page", "visibility"));
-    expect(onOpen).toHaveBeenLastCalledWith("visibility");
-    expect(rowValue(settingsPage(makeBot()), "visibility")).toBe("Everyone who can sign in");
-    expect(visibilityPage()).toContain("data-bot-visibility");
-    fixture.storeState = { ...fixture.storeState, config: { team: { name: "Acme" } } };
-    expect(has(settingsPage(makeBot()), "data-panel-page", "visibility")).toBe(false);
-    expect(visibilityPage()).toBe("");
-    fixture.storeState = { ...fixture.storeState, config: {} };
-    fixture.ownerOrAdmin = false;
-    expect(has(settingsPage(makeBot()), "data-panel-page", "visibility")).toBe(false);
-  });
-
   it("links to the bot's own Slack app once it has one", () => {
     fixture.slackUrl = "https://admin.example.test/bots/scout/slack";
     const html = settingsPage(makeBot()).html;
@@ -1001,34 +967,10 @@ describe("the Bot settings page", () => {
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "updateTask", botId: "scout", threadId: "thread-scout", patch: { approvalMode: "ask" } });
   });
 
-  it("chooses the call mode, Take turns or Live", () => {
-    setCallMode("turns");
-    try {
-      const calls = segment(settingsPage(makeBot()), "data-call-mode");
-      expect(calls.options.map((option) => [option.value, option.label])).toEqual([["turns", "Take turns"], ["live", "Live"]]);
-      calls.onChange("live");
-      expect(callMode()).toBe("live");
-    } finally {
-      setCallMode("turns");
-    }
-  });
-
-  it("values the Apps row with the apps switched on, or None yet, and opens the apps page", () => {
-    const empty = settingsPage(makeBot());
-    expect(rowValue(empty, "apps")).toBe("None yet");
-    click(find(empty, "data-panel-page", "apps"));
-    expect(onOpen).toHaveBeenLastCalledWith("apps");
-    fixture.apps = { phase: "ready", connectedSlugs: ["gmail", "notion", "slack"], apps: [app("gmail", "write"), app("notion", null), app("slack", "read")] };
-    expect(rowValue(settingsPage(makeBot()), "apps")).toBe("Gmail, Slack");
-  });
-
-  it("lists the MCP servers the bot can use after its apps, and None yet when there are neither", () => {
+  it("lists the MCP servers the bot can use, and None yet when there are none", () => {
     fixture.mcp.servers = [{ name: "dodopayments-remote", enabled: true }, { name: "linear", enabled: true }, { name: "paused", enabled: false }];
     expect(rowValue(settingsPage(makeBot()), "apps")).toBe("dodopayments-remote, linear");
     expect(rowValue(settingsPage(makeBot({ mcpServers: ["linear"] })), "apps")).toBe("linear");
-    fixture.apps = { phase: "ready", connectedSlugs: ["gmail"], apps: [app("gmail", "write")] };
-    expect(rowValue(settingsPage(makeBot({ mcpServers: ["linear"] })), "apps")).toBe("Gmail, linear");
-    fixture.apps = { phase: "ready", apps: [], connectedSlugs: [] };
     expect(rowValue(settingsPage(makeBot({ mcpServers: [] })), "apps")).toBe("None yet");
   });
 
@@ -1256,53 +1198,6 @@ describe("the drill-in pages", () => {
   });
   const row = (rendered: { nodes: Node[] }, id: string) => find(rendered, "data-panel-row", id);
 
-  it("gives each connected app one switch that writes the same scopes as Access, with no scopes or tool grants", () => {
-    fixture.apps = { phase: "ready", connectedSlugs: ["github", "gmail", "slack"], apps: [app("github", "write"), app("gmail", "write"), app("slack", "write")] };
-    const rendered = body("apps");
-    expect(switches(rendered.html)).toBe(3);
-    expect(rendered.html).not.toContain("Let Scout use apps");
-    expect(rendered.html).not.toContain("Read only");
-    expect(rendered.html).not.toContain("github things");
-    click(find(rendered, "aria-label", "Scout can use Github"));
-    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { gmail: "write", slack: "write" } } });
-
-    fixture.apps = { phase: "ready", connectedSlugs: ["github", "gmail", "slack"], apps: [app("github", null), app("gmail", "read"), app("slack", "write")] };
-    const scoped = body("apps", makeBot({ connectorScopes: { apps: { gmail: "read", slack: "write" } } }));
-    expect(find(scoped, "aria-label", "Scout can use Github").props.checked).toBe(false);
-    click(find(scoped, "aria-label", "Scout can use Github"));
-    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { gmail: "read", slack: "write", github: "write" } } });
-  });
-
-  it("switching an app on while apps are off for the bot turns them on with only that app", () => {
-    fixture.derived.connectedAppsEnabled = false;
-    fixture.apps = { phase: "ready", connectedSlugs: ["gmail", "slack"], apps: [app("gmail", null), app("slack", null)] };
-    click(find(body("apps", makeBot({ composio: false })), "aria-label", "Scout can use Gmail"));
-    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { gmail: "write" } }, composio: true });
-    patch.mockReset();
-    click(find(body("apps", makeBot({ composio: false, connectorScopes: { apps: { slack: "write" } } })), "aria-label", "Scout can use Gmail"));
-    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { slack: "write", gmail: "write" } }, composio: true });
-  });
-
-  it("says what it knows about the apps: checking, unreadable, empty or unusable, and leads to the catalog", () => {
-    fixture.apps = { phase: "loading", apps: [], connectedSlugs: [] };
-    expect(body("apps").html).toContain("Checking…");
-    fixture.apps = { phase: "unknown", apps: [], connectedSlugs: [] };
-    expect(body("apps").html).toContain("Couldn&#x27;t check your apps just now.");
-    fixture.apps = { phase: "ready", apps: [], connectedSlugs: [] };
-    const empty = body("apps");
-    expect(empty.html).toContain("No apps connected yet.");
-    click(find(empty, "data-panel-link", "add-app"));
-    expect((fixture.dispatch as ReturnType<typeof vi.fn>).mock.calls).toEqual([
-      [{ type: "toggleSettings", open: false }],
-      [{ type: "togglePlugins", open: true, surface: "apps" }],
-    ]);
-    fixture.derived.canUseConnectedApps = false;
-    fixture.apps = { phase: "ready", connectedSlugs: ["gmail"], apps: [app("gmail", "write")] };
-    const cannot = body("apps");
-    expect(cannot.html).toContain("The model Scout runs on can&#x27;t use apps.");
-    expect(switches(cannot.html)).toBe(0);
-  });
-
   it("lists the MCP servers under the apps with a switch each, that writes the explicit list like Access", () => {
     fixture.mcp.servers = [{ name: "dodopayments-remote", enabled: true }, { name: "linear", enabled: true }];
     const rendered = body("apps");
@@ -1423,14 +1318,6 @@ describe("the drill-in pages", () => {
     expect(row(body("skills"), "skill:summarise").props.disabled).toBe(true);
     fixture.skills.skills = [];
     expect(body("skills").html).toContain("No skills yet.");
-  });
-
-  it("offers the organization's skills on the skills page, and says on Bot settings where an installed bot came from", async () => {
-    const offered = ofType(body("skills"), OrgSkillsCard)!;
-    expect(offered.props.bot).toMatchObject({ id: "scout" });
-    (offered.props.onAdded as () => void)();
-    expect(fixture.skills.refresh).toHaveBeenCalled();
-    expect(ofType(settingsPage(makeBot()), PackageProvenance)?.props.bot).toMatchObject({ id: "scout" });
   });
 
   it("keeps the bot's own private folder, or a folder chosen with the native picker, saved through the bot route", async () => {
@@ -1565,16 +1452,6 @@ describe("the bot settings dialog", () => {
     const line = ofType(section, ThreadModelsLine)!;
     click(capture(() => ThreadModelsLine(line.props as never)).nodes.find((node) => node.props["data-switch-them-too"] !== undefined)!);
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ type: "followBotModel", botId: "scout" }));
-  });
-});
-
-describe("the panel's switches", () => {
-  it("are the shared switch, in the bot's own color when on", () => {
-    fixture.apps = { phase: "ready", connectedSlugs: ["gmail"], apps: [app("gmail", "write")] };
-    const html = capture(() => PageBody({ page: "apps", bot: makeBot({ color: "blue" }), derived: derived() }) as ReactNode).html;
-    expect(html.match(/role="switch"/g)).toHaveLength(1);
-    expect(html).toContain("background-color:#377FE6");
-    expect(Switch).toBeDefined();
   });
 });
 

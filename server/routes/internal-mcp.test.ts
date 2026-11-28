@@ -8,7 +8,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../config.ts";
 import { createMcpConfig, type McpConfigDeps } from "../host/mcp-config.ts";
-import type { TeamConnectionsHost } from "../host/team-connections-host.ts";
 import { addBotMcpServer, keepForBot } from "../mcp-bot-servers.ts";
 import { botListing, mcpOwner } from "../mcp-bot-rules.ts";
 import { McpOAuthManager } from "../mcp-oauth.ts";
@@ -57,12 +56,11 @@ interface Options {
 
 function fixture(options: Options = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "omb-internal-mcp-"));
-  const cfg: Pick<AppConfig, "mcpServers" | "postiz"> = { mcpServers: structuredClone(options.servers ?? {}) };
+  const cfg: Pick<AppConfig, "mcpServers"> = { mcpServers: structuredClone(options.servers ?? {}) };
   const mcpOAuth = new McpOAuthManager({ file: join(dataDir, "mcp-oauth.json") });
   let busy = false;
   const config = createMcpConfig({
     cfg, sessions: { isLive: () => true }, mcpOAuth,
-    teamConnections: { personMcp: () => options.personal ?? [], people: {} as TeamConnectionsHost["people"] },
     cloudHome: null, fallbackPublicUrl: null,
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
     mcpServerResponse: () => ({ servers: listMcpServers(cfg.mcpServers) }),
@@ -1186,23 +1184,9 @@ describe("the activity line", () => {
 
 describe("which other bots a server notice names", () => {
   const bot = (id: string, more: Partial<BotRecord> = {}) => ({ id, name: id.toUpperCase(), ...more }) as BotRecord;
-  const everyone = (_bot: BotRecord) => true;
 
   it("names the other bots that get the server, not the sender or hidden ones", () => {
     const sender = bot("a");
     expect(otherBotsGiven([sender, bot("b"), bot("c", { hidden: true }), bot("d")], sender, (b) => b.id !== "d")).toEqual(["B"]);
-  });
-
-  it("leaves out a bot only admins see when people who are not admins see the sender", () => {
-    const sender = bot("a");
-    const bots = [sender, bot("b"), bot("secret", { visibility: "admins" }), bot("few", { visibility: { people: ["x@example.com"] } })];
-    expect(otherBotsGiven(bots, sender, everyone)).toEqual(["B"]);
-  });
-
-  it("names a restricted bot to a sender whose audience it covers", () => {
-    const sender = bot("a", { visibility: { people: ["x@example.com"] } });
-    const bots = [sender, bot("b"), bot("secret", { visibility: "admins" }), bot("few", { visibility: { people: ["x@example.com", "y@example.com"] } })];
-    expect(otherBotsGiven(bots, sender, everyone)).toEqual(["B", "FEW"]);
-    expect(otherBotsGiven(bots, bot("admin", { visibility: "admins" }), everyone)).toEqual(["A", "B", "SECRET", "FEW"]);
   });
 });

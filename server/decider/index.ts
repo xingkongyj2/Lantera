@@ -2,7 +2,6 @@ import { userError, type UserError } from "../user-errors.ts";
 // Never throws into a turn: every failure comes back as { ok: false, reason }. The included relay
 // token goes only to the relay's URL, and only with requests the relay accepts.
 import type { AppConfig } from "../config.ts";
-import { deciderCredential } from "../included-services.ts";
 import {
   customAccount, geminiAccount, helpersOn, includedAccount, jevAccount, openrouterAccount, sharedOpenRouterKey, workersAiAccount, type HelperAccount,
 } from "./accounts.ts";
@@ -67,7 +66,7 @@ export function deciderConfigured(cfg: AppConfig): boolean {
 }
 
 export function deciderIncludedHere(): boolean {
-  return deciderCredential(undefined, undefined)?.included === true;
+  return false;
 }
 
 export function deciderEnabled(cfg: AppConfig): boolean {

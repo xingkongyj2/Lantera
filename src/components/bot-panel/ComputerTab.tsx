@@ -5,7 +5,6 @@ import { writeComputerPanelView, type ComputerPanelView } from "@/lib/computer-p
 import { t } from "@/lib/i18n";
 import type { Place } from "@/lib/place";
 import { placeHasIssue, worksOnSimpleLabel } from "@/lib/place-view";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { api, type Bot } from "@/state/store";
 import { BotAvatar } from "../Avatar";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
@@ -131,9 +130,8 @@ export function WherePage({ bot, derived }: { bot: Bot; derived: Derived }) {
 
 export function ComputerTab({ bot, derived, onOpen }: { bot: Bot; derived: Derived; onOpen: (page: SimplePageId) => void }) {
   const openComputer = useOpenComputer(bot);
-  const ownerOrAdmin = useOwnerOrAdmin();
   const { browserEnabled } = derived;
-  const signedIn = useSignedInCount(bot, browserEnabled && bot.computer !== "off" && ownerOrAdmin !== false);
+  const signedIn = useSignedInCount(bot, browserEnabled && bot.computer !== "off");
   const { currentLabel, usingNow } = usePlaceChoices(bot);
   const screenOf = t("computer.screenOf", { name: bot.name });
 

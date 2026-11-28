@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { hintSeenPatch, welcomeDue } from "@/lib/onboarding";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { emailGateDone } from "@/lib/analytics";
 import { anchorFor, cardAnswered, nextSpotlight, placementFor, tourComplete, type ChatObservation, type SpotlightId } from "@/lib/first-conversation";
 import { t } from "@/lib/i18n";
 import type { MausState } from "@/lib/mascot";
@@ -42,7 +41,7 @@ export function FirstConversationTour({ quiet = false }: { quiet?: boolean }) {
     !state.welcomeOpen &&
     Boolean(record?.completedAt) &&
     !state.tourOpen &&
-    !welcomeDue(state.config, { remoteClient, legacyDone: emailGateDone() }) &&
+    !welcomeDue(state.config, { remoteClient, legacyDone: false }) &&
     !tourComplete(seen);
 
   const observation: ChatObservation = {
@@ -51,9 +50,7 @@ export function FirstConversationTour({ quiet = false }: { quiet?: boolean }) {
     approvalVisible: Boolean(
       bot?.messages.some((m) => m.kind === "options" && m.card?.requestId && m.card.tool && !m.card.answered && !m.card.dismissed),
     ),
-    connectorVisible: Boolean(
-      bot?.messages.some((m) => m.kind === "connector" && m.connector && !m.connector.dismissed && m.connector.status !== "connected"),
-    ),
+    connectorVisible: false,
   };
 
   const dismiss = useCallback(() => {

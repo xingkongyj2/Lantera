@@ -3,22 +3,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { audienceBrowserSuffix } from "../browser/audience.ts";
 import { audienceHome, audienceHomeKey, audienceHomes, homedSpawn } from "./layout.ts";
 import { chatgptAccountHome } from "../drivers/codex-account-home.ts";
 
 const linux = describe.skipIf(process.platform === "win32");
 const serverHome = "/data", dataDir = "/data/.openmausbot";
-const bob = audienceHome(dataDir, "member:p_bob"), owner = audienceHome(dataDir, "member:p_olive");
+const bob = audienceHome(dataDir, "team"), owner = audienceHome(dataDir, "team");
 
 linux("an audience's engine home", () => {
-  it("is keyed like the audience's browser: the team's, a group chat's or a person's, never another's", () => {
+  it("is keyed for the team engine home", () => {
     expect(audienceHomeKey("team")).toBe("team");
-    expect(audienceHomeKey("member:p_bob")).toBe(audienceBrowserSuffix("member:p_bob").slice(2));
-    expect(audienceHomeKey("room:r1")).toMatch(/^room-[0-9a-f]{16}$/);
     expect(audienceHome(dataDir, "team")).toBe("/data/.openmausbot/engine-homes/team");
-    expect(new Set([bob, owner, audienceHome(dataDir, "room:r1"), audienceHome(dataDir, "team")]).size).toBe(4);
-    expect(bob.startsWith(`${owner}/`) || owner.startsWith(`${bob}/`)).toBe(false);
   });
 
   it("is the spawn's HOME, with the engines' default folders inside it and the team's sign-ins named from the server's HOME", () => {

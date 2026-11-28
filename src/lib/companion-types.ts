@@ -1,6 +1,17 @@
 import type { PairingE2EDescriptor } from "../../shared/pairing-link";
 import type { CompanionEndpoint } from "./companion-pairing";
 
+export interface CompanionAccountState {
+  available: boolean;
+  status: "signed-out" | "connecting" | "ready" | "error";
+  email?: string;
+  endpoint?: string;
+  paused?: boolean;
+  tunnelRetired?: boolean;
+  message?: string;
+  problem?: "unconfigured" | "unreachable" | "sign_in" | "busy" | "limit" | "update" | "address" | "failed";
+}
+
 export interface PhoneDevice {
   id: string;
   name: string;

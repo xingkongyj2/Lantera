@@ -1,6 +1,5 @@
 import { useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { ArrowUpRight, ChevronRight, Laptop, Search, X } from "lucide-react";
-import { cloudColor } from "@/lib/cloud-look";
 import { placeInitials } from "@/lib/places";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -8,27 +7,23 @@ import { productName } from "@/lib/brand";
 import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { useStoreSelector } from "@/state/store-select";
-import { InitialsAvatar } from "../Avatar";
 import { PlaceMark } from "../PlacesRail";
-import { profileInitials } from "../SidebarProfileMenu";
 import { Switch, SettingsTag } from "../SettingsPrimitives";
-import { accountLine, useAccountSummary, useYou } from "./account-summary";
 import { devicesDot, devicesPlaceKey, useDevicesSignal, type NavDot } from "./devices-signal";
 import { usePhonePlaceState } from "./phone-status";
 import type { SettingsPlace } from "./settings-context";
 import { OWNERS, pageById, type SearchHit, type SettingsContext, type SettingsOwner, type SettingsPage, type SettingsPageId } from "./settings-index";
-import { useUpdaterState } from "@/lib/updater";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { keySection, type KeyEntry } from "../keys/key-catalog";
 import { HELP_CENTER_URL, desktopAppVersion } from "@/lib/app-links";
 
 export const NAV_ITEM = "relative flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg px-[9px] py-[7px] text-left text-[13px] leading-5 text-ink transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
 
-/** A place's badge as its rail circle draws it; with no colour of its own (This computer, or a Cloud in a browser) it is a
+/** A place's badge as its rail circle draws it; with no colour of its own (This computer) it is a
  * quiet filled tile with an edge, so it never vanishes on the sheet. */
 export function PlaceBadge({ place, size }: { place: Pick<SettingsPlace, "kind" | "name" | "color"> & { named?: boolean }; size: number }) {
-  if (cloudColor(place.color)) {
-    return <PlaceMark place={{ kind: place.kind === "server" ? "cloud" : place.kind, name: place.name, color: place.color, ...(place.named ? { named: true as const } : {}) }} size={size} />;
+  if (place.color) {
+    return <PlaceMark place={{ kind: place.kind, name: place.name, color: place.color, ...(place.named ? { named: true as const } : {}) }} size={size} />;
   }
   const glyph = size <= 14 ? 10 : size <= 20 ? 12 : 14;
   return (
@@ -41,7 +36,6 @@ export function PlaceBadge({ place, size }: { place: Pick<SettingsPlace, "kind" 
 }
 
 export function AppIcon({ size }: { size: number }) {
-  // A 0.5 px edge keeps the tile's shape on a dark sheet, where its own black would melt into Midnight's.
   return (
     <span className="relative shrink-0" style={{ width: size, height: size }}>
       <img src="/app-icon.svg" alt="" width={size} height={size} className="rounded-[6px]" style={{ width: size, height: size }} />
@@ -50,38 +44,28 @@ export function AppIcon({ size }: { size: number }) {
   );
 }
 
-export function YouAvatar({ size }: { size: number }) {
-  const { profile } = useYou();
-  return <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={size} fontSize={Math.round(size * 0.42)} className="bg-ink/[0.08]" />;
-}
-
-/** The place's one status line under its name: bots on This computer, power on a Cloud. */
+/** The place's one status line under its name: bots on This computer, running on a remote server. */
 export function usePlaceSubLine(place: SettingsPlace): string {
   const count = useStoreSelector((state) => (place.kind === "computer" ? state.bots.length : 0));
-  const update = useUpdaterState();
-  if (update?.status === "downloaded" && place.kind === "computer") return t("sidebar.update.readyShort");
   if (place.kind === "computer") {
     return count === 0 ? t("settings.place.botsNone") : count === 1 ? t("settings.place.botsOne") : t("settings.place.botsMany", { count });
   }
-  return place.kind === "server" ? t("settings.place.running") : t("settings.place.alwaysOn");
+  return t("settings.place.running");
 }
 
 export function useAppSubLine(desktop: boolean): string {
-  const update = useUpdaterState();
   if (!desktop) return t("settings.scope.browser");
-  if (update?.status === "downloaded") return t("settings.app.updateReadyLine", { version: desktopAppVersion() });
-  return t("settings.app.upToDateLine", { version: desktopAppVersion() });
+  return t("settings.overview.version", { version: desktopAppVersion() });
 }
 
 export function ownerLabel(owner: SettingsOwner, place: SettingsPlace, desktop: boolean): string {
   if (owner === "place") return place.name;
-  if (owner === "account") return t("settings.page.account");
   return desktop ? t("settings.page.app") : t("settings.page.browser");
 }
 
 export function pageLabel(page: SettingsPage, place: SettingsPlace, desktop: boolean): string {
   if (page.id === "overview") return place.name;
-  if (page.id === "account" || page.id === "app") return ownerLabel(page.owner, place, desktop);
+  if (page.id === "app") return ownerLabel(page.owner, place, desktop);
   return t(page.labelKey);
 }
 
@@ -104,8 +88,6 @@ function IdentityRow({ page, current, badge, name, line, onOpen, narrow }: {
 
 type Dot = { tone: NavDot; label: string };
 
-/** The mark beside Devices, said in words too: amber while a device or the private network needs the person, green while
- * a phone is connected and nothing does. Before Devices has been read, the phones alone decide it. */
 function useDevicesDot(place: SettingsPlace, enabled: boolean): Dot | null {
   const phone = usePhonePlaceState(enabled);
   const seen = useDevicesSignal(devicesPlaceKey(place));
@@ -196,18 +178,12 @@ function moveFocus(event: ReactKeyboardEvent<HTMLElement>) {
 }
 
 export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, onKey, onQuery, onOpen, onHit, onClose, narrow, onAdvanced = setAdvancedMode }: NavProps) {
-  const summary = useAccountSummary();
-  const { profile } = useYou();
-  // Until main shares the account with a Cloud's page, its email is the one the place knows you by.
-  const account = { ...summary, email: summary.email ?? (summary.plan ? profile?.email ?? null : null) };
   const placeLine = usePlaceSubLine(place);
   const appLine = useAppSubLine(ctx.desktop);
   const devicesMark = useDevicesDot(place, !ctx.client);
   const listRef = useRef<HTMLDivElement>(null);
-  const openSource = ctx.desktop && !window.ogb?.cloudAccount && !window.ogb?.cloudPlan;
   const lines: Record<SettingsOwner, { badge: ReactNode; name: string; line: string; page: SettingsPageId }> = {
     place: { badge: <PlaceBadge place={place} size={24} />, name: place.name, line: placeLine, page: "overview" },
-    account: { badge: <YouAvatar size={24} />, name: t("settings.page.account"), line: accountLine(account, { browser: !ctx.desktop, place: place.name, openSource }), page: "account" },
     app: { badge: <AppIcon size={24} />, name: ctx.desktop ? t("settings.page.app") : t("settings.page.browser"), line: appLine, page: "app" },
   };
   const dot = (page: SettingsPageId) => (page === "devices" ? devicesMark : null);
@@ -300,7 +276,6 @@ function highlight(label: string, query: string): ReactNode {
 
 export function hitLabel(hit: SearchHit, place: SettingsPlace, desktop: boolean): string {
   if (hit.entry.id === "page:overview") return place.name;
-  if (hit.entry.id === "page:account") return t("settings.page.account");
   if (hit.entry.id === "page:app") return desktop ? t("settings.page.app") : t("settings.page.browser");
   return t(hit.entry.macLabelKey && isMacPlatform() ? hit.entry.macLabelKey : hit.entry.labelKey, { app: productName(), helper: "" });
 }
@@ -312,8 +287,6 @@ function HitRow({ ctx, place, hit, query, onHit }: { ctx: SettingsContext; place
   const full = searchLocation(hit, place, ctx);
   const Icon = entry.jump ? null : pageById(entry.page).icon;
   const tag = hit.advanced && !ctx.advanced;
-  // The title gets the whole width (up to two lines); the second line is "owner › page", where the owner gives way
-  // first so the page name always shows, and the Advanced tag follows it. The full path is the row's tooltip.
   return (
     <button type="button" data-settings-hit={entry.id} onClick={() => onHit(hit)} title={full ? `${label} · ${full}` : label}
       className="flex w-full cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-menu-hover focus-visible:bg-menu-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus">
@@ -324,7 +297,6 @@ function HitRow({ ctx, place, hit, query, onHit }: { ctx: SettingsContext; place
           <span data-settings-hit-location="" className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-secondary">
             {where && (
               <span className="flex min-w-0 flex-[0_1_auto] overflow-hidden whitespace-nowrap">
-                {/* The owner gives way a hundred times faster than the page, so the page name stays whole. */}
                 <span className="min-w-[1.5em] shrink-[100] overflow-hidden text-ellipsis">{where.owner}</span>
                 {where.page && <span className="min-w-0 shrink overflow-hidden text-ellipsis">{` › ${where.page}`}</span>}
               </span>
@@ -339,21 +311,21 @@ function HitRow({ ctx, place, hit, query, onHit }: { ctx: SettingsContext; place
 }
 
 const PAGE_OWNER: Record<SettingsPageId, SettingsOwner> = {
-  overview: "place", devices: "place", ai: "place", bots: "place", desktops: "place", vault: "place", usage: "place", transfer: "place", storage: "place",
-  data: "place", people: "place", installations: "place", account: "account", plan: "account", app: "app", general: "app", appearance: "app", features: "place",
+  overview: "place", devices: "place", ai: "place", mcp: "place", bots: "place", desktops: "place", vault: "place", usage: "place", transfer: "place",
+  data: "place", app: "app", general: "app", appearance: "app", features: "place",
 };
 
 const PAGE_KEY: Partial<Record<SettingsPageId, Parameters<typeof t>[0]>> = {
-  devices: "settings.page.devices", ai: "settings.group.ai", bots: "settings.page.bots", desktops: "settings.page.desktops",
-  vault: "settings.section.vault", usage: "settings.page.spending", transfer: "settings.page.importExport", storage: "settings.page.storage", data: "settings.page.data", people: "settings.section.people",
-  installations: "settings.section.workspaces", plan: "settings.page.plan", general: "settings.section.general", appearance: "settings.section.appearance", features: "settings.page.features",
+  devices: "settings.page.devices", ai: "settings.group.ai", mcp: "mcp.title", bots: "settings.page.bots", desktops: "settings.page.desktops",
+  vault: "settings.section.vault", usage: "settings.page.spending", transfer: "settings.page.importExport", data: "settings.page.data",
+  general: "settings.section.general", appearance: "settings.section.appearance", features: "settings.page.features",
 };
 
 /** A result's second line: its owner and its page ("This computer › Devices"), or what a jump opens. */
 export function searchWhere(hit: SearchHit, place: SettingsPlace, ctx: SettingsContext): { owner: string; page?: string } | null {
   const entry = hit.entry;
   if (entry.jump) return { owner: searchLocation(hit, place, ctx) };
-  if (entry.id.startsWith("page:") && (entry.page === "overview" || entry.page === "account" || entry.page === "app")) return null;
+  if (entry.id.startsWith("page:") && (entry.page === "overview" || entry.page === "app")) return null;
   const owner = PAGE_OWNER[entry.page];
   const ownerName = hit.elsewhere ? t("rail.thisComputer") : owner === "place" ? place.name : ownerLabel(owner, place, ctx.desktop);
   const pageKey = PAGE_KEY[entry.page];
@@ -363,19 +335,16 @@ export function searchWhere(hit: SearchHit, place: SettingsPlace, ctx: SettingsC
 /** The full path, owner first ("This computer › Devices › How your phone reaches this computer"): the tooltip. */
 export function searchLocation(hit: SearchHit, place: SettingsPlace, ctx: SettingsContext): string {
   const entry = hit.entry;
-  if (entry.jump === "apps") return t("settings.search.opensApps");
   if (entry.jump === "bot") return t("settings.search.onEachBot");
   if (entry.jump === "automations") return t("settings.search.opensAutomations");
   if (entry.jump === "shortcuts") return t("settings.search.opensShortcuts");
   const owner = PAGE_OWNER[entry.page];
-  // Every location starts with its owner (the place, Your account, This app), so the path reads the same everywhere.
   const ownerName = hit.elsewhere ? t("rail.thisComputer") : owner === "place" ? place.name : ownerLabel(owner, place, ctx.desktop);
   const pageKey = PAGE_KEY[entry.page];
   const parts: string[] = [ownerName];
   if (pageKey && !entry.id.startsWith("page:")) parts.push(t(pageKey));
   const label = hitLabel(hit, place, ctx.desktop);
   if (entry.sectionKey && t(entry.sectionKey) !== label) parts.push(t(entry.sectionKey));
-  if (entry.id.startsWith("page:") && (entry.page === "overview" || entry.page === "account" || entry.page === "app")) return "";
+  if (entry.id.startsWith("page:") && (entry.page === "overview" || entry.page === "app")) return "";
   return parts.join(" › ");
 }
-

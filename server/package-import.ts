@@ -14,7 +14,7 @@ import type { BotRecord, GroupRecord, InstalledPackageMetadata, Store } from "./
 import { importedMemberProfile, type ParsedTeamManifest, type TeamManifestMember } from "./team-manifest.ts";
 import { takeImportName } from "../shared/import-name.ts";
 import { decodeBase64, type PackageAgent, type PackageDocument, type PackageTrust } from "../shared/package-format.ts";
-import type { BotVisibility, ModelSelection } from "../shared/wire.ts";
+import type { ModelSelection } from "../shared/wire.ts";
 
 export const NO_BOTS_MESSAGE = "This package has no bots. Add it from your organization's shelf, or update OpenMausBot.";
 export const NO_PRESETS_MESSAGE = "This file has no bots or preset bots to add. Its skills can be added from your organization's shelf.";
@@ -86,8 +86,6 @@ export interface PackageImportOptions {
   mode: "add" | "project";
   cwd?: string | null;
   room?: string;
-  /** Who may see the new bots: the admin's choice, never the file's. */
-  visibility?: BotVisibility;
   /** A one-bot template: its bot joins no department, so no section, brief or Chief is made. */
   noDepartment?: boolean;
   org?: OrgImportContext;
@@ -301,8 +299,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
           ...importedMemberProfile(member, takenNames),
           modelSelection: selection,
           section,
-          ...(options.visibility ? { visibility: options.visibility } : {}),
-          ...(deps.createdBy ? { createdBy: deps.createdBy } : {}),
         },
         { seedMessages: false },
       );
@@ -335,7 +331,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
         : undefined;
       // No connected apps (absence would mean allowed) and no approval level: an imported bot starts at the defaults.
       store.patchBot(created.id, {
-        composio: false,
         connectorTools: {},
         // The publisher's choice, with no card: recording only keeps evidence in this workspace.
         ...(agent?.recordBrowserSteps === true ? { recordBrowserSteps: true } : {}),

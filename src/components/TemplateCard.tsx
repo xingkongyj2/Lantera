@@ -13,7 +13,6 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { addToTeamTemplates, askBot, countsLine, creditShown, deleteTemplate, downloadTemplate, githubConnection, publishTemplate, publishToRepo, saveTemplateFolder, scrubbedLine, templateDetails } from "@/lib/template-share";
 import { profileForSession, readSessionState, type SessionState } from "@/lib/session";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { useStore, type Message } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
@@ -230,18 +229,12 @@ export function TemplateNotes({ actions }: { actions: TemplateActions }) {
   </>;
 }
 
-/** On a Team Cloud, its name when the person is its owner or an admin, who add templates to its library; else null. */
 export function useTeamTemplatesOwner(): string | null {
-  const team = useStoreSelector((state) => state.config?.team?.name);
-  const admin = useOwnerOrAdmin();
-  return team && admin === true ? team : null;
+  return null;
 }
 
-/** Publishing to one's own repository goes through Share's routes, which a Team Cloud keeps for its owner and admins. */
 export function useRepoPublishOffered(): boolean {
-  const onTeam = useStoreSelector((state) => Boolean(state.config?.team));
-  const admin = useOwnerOrAdmin();
-  return !onTeam || admin === true;
+  return false;
 }
 
 /** The template card a bot posts in its chat. `botId` and `threadId` are this chat's, for Update; a group chat leaves them out. */
@@ -391,7 +384,6 @@ const repoField = "h-8 w-full min-w-0 rounded-lg border border-hairline bg-inset
 const repoSpinner = <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" />;
 
 export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<TemplateCard, "id" | "name">; onClose: () => void }) {
-  const { dispatch } = useStore();
   const [connection, setConnection] = useState<Connection>({ state: "checking" });
   const [repo, setRepo] = useState("");
   const [folder, setFolder] = useState("");
@@ -423,20 +415,12 @@ export function TemplateRepoPublishDialog({ card, onClose }: { card: Pick<Templa
     }
   };
 
-  const openApps = () => {
-    dispatch({ type: "togglePlugins", open: true });
-    onClose();
-  };
-
   const footer = done ? <>
     <button type="button" className="ui-button ui-button-md" onClick={onClose}>{t("common.close")}</button>
     <button type="button" className="ui-button ui-button-md ui-button-primary" onClick={() => void openExternalLink(done.url).catch(() => {})}>
       <ArrowUpRight size={14} aria-hidden="true" />{t(done.kind === "pull_request" ? "template.viewPullRequest" : "template.viewOnGithub")}
     </button>
-  </> : connection.state === "missing" ? <>
-    <button type="button" className="ui-button ui-button-md" onClick={onClose}>{t("common.cancel")}</button>
-    <button type="button" data-template-open-apps className="ui-button ui-button-md ui-button-primary" onClick={openApps}>{t("template.repo.openApps")}</button>
-  </> : connection.state === "refused" ? (
+  </> : connection.state === "missing" || connection.state === "refused" ? (
     <button type="button" className="ui-button ui-button-md" onClick={onClose}>{t("common.close")}</button>
   ) : <>
     <button type="button" className="ui-button ui-button-md" onClick={onClose} disabled={busy}>{t("common.cancel")}</button>

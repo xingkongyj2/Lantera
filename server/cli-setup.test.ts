@@ -260,7 +260,7 @@ describe("native provider onboarding", () => {
   });
 
   it("hands a key saved by setup to its engine at run time, ahead of a workspace key", async () => {
-    persist({ deepseek: { key: "fixture-workspace-key" }, tts: { geminiKey: "fixture-speech-key" } });
+    persist({ deepseek: { key: "fixture-workspace-key" } });
     for (const [choice, id, env] of [[3, "gemini", "GEMINI_API_KEY"], [4, "deepseek", "DEEPSEEK_API_KEY"]] as const) {
       const deps = dependencies();
       deps.inspect.mockResolvedValueOnce({ snapshot: { state: "available", authenticated: false }, models });
@@ -268,7 +268,6 @@ describe("native provider onboarding", () => {
       expect(await runSetup(options, ui.io, deps)).toBe(true);
       const saved = loadConfig();
       expect(instanceConfigs(saved)[id]?.environment?.[env]).toBe(`fixture-${id}-key`);
-      expect(saved.tts?.geminiKey, "the speech key stays its own").toBe("fixture-speech-key");
     }
     expect(geminiIsAuthenticated({ GEMINI_API_KEY: instanceConfigs(loadConfig()).gemini?.environment?.GEMINI_API_KEY })).toBe(true);
     expect(hasDeepSeekKey({ DEEPSEEK_API_KEY: instanceConfigs(loadConfig()).deepseek?.environment?.DEEPSEEK_API_KEY })).toBe(true);

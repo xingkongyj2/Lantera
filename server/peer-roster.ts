@@ -1,5 +1,4 @@
-import { botOwner } from "../shared/bot-owner.ts";
-import { sameAudience } from "./bot-visibility.ts"; import type { DefaultBotFields } from "../shared/default-bot.ts";
+import type { DefaultBotFields } from "../shared/default-bot.ts";
 import type { BotActivity } from "./store.ts";
 
 export interface RosterMember extends Pick<DefaultBotFields, "defaultBot"> {
@@ -43,7 +42,7 @@ export function inChargeOfEvery(
   bot: Pick<RosterMember, "section" | "chiefOfStaff" | "managedSections" | "createdBy" | "reportsTo" | "defaultBot">,
   departments: readonly string[],
 ): boolean {
-  if (bot.chiefOfStaff !== true || botOwner(bot)) return false;
+  if (bot.chiefOfStaff !== true) return false;
   return ["", ...departments].every(name => hasTeamAuthority(bot, name));
 }
 
@@ -62,16 +61,7 @@ export function outsideDepartmentReason(chief: Pick<RosterMember, "name" | "chie
     managedDepartmentsHelp(chief);
 }
 
-/** A Team Cloud Chief its person owns: that person's email. */
-const ownedChief = (bot: Pick<RosterMember, "chiefOfStaff" | "createdBy" | "reportsTo">): string | null => bot.chiefOfStaff ? botOwner(bot) : null;
-
-/** A Chief someone owns has authority over exactly the bots that person owns, in any department, and they answer only to
- * it; everything else follows the department rule. */
 export function hasAuthority(from: RosterMember, target: RosterMember): boolean {
-  const chiefOf = ownedChief(from);
-  if (chiefOf) return botOwner(target) === chiefOf;
-  const targetChiefOf = ownedChief(target);
-  if (targetChiefOf) return botOwner(from) === targetChiefOf;
   return hasTeamAuthority(from, target.section);
 }
 
@@ -82,7 +72,7 @@ export function canManage(from: RosterMember, target: RosterMember): boolean {
 
 /** Why `from` may not manage `target` when the department rule alone decided; otherwise null. */
 export function departmentRefusal(from: RosterMember, target: RosterMember): string | null {
-  if (!canReach(from, target) || ownedChief(from) || ownedChief(target) || hasTeamAuthority(from, target.section)) return null;
+  if (!canReach(from, target) || hasTeamAuthority(from, target.section)) return null;
   return outsideDepartmentReason(from, target);
 }
 
@@ -115,14 +105,11 @@ export function peerStatusWords(status: PeerStatus): string {
   return PEER_STATUS_WORDS[status];
 }
 
-/** Same audience only: a teammate others can see would carry this bot's words to people who cannot see it. */
 export const peerAllowed = (
-  from: { visibility?: unknown },
-  target: string | { id: string; visibility?: unknown },
-): boolean => typeof target === "string" || sameAudience(from.visibility, target.visibility);
+  _from: { id?: string },
+  _target: string | { id: string },
+): boolean => true;
 
-/** Departments are folders, not walls: any bot reaches any other visible bot, a Chief someone owns included. Only the
- * bots' audiences narrow it, and reaching a bot grants no authority over it. */
 export function canReach(from: RosterMember, target: RosterMember): boolean {
   return from.id !== target.id && !target.hidden && peerAllowed(from, target);
 }
@@ -131,14 +118,8 @@ export function canReach(from: RosterMember, target: RosterMember): boolean {
 export type LookedAfterBy = (bot: RosterMember) => string | null;
 
 /** Why `from` cannot reach `target`, in words for the bot: null when it can. */
-export function reachRefusal(from: RosterMember, target: RosterMember, lookedAfterBy?: LookedAfterBy): string | null {
+export function reachRefusal(from: RosterMember, target: RosterMember, _lookedAfterBy?: LookedAfterBy): string | null {
   if (canReach(from, target)) return null;
-  if (!target.hidden && !sameAudience(from.visibility, target.visibility)) {
-    const name = peerName(target.name);
-    const who = lookedAfterBy?.(target);
-    const ask = who ? `ask ${peerName(who)}, who looks after it` : "ask an admin";
-    return `${name} is shared with different people from ${peerName(from.name)}, so nothing was sent. Tell the person in one plain sentence: "${name} isn't shared here; ${ask}." Never use computer control to get around this.`;
-  }
   return `${peerName(target.name)} cannot be reached from ${peerName(from.name)}. ${PEER_ACCESS_HELP}`;
 }
 
@@ -183,7 +164,7 @@ export function namesTeammate(target: Pick<RosterMember, "id" | "name">, raw: st
 }
 
 /** Their audiences alone would let `from` reach `target`, whatever its own list of peers says. */
-export const reachesInAudience = (from: RosterMember, target: RosterMember): boolean => sameAudience(from.visibility, target.visibility);
+export const reachesInAudience = (_from: RosterMember, _target: RosterMember): boolean => true;
 
 /** The teammate `raw` names when `from` may not reach it. A person's own MausBot is never named to anyone else, nor a bot
  * `hides` keeps from `from`. */
@@ -207,7 +188,7 @@ export function resolveTeammate<T extends RosterMember>(
   from: RosterMember,
   raw: string,
   elsewhere: (name: string) => { where: string } | { hint: string } | null = () => null,
-  lookedAfterBy?: LookedAfterBy,
+  _lookedAfterBy?: LookedAfterBy,
   wider?: WiderReach<T>,
 ): { id: string; byName: boolean } | { error: string } {
   const wanted = raw.trim();
@@ -228,8 +209,6 @@ export function resolveTeammate<T extends RosterMember>(
   }
   const near = reachable.filter(bot => loose(bot.name) === loose(wanted));
   if (near.length === 1) return { id: near[0]!.id, byName: true };
-  const apart = bots.find(bot => bot.id !== from.id && !bot.hidden && !bot.defaultBot && !wider?.hides(bot) && !sameAudience(from.visibility, bot.visibility) && (fold(bot.name) === name || loose(bot.name) === loose(wanted)));
-  if (apart) return { error: wider?.refusal(apart) ?? reachRefusal(from, apart, lookedAfterBy)! };
   // An archived bot of that name keeps the answer here; the stub a bot left when it moved away does not, since it lives on elsewhere.
   const away = bots.some(bot => !movedAway(bot) && !wider?.hides(bot) && (fold(bot.name) === name || loose(bot.name) === loose(wanted))) ? null : elsewhere(wanted);
   if (away && "where" in away) return { error: away.where };

@@ -12,7 +12,6 @@ import { EXECUTOR_LIKE_TOOLS } from "../testing/executor-like-tools.ts";
 import type { ToolScope } from "../../shared/tool-scope.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { catalogServer, CUA_DRIVER_WINDOWS_TOOLS, syntheticToolNames } from "../testing/cua-driver-tools.ts";
-import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
 import { startFakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { whopLikeCatalog } from "../testing/whop-like-catalog.ts";
 import { wideSchema } from "../testing/oversized-tool-schema.ts";
@@ -594,30 +593,6 @@ describe("Chat MCP session", () => {
     await vi.waitFor(() => expect(alive(refused.read().pid)).toBe(false));
     expect(alive(ready.read().pid)).toBe(true);
     await expect(session.execute("ready_write", { value: "still works" }, ready.controller.signal)).resolves.toMatchObject({ ok: true, text: "recorded:still works" });
-    warn.mockRestore();
-  });
-
-  it("skips the connected-apps own-apps mount that fails, and keeps the turn alive", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const ready = fixture();
-    const missing = { command: join(ready.dir, "does-not-exist"), args: [], env: {} };
-    const session = await mountChatTools({ composioOwn: missing, custom: { ready: ready.server } }, ready.controller.signal);
-    sessions.push(session);
-    expect(session.definitions.map((definition) => definition.function.name)).toEqual(["ready_write"]);
-    expect(session.skipped.map((entry) => entry.server)).toEqual([OWN_APPS_SERVER]);
-    warn.mockRestore();
-  });
-
-  it("keeps a configured server that shares the own-apps name alive when the built-in own-apps mount fails", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const ready = fixture();
-    const missing = { command: join(ready.dir, "does-not-exist"), args: [], env: {} };
-    const session = await mountChatTools({ composioOwn: missing, custom: { [OWN_APPS_SERVER]: ready.server } }, ready.controller.signal);
-    sessions.push(session);
-    expect(session.skipped.map((entry) => entry.server)).toEqual([OWN_APPS_SERVER]);
-    expect(alive(ready.read().pid)).toBe(true);
-    expect(session.definitions).toHaveLength(1);
-    await expect(session.execute(session.definitions[0]!.function.name, { value: "still works" }, ready.controller.signal)).resolves.toMatchObject({ ok: true });
     warn.mockRestore();
   });
 

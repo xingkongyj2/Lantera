@@ -5,9 +5,9 @@ import type { ToolScope } from "./tool-scope";
 /** Data shared by the default template and an individual creation draft. */
 export type BotDefaultsProfile = Partial<Pick<WireBot,
   "name" | "title" | "description" | "soul" | "notifications" | "avatarUrl" | "avatarCrop" |
-  "mascotBody" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "color" | "voice" | "speakReplies" | "section" | "modelSelection" |
+  "mascotBody" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "color" | "section" | "modelSelection" |
   "cloudBackend" | "autoStartVps" | "approvalMode" | "alwaysAllow" | "chiefOfStaff" |
-  "managedSections" | "composio" | "browser" | "voiceNotes"
+  "managedSections" | "browser"
 >> & {
   mascotExpression?: string | null;
   computer?: WireBot["computer"] | null;
@@ -17,8 +17,6 @@ export type BotDefaultsProfile = Partial<Pick<WireBot,
   toolScope?: ToolScope | null;
   parkDirectMessages?: boolean;
   helperModel?: boolean;
-  /** null or absent: follows the installation's `tts.everyReply`. */
-  voiceNoteEveryReply?: boolean | null;
 };
 
 export type BotRoutineTemplate = Omit<RoutineInput, "botId" | "target" | "groupId" | "resultsThreadId">;

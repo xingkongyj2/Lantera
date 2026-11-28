@@ -13,8 +13,7 @@ vi.mock("@/lib/copy-text", () => ({
 }));
 
 import { setLocale } from "@/lib/i18n";
-import type { CompanionState } from "@/lib/companion-types";
-import type { CompanionAccountState } from "../types/ogb";
+import type { CompanionState, CompanionAccountState } from "@/lib/companion-types";
 import { PairingFailureCheck, RemoteAccessCheckRow } from "./RemoteAccessCheck";
 
 const state: CompanionState = {

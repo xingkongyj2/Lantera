@@ -23,24 +23,6 @@ export const CREDENTIAL_TARGETS = {
     placeholder: "Paste your OpenCode API key",
     helpUrl: "https://opencode.ai/docs/providers/",
   },
-  ttsKey: {
-    label: "ElevenLabs API key",
-    description: "Enables text-to-speech voices in calls.",
-    placeholder: "Paste your ElevenLabs API key",
-    helpUrl: "https://elevenlabs.io/app/settings/api-keys",
-  },
-  geminiTtsKey: {
-    label: "Gemini speech API key",
-    description: "Generates spoken replies, voice notes and call speech with Gemini.",
-    placeholder: "Paste your Google AI Studio API key",
-    helpUrl: "https://aistudio.google.com/api-keys",
-  },
-  fishAudioKey: {
-    label: "Fish Audio API key",
-    description: "Enables Fish Audio voices in calls.",
-    placeholder: "Paste your Fish Audio API key",
-    helpUrl: "https://fish.audio/app/api-keys/",
-  },
   openaiImageApiKey: {
     label: "OpenAI API key",
     description: "Used to generate images in chats and bot avatars when OpenAI is the image provider.",
@@ -52,12 +34,6 @@ export const CREDENTIAL_TARGETS = {
     description: "Lets bots sign in with the website logins in the 1Password vault this token can read, the way Settings → Vault does.",
     placeholder: "ops_…",
     helpUrl: "https://developer.1password.com/docs/service-accounts/get-started/",
-  },
-  composioApiKey: {
-    label: "Composio API key",
-    description: "Connects apps such as Gmail, Slack and GitHub through your own Composio project.",
-    placeholder: "ak_…",
-    helpUrl: "https://dashboard.composio.dev/~/project/settings/api-keys",
   },
   openaiApiKey: {
     label: "OpenAI API key",
@@ -134,9 +110,7 @@ export type CredentialConfig = {
   xai?: { key?: string };
   box?: { token?: string };
   opencodeGo?: { apiKey?: string };
-  tts?: { key?: string; fishKey?: string; geminiKey?: string };
   imageGen?: { key?: string };
-  composio?: { apiKey?: string };
   openai?: { key?: string };
   anthropic?: { key?: string; everyClaudeBot?: boolean };
   openrouter?: { key?: string };
@@ -190,16 +164,8 @@ export function credentialConfigPatch(id: ConfigCredentialTargetId, value: strin
       return { box: { token: value } };
     case "opencodeGoApiKey":
       return { opencodeGo: { apiKey: value } };
-    case "ttsKey":
-      return { tts: { key: value } };
-    case "geminiTtsKey":
-      return { tts: { geminiKey: value } };
-    case "fishAudioKey":
-      return { tts: { fishKey: value } };
     case "openaiImageApiKey":
       return { imageGen: { key: value } };
-    case "composioApiKey":
-      return { composio: { apiKey: value } };
     case "openaiApiKey":
       return { openai: { key: value } };
     // Settings' first Anthropic key leaves every bot signed in to Claude on its sign-in; a card appears only while none is set.
@@ -232,18 +198,10 @@ export function credentialIsConfigured(config: CredentialConfig, id: CredentialT
       return Boolean(config.box?.token);
     case "opencodeGoApiKey":
       return Boolean(config.opencodeGo?.apiKey);
-    case "ttsKey":
-      return Boolean(config.tts?.key);
-    case "geminiTtsKey":
-      return Boolean(config.tts?.geminiKey);
-    case "fishAudioKey":
-      return Boolean(config.tts?.fishKey);
     case "openaiImageApiKey":
       return Boolean(config.imageGen?.key);
     case "onePasswordToken":
       return Boolean(config.onePassword?.connected);
-    case "composioApiKey":
-      return Boolean(config.composio?.apiKey);
     case "openaiApiKey":
       return Boolean(config.openai?.key);
     case "anthropicApiKey":

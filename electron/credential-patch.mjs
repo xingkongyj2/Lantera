@@ -12,7 +12,6 @@ export const CREDENTIAL_PATCH = {
   metaApiKey: (value) => ({ meta: { key: value } }),
   deepseekApiKey: (value) => ({ deepseek: { key: value } }),
   openaiCompatApiKey: (value) => ({ openaiCompat: { key: value } }),
-  composioApiKey: (value) => ({ composio: { apiKey: value } }),
   xaiApiKey: (value) => ({ xai: { key: value } }),
   boxToken: (value) => ({ box: { token: value } }),
   opencodeGoApiKey: (value) => ({ opencodeGo: { apiKey: value } }),

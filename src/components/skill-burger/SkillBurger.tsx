@@ -8,7 +8,6 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { rememberSavedRun, removeBurger, saveBurger, savedRun, type DraftView, type SavedWorkflow } from "@/lib/skill-burger";
-import { ServiceIcon } from "../ServiceIcon";
 import { DraftInputs, DraftSteps, replayLine, type InputChoices } from "./DraftSteps";
 import { BurgerPill, PILL_ACTION, pillMarks, Sheen, WithCount } from "./BurgerPill";
 
@@ -16,7 +15,7 @@ import { BurgerPill, PILL_ACTION, pillMarks, Sheen, WithCount } from "./BurgerPi
 export function LayerIcon({ kind, app }: { kind: BurgerLayer["kind"]; app?: string }) {
   if (kind === "app" && app) {
     const meta = appMeta(app);
-    return <ServiceIcon card={{ logo: meta.logo, domain: meta.domain, label: meta.label }} className="size-4 shrink-0 rounded-[4px] text-[10px]" />;
+    return <span aria-hidden="true" title={meta.label} className="flex size-4 shrink-0 items-center justify-center rounded-[4px] bg-ink/[0.08] text-[10px] font-medium text-ink-secondary">{(meta.label[0] ?? "A").toUpperCase()}</span>;
   }
   const Icon = kind === "shell" ? Terminal : kind === "file" ? FileText : kind === "browser" ? Globe : kind === "computer" ? Monitor : kind === "decide" ? Signpost : kind === "delegate" ? Users : Sparkles;
   return <Icon size={16} aria-hidden="true" className={cn("shrink-0", kind === "ai" ? "text-accent-text" : "text-ink-secondary")} />;

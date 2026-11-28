@@ -1,5 +1,4 @@
 import type { AppConfig } from "./config.ts";
-import { usableLiveKey } from "./live-config.ts";
 
 /** Security: a hint is the last four characters of a key long enough that four reveal nothing useful, and only admins
  * receive one; withoutKeyHints() takes every hint off what a client session is sent. */
@@ -16,9 +15,6 @@ export function keyStatus(secret: string | undefined | null): { configured: bool
 
 export function nestedKeyStatus(cfg: AppConfig) {
   return {
-    ttsKey: keyStatus(cfg.tts?.key),
-    fishAudioKey: keyStatus(cfg.tts?.fishKey),
-    geminiTtsKey: keyStatus(cfg.tts?.geminiKey),
     jevApiKey: keyStatus(cfg.decider?.key),
     openrouterDeciderKey: keyStatus(cfg.decider?.openrouterKey),
     workersAiToken: keyStatus(cfg.decider?.workersAiToken),
@@ -26,7 +22,6 @@ export function nestedKeyStatus(cfg: AppConfig) {
     openaiImageApiKey: keyStatus(cfg.imageGen?.key),
     customImageApiKey: keyStatus(cfg.imageGen?.customApiKey),
     geminiImageApiKey: keyStatus(cfg.imageGen?.geminiKey),
-    openaiLiveKey: keyStatus(usableLiveKey(cfg.live)),
   };
 }
 

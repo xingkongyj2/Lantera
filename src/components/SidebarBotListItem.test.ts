@@ -16,8 +16,6 @@ vi.mock("@/lib/interface-mode", async (original) => ({
 import { ConfirmDialogCard } from "./ConfirmDialog";
 import { BotDeleteMenuItem } from "./BotMenuDelete";
 import { BotListItem, botConfirmCopy, botRowProps, currentArchivableBot } from "./Sidebar";
-import { endCall } from "@/lib/call";
-import { configureLiveMedia, resetLiveMedia, startLiveCall } from "@/lib/live-call-media";
 
 const bot = (overrides: Partial<Bot> = {}): Bot => ({
   id: "atlas",
@@ -38,8 +36,6 @@ function renderRow(candidate: Bot, density: "comfortable" | "icons" = "comfortab
 }
 
 afterEach(() => {
-  resetLiveMedia();
-  endCall();
   vi.unstubAllGlobals();
 });
 
@@ -323,24 +319,6 @@ describe("BotListItem", () => {
     expect(renderRow(bot({ busy: true }))).toContain('data-testid="working-dot"');
     expect(renderRow(bot())).not.toContain('data-testid="working-dot"');
     expect(renderRow(bot({ busy: true, activity: "waiting-on-you" }))).not.toContain('data-testid="working-dot"');
-  });
-
-  it("marks the bot this window is on a Live call with by a green phone badge", () => {
-    expect(renderRow(bot())).not.toContain('data-testid="live-call-badge"');
-
-    vi.stubGlobal("window", { ogb: { speechStop: vi.fn(async () => {}) } });
-    configureLiveMedia({ getUserMedia: () => new Promise<MediaStream>(() => {}) });
-    void startLiveCall({ botId: "atlas", threadId: "thread-atlas" });
-
-    const markup = renderRow(bot());
-    expect(markup).toContain('data-testid="live-call-badge"');
-    expect(markup).toContain('aria-label="On a Live call"');
-    expect(markup.indexOf('data-testid="live-call-badge"')).toBeGreaterThan(markup.indexOf(">Atlas<"));
-    expect(renderRow(bot({ id: "other" }))).not.toContain('data-testid="live-call-badge"');
-
-    const icons = renderRow(bot(), "icons");
-    expect(icons).toContain('data-testid="live-call-badge"');
-    expect(icons).toContain('aria-label="Atlas · On a Live call"');
   });
 
   it("marks an idle bot waiting on a teammate with a quiet dot, never the work signals", () => {

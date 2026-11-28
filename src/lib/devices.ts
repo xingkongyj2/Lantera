@@ -138,12 +138,12 @@ export function kindFromLabel(label: string): DeviceKind {
 }
 
 function placeRoute(entry: SavedPlace): DeviceRoute {
-  if (entry.home || entry.cloud || !entry.origin) return "cloud";
+  if (!entry.origin) return "local";
   const transport = serverTransport(entry.origin);
   return transport === "tailscale" ? "tailscale" : transport === "https" ? "internet" : "local";
 }
 
-const byHand = (entry: SavedPlace) => Boolean(entry.origin) && !entry.home && !entry.cloud && !("team" in entry && entry.team);
+const byHand = (entry: SavedPlace) => Boolean(entry.origin);
 
 function placeState(status: ServerStatus | undefined): Pick<Device, "status" | "note"> {
   if (!status) return { status: "unknown" };
@@ -157,7 +157,6 @@ function placeState(status: ServerStatus | undefined): Pick<Device, "status" | "
 
 function fromPlace(entry: SavedPlace, status: ServerStatus | undefined, lends: boolean): Device {
   const hand = byHand(entry);
-  // A Cloud this app is connected to right now is online; nothing else about it is checked from here.
   const state = hand ? placeState(status) : status?.state === "connected" ? { status: "online" as const } : { status: "unknown" as const };
   const route = placeRoute(entry);
   const actions: DeviceAction[] = [{ type: "switch", placeId: entry.id }];
@@ -168,11 +167,11 @@ function fromPlace(entry: SavedPlace, status: ServerStatus | undefined, lends: b
     if (state.note === "signed-out" || state.note === "insecure") actions.push({ type: "pair-again", placeId: entry.id, address: entry.origin });
     actions.push({ type: "copy-address", address: entry.origin });
   }
-  if (!entry.home) actions.push({ type: "remove", source: { type: "place", id: entry.id } });
+  actions.push({ type: "remove", source: { type: "place", id: entry.id } });
   return {
-    id: `place:${entry.id}`, kind: entry.home || entry.cloud ? "cloud" : MINI_LABEL.test(entry.name) ? "desktop" : "server", name: entry.name, ...state, route, routes: [route],
+    id: `place:${entry.id}`, kind: MINI_LABEL.test(entry.name) ? "desktop" : "server", name: entry.name, ...state, route, routes: [route],
     ...(hand && status?.version ? { version: status.version } : {}), ...(hand && entry.origin ? { address: entry.origin } : {}),
-    sources: [{ type: "place", id: entry.id }], canRunBots: true, canHostComputer: false, ...(entry.home ? { home: true as const } : {}),
+    sources: [{ type: "place", id: entry.id }], canRunBots: true, canHostComputer: false,
     ...(lends ? { usesThisComputer: true } : {}), ...(state.status === "online" ? { live: true as const } : {}), actions,
   };
 }

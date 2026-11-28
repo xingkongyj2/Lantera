@@ -34,8 +34,6 @@ export const BOT_PROFILE_PATCH_FIELDS = [
   "mascotFaceColor",
   "mascotBodyColor",
   "mascotMaterial",
-  "voice",
-  "speakReplies",
   "replyStyle",
 ] as const;
 
@@ -75,11 +73,6 @@ export const profilePatchSchema = z.object({
   mascotFaceColor: mascotFaceColorSchema.nullable().optional(),
   mascotBodyColor: mascotBodyColorSchema.nullable().optional(),
   mascotMaterial: mascotMaterialSchema.nullable().optional(),
-  voice: z
-    .string({ error: "voice must be a string" })
-    .max(BOT_PROFILE_LIMITS.voice, { error: "voice must be at most 200 characters" })
-    .optional(),
-  speakReplies: z.boolean({ error: "speakReplies must be true or false" }).optional(),
   replyStyle: z.enum(REPLY_STYLES, { error: "replyStyle must be default or conversational" }).optional(),
 });
 
@@ -102,8 +95,6 @@ export type BotProfilePatch = Partial<
     | "mascotFaceColor"
     | "mascotBodyColor"
     | "mascotMaterial"
-    | "voice"
-    | "speakReplies"
     | "replyStyle"
   >
 >;

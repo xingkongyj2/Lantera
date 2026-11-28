@@ -55,7 +55,7 @@ function useNewestFor(links: readonly SiteCardLink[], messageId: string, at: num
  * nothing on a published page's or a template's own card. */
 export const PublishedSiteCards = memoInLocale(function PublishedSiteCards({ message }: { message: Message }) {
   const apps = useKnownPublishedApps();
-  const done = message.role === "bot" && message.kind === "text" && !message.publishedPage && !message.template && !isLiveReply(message);
+  const done = message.role === "bot" && message.kind === "text" && !message.template && !isLiveReply(message);
   const text = done ? message.text ?? "" : "";
   const origin = typeof window === "undefined" ? undefined : window.location?.origin;
   const { cards, unknown } = useMemo(() => (text && origin ? publishedSiteLinks(text, origin, apps) : { cards: [], unknown: [] }), [text, origin, apps]);

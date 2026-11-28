@@ -2,29 +2,22 @@ import { FIELD_EDGE } from "./SettingsPrimitives";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, type ConfigStatus } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { saveTeamProfile } from "@/lib/own-profile";
 import { createAboutMeDraft } from "./about-me-draft";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
-const drafts = new WeakMap<object, { controller: ReturnType<typeof createAboutMeDraft>; team: { current: boolean } }>();
+const drafts = new WeakMap<object, ReturnType<typeof createAboutMeDraft>>();
 
 export function AboutMeSettings() {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
   const confirmed = state.config?.profile?.aboutMe ?? "";
-  const team = Boolean(state.config?.team);
-  let draft = drafts.get(dispatch);
-  if (!draft) {
-    const savesToTeam = { current: team };
-    draft = { team: savesToTeam, controller: createAboutMeDraft(confirmed, async (sent) => {
-      const profile = savesToTeam.current
-        ? await saveTeamProfile({ aboutMe: sent })
-        : (await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ profile: { aboutMe: sent } }), timeoutMs: 10_000 })).profile;
+  let controller = drafts.get(dispatch);
+  if (!controller) {
+    controller = createAboutMeDraft(confirmed, async (sent) => {
+      const profile = (await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ profile: { aboutMe: sent } }), timeoutMs: 10_000 })).profile;
       dispatch({ type: "profileSaved", profile: { aboutMe: profile?.aboutMe ?? sent } });
-    }) };
-    drafts.set(dispatch, draft);
+    });
+    drafts.set(dispatch, controller);
   }
-  draft.team.current = team;
-  const controller = draft.controller;
   const { value, status } = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   const { flush } = controller;
   useEffect(() => { controller.confirm(confirmed); }, [controller, confirmed]);
@@ -33,7 +26,7 @@ export function AboutMeSettings() {
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor="profile-about-me" title={t("settings.profile.aboutMeHelp")} className="text-[13px] font-medium leading-[18px] text-ink">{t("settings.profile.aboutMe")}</label>
-      <textarea id="profile-about-me" value={value} rows={5} maxLength={team ? 4_000 : 24_000}
+      <textarea id="profile-about-me" value={value} rows={5} maxLength={24_000}
         onChange={(event) => controller.edit(event.target.value)}
         onBlur={() => void flush()}
         placeholder={t("settings.profile.aboutMeHelp")}

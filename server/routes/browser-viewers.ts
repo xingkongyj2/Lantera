@@ -11,8 +11,8 @@ import { dirname, join } from "node:path";
 import { Readable, Transform } from "node:stream";
 
 import { BROWSER_UPLOAD_MAX_BYTES as UPLOAD_MAX_BYTES } from "../../shared/upload-limits.ts";
-import type { Audience } from "../audience.ts";
 import { storeUploads } from "../browser-upload.ts";
+type Audience = "team";
 import type { BrowserLive } from "../browser-live.ts";
 import { chromeTarget, type LiveRouter } from "../browser/engines.ts";
 import { browserInputLog, type BrowserInputLog, type PersonReason } from "../browser/input-log.ts";

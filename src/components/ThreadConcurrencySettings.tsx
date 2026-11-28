@@ -8,7 +8,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 export function ThreadConcurrencySettings() {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
   const confirmed = state.config?.threads?.maxConcurrentPerBot ?? 3;
-  const oneThreadPerBot = state.config?.cloudStarter === true;
+  const oneThreadPerBot = false;
   const [pending, setPending] = useState<number | null>(null);
   const [error, setError] = useState("");
   const saving = useRef(false);

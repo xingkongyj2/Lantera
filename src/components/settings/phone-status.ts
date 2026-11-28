@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/state/store";
-import { useStoreSelector } from "@/state/store-select";
 import { companionBridge } from "@/lib/companion-bridge";
-import { readMembership } from "@/lib/membership";
 import { isOwnerOrAdmin } from "@/lib/session";
 import { readSharedSessionState } from "@/lib/shared-session";
 import { useSidebarPhoneStatus } from "../SidebarPhoneButton";
@@ -22,10 +20,7 @@ let lookup: Promise<PhonePlaceState> | null = null;
 function serverPhoneState(): Promise<PhonePlaceState> {
   if (lookup) return lookup;
   const asked: Promise<PhonePlaceState> = readSharedSessionState().then(async (session): Promise<PhonePlaceState> => {
-    const config: unknown = await api("/api/config").catch(() => null);
-    const codes = readMembership(config).pairingCodes;
-    if (!isOwnerOrAdmin(session) && !(session.kind === "session" && session.team)) return { kind: codes ? "chat-only" : "portal" };
-    if (!codes) return { kind: "portal" };
+    if (!isOwnerOrAdmin(session)) return { kind: "chat-only" };
     const body = await api("/api/auth/sessions").catch(() => null) as { sessions?: unknown[]; current?: string } | null;
     const count = Array.isArray(body?.sessions) ? body.sessions.length - (body?.current ? 1 : 0) : 0;
     return count > 0 ? { kind: "paired", count, connected: false } : { kind: "none" };
@@ -36,7 +31,6 @@ function serverPhoneState(): Promise<PhonePlaceState> {
 
 /** Phones paired with the place on screen, as the outer menu and the nav say it in a few words. */
 export function usePhonePlaceState(enabled = true): PhonePlaceState {
-  const policy = useStoreSelector((state) => state.config?.managedPolicy);
   const here = companionBridge() !== null && window.ogb?.remoteClient?.active !== true;
   const local = useSidebarPhoneStatus();
   const [server, setServer] = useState<PhonePlaceState>({ kind: "checking" });
@@ -46,7 +40,6 @@ export function usePhonePlaceState(enabled = true): PhonePlaceState {
     void serverPhoneState().then((next) => { if (alive) setServer(next); });
     return () => { alive = false; };
   }, [here, enabled]);
-  if (policy?.remoteAccess === false) return { kind: "managed", organization: policy.organizationName };
   if (!here) return server;
   if (local.kind === "checking") return { kind: "checking" };
   if (local.pairedCount === 0) return { kind: "none" };

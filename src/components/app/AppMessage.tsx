@@ -13,10 +13,9 @@ import type { AppSelection } from "./app-frame-host";
 import { PageCitationButton } from "../CitationUI";
 import { appendComposerDraft, appendDraftAttachments } from "@/lib/drafts";
 import { returnFocusToComposer } from "../AskCard";
-import { useCanWriteIn } from "@/lib/cloud-guest";
 import { closePage, onPageOpened, openPage, openPageFor } from "@/lib/open-page";
 import { useSaveAsApp } from "./SaveAsApp";
-import { PAGE_HEIGHT, PAGE_PREVIEW_HEIGHT, PageFullScreen, PageNotes, PagePaneContext, PageToolbar, usePagePin, usePagePoint, usePageSave, usePageShare, usePageVersion } from "./PageTools";
+import { PAGE_HEIGHT, PAGE_PREVIEW_HEIGHT, PageFullScreen, PageNotes, PagePaneContext, PageToolbar, usePagePin, usePagePoint, usePageSave, usePageVersion } from "./PageTools";
 
 const WIDTH = "max-w-[760px]";
 const CARD_WIDTH = "max-w-[560px]";
@@ -100,7 +99,7 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
   pool?: AppPool;
   room?: boolean;
 }) {
-  const { dispatch, state: store } = useStore();
+  const { dispatch } = useStore();
   const uid = useId();
   const page = payload.source === "html";
   const version = usePageVersion(payload);
@@ -118,8 +117,7 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
   // Text the person selected in the page, to cite in the composer as chat text is; never in a room.
   const [selection, setSelection] = useState<AppSelection | null>(null);
   const [heading, setHeading] = useState<{ key: string; opens: boolean | null } | null>(null);
-  const yourAccess = store?.bots?.find((candidate) => candidate.id === botId)?.yourAccess;
-  const canWrite = useCanWriteIn(threadId, yourAccess) !== false;
+  const canWrite = true;
   const frame = useRef<AppFrameHandle | null>(null);
   const wide = useRef<AppFrameHandle | null>(null);
   const [fullScreen, setFullScreen] = useState(false);
@@ -208,11 +206,10 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
     returnFocusToComposer();
   };
   const onDraft = page && !room ? { onDraft: draft } : {};
-  const share = usePageShare(threadId, message.id, message.publishedPage);
   const save = usePageSave(threadId, message.id, payload.title);
   const pin = usePagePin({ botId, threadId, messageId: message.id }, payload.title);
   const saveApp = useSaveAsApp({ botId, threadId, messageId: message.id }, room || !page || !payload.doc);
-  const tools = { version, point, share, save, room, pin, saveApp, ready: Boolean(current), fullScreen: { open: fullScreen, pane: Boolean(pane), toggle: () => { point.stop(); setFullScreen((open) => !open); } } };
+  const tools = { version, point, save, room, pin, saveApp, ready: Boolean(current), fullScreen: { open: fullScreen, pane: Boolean(pane), toggle: () => { point.stop(); setFullScreen((open) => !open); } } };
 
   const reloadNow = () => {
     setProblem(null);
@@ -234,7 +231,7 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
     ? t("app.origin.mcp", { server: payload.mcp?.serverTitle || payload.mcp?.server || payload.title })
     : t("app.origin.page", { bot: botName });
   const serverName = payload.mcp?.serverTitle || payload.mcp?.server;
-  const signIn = () => dispatch({ type: "togglePlugins", open: true, surface: "mcp" });
+  const signIn = () => dispatch({ type: "toggleMcpServers", open: true });
 
   const strip = (() => {
     if (problem?.kind === "sign-in") return { text: t("app.strip.signIn", { server: serverName || problem.server }), action: { label: t("app.strip.signInAction"), onClick: signIn } };
@@ -382,7 +379,7 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
             bordered={bordered}
           />
           {page && <PageToolbar {...tools} className={bordered ? "px-4 pb-3" : "pb-2"} />}
-          {page && <PageNotes version={version} point={point} share={share} save={save} room={room} className={bordered ? "px-4 pb-3" : "pb-2"} />}
+          {page && <PageNotes point={point} save={save} className={bordered ? "px-4 pb-3" : "pb-2"} />}
           {info}
           {reopen}
           {body}

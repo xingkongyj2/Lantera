@@ -13,8 +13,9 @@ import {
 import { BOT_AVATAR_CROPS } from "../../shared/bot-avatar";
 import { EVERYDAY_BODY_IDS, FESTIVAL_IDS, FESTIVALS, type BotBodyId } from "../../shared/bot-body";
 import { BotAvatar, MausAvatar } from "./Avatar";
+import { TuanziPicker } from "./tuanzi";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
-import { AvatarFraming, OrganizationAvatarIcons, RESET_MASCOT_PATCH, useAvatarImage, type AvatarPatch } from "./avatar-editing";
+import { AvatarFraming, RESET_MASCOT_PATCH, useAvatarImage, type AvatarPatch } from "./avatar-editing";
 import { t } from "@/lib/i18n";
 import { bodyName, colorName, expressionName, festivalName } from "@/lib/mascot-names";
 import { MascotBodyColorSwatch } from "./MascotBodyColorSwatch";
@@ -48,7 +49,6 @@ export function BotProfileAvatarCard({
       </div>
 
       <div className="p-3">
-        <OrganizationAvatarIcons busy={busy} onUpload={(file) => void upload(file)} />
         {crop !== "mascot" && bot.avatarUrl ? (
           <AvatarFraming bot={bot} disabled={busy} onPatch={onPatch} />
         ) : (
@@ -178,6 +178,14 @@ export function BotProfileAvatarCard({
 
         {crop === "mascot" && (
           <>
+            <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
+              小团子家族 IP
+            </div>
+            <TuanziPicker
+              selectedBody={bot.mascotBody ?? null}
+              disabled={busy}
+              onSelect={(id) => onPatch({ mascotBody: id, avatarCrop: "mascot" })}
+            />
             <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
               {t("botIdentity.body")}
             </div>

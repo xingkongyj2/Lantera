@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { FolderOpen, Plus, Server, Users } from "lucide-react";
 
-import { appSwitchPatch } from "@/lib/bot-app-access";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useFeature } from "@/lib/use-feature";
 import { t } from "@/lib/i18n";
@@ -14,17 +13,12 @@ import { shortPath } from "@/lib/short-path";
 import { skillImportLines } from "@/lib/skill-import";
 import { ApiError, type Bot } from "@/state/store";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
-import { connectAppFromBot } from "../AppGrantPrompt";
-import { ServiceIcon } from "../ServiceIcon";
 import { RoutineEditor } from "../RoutinesPage";
 import { useWorkingFolder } from "../bot-settings/AccessSection";
 import { useBotEditor } from "../bot-settings/BotEditorContext";
-import { OrgSkillsCard } from "../bot-settings/OrgSkillsCard";
 import { SavedWorkflowsCard } from "../skill-burger/SavedWorkflowsCard";
 import { isBurgerSource } from "../../../shared/skill-burger/saved";
 import { canUseOnAllBots, onAllBots, SkillReviewDialog, skillSwitchOn, useManagedSkills, type ManagedSkill } from "../bot-settings/SkillsSection";
-import { useBotApps, type BotApp } from "../bot-settings/useBotApps";
-import { useChoosesVisibility, VisibilitySection } from "../bot-settings/VisibilitySection";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { RoutineList } from "../routines/RoutineList";
 import { BrowserLogins } from "./browser-logins";
@@ -32,7 +26,6 @@ import { useOpenComputer, WherePage } from "./ComputerTab";
 import { SettingsPage } from "./SettingsPage";
 import { MemoryText } from "./MemoryText";
 import { LendingReviewNotice } from "../bot-settings/MemorySection";
-import { useTeamMemoryEntries } from "../conversation-share/conversation-share";
 import type { SimplePageId } from "./page-registry";
 import { BotSwitch, buttonCls, Card, ItemRow, LinkRow, NoteRow, RadioRow, RowIcon, rowCls, RowText, SwitchRow, TextRow, TrashButton } from "./rows";
 import { useMemoryDoc } from "./use-memory-doc";
@@ -55,78 +48,54 @@ function errorText(error: unknown, fallback: string): string {
 
 export function AppsPage({ bot, derived }: PageContext) {
   const dispatch = useStoreDispatch();
-  const apps = useBotApps(bot);
   const { servers: allServers, error: mcpError } = useMcpServers();
-  const { patch, canUseConnectedApps } = derived;
+  const { patch } = derived;
   const servers = allServers ? mcpServersOfBot(allServers, bot.id) : [];
   const mounted = new Set(mcpServersForBot(servers, bot.mcpServers, bot.id).map((server) => server.name));
 
-  const toggle = (app: BotApp) => {
-    const next = appSwitchPatch(bot, apps.connectedSlugs, app.slug, app.scope === null);
-    if (Object.keys(next).length > 0) patch(next);
-  };
   const toggleServer = (name: string) => {
     if (bot.busy || mcpError) return;
     patch({ mcpServers: mcpSwitch(servers, bot.mcpServers, name) });
   };
-  const note = !canUseConnectedApps
-    ? t("botSettings.simple.appsCannot", { name: bot.name })
-    : apps.phase === "loading"
-      ? t("common.checking")
-      : apps.phase === "unknown"
-        ? t("botSettings.simple.appsUnknown")
-        : apps.apps.length === 0
-          ? t("botSettings.simple.appsNone")
-          : null;
+  const openMcp = () => {
+    dispatch({ type: "toggleSettings", open: false });
+    dispatch({ type: "toggleMcpServers", open: true });
+  };
 
   return (
     <>
-      <Card>
-        {note && <NoteRow>{note}</NoteRow>}
-        {canUseConnectedApps && apps.apps.map((app) => (
-          <div key={app.slug} data-simple-app={app.slug} className={rowCls}>
-            <ServiceIcon key={`${app.card.logo}:${app.card.domain}`} card={app.card} className="size-7 shrink-0" />
-            <div className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">{app.label}</div>
+      <Card label={t("connectors.tab.mcp")}>
+        {mcpError ? (
+          <NoteRow>{t("botAccess.mcpRefreshError")}</NoteRow>
+        ) : allServers === null ? (
+          <NoteRow>{t("mcp.loading")}</NoteRow>
+        ) : servers.length === 0 ? (
+          <NoteRow>{t("botAccess.mcpEmpty")}</NoteRow>
+        ) : servers.map((server) => (
+          <div key={server.name} data-simple-mcp={server.name} className={rowCls}>
+            <RowIcon icon={Server} />
+            <RowText
+              title={<span className="block truncate">{server.name}</span>}
+              hint={!server.enabled ? t("botAccess.mcpDisabled") : server.offFor?.includes(bot.id) ? t("mcp.offFor", { bots: bot.name }) : undefined}
+            />
             <BotSwitch
               color={bot.color}
-              checked={app.scope !== null}
-              aria-label={t("botSettings.simple.appToggle", { name: bot.name, app: app.label })}
-              disabled={Boolean(bot.busy)}
-              onClick={() => toggle(app)}
+              checked={mounted.has(server.name)}
+              aria-label={t("botSettings.simple.appToggle", { name: bot.name, app: server.name })}
+              disabled={!server.enabled || Boolean(bot.busy) || mcpError}
+              onClick={() => toggleServer(server.name)}
               className="disabled:cursor-not-allowed"
             />
           </div>
         ))}
       </Card>
-      {(servers.length > 0 || mcpError) && (
-        <Card label={t("connectors.tab.mcp")}>
-          {mcpError && <NoteRow>{t("botAccess.mcpRefreshError")}</NoteRow>}
-          {servers.map((server) => (
-            <div key={server.name} data-simple-mcp={server.name} className={rowCls}>
-              <RowIcon icon={Server} />
-              <RowText
-                title={<span className="block truncate">{server.name}</span>}
-                hint={!server.enabled ? t("botAccess.mcpDisabled") : server.offFor?.includes(bot.id) ? t("mcp.offFor", { bots: bot.name }) : undefined}
-              />
-              <BotSwitch
-                color={bot.color}
-                checked={mounted.has(server.name)}
-                aria-label={t("botSettings.simple.appToggle", { name: bot.name, app: server.name })}
-                disabled={!server.enabled || Boolean(bot.busy) || mcpError}
-                onClick={() => toggleServer(server.name)}
-                className="disabled:cursor-not-allowed"
-              />
-            </div>
-          ))}
-        </Card>
-      )}
       <Card>
         <LinkRow
           data-panel-link="add-app"
           icon={Plus}
-          onClick={() => connectAppFromBot(dispatch, bot.id)}
+          onClick={openMcp}
         >
-          {t("botPanel.apps.connectAnother")}
+          {t("botAccess.mcpAdd")}
         </LinkRow>
       </Card>
     </>
@@ -142,7 +111,6 @@ export function RoutinesPage({ bot, derived }: PageContext) {
       <RoutineList
         routines={derived.botRoutines}
         runs={state.routineRuns}
-        pausedBots={state.config?.pausedBots}
         heldBots={state.config?.heldBots}
         loading={state.routinesLoadState === "loading" && derived.botRoutines.length === 0}
         error={state.routinesLoadState === "error"}
@@ -174,7 +142,6 @@ export function RoutinesPage({ bot, derived }: PageContext) {
 export function MemoryPage({ bot }: PageContext) {
   const memory = useMemoryDoc(bot);
   const memoryOn = bot.memoryEnabled !== false;
-  const teamSaved = useTeamMemoryEntries(bot.id, memory.mine && memoryOn && !bot.defaultBot?.person, memory.docs);
   if (!memoryOn) return <Card><NoteRow>{t("botPanel.library.memoryOff", { name: bot.name })}</NoteRow></Card>;
   if (memory.error) return <Card><NoteRow tone="warn">{t("botPanel.library.memoryError")}</NoteRow></Card>;
   const index = memory.docs?.find((doc) => doc.path === MEMORY_INDEX);
@@ -194,19 +161,6 @@ export function MemoryPage({ bot }: PageContext) {
         <MemoryText key={doc.path} attr={doc.path} label={doc.path.replace(/^memory\//, "").replace(/\.md$/, "")} doc={doc} placeholder={t("memoryPage.empty")}
           save={(text, hash) => saveMemoryDoc(bot.id, doc.path, text, hash, true)} />
       ))}
-      {teamSaved.entries.length > 0 && (
-        <Card>
-          {teamSaved.entries.map((entry) => (
-            <div key={entry.id} data-team-memory-entry={entry.id} className={rowCls}>
-              <div className="min-w-0 flex-1 text-[13px] leading-[1.45] text-ink">
-                {entry.text}
-                {entry.yours && <span className="block text-[12px] text-ink-secondary">{t("teamMemorySave.yours")}</span>}
-              </div>
-              <TrashButton label={t("botPanel.memory.forget")} onClick={() => void teamSaved.remove(entry.id)} />
-            </div>
-          ))}
-        </Card>
-      )}
     </div>
   );
 }
@@ -330,7 +284,6 @@ export function SkillsPage({ bot }: PageContext) {
           ))}
         </Card>
       )}
-      <OrgSkillsCard bot={bot} onAdded={() => void skills.refresh()} />
       <Card>
         <TextRow
           data-panel-form="skill-import"
@@ -441,10 +394,6 @@ export function BrowserPage({ bot, derived }: PageContext) {
   return <BrowserLogins bot={bot} browserEnabled={derived.browserEnabled} onOpenBrowser={() => openComputer("browser")} />;
 }
 
-function VisibilityPage({ bot }: PageContext) {
-  return useChoosesVisibility() ? <VisibilitySection bot={bot} /> : null;
-}
-
 export function PageBody({ page, onOpen, editingInstructions, onEditInstructions, ...context }: PageContext & {
   page: SimplePageId;
   onOpen?: (page: SimplePageId) => void;
@@ -460,8 +409,6 @@ export function PageBody({ page, onOpen, editingInstructions, onEditInstructions
       return <AppsPage {...context} />;
     case "routines":
       return <RoutinesPage {...context} />;
-    case "visibility":
-      return <VisibilityPage {...context} />;
     case "memory":
       return <MemoryPage {...context} />;
     case "skills":

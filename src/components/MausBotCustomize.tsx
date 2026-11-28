@@ -9,6 +9,7 @@ import type { Bot } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { MASCOT_BODY_IDS } from "../../shared/mascot-bodies";
 import { MausAvatar } from "./Avatar";
+import { TuanziPicker } from "./tuanzi";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
 import type { AvatarPatch, useAvatarImage } from "./avatar-editing";
 
@@ -62,7 +63,14 @@ export function MausBotCustomize({ preview, name, nameRef, image, onName, onPatc
       </div>
       <div>
         <span className={LABEL}>{t("mausbotWelcome.look")}</span>
-        <div className="mt-1.5 grid grid-cols-5 gap-1">
+        <div className="mt-1.5">
+          <TuanziPicker
+            selectedBody={picture ? null : (preview.mascotBody ?? "tuanzi-blob")}
+            compact
+            onSelect={(id) => shape({ mascotBody: id })}
+          />
+        </div>
+        <div className="mt-2 grid grid-cols-5 gap-1">
           {MASCOT_BODY_IDS.map((id) => (
             <button
               key={id}

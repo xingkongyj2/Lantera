@@ -81,20 +81,6 @@ describe("transcriptLookups", () => {
     const partlyRan = msg("p", { kind: "activity", tool: { name: "notice: switched to Codex. Part of your request had already run, so it was not sent again.", nameCode: "chat.notice.backupAlreadyRan", nameParams: { name: "Codex" }, ok: false }, at: 41, parentId: "e" });
     expect(transcriptLookups([root, follow, failed, partlyRan], [root, follow, failed, partlyRan]).retryableId).toBe("p");
   });
-
-  it("keeps Retry on the last conversational row when a live call's record follows it", () => {
-    const record = msg("call", {
-      kind: "call",
-      text: "Call with Ada · 1:42",
-      at: 37,
-      parentId: "k",
-      call: { callId: "c1", botId: "ada", client: "ios", startedAt: 0, endedAt: 37, seconds: 102, endReason: "hung-up" },
-    });
-    expect(transcriptLookups([...all, record], [...branch, record]).retryableId).toBe("o");
-    expect(transcriptLookups([root, record, digest], [root, record, digest]).retryableId).toBe("root");
-    expect(transcriptLookups([root, digest, record], [root, digest, record]).retryableId).toBe("root");
-    expect(transcriptLookups([record], [record]).retryableId).toBeUndefined();
-  });
 });
 
 describe("formatTime", () => {

@@ -284,16 +284,13 @@ type NotOwners = TurnOwnerRefusal | "guest" | "unknown";
 /** Why a turn is not the owner's own, and what the person can do instead, in words the bot can pass on. */
 export function whyNotOwners(why: NotOwners, where: string): string {
   const themselves = `The person can change it themselves in ${where}.`;
-  const fresh = "Or they ask again in a new conversation with this bot that only they write in.";
   switch (why) {
     case "shared": return `Several people share this server, so bots never change its settings. ${themselves}`;
     case "service": return `This server is set up as a shared or hosted server, so bots never change its settings. ${themselves}`;
     case "guest": return `A guest writes in this conversation, so it is not the owner's own. ${themselves}`;
-    case "someone-else": return `Someone else wrote or answered in this conversation, or a bot opened it, so asking again here won't work. ${themselves} ${fresh}`;
-    case "not-owner": return `This turn was started by someone other than the owner, or by a routine, webhook or app the owner didn't write. ${themselves} ${fresh}`;
     case "memory-changed":
     case "memory-changed-here": return `This bot's memory was changed in a conversation the owner didn't write. ${themselves} Or, in this bot's settings, they open Memory, check what changed, tap Mark reviewed and ask again.`;
-    case "unproven":
-    case "unknown": return `This turn can't be tied to a message the owner sent here (it was stopped, or started another way). ${themselves} Or they send the request again.`;
+    case "unknown":
+    default: return `This turn can't be tied to a message the owner sent here (it was stopped, or started another way). ${themselves} Or they send the request again.`;
   }
 }

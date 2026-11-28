@@ -1,12 +1,10 @@
-import type { VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface GroupOrderRouteDeps {
   store: Pick<Store, "group" | "groups" | "reorderGroups">;
-  /** The same filter the room listing applies to this caller. */
-  visibleFor(auth: RequestAuth): VisibleSet;
+  visibleFor(auth: RequestAuth): { group(id: string): boolean };
 }
 
 const INVALID = "groupIds must be a non-empty array of distinct room ids";

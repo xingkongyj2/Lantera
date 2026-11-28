@@ -142,11 +142,6 @@ describe("Publish in the chat's ⋯", () => {
     click([...document.querySelectorAll("button")].find((button) => button.textContent === "Try again"));
     await vi.waitFor(() => expect(calls().map(([path]) => path)).toEqual(["/api/share/export", "/api/share/export", "/api/share/tpl1/publish"]));
   });
-
-  it("leaves Publish out for a bot this person may only view", () => {
-    const menu = openMenu({ ...bot, yourAccess: "view" });
-    expect(menu?.querySelector('[data-menu-key="publish"]')).toBeNull();
-  });
 });
 
 describe("Publish in the sidebar row's menu", () => {

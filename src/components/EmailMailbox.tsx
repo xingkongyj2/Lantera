@@ -1,11 +1,9 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Check, Loader2, X } from "lucide-react";
 
 import { api } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { reserveConnectionPage } from "@/lib/connector-oauth";
-import { mcpSignInLink } from "@/lib/mcp-sign-in";
 import { Select } from "./Select";
 import { outgoingFieldsOf, type EmailAccountView, type EmailOutgoingAnswer, type EmailOutgoingFields, type EmailSignInHint, type EmailTestAnswer } from "../../shared/email";
 
@@ -66,42 +64,17 @@ export function OutgoingServerInputs<T extends EmailOutgoingFields>({ value, onC
 
 const message = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
-/** Gmail, Outlook and the providers that want an app password: one line, and their own way in. */
+/** Providers that want an app password: one line, and a link to create one. */
 export function EmailSignInNote({ hint }: { hint: EmailSignInHint }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const opening = useRef<ReturnType<typeof reserveConnectionPage> | null>(null);
-  const signIn = async (slug: "gmail" | "outlook") => {
-    if (opening.current) return;
-    const launch = reserveConnectionPage();
-    opening.current = launch;
-    setBusy(true);
-    setError(null);
-    try {
-      const result = await api(`/api/connectors/${slug}/authorize`, { method: "POST" }) as { url?: unknown };
-      const url = mcpSignInLink(typeof result.url === "string" ? result.url : null);
-      if (!url) throw new Error(t("connectors.invalidAuthorizationUrl"));
-      if (!await launch.open(url)) setError(t("connectors.popupBlockedContinue"));
-    } catch (cause) { setError(message(cause)); }
-    finally {
-      launch.cancel();
-      opening.current = null;
-      setBusy(false);
-    }
-  };
   const note = hint.app === "gmail" ? t("email.needsGoogle") : hint.app === "outlook" ? t("email.needsMicrosoft") : t("email.needsAppPassword", { provider: hint.provider });
   return (
     <div data-email-sign-in={hint.app ?? "app-password"} className="flex flex-col gap-1.5">
       <p role="alert" className="text-[12px] leading-[18px] text-ink">{note}</p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        {hint.app && (
-          <button type="button" disabled={busy} onClick={() => void signIn(hint.app!)} className={EMAIL_PILL}>
-            {busy ? <Loader2 size={14} className="animate-spin" /> : t(hint.app === "gmail" ? "email.signInGoogle" : "email.signInMicrosoft")}
-          </button>
-        )}
-        {hint.appPasswordUrl && <a href={hint.appPasswordUrl} target="_blank" rel="noopener noreferrer" className={EMAIL_LINK}>{t("email.makeAppPassword")}</a>}
-      </div>
-      {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      {hint.appPasswordUrl && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <a href={hint.appPasswordUrl} target="_blank" rel="noopener noreferrer" className={EMAIL_LINK}>{t("email.makeAppPassword")}</a>
+        </div>
+      )}
     </div>
   );
 }

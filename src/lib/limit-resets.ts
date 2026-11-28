@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { AFTER_RESET_MS, NEAR_LIMIT_PERCENT, nearLimit, type EngineLimit, type EngineLimitsReport, type LimitResetSchedule, type LimitWindowName } from "../../shared/limit-reset";
 import { intlLocale, t } from "@/lib/i18n";
 import type { Routine } from "@/lib/routines";
-import { unlessRefused } from "@/lib/admin-scope";
 import { api } from "@/state/store";
 
 export { AFTER_RESET_MS, nearLimit, NEAR_LIMIT_PERCENT, isLimitResetSchedule, type EngineLimit, type LimitResetSchedule } from "../../shared/limit-reset";
@@ -30,7 +29,7 @@ export function rememberLimits(next: Partial<EngineLimitsReport> | null | undefi
 }
 
 function readLimits(request: () => Promise<EngineLimitsReport>): Promise<void> {
-  return unlessRefused("/api/limit-resets", request, null)
+  return request()
     .then((next) => { if (next) rememberLimits(next); }, () => undefined);
 }
 

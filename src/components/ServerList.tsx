@@ -90,7 +90,7 @@ export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVe
         const active = entry.id === saved.activeId;
         const status = byHand(entry) ? statusOf(entry.id) : undefined;
         const where = entry.id === "local" ? t("servers.localHint")
-          : !byHand(entry) ? (entry.home ? t("servers.managed") : new URL(entry.origin!).host)
+          : !byHand(entry) ? new URL(entry.origin!).host
           : `${new URL(entry.origin!).host} · ${t(TRANSPORT[serverTransport(entry.origin!)])}`;
         const share = ownServers.find((own) => own.id === entry.id);
         const showUpdate = status?.behind === true && appVersion !== null && !hidden.includes(`${entry.id}:${status.version}`);
@@ -99,7 +99,7 @@ export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVe
             {/* A place shows the same mark as on the rail, in the nav and on Devices: its 24 px badge. */}
             {entry.id === "local"
               ? <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ink/[0.05] text-ink-secondary"><Laptop size={18} aria-hidden="true" /></span>
-              : <span className="flex size-8 shrink-0 items-center justify-center"><PlaceBadge place={{ kind: entry.home || entry.cloud ? "cloud" : "server", name: entry.name, color: entry.color ?? null, named: true }} size={24} /></span>}
+              : <span className="flex size-8 shrink-0 items-center justify-center"><PlaceBadge place={{ kind: "server", name: entry.name, color: entry.color ?? null, named: true }} size={24} /></span>}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 truncate text-[14px] leading-5 text-ink">{entry.name}</div>
               <div data-server-where className="truncate text-[13px] leading-[18px] text-ink-secondary">{where}</div>
@@ -108,9 +108,9 @@ export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVe
             {active ? <span className="shrink-0 text-[13px] leading-5 text-ink-secondary">{t("servers.current")}</span> :
               <button type="button" disabled={busy} aria-label={t("servers.switchTo", { name: entry.name })} onClick={() => onSwitch(entry.id)} className="ui-button shrink-0">{t("servers.switch")}</button>}
             {byHand(entry) && status?.state !== "signedOut" && <button type="button" disabled={busy} onClick={() => pairAgain(entry)} className="settings-quiet shrink-0 cursor-pointer">{t("servers.pairAgain")}</button>}
-            {entry.id !== "local" && !entry.home && !entry.cloud && !share && sharingOffered && <button type="button" disabled={busy} aria-label={t("servers.computerAccessFor", { name: entry.name })} onClick={() => onComputerAccess(entry.id)} className="settings-quiet shrink-0 cursor-pointer">{t("servers.computerAccess")}</button>}
+            {entry.id !== "local" && !share && sharingOffered && <button type="button" disabled={busy} aria-label={t("servers.computerAccessFor", { name: entry.name })} onClick={() => onComputerAccess(entry.id)} className="settings-quiet shrink-0 cursor-pointer">{t("servers.computerAccess")}</button>}
             {byHand(entry) && <CopyAddress origin={entry.origin!} name={entry.name} />}
-            {entry.id !== "local" && !entry.home && <button type="button" disabled={busy} data-danger="" aria-label={t("servers.removeName", { name: entry.name })} title={t("servers.removeName", { name: entry.name })}
+            {entry.id !== "local" && <button type="button" disabled={busy} data-danger="" aria-label={t("servers.removeName", { name: entry.name })} title={t("servers.removeName", { name: entry.name })}
               onClick={() => onForget(entry.id)} className="settings-quiet shrink-0 cursor-pointer">{t("remote.devices.removeShort")}</button>}
           </div>
           {/* "Let its bots use this computer": the same switch as its card, the add form and its Screen panel. */}

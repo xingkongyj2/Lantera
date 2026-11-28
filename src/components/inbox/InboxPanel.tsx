@@ -10,7 +10,6 @@ import { closeInbox, markAllInboxRead, readInboxLine, useInboxMarkingAll, useInb
 import { sameJson } from "@/state/same-json";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useActiveLocale } from "@/lib/use-active-locale";
-import { useTeamPeople } from "@/state/team-people";
 import { InboxActive, inboxAttentionEntries, inboxOpenThread, readNewsThreads } from "./InboxActive";
 import { attentionUnpinAction, botFaces } from "../SidebarBotActivity";
 import { InboxReading } from "./InboxReading";
@@ -18,7 +17,7 @@ import { InboxGroups } from "./InboxGroups";
 import { FINISHED_LIMIT, FinishedThreads, finishedThreads } from "./FinishedThreads";
 import { PinnedThreads, pinnedThreadRows } from "./PinnedThreads";
 import { matchesSearch, nextAfter } from "./inbox-answer";
-import { forYouCount, groupRows, inboxFixes, listedRows, rowsIn, type QuickAction } from "./inbox-view";
+import { forYouCount, groupRows, listedRows, rowsIn, type QuickAction } from "./inbox-view";
 import { InboxRowItem } from "./InboxRow";
 import { useInboxActions, useInboxJump } from "./use-inbox-actions";
 import { useInboxHold } from "./use-inbox-hold";
@@ -103,9 +102,7 @@ export const InboxPanel = memo(function InboxPanel() {
       any: finishedRows.length > 0 || active.some((entry) => matchesThreadFilter(entry, filter)),
     };
   }, sameJson);
-  const team = useTeamPeople();
-  const fixes = inboxFixes(team?.needsYou, view).length;
-  const count = forYouCount(view) + fixes;
+  const count = forYouCount(view);
   const openThread = useStoreSelector((state) => inboxOpenThread(state), sameJson);
   const body = (
     <>
@@ -155,7 +152,7 @@ export const InboxPanel = memo(function InboxPanel() {
                         <p className="mt-1 text-[13px] leading-[18px] text-ink-tertiary">{t("inbox.emptyHint")}</p>
                       </div>
                     )
-                  : <InboxGroups groups={groups} now={now} current={held} onOpen={open} onAction={act} moreForYou={fixes > 0} />}
+                  : <InboxGroups groups={groups} now={now} current={held} onOpen={open} onAction={act} moreForYou={false} />}
               </div>
               {!query.trim() && threads.owners.length > 0 && <ThreadFilterBar owners={threads.owners} filter={filter} onChange={setFilter} />}
               {!query.trim() && threadFilterOn(filter) && !threads.any && (

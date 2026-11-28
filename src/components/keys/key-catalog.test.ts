@@ -1,10 +1,9 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
-import type { ConfigStatus } from "@/state/store";
 import { WORKSPACE_CREDENTIAL_ENV } from "../../../server/credential-env.ts";
 import { CREDENTIAL_TARGETS, credentialConfigPatch, desktopCredentialSlot, isConfigCredentialTarget } from "../../../shared/credential-request";
-import { KEY_CATALOG, KEY_SECTIONS, keyEntry, keyForInstance, keyHidden, keyMatches, looksLikeOtherKey, savedState, shownKeyEntry, type KeyId } from "./key-catalog";
+import { KEY_CATALOG, KEY_SECTIONS, keyEntry, keyForInstance, keyMatches, looksLikeOtherKey, type KeyId } from "./key-catalog";
 
 const NOT_A_PERSONS_KEY: Record<string, string> = {
   OMB_ANTHROPIC_API_URL: "the address the Anthropic key goes to, set by a hosted install",
@@ -55,8 +54,8 @@ describe("every credential has one home on the keys page", () => {
   // A key saved from a bot's card lands exactly where its Settings row puts it: the same desktop slot, or the same config.
   it("covers every credential a bot can ask for in a chat, saved where Settings saves it", () => {
     const homes: Record<keyof typeof CREDENTIAL_TARGETS, KeyId> = {
-      xaiApiKey: "xai", boxToken: "box", opencodeGoApiKey: "opencodeGo", ttsKey: "elevenlabs", fishAudioKey: "fishAudio", geminiTtsKey: "geminiTts",
-      openaiImageApiKey: "imageOpenai", onePasswordToken: "onePassword", composioApiKey: "composio", openaiApiKey: "openai",
+      xaiApiKey: "xai", boxToken: "box", opencodeGoApiKey: "opencodeGo",
+      openaiImageApiKey: "imageOpenai", onePasswordToken: "onePassword", openaiApiKey: "openai",
       anthropicApiKey: "anthropic", openrouterApiKey: "openrouter", mistralApiKey: "mistral", cerebrasApiKey: "cerebras", groqApiKey: "groq",
       greenferenceApiKey: "greenference", modelgoApiKey: "modelgo", metaApiKey: "meta", deepseekApiKey: "deepseek",
     };
@@ -75,7 +74,7 @@ describe("every credential has one home on the keys page", () => {
 
   it("names each section plainly and says what each row is for in one line", () => {
     expect(KEY_SECTIONS.map((section) => t(section.titleKey))).toEqual([
-      "AI providers", "Your own model servers", "Voice and calls", "Computers and browser", "Apps and tools", "Helpers and pictures",
+      "AI providers", "Your own model servers", "Computers and browser", "Helpers and pictures",
     ]);
     for (const entry of KEY_CATALOG) {
       const purpose = t(entry.purposeKey);
@@ -85,53 +84,16 @@ describe("every credential has one home on the keys page", () => {
     }
     for (const section of KEY_SECTIONS) expect(KEY_CATALOG.some((entry) => entry.section === section.id), section.id).toBe(true);
   });
-
-  it("keeps the OpenAI key once: live calls point at it instead of holding a copy", () => {
-    const live = keyEntry("liveCalls");
-    expect(live).toMatchObject({ section: "voice", kind: "uses", uses: "openai" });
-    expect(live.target).toBeUndefined();
-    expect(live.env).toEqual([]);
-    const config = { openai: { configured: true, last4: "a1b2" } } as ConfigStatus;
-    expect(savedState(live, config)).toEqual({ configured: true, last4: "a1b2" });
-    expect(t(live.labelKey)).toBe("OpenAI key");
-    expect(t(keyEntry("openai").labelKey)).toBe("OpenAI API key");
-  });
-
-  it("never shows Cloud's included voices on the ElevenLabs Live key row: Live calls need the person's own key", () => {
-    const config = { live: { provider: "elevenlabs" }, tts: { provider: "elevenlabs", configured: true, included: true } } as ConfigStatus;
-    expect(savedState(shownKeyEntry("liveKey", config), config)).toEqual({ configured: false });
-    expect(savedState(keyEntry("elevenlabs"), config)).toEqual({ configured: false, included: true });
-  });
 });
 
 describe("searching the keys", () => {
   const found = (query: string) => KEY_CATALOG.filter((entry) => keyMatches(entry, query)).map((entry) => entry.id);
 
   it("matches a provider's name, what the key is for, and its section's title", () => {
-    expect(found("fish")).toEqual(["fishAudio"]);
-    expect(found("ElevenLabs")).toEqual(["elevenlabs"]);
     expect(found("Computers and browser")).toEqual(["box", "vps", "onePassword"]);
-    expect(found("voice")).toEqual(expect.arrayContaining(["liveCalls", "liveKey", "elevenlabs", "fishAudio"]));
-    expect(found("openai")).toEqual(expect.arrayContaining(["openai", "liveCalls", "liveKey", "imageOpenai"]));
-    expect(found("gmail")).toEqual(["composio"]);
-    expect(found("gemini")).toEqual(["openaiCompat", "geminiTts", "imageGemini"]);
+    expect(found("openai")).toEqual(expect.arrayContaining(["openai", "imageOpenai"]));
+    expect(found("gemini")).toEqual(["openaiCompat", "imageGemini"]);
     expect(found("no such key anywhere")).toEqual([]);
-  });
-
-  it("matches the Live key row by the provider Live calls use", () => {
-    const shown = (query: string, provider: "fish" | "azure") =>
-      KEY_CATALOG.filter((entry) => keyMatches(entry, query, { live: { provider } } as never)).map((entry) => entry.id);
-    expect(shown("fish", "fish")).toEqual(expect.arrayContaining(["fishAudio", "liveKey"]));
-    expect(shown("azure", "azure")).toContain("liveKey");
-    expect(found("fish")).not.toContain("liveKey");
-  });
-
-  it("hides the Live calls row while Live calls use Azure or Fish Audio", () => {
-    expect(keyHidden("liveCalls", { live: { provider: "fish" } } as never)).toBe(true);
-    expect(keyHidden("liveCalls", { live: { provider: "azure" } } as never)).toBe(true);
-    expect(keyHidden("liveCalls", { live: { provider: "openai" } } as never)).toBe(false);
-    expect(keyHidden("liveCalls", null)).toBe(false);
-    expect(keyHidden("liveKey", { live: { provider: "fish" } } as never)).toBe(false);
   });
 });
 
@@ -139,8 +101,6 @@ describe("a key pasted into the wrong row", () => {
   it("names the provider the key belongs to", () => {
     expect(looksLikeOtherKey(keyEntry("openai"), "sk-ant-api03-abcdefghijkl")?.id).toBe("anthropic");
     expect(looksLikeOtherKey(keyEntry("box"), "sk-proj-abcdefghijkl")?.id).toBe("openai");
-    expect(looksLikeOtherKey(keyEntry("liveCalls"), "gsk_abcdefghijkl")?.id).toBe("groq");
-    expect(looksLikeOtherKey(keyEntry("composio"), "boat_abcdefghijkl")?.id).toBe("box");
   });
 
   it("stays quiet for the row's own key and for keys with no telling shape", () => {

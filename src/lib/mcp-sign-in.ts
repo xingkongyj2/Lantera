@@ -1,3 +1,5 @@
+import { openExternalLink } from "./app-links";
+
 export type McpSignInPhase = "waiting" | "succeeded" | "failed" | "cancelled" | "expired";
 
 export interface McpSignInStatus {
@@ -98,4 +100,46 @@ export async function completeMcpSignIn(name: string, flowId: string, callbackUr
     method: "POST", body: JSON.stringify({ callbackUrl: callbackUrl.trim() }),
   });
   return result.auth as McpSignInStatus;
+}
+
+/** Reserve the tab during the click, before an authorization request consumes the browser's user activation. */
+export function reserveConnectionPage() {
+  const appOpensLinks = Boolean(window.ogb);
+  let page: Window | null = null;
+  let navigated = false;
+  let cancelled = false;
+  if (!appOpensLinks) {
+    try {
+      page = window.open("", "_blank");
+      if (page) page.opener = null;
+    } catch {
+      page?.close();
+      page = null;
+    }
+  }
+  return {
+    async open(url: string): Promise<boolean> {
+      if (cancelled) return false;
+      if (appOpensLinks) {
+        try {
+          await openExternalLink(url);
+        } catch {
+          return false;
+        }
+        return !cancelled;
+      }
+      if (!page || page.closed) return false;
+      try {
+        page.location.replace(url);
+        navigated = true;
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    cancel() {
+      cancelled = true;
+      if (!navigated && page && !page.closed) page.close();
+    },
+  };
 }

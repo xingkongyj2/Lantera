@@ -7,10 +7,10 @@
  * the user was shown; `expectedRevision` is a hash of the target's whole
  * profile at proposal time so a confirmation fails closed if anything moved.
  */
-export const PROFILE_REQUEST_FIELDS = ["name", "title", "description", "soul", "cwd", "notifications", "speakReplies"] as const;
+export const PROFILE_REQUEST_FIELDS = ["name", "title", "description", "soul", "cwd", "notifications"] as const;
 export type ProfileRequestField = (typeof PROFILE_REQUEST_FIELDS)[number];
-export type ProfileRequestChanges = Partial<Record<Exclude<ProfileRequestField, "notifications" | "speakReplies">, string>> &
-  Partial<Record<"notifications" | "speakReplies", boolean>> & {
+export type ProfileRequestChanges = Partial<Record<Exclude<ProfileRequestField, "notifications">, string>> &
+  Partial<Record<"notifications", boolean>> & {
     /** A Chief's change of another bot's browser profile: a profile id, "guest"
      * (temporary browser) or "" (the bot's own browser). Kept out of
      * PROFILE_REQUEST_FIELDS, so profile versions and rollback never write it. */

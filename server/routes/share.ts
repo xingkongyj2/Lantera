@@ -14,8 +14,15 @@ import type { Routine } from "../routines.ts";
 import { fetchGithubTemplate, GithubTemplateError } from "../share-github.ts";
 import { publishToRepo, readRepoFolder, repoFolder, repoFolderOf, repoName, type GithubConnection } from "../share-github-repo.ts";
 import { cardText, creditName, readFolderFromDisk, ShareError, type ShareHost } from "../share.ts";
-import type { TeamTemplates } from "../team-templates.ts";
 import { zipFolder } from "../share-zip.ts";
+
+type TeamTemplates = {
+  list(): Array<{ slug: string; name: string; scope: "bot" | "department"; tagline?: string; addedBy?: string; addedAt: number }>;
+  has(slug: string): boolean;
+  files(slug: string): ShareFolderFiles;
+  add(slug: string, files: ShareFolderFiles, meta: { name: string; scope: "bot" | "department"; tagline?: string; addedBy?: string }): { template: { name: string; slug: string }; replaced: boolean };
+  remove(slug: string): boolean;
+};
 import type { BotRecord, GroupRecord } from "../store.ts";
 import { parseTeamManifest } from "../team-manifest.ts";
 import { PASS, type RouteHandler } from "./table.ts";

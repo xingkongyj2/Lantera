@@ -1,5 +1,4 @@
-import type { CompanionAccountState } from "../types/ogb";
-import type { CompanionState, PhoneDevice } from "./companion-types";
+import type { CompanionAccountState, CompanionState, PhoneDevice } from "./companion-types";
 
 export const olderAppPhones = (state: Pick<CompanionState, "devices"> | null | undefined): PhoneDevice[] =>
   (state?.devices ?? []).filter((device) => !device.e2eAt);

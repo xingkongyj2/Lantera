@@ -125,39 +125,6 @@ describe("configuration boundaries", () => {
       expect(() => parseConfigPatch({ context: { replayToolHistory: value } })).toThrow();
     }
   });
-  it("keeps Fish Audio and ElevenLabs voice credentials separate", () => {
-    const parsed = parseConfigPatch({
-      tts: { provider: "fish", key: "eleven-key", fishKey: "fish-key", voice: "fish-voice" },
-    });
-    expect(parsed.tts).toEqual({
-      provider: "fish",
-      key: "eleven-key",
-      fishKey: "fish-key",
-      voice: "fish-voice",
-    });
-    expect(() => parseConfigPatch({ tts: { provider: "unknown" } })).toThrow("provider");
-  });
-
-  it("stores OpenAI readout without changing live-call settings or enabling readout", () => {
-    const patch = { tts: { provider: "openai", voice: "marin" }, openai: { key: "fixture-key" } };
-    expect(parseConfigPatch(patch)).toEqual(patch);
-    expect(parseStoredConfig(patch)).toEqual(patch);
-  });
-
-  it("accepts only known Fish Audio speech models", () => {
-    for (const fishModel of ["s2.1-pro", "s2.1-pro-free"]) {
-      expect(parseConfigPatch({ tts: { fishModel } }).tts).toEqual({ fishModel });
-    }
-    expect(() => parseConfigPatch({ tts: { fishModel: "s1" } })).toThrow("fishModel");
-  });
-
-  it("keeps how the person is heard and the language they speak, and refuses anything else", () => {
-    expect(parseConfigPatch({ tts: { hearWith: "elevenlabs", hearLanguage: " ES " } }).tts).toEqual({ hearWith: "elevenlabs", hearLanguage: "es" });
-    expect(parseConfigPatch({ tts: { hearWith: "device", hearLanguage: "" } }).tts).toEqual({ hearWith: "device", hearLanguage: "" });
-    expect(parseStoredConfig({ tts: { key: "el-own" } }).tts).toEqual({ key: "el-own" });
-    expect(() => parseConfigPatch({ tts: { hearWith: "fish" } })).toThrow("hearWith");
-    expect(() => parseConfigPatch({ tts: { hearLanguage: "english" } })).toThrow("hearLanguage");
-  });
 
   it("defaults to what each host holds, and a saved number wins except over a plan's limit", () => {
     const GB = 1024 ** 3;
@@ -763,10 +730,10 @@ describe("a config.json saved with a byte order mark", () => {
   it("loads instead of being ignored", () => {
     const path = join(DATA_DIR, "config.json");
     mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(path, bom + JSON.stringify({ budgets: { monthlyUsd: 25, warnAtPercent: 70 } }, null, 2));
+    writeFileSync(path, bom + JSON.stringify({ rooms: { turnTimeoutMinutes: 25 } }, null, 2));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
-      expect(loadConfig().budgets).toEqual({ monthlyUsd: 25, warnAtPercent: 70 });
+      expect(loadConfig().rooms).toEqual({ turnTimeoutMinutes: 25 });
       expect(warn.mock.calls.some(([line]) => String(line).includes("ignoring"))).toBe(false);
     } finally {
       warn.mockRestore();
@@ -782,12 +749,12 @@ describe("a config.json saved with a byte order mark", () => {
       mcpServers: { notes: { command: "npx", args: ["notes-mcp"] } },
     }, null, 2));
     try {
-      saveConfig({ budgets: { monthlyUsd: 25, warnAtPercent: 70 } });
+      saveConfig({ rooms: { turnTimeoutMinutes: 25 } });
       const disk = JSON.parse(readFileSync(path, "utf8"));
       expect(disk).toMatchObject({
         xai: { key: "xai-fixture" },
         mcpServers: { notes: { command: "npx", args: ["notes-mcp"] } },
-        budgets: { monthlyUsd: 25, warnAtPercent: 70 },
+        rooms: { turnTimeoutMinutes: 25 },
       });
     } finally {
       rmSync(path, { force: true });
@@ -814,18 +781,18 @@ describe("loadConfig between changes", () => {
     const path = join(DATA_DIR, "config.json");
     mkdirSync(DATA_DIR, { recursive: true });
     const settle = () => { const past = new Date(Date.now() - 60_000); utimesSync(path, past, past); };
-    writeFileSync(path, JSON.stringify({ budgets: { monthlyUsd: 10, warnAtPercent: 50 } }));
+    writeFileSync(path, JSON.stringify({ rooms: { turnTimeoutMinutes: 10 } }));
     settle();
     try {
       const first = loadConfig();
-      first.budgets!.monthlyUsd = 999;
-      expect(loadConfig().budgets).toEqual({ monthlyUsd: 10, warnAtPercent: 50 });
-      saveConfig({ budgets: { monthlyUsd: 20, warnAtPercent: 50 } });
+      first.rooms!.turnTimeoutMinutes = 999;
+      expect(loadConfig().rooms).toEqual({ turnTimeoutMinutes: 10 });
+      saveConfig({ rooms: { turnTimeoutMinutes: 20 } });
       settle();
-      expect(loadConfig().budgets).toEqual({ monthlyUsd: 20, warnAtPercent: 50 });
-      writeFileSync(path, JSON.stringify({ budgets: { monthlyUsd: 30, warnAtPercent: 50 } }));
+      expect(loadConfig().rooms).toEqual({ turnTimeoutMinutes: 20 });
+      writeFileSync(path, JSON.stringify({ rooms: { turnTimeoutMinutes: 30 } }));
       settle();
-      expect(loadConfig().budgets).toEqual({ monthlyUsd: 30, warnAtPercent: 50 });
+      expect(loadConfig().rooms).toEqual({ turnTimeoutMinutes: 30 });
     } finally {
       rmSync(path, { force: true });
     }
@@ -881,23 +848,17 @@ describe("saving the image providers", () => {
 });
 
 describe("saving the newer sections", () => {
-  it("persists the Anthropic key, the spend limit and the price list, section by section", () => {
+  it("persists the Anthropic key without replacing existing settings", () => {
     const path = join(DATA_DIR, "config.json");
     mkdirSync(DATA_DIR, { recursive: true });
     writeFileSync(path, JSON.stringify({ xai: { key: "xai-fixture" } }));
     try {
       saveConfig({ anthropic: { key: "sk-ant-fixture" } });
-      saveConfig({ budgets: { monthlyUsd: 25, warnAtPercent: 70 } });
-      saveConfig({ billing: { currency: "EUR", prices: { default: { inputPerMillion: 1, outputPerMillion: 2 } } } });
-      saveConfig({ billing: { prices: { "gpt-5": { inputPerMillion: 3, outputPerMillion: 4 } } } });
       const disk = JSON.parse(readFileSync(path, "utf8"));
       expect(disk).toMatchObject({
         xai: { key: "xai-fixture" },
         anthropic: { key: "sk-ant-fixture" },
-        budgets: { monthlyUsd: 25, warnAtPercent: 70 },
-        billing: { currency: "EUR", prices: { "gpt-5": { inputPerMillion: 3, outputPerMillion: 4 } } },
       });
-      expect(disk.billing.prices.default).toBeUndefined();
     } finally {
       rmSync(path, { force: true });
     }
@@ -1657,34 +1618,18 @@ describe("credential env preference", () => {
     process.env.XAI_API_KEY = "env-xai";
     process.env.BOX_TOKEN = "env-box";
     process.env.OPENCODE_API_KEY = "env-ocg";
-    process.env.OMB_TTS_KEY = "env-tts";
-    process.env.OMB_FISH_AUDIO_API_KEY = "env-fish";
     process.env.OMB_OPENAI_IMAGE_KEY = "env-image";
     const cfg = loadConfig();
     expect(cfg.xai).toEqual({ key: "env-xai", url: "https://api.example.test/v1" });
     expect(cfg.box).toEqual({ token: "env-box" });
     expect(cfg.opencodeGo).toEqual({ apiKey: "env-ocg" });
-    expect(cfg.tts).toEqual({ key: "env-tts", fishKey: "env-fish", voice: "narrator" });
     expect(cfg.imageGen).toEqual({ key: "env-image" });
-  });
-
-  it("uses a preset voice only when the person has not chosen one or another provider", () => {
-    process.env.OMB_TTS_DEFAULT_VOICE = " preset-voice ";
-    expect(loadConfig().tts?.voice).toBe("preset-voice");
-    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ tts: { voice: "chosen" } }));
-    expect(loadConfig().tts?.voice).toBe("chosen");
-    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ tts: { provider: "system" } }));
-    expect(loadConfig().tts?.voice).toBeUndefined();
-    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ tts: { provider: "elevenlabs" } }));
-    expect(loadConfig().tts?.voice).toBe("preset-voice");
   });
 
   it("never takes Cloud Pro's included tokens for the person's own keys, in config or an engine's environment", () => {
     const included = {
       OMB_CLOUD_BOAT_URL: "https://cloud.example.test/api/cloud/services/boat/api/box/v1",
       OMB_CLOUD_BOAT_TOKEN: "box_omb_included-relay-token",
-      OMB_CLOUD_VOICE_URL: "https://cloud.example.test/api/cloud/services/voice/v1",
-      OMB_CLOUD_VOICE_TOKEN: "omb_voice_included-relay-token",
       OMB_CLOUD_DECIDER_URL: "https://cloud.example.test/api/cloud/services/decider",
       OMB_CLOUD_DECIDER_TOKEN: "omb_decide_included-relay-token",
     };
@@ -1692,21 +1637,19 @@ describe("credential env preference", () => {
     try {
       const cfg = loadConfig();
       expect(cfg.box?.token).toBeUndefined();
-      expect(cfg.tts?.key).toBeUndefined();
       expect(cfg.decider?.key).toBeUndefined();
       for (const entry of Object.values(instanceConfigs(cfg))) {
         for (const value of Object.values(entry.environment ?? {})) expect(Object.values(included)).not.toContain(value);
       }
-      saveConfig({ tts: { voice: "chosen" }, box: { token: "" }, decider: { enabled: true, jobs: { roomRouting: true } } });
+      saveConfig({ box: { token: "" }, decider: { enabled: true, jobs: { roomRouting: true } } });
       const disk = readFileSync(join(DATA_DIR, "config.json"), "utf8");
       const runtime = JSON.stringify([loadConfig(), instanceConfigs(loadConfig()), persistableInstanceConfigs(loadConfig())]);
-      for (const token of [included.OMB_CLOUD_BOAT_TOKEN, included.OMB_CLOUD_VOICE_TOKEN, included.OMB_CLOUD_DECIDER_TOKEN]) {
+      for (const token of [included.OMB_CLOUD_BOAT_TOKEN, included.OMB_CLOUD_DECIDER_TOKEN]) {
         expect(disk).not.toContain(token);
         expect(runtime).not.toContain(token);
       }
       process.env.BOX_TOKEN = "box_own";
-      process.env.OMB_TTS_KEY = "sk-own";
-      expect(loadConfig()).toMatchObject({ box: { token: "box_own" }, tts: { key: "sk-own" } });
+      expect(loadConfig()).toMatchObject({ box: { token: "box_own" } });
       expect(JSON.stringify(instanceConfigs(loadConfig()))).not.toContain("box_own");
     } finally {
       vi.unstubAllEnvs();
@@ -1772,11 +1715,10 @@ describe("credential env preference", () => {
   it("falls back to the config file when the env var is unset (dev mode)", () => {
     writeFileSync(
       join(DATA_DIR, "config.json"),
-      JSON.stringify({ xai: { key: "file-xai" }, tts: { key: "file-tts" }, imageGen: { key: "file-image" } }),
+      JSON.stringify({ xai: { key: "file-xai" }, imageGen: { key: "file-image" } }),
     );
     const cfg = loadConfig();
     expect(cfg.xai?.key).toBe("file-xai");
-    expect(cfg.tts?.key).toBe("file-tts");
     expect(cfg.imageGen?.key).toBe("file-image");
   });
 
@@ -1966,18 +1908,13 @@ describe("credential env preference", () => {
   it("syncCredentialEnv keeps process.env in step with a credential save", () => {
     process.env.XAI_API_KEY = "boot-injected";
     process.env.BOX_TOKEN = "boot-injected";
-    process.env.COMPOSIO_API_KEY = "boot-injected";
     syncCredentialEnv({
       xai: { key: "just-saved" },
-      composio: { apiKey: "ak_just_saved" },
       box: { token: "" },
       profile: { name: "Ada" },
     });
     expect(process.env.XAI_API_KEY).toBe("just-saved");
-    expect(process.env.COMPOSIO_API_KEY).toBe("ak_just_saved");
     expect(process.env.BOX_TOKEN).toBeUndefined();
-    expect(process.env.OMB_TTS_KEY).toBeUndefined();
-    expect(process.env.OMB_FISH_AUDIO_API_KEY).toBeUndefined();
   });
 
   it("saves and clears the built-in Groq key without changing an operator's Groq key", () => {
@@ -2011,14 +1948,6 @@ describe("credential env preference", () => {
       expect(loadConfig().meta?.key).toBeUndefined();
       expect(process.env.META_API_KEY).toBe("meta-operator");
     } finally { vi.unstubAllEnvs(); }
-  });
-
-  it("syncCredentialEnv updates Fish Audio without replacing ElevenLabs", () => {
-    process.env.OMB_TTS_KEY = "eleven-kept";
-    process.env.OMB_FISH_AUDIO_API_KEY = "fish-old";
-    syncCredentialEnv({ tts: { fishKey: "fish-new" } });
-    expect(process.env.OMB_TTS_KEY).toBe("eleven-kept");
-    expect(process.env.OMB_FISH_AUDIO_API_KEY).toBe("fish-new");
   });
 
   it("syncCredentialEnv keeps model and provider env in step with a save", () => {
@@ -2220,49 +2149,6 @@ describe("customMcpServers with url entries", () => {
   });
 });
 
-describe("live settings", () => {
-  it("accepts idle minutes from 1 to 60 only", () => {
-    expect(() => parseConfigPatch({ live: { idleMinutes: 0 } })).toThrow();
-    expect(() => parseConfigPatch({ live: { idleMinutes: 61 } })).toThrow();
-    expect(() => parseConfigPatch({ live: { idleMinutes: 2.5 } })).toThrow();
-    expect(parseConfigPatch({ live: { idleMinutes: 60, readTypedReplies: false } })).toMatchObject({ live: { idleMinutes: 60, readTypedReplies: false } });
-  });
-  it("does not reload providers for live changes", () => {
-    expect(reloaded({ live: { idleMinutes: 3 } })).toEqual([]);
-  });
-
-  describe("saving settings from PATCH /api/live/settings", () => {
-    const path = join(DATA_DIR, "config.json");
-    let envKey: string | undefined;
-    beforeEach(() => {
-      envKey = process.env.OMB_OPENAI_LIVE_KEY;
-      delete process.env.OMB_OPENAI_LIVE_KEY;
-      mkdirSync(DATA_DIR, { recursive: true });
-      rmSync(path, { force: true });
-    });
-    afterEach(() => {
-      if (envKey === undefined) delete process.env.OMB_OPENAI_LIVE_KEY;
-      else process.env.OMB_OPENAI_LIVE_KEY = envKey;
-      rmSync(path, { force: true });
-    });
-
-    it("keeps the Live key when only settings change", () => {
-      saveConfig({ live: { key: "sk-keep" } });
-      saveConfig({ live: { idleMinutes: 9 } });
-      expect(loadConfig().live).toMatchObject({ key: "sk-keep", idleMinutes: 9 });
-    });
-
-    it("keeps a key from the desktop credential store, which reaches the harness as env", () => {
-      // the desktop leaves an empty tombstone in the file and hands the key over as env
-      saveConfig({ live: { key: "" } });
-      process.env.OMB_OPENAI_LIVE_KEY = "sk-from-keychain";
-      saveConfig({ live: { readTypedReplies: false, voice: "cedar" } });
-      expect(loadConfig().live).toEqual({ key: "sk-from-keychain", readTypedReplies: false, voice: "cedar" });
-      expect(JSON.parse(readFileSync(path, "utf8")).live).toEqual({ key: "", readTypedReplies: false, voice: "cedar" });
-    });
-  });
-});
-
 describe("loadConfig with an unusable config.json", () => {
   const path = join(DATA_DIR, "config.json");
   let warn: ReturnType<typeof vi.spyOn>;
@@ -2332,10 +2218,10 @@ describe("loadConfig with an unusable config.json", () => {
 
 describe("a value derived from config.json", () => {
   const path = join(DATA_DIR, "config.json");
-  const members = (config: AppConfig) => config.signIn?.members ?? [];
+  const nameOf = (config: AppConfig) => config.profile?.name ?? "";
   /** Written a minute ago: a running server's file, not one mid-save. */
-  const writeSettled = (signIn: AppConfig["signIn"], minutesAgo = 1) => {
-    writeFileSync(path, JSON.stringify({ signIn }));
+  const writeSettled = (name: string, minutesAgo = 1) => {
+    writeFileSync(path, JSON.stringify({ profile: { name } }));
     const when = new Date(Date.now() - minutesAgo * 60_000);
     utimesSync(path, when, when);
   };
@@ -2343,55 +2229,55 @@ describe("a value derived from config.json", () => {
   afterEach(() => { rmSync(path, { force: true }); });
 
   it("reads config.json once while the file is unchanged", () => {
-    writeSettled({ members: ["one@example.test"] });
-    const derive = vi.fn(members);
+    writeSettled("One");
+    const derive = vi.fn(nameOf);
     const read = cacheUntilConfigChanges(derive);
-    for (let i = 0; i < 5; i++) expect(read()).toEqual(["one@example.test"]);
+    for (let i = 0; i < 5; i++) expect(read()).toBe("One");
     expect(derive).toHaveBeenCalledTimes(1);
   });
 
   it("sees an outside edit on the next call, in place or renamed over the file", () => {
-    writeSettled({ members: ["one@example.test", "two@example.test"] });
-    const read = cacheUntilConfigChanges(members);
-    expect(read()).toEqual(["one@example.test", "two@example.test"]);
+    writeSettled("One and two");
+    const read = cacheUntilConfigChanges(nameOf);
+    expect(read()).toBe("One and two");
     // In place, as a hand edit does: the size and the time change.
-    writeSettled({ members: ["one@example.test"] }, 2);
-    expect(read()).toEqual(["one@example.test"]);
-    // Renamed over the file, as the CLI and the fleet agent write it: same size and time, only the file identity differs.
+    writeSettled("One", 2);
+    expect(read()).toBe("One");
+    // Renamed over the file: same size and time, only the file identity differs.
     const before = statSync(path);
-    writeFileSync(`${path}.next`, JSON.stringify({ signIn: { members: ["two@example.test"] } }));
+    writeFileSync(`${path}.next`, JSON.stringify({ profile: { name: "Two" } }));
     utimesSync(`${path}.next`, before.atime, before.mtime);
     renameSync(`${path}.next`, path);
     expect(statSync(path).size).toBe(before.size);
-    expect(read()).toEqual(["two@example.test"]);
+    expect(read()).toBe("Two");
   });
 
   it("sees this process's own save at once", () => {
-    writeSettled({ members: ["one@example.test"] });
-    const read = cacheUntilConfigChanges(members);
-    expect(read()).toEqual(["one@example.test"]);
-    saveConfig({ signIn: { members: [] } });
-    expect(read()).toEqual([]);
+    writeSettled("One");
+    const read = cacheUntilConfigChanges(nameOf);
+    expect(read()).toBe("One");
+    saveConfig({ profile: { name: "" } });
+    expect(read()).toBe("");
   });
 
   it("reads a file saved in the last moments every time, so a second save in the same clock tick is not missed", () => {
     const tick = new Date();
-    writeFileSync(path, JSON.stringify({ signIn: { members: ["one@example.test"] } }));
+    writeFileSync(path, JSON.stringify({ profile: { name: "One" } }));
     utimesSync(path, tick, tick);
-    const read = cacheUntilConfigChanges(members);
-    expect(read()).toEqual(["one@example.test"]);
+    const read = cacheUntilConfigChanges(nameOf);
+    expect(read()).toBe("One");
     // Same size, same file, same modification time: nothing in stat changed.
-    writeFileSync(path, JSON.stringify({ signIn: { members: ["two@example.test"] } }));
+    writeFileSync(path, JSON.stringify({ profile: { name: "Two" } }));
     utimesSync(path, tick, tick);
-    expect(read()).toEqual(["two@example.test"]);
+    expect(read()).toBe("Two");
   });
 
   it("never keeps the old value once the file is gone", () => {
-    writeSettled({ members: ["one@example.test"] });
-    const read = cacheUntilConfigChanges(members);
-    expect(read()).toEqual(["one@example.test"]);
+    writeSettled("One");
+    const read = cacheUntilConfigChanges(nameOf);
+    expect(read()).toBe("One");
     rmSync(path);
-    expect(read()).toEqual([]);
+    expect(read()).toBe("");
   });
 
   it("reads a file loadConfig() could not use on every call, never keeping its defaults", () => {
@@ -2400,10 +2286,10 @@ describe("a value derived from config.json", () => {
       writeFileSync(path, "{ not json");
       const when = new Date(Date.now() - 60_000);
       utimesSync(path, when, when);
-      const derive = vi.fn(members);
+      const derive = vi.fn(nameOf);
       const read = cacheUntilConfigChanges(derive);
-      expect(read()).toEqual([]);
-      expect(read()).toEqual([]);
+      expect(read()).toBe("");
+      expect(read()).toBe("");
       expect(derive).toHaveBeenCalledTimes(2);
     } finally {
       warn.mockRestore();
@@ -2411,8 +2297,8 @@ describe("a value derived from config.json", () => {
   });
 
   it.skipIf(process.platform === "win32")("sees a change of permissions or owner on the next call", () => {
-    writeSettled({ members: ["one@example.test"] });
-    const derive = vi.fn(members);
+    writeSettled("One");
+    const derive = vi.fn(nameOf);
     const read = cacheUntilConfigChanges(derive);
     read();
     // Linux stamps ctime from a clock that ticks every 1 to 10 ms, so a chmod in the write's own tick keeps its ctime.
@@ -2428,13 +2314,13 @@ describe("a value derived from config.json", () => {
     () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       try {
-        writeSettled({ members: ["one@example.test"] });
+        writeSettled("One");
         chmodSync(path, 0o000);
-        const read = cacheUntilConfigChanges(members);
-        expect(read()).toEqual([]);
-        expect(read()).toEqual([]);
+        const read = cacheUntilConfigChanges(nameOf);
+        expect(read()).toBe("");
+        expect(read()).toBe("");
         chmodSync(path, 0o600);
-        expect(read()).toEqual(["one@example.test"]);
+        expect(read()).toBe("One");
       } finally {
         chmodSync(path, 0o600);
         warn.mockRestore();
@@ -2443,26 +2329,21 @@ describe("a value derived from config.json", () => {
   );
 });
 
-describe("X research's included relay token", () => {
-  it("still loads a config.json saved with the old own treg token, and keeps that token out of the config", () => {
+describe("legacy config fields", () => {
+  it("still loads a config.json saved with removed fields, and keeps them out of the config", () => {
     const path = join(DATA_DIR, "config.json");
     mkdirSync(DATA_DIR, { recursive: true });
-    writeFileSync(path, JSON.stringify({ budgets: { monthlyUsd: 25, warnAtPercent: 70 }, treg: { token: "treg_old" } }));
+    writeFileSync(path, JSON.stringify({ rooms: { turnTimeoutMinutes: 25 }, treg: { token: "treg_old" } }));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const loaded = loadConfig();
-      expect(loaded.budgets).toEqual({ monthlyUsd: 25, warnAtPercent: 70 });
+      expect(loaded.rooms).toEqual({ turnTimeoutMinutes: 25 });
       expect(JSON.stringify(loaded)).not.toContain("treg_old");
       expect(warn.mock.calls.some(([line]) => String(line).includes("ignoring"))).toBe(false);
     } finally {
       warn.mockRestore();
       rmSync(path, { force: true });
     }
-  });
-
-  it("keeps the plan's research token and the person's own treg key as workspace credentials that never reach an engine", () => {
-    expect(WORKSPACE_CREDENTIAL_ENV).toContain("OMB_CLOUD_X_TOKEN");
-    expect(WORKSPACE_CREDENTIAL_ENV).toContain("OMB_TREG_KEY");
   });
 });
 

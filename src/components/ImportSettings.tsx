@@ -4,11 +4,9 @@ import { BookOpen, Check, ChevronDown, Info, Loader2, Plug } from "lucide-react"
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { SettingRow, SettingsLook, SettingsMark, SettingsRows, Switch } from "./SettingsPrimitives";
 
-import { track } from "@/lib/analytics";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { importOutcome, localSetupImport, setupImportApi, skillsSummary, toolsSummary, type SetupImportClient } from "@/lib/setup-import";
-import { useStore } from "@/state/store";
 import { detectionCount, detectionSources, type SetupDetection, type SetupImportResult, type SetupSource } from "../../shared/setup-import";
 import { GrokBotMark } from "./GrokBotMark";
 import { HermesMark } from "./HermesMark";
@@ -206,7 +204,6 @@ function AiAppsImport({ client, local }: { client: SetupImportClient; local: boo
     setStatus("working");
     try {
       const brought = await client.apply(request);
-      track("setup_import_applied", { skills: brought.skills?.added.length ?? 0, tools: brought.tools?.added.length ?? 0 });
       setResult(brought);
       setStatus("idle");
     } catch {
@@ -246,12 +243,11 @@ export function GrokImportSection() {
 }
 
 export function ImportSettings({ client = setupImportApi, children }: { client?: SetupImportClient; children?: ReactNode }) {
-  const { state } = useStore();
   if (useContext(SettingsLook)) {
     return (
       <SettingsRows>
         <GrokImportSection />
-        <AiAppsImport client={client} local={localSetupImport(state.config?.cloudHome === true)} />
+        <AiAppsImport client={client} local={localSetupImport(false)} />
         {children}
       </SettingsRows>
     );
@@ -259,7 +255,7 @@ export function ImportSettings({ client = setupImportApi, children }: { client?:
   return (
     <div className="flex flex-col gap-4">
       <GrokImportSection />
-      <AiAppsImport client={client} local={localSetupImport(state.config?.cloudHome === true)} />
+      <AiAppsImport client={client} local={localSetupImport(false)} />
       {children}
     </div>
   );

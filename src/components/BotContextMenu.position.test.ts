@@ -30,7 +30,6 @@ vi.mock("@/state/store", async (importOriginal) => {
 
 const { BotContextMenu } = await import("./Sidebar");
 const { t } = await import("@/lib/i18n");
-const { setTeamPeople } = await import("@/state/team-people");
 const bot: Bot = {
   id: "dumpling", threadId: "thread", name: "Dumpling", title: "", description: "", notifications: true,
   color: "green", unread: false, messages: [], modelSelection: { instanceId: "test", model: "test" },
@@ -49,7 +48,7 @@ beforeEach(() => {
     removeEventListener: (name: string) => listeners.delete(name),
   });
 });
-afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); });
+afterEach(() => { vi.unstubAllGlobals(); });
 
 function render(x = 990, y = 795) {
   return renderToStaticMarkup(createElement(BotContextMenu, {
@@ -129,17 +128,6 @@ describe("bot actions menu viewport placement", () => {
     expect(html).not.toContain(t("sidebar.bot.more"));
     expect(html).toContain("rounded-[var(--radius-menu)]");
     expect(html).not.toContain("shadow-2xl");
-  });
-
-  it("offers no Chief of Staff crown on a team, where each person's MausBot is their Chief", () => {
-    fixture.advanced = true;
-    setTeamPeople({ people: [{ email: "ada@acme.test", name: "Ada", role: "admin", you: true }], me: { email: "ada@acme.test", name: "Ada", role: "admin", you: true }, admin: true, needsYou: [] });
-    const html = render();
-    expect(html).not.toContain(t("sidebar.bot.makeChief"));
-    expect(html).toContain(t("sidebar.bot.pin"));
-    setTeamPeople(null);
-    fixture.effects = [];
-    expect(render()).toContain(t("sidebar.bot.makeChief"));
   });
 
   it("shows the platform New thread shortcut hint only for the selected bot", () => {

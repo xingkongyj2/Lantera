@@ -9,9 +9,70 @@ import { randomBytes } from "node:crypto";
 import { decodeBase64 } from "../shared/package-format.ts";
 import { MANIFEST_NAMES, namedFolderFiles, readShareFolder, SHARE_FOLDER_MAX_BYTES, SHARE_FOLDER_MAX_FILES, type ShareFolder, type ShareFolderFiles } from "../shared/share-folder.ts";
 import type { TemplateRepoPublish } from "../shared/share-card.ts";
-import { toolData } from "./connected-reads.ts";
-import { parseMcpResponse } from "./connector-tools-list.ts";
 import { GithubTemplateError } from "./share-github.ts";
+
+function parseMcpResponse(text: string, id: unknown): Record<string, unknown> | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const candidate = (value: unknown): value is Record<string, unknown> =>
+    value !== null && typeof value === "object" && !Array.isArray(value) &&
+    "id" in value && value.id !== null && value.id === id && !("method" in value) && ("result" in value || "error" in value);
+  const diagnostic = (value: unknown): Record<string, unknown> | null => {
+    if (value === null || typeof value !== "object" || Array.isArray(value) || !("id" in value) || value.id !== null || "method" in value) return null;
+    const error = "error" in value ? value.error : undefined;
+    if (error === null || typeof error !== "object" || Array.isArray(error) || !("message" in error) || typeof error.message !== "string") return null;
+    return { error };
+  };
+  if (trimmed.startsWith("{")) {
+    const parsed: unknown = JSON.parse(trimmed);
+    return candidate(parsed) ? parsed : diagnostic(parsed);
+  }
+  const frames = trimmed
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("data:"))
+    .map((line) => line.slice(5).trim())
+    .filter((line) => line && line !== "[DONE]")
+    .flatMap((line) => {
+      try {
+        return [JSON.parse(line) as unknown];
+      } catch {
+        return [];
+      }
+    });
+  return frames.filter(candidate).at(-1) ?? frames.map(diagnostic).filter((frame) => frame !== null).at(-1) ?? null;
+}
+
+function toolData(slug: string, frame: Record<string, unknown> | null): unknown {
+  if (!frame) throw new Error(`${slug}: no answer`);
+  const rpcError = record(frame.error)?.message;
+  if (typeof rpcError === "string") throw new Error(rpcError.slice(0, 300));
+  const result = record(frame.result);
+  const parts = Array.isArray(result?.content) ? result.content : [];
+  const text = parts.map(record).find((part) => typeof part?.text === "string")?.text as string | undefined;
+  if (result?.isError === true) throw new Error(text?.slice(0, 300) || `${slug} failed`);
+  if (text === undefined) throw new Error(`${slug}: the answer had no text`);
+  let body: Record<string, unknown> | undefined;
+  try {
+    body = record(JSON.parse(text));
+  } catch {
+    throw new Error(`${slug}: the answer was not JSON`);
+  }
+  if (!body) throw new Error(`${slug}: the answer was not an object`);
+  if (body.successful === false) throw new Error(String(body.error ?? `${slug} failed`).slice(0, 300));
+  const results = record(body.data)?.results;
+  if (Array.isArray(results)) {
+    const response = record(results.map(record).find((item) => item?.tool_slug === slug)?.response);
+    if (!response) throw new Error(`${slug}: missing from the answer`);
+    if (response.successful === false) throw new Error(String(response.error ?? `${slug} failed`).slice(0, 300));
+    if (!("data" in response)) {
+      if ("data_preview" in response) throw new Error(`${slug}: the answer was too large and came back shortened; ask for fewer`);
+      throw new Error(`${slug}: the answer had no data`);
+    }
+    return response.data;
+  }
+  if (!("data" in body)) throw new Error(`${slug}: the answer had no data`);
+  return body.data;
+}
 
 export const GITHUB_TOOLS = {
   repository: "GITHUB_GET_A_REPOSITORY",

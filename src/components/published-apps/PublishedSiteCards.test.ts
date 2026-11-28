@@ -170,12 +170,10 @@ describe("a published site's card in the chat", () => {
     expect(host.querySelector("iframe")).toBeNull();
   });
 
-  it("shows nothing on a person's message, a reply still streaming, or a published page's own card", async () => {
+  it("shows nothing on a person's message or a reply still streaming", async () => {
     await show(reply(`Can you change ${SITE}?`, { role: "user" }));
     expect(cards()).toEqual([]);
     await show(reply(`Live at ${SITE}`, { id: "live:t1:1" }));
-    expect(cards()).toEqual([]);
-    await show(reply(`Published ${PAGE}`, { publishedPage: { pageId: "abcdefghijklmnopqrstuvwxyz", title: "Opening hours", url: PAGE, state: "live" } as Message["publishedPage"] }));
     expect(cards()).toEqual([]);
   });
 

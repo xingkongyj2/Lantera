@@ -5,11 +5,13 @@ import { z } from "zod";
 import { DEFAULT_MASCOT_BODY, MASCOT_BODY_IDS } from "./mascot-bodies.ts";
 import { CARVED_BODY_IDS, DIWALI_BODY_IDS, HALLOWEEN_BODY_IDS, type CarvedBodyId } from "./carved-bodies.ts";
 import { OBJECT_BODY_IDS, type ObjectBodyId } from "./object-bodies.ts";
+import { isTuanziBody, TUANZI_BODY_IDS, type TuanziBodyId } from "./tuanzi-bodies.ts";
 import type { MausColor } from "./wire.ts";
 
-export const BOT_BODY_IDS = [...MASCOT_BODY_IDS, ...CARVED_BODY_IDS, ...OBJECT_BODY_IDS] as const;
+export const BOT_BODY_IDS = [...TUANZI_BODY_IDS, ...MASCOT_BODY_IDS, ...CARVED_BODY_IDS, ...OBJECT_BODY_IDS] as const;
 
 export type BotBodyId = (typeof BOT_BODY_IDS)[number];
+export { isTuanziBody, TUANZI_BODY_IDS, type TuanziBodyId };
 
 /** The bodies a look picker always offers, in its order: the shapes, then the objects. */
 export const EVERYDAY_BODY_IDS = [...MASCOT_BODY_IDS, ...OBJECT_BODY_IDS] as const;

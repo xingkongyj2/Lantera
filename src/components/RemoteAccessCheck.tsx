@@ -12,8 +12,7 @@ import {
   type RemoteAccessDiagnosis,
   type RemoteAccessFacts,
 } from "@/lib/remote-access-diagnosis";
-import type { CompanionAccountState } from "../types/ogb";
-import type { CompanionState } from "@/lib/companion-types";
+import type { CompanionAccountState, CompanionState } from "@/lib/companion-types";
 import { SettingsFoldRow } from "./SettingsPrimitives";
 
 const ICON = { ok: Check, failed: X, unchecked: Circle } as const;

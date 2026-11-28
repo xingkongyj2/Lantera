@@ -2,7 +2,6 @@ import { api, desktopApprovalBridge, persistBotUpdate, persistTaskApproval, type
 import type { Routine } from "./routines";
 import type { BotCreationDraft } from "./bot-creation-draft";
 import { imageAttachmentFromFile } from "./composer-attachments";
-import type { BotVisibility } from "../../shared/wire";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
 import { t } from "@/lib/i18n";
 
@@ -24,8 +23,6 @@ export async function createConfiguredBot(
   request: typeof api = api,
   update: typeof persistBotUpdate = persistBotUpdate,
   approvals = desktopApprovalBridge(),
-  visibility?: BotVisibility,
-  reportsTo?: string,
 ): Promise<{ bot: Bot; warnings: string[]; paused?: true }> {
   const template = await preparedBotTemplate(draft);
   const { chiefOfStaff, managedSections, toolScope, modelSelection, ...profile } = template.profile;
@@ -35,7 +32,7 @@ export async function createConfiguredBot(
   const response = await request<{ bot: Bot; paused?: true }>("/api/bots", {
     method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
       description: profile.description, ...chosenAi, section: profile.section,
-      useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}),
+      useDefaults: false,
       ...(Object.hasOwn(template.profile, "toolScope") ? { settings: { toolScope } } : {}),
       ...(preset ? { preset: preset.id } : {}) }),
   });

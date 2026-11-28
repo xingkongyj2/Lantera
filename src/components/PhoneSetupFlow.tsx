@@ -59,7 +59,7 @@ import {
   type PhonePairingAttemptLock,
   type PhonePairingAttemptQueue,
 } from "../lib/phone-setup";
-import type { CompanionAccountState } from "../types/ogb";
+import type { CompanionAccountState, CompanionBridge, CompanionState } from "../lib/companion-types";
 import {
   companionStateRefreshIsCurrent,
   mutateCompanionBridgeState,
@@ -71,10 +71,16 @@ import { PhonePairingQr } from "./PhonePairingQr";
 import { PhoneSetupSignInRoutes } from "./PhoneSetupSignInRoutes";
 import { productName } from "../lib/brand";
 
-import type { CompanionBridge, CompanionState } from "../lib/companion-types";
 export type { CompanionBridge, CompanionRoute, CompanionState, PhoneDevice } from "../lib/companion-types";
 
-type AccountBridge = NonNullable<NonNullable<Window["ogb"]>["companionAccount"]>;
+type AccountBridge = {
+  state: () => Promise<CompanionAccountState>;
+  requestCode: (email: string) => Promise<CompanionAccountState>;
+  verifyCode: (email: string, code: string) => Promise<CompanionAccountState>;
+  prepare?: () => Promise<CompanionAccountState>;
+  retry: () => Promise<CompanionAccountState>;
+  signOut: () => Promise<CompanionAccountState>;
+};
 type StateBridge<T> = { state: () => Promise<T> };
 // Functions, not constants: a message resolved at import time would keep the language the app booted in.
 const directPairingUnavailable = () => t("phone.error.directUnavailable");
@@ -93,9 +99,7 @@ interface PhonePairingRequest {
 
 export { companionBridge };
 
-export const companionAccountBridge = (): AccountBridge | null =>
-  // SAFETY: Electron exposes only these account operations and never sends credentials to the renderer.
-  (globalThis as { ogb?: { companionAccount?: AccountBridge } }).ogb?.companionAccount ?? null;
+export const companionAccountBridge = (): AccountBridge | null => null;
 
 export const loadCompanionBridgeState = async (
   companion: StateBridge<CompanionState> | null,

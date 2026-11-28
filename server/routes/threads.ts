@@ -12,11 +12,9 @@ import {
 } from "../attachments.ts";
 import { saveXmindUpload, XMIND_MIME } from "../xmind.ts";
 import { deliveredCopy } from "../bot-attachment.ts";
-import { memberBot, memberGroup, type Viewer, type VisibleSet } from "../bot-visibility.ts";
 import type { ComputerControl } from "../computer-control.ts";
 import { speakerOf, type PersonName } from "../replies.ts";
 import type { Coordinator } from "../coordinator.ts";
-import type { WorkspaceAccess } from "../enterprise.ts";
 import type { GroupUsageReader } from "../group-thread-usage.ts";
 import { readMessage, searchMessagesAsync } from "../message-db.ts";
 import { cappedMediaRange, MessageMediaLinks, STREAMABLE_MEDIA_MIMES } from "../message-media-links.ts";
@@ -27,10 +25,12 @@ import {
 import { ownerOrAdmin, resolveRequestAuth, type RequestAuth, type ResolveOptions } from "../request-auth.ts";
 import type { queuedSteerSnapshot } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
-import { answerAsleep, backgroundWhileAsleep } from "../cloud-power.ts";
 import { heldTail } from "../host/snapshot-tail.ts";
 import { createJobRoutes } from "./jobs.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
+
+type Viewer = { kind: string; email?: string };
+type VisibleSet = { everything: boolean; member?: boolean; bot(id: string): boolean; group(id: string): boolean; thread(id: string): boolean; hides?(id: string): boolean; sections(all: readonly string[]): string[] };
 
 const UPLOADED_NAME = /^[A-Za-z0-9-]+\.[A-Za-z0-9]{1,10}$/;
 
@@ -51,7 +51,7 @@ export interface ThreadRouteDeps {
   sessionCookie: string;
   loopback: { trust: ResolveOptions["loopbackTrust"]; localBrowsers: boolean };
   lendingEnabled(): boolean;
-  workspaceAccess(): WorkspaceAccess | null;
+  workspaceAccess(): null;
   desktopMutationToken(): string | undefined;
   companionMutationToken(): string | undefined;
   cliOwnerToken(): string | undefined;
@@ -91,13 +91,12 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
   } = deps;
   const mediaLinks = new MessageMediaLinks();
   // tasks stays explicit: clients expect [] where wireBot() would omit the key.
-  const shownBot = (bot: BotRecord, visible: VisibleSet, limit: number | undefined, tail?: number) => {
+  const shownBot = (bot: BotRecord, _visible: VisibleSet, limit: number | undefined, tail?: number) => {
     const wired = wireBot(bot);
-    // Narrowed first: on a Team Cloud the selected conversation may be someone else's, and its words never go out.
-    const shown = memberBot({ ...wired, tasks: wired.tasks ?? [] }, visible);
+    const shown = { ...wired, tasks: wired.tasks ?? [] };
     const threadId = shown.threadId;
     if (typeof threadId !== "string") return { ...shown, messages: [], hasMore: false, activeLeafId: null };
-    const cursor = shown.tasks?.find((task) => task.threadId === threadId)?.lastReadMessageId;
+    const cursor = shown.tasks.find((task) => task.threadId === threadId)?.lastReadMessageId;
     return { ...shown, ...(tail !== undefined && limit !== undefined && tail < limit ? heldTail((size) => messagePage(threadId, size), tail, limit, cursor) : messagePage(threadId, limit)) };
   };
   const jobs = createJobRoutes({ store, coordinator: deps.coordinator, groupThreadIsWorking: deps.groupThreadIsWorking, viewerFor, visibleTo, sessions, ...(deps.stopRefusal ? { stopRefusal: deps.stopRefusal } : {}) });
@@ -106,12 +105,10 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
     const member = auth.kind === "session" && auth.session.membershipAuthority === "team" ? auth.session.email : undefined;
     if (member && method === "GET" && path === "/api/bots") deps.memberDefaultBot?.(member);
     const visible = visibleTo(viewerFor(auth));
-    const workspaceAccess = deps.workspaceAccess();
     const desktopMutationToken = deps.desktopMutationToken();
     const companionMutationToken = deps.companionMutationToken();
     const cliOwnerToken = deps.cliOwnerToken();
     if (method === "GET" && path === "/api/bots") {
-      if (backgroundWhileAsleep(path, req.headers)) return answerAsleep(res, json);
       try { groupUsageReader.refresh(); } catch { }
       const limit = pageSize(url.searchParams.get("messages"));
       if (limit === null) return json(res, 400, { error: "messages must be a non-negative whole number" });
@@ -126,14 +123,13 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         sections: visible.sections(store.sections),
         groups: store.groups.filter((g) => visible.group(g.id)).map((g) => {
           const group = publicGroupState(g);
-          const room = { ...(deps.groupFor?.(auth, group) ?? group), ...messagePage(g.threadId, limit) };
-          return visible.everything || !visible.member ? room : memberGroup(room);
+          return { ...(deps.groupFor?.(auth, group) ?? group), ...messagePage(g.threadId, limit) };
         }),
         computerControl: Object.fromEntries(
           shownBots.map((bot) => {
             const snapshot = botComputerControlSnapshot(bot.id);
             // A plea from someone else's private chat (a Team Cloud) names its site and reason: held is all that is shared.
-            if (snapshot.help && visible.hides(snapshot.help.threadId)) return [bot.id, { held: snapshot.held, helpReason: null }];
+            if (snapshot.help && visible.hides?.(snapshot.help.threadId)) return [bot.id, { held: snapshot.held, helpReason: null }];
             return [bot.id, { held: snapshot.held, helpReason: snapshot.helpReason, ...(snapshot.help ? { help: snapshot.help } : {}) }];
           }),
         ),
@@ -538,12 +534,6 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
         return ids.has(messageId);
       };
       const found = await searchMessagesAsync(q, visible.everything ? limit : Math.min(limit * 10, 1_000), threadId);
-      // A scan may outlive a revocation or audience edit: authorize again after the await.
-      if (HOSTED_WORKSPACE && auth.kind === "session") {
-        const failure = workspaceAccess ? await workspaceAccess.authorize(req, auth)
-          : { status: 503, error: "Workspace sign-in is unavailable." };
-        if (failure) return json(res, failure.status, { error: failure.error });
-      }
       const current = resolveRequestAuth(req, {
         sessions, cookieName: SESSION_COOKIE, streamPath: "/api/events", url,
         loopbackMutationToken: desktopMutationToken, companionMutationToken,

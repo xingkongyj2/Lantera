@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { AppWindow, Bot as BotIcon, Cloud, Download, Mail, Smartphone, Sparkles, type LucideIcon } from "lucide-react";
+import { Bot as BotIcon, Download, Smartphone, Sparkles, type LucideIcon } from "lucide-react";
 
-import { track } from "@/lib/analytics";
 import { INTRO_CHIPS, setupSteps, type IntroChip, type SetupStep } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
 import { phonePairingSettingsAction } from "@/lib/phone-pairing";
@@ -9,15 +8,12 @@ import type { LocaleKey } from "@/locales";
 import { useStore, type Action } from "@/state/store";
 import { engineReady } from "./EngineLibrary";
 import { ConnectAiDialog } from "./onboarding/ConnectAi";
-import { ConnectAiPlaceContext } from "@/lib/connect-ai-events";
 import { useWelcomeAi } from "./onboarding/welcome-ai";
 
 const STEPS: Record<SetupStep, { label: LocaleKey; icon: LucideIcon }> = {
   ai: { label: "helperIntro.step.ai", icon: Sparkles },
   bots: { label: "helperIntro.step.bots", icon: BotIcon },
-  apps: { label: "helperIntro.step.apps", icon: AppWindow },
   phone: { label: "helperIntro.step.phone", icon: Smartphone },
-  cloud: { label: "helperIntro.step.cloud", icon: Cloud },
 };
 
 /** Each step opens the app's own flow for it. */
@@ -25,9 +21,7 @@ export function setupAction(step: SetupStep): Action {
   switch (step) {
     case "ai": return { type: "toggleAppSettings", open: true, section: "engines" };
     case "bots": return { type: "newBot" };
-    case "apps": return { type: "togglePlugins", open: true, surface: "apps" };
     case "phone": return phonePairingSettingsAction();
-    case "cloud": return { type: "openCloudAdd", source: "app_onboarding" };
   }
 }
 
@@ -37,8 +31,6 @@ export function HelperSetup() {
   const steps = setupSteps({
     aiReady: state.instances.some(engineReady),
     ownBots: state.bots.filter((bot) => !bot.hidden && !bot.defaultBot).length,
-    onCloud: state.config?.cloudHome === true,
-    team: Boolean(state.config?.team),
     remote: typeof window !== "undefined" && window.ogb?.remoteClient?.active === true,
   });
   if (!steps.length) return null;
@@ -49,10 +41,7 @@ export function HelperSetup() {
         {steps.map((step) => {
           const { label, icon: Icon } = STEPS[step];
           return (
-            <button key={step} type="button" data-helper-step={step} onClick={() => {
-              if (step === "cloud") track("onboarding_cloud", { action: "start_trial" });
-              dispatch(setupAction(step));
-            }}
+            <button key={step} type="button" data-helper-step={step} onClick={() => dispatch(setupAction(step))}
               className="inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-accent/20">
               <Icon size={14} aria-hidden="true" className="text-accent" />{t(label)}
             </button>
@@ -65,28 +54,22 @@ export function HelperSetup() {
 
 const CHIPS: Record<IntroChip, { label: LocaleKey; icon: LucideIcon }> = {
   ai: { label: "helperIntro.chip.ai", icon: Sparkles },
-  apps: { label: "helperIntro.chip.mail", icon: Mail },
   import: { label: "helperIntro.chip.skills", icon: Download },
   phone: { label: "helperIntro.chip.phone", icon: Smartphone },
-  cloud: { label: "helperIntro.chip.cloud", icon: Cloud },
 };
 
 /** Each chip opens the app's own flow for it; Connect an AI opens its dialog in place (IntroChips). */
 export function chipAction(chip: Exclude<IntroChip, "ai">): Action {
   switch (chip) {
-    case "apps": return { type: "togglePlugins", open: true, surface: "apps" };
     case "import": return { type: "toggleAppSettings", open: true, section: "import" };
     case "phone": return phonePairingSettingsAction();
-    case "cloud": return { type: "openCloudAdd", source: "app_onboarding" };
   }
 }
 
 function IntroConnectAi({ onClose }: { onClose: () => void }) {
   const { state } = useStore();
   const [chosen, setChosen] = useState<string | null>(null);
-  return <ConnectAiPlaceContext.Provider value="chat">
-    <ConnectAiDialog tested={useWelcomeAi(state.instances, true, chosen, "chat")} onChoose={setChosen} onClose={onClose} />
-  </ConnectAiPlaceContext.Provider>;
+  return <ConnectAiDialog tested={useWelcomeAi(state.instances, true, chosen)} onChoose={setChosen} onClose={onClose} />;
 }
 
 /** What is still missing, as chips under MausBot's follow-up (Simple mode): at most INTRO_CHIPS, and one that was tapped
@@ -99,7 +82,6 @@ export function IntroChips({ chips }: { chips: readonly IntroChip[] }) {
   const tap = (chip: IntroChip) => {
     setTapped((now) => new Set([...now, chip]));
     if (chip === "ai") return setConnecting(true);
-    if (chip === "cloud") track("onboarding_cloud", { action: "start_trial" });
     dispatch(chipAction(chip));
   };
   return (

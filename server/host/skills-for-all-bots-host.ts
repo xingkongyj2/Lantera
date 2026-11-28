@@ -9,13 +9,11 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
-import { botOwner } from "../../shared/bot-owner.ts";
 import type { SkillRequestCardData } from "../../shared/skill-request.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { appendDecision } from "../decision-log.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
-import { personKey } from "../person-key.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { conversationLanguage, serverLine, type ServerLineKey } from "../server-lines.ts";
 import { learnSource } from "../skill-learn.ts";
@@ -153,10 +151,9 @@ export function createSkillsForAllBotsHost(deps: SkillsForAllBotsHostDeps) {
     `${kept.length ? ` Kept their own different copy: ${botNames(kept).join(", ")}.` : ""}${failed.length ? ` Not yet on: ${botNames(failed).join(", ")}; it is tried again when each is next used.` : ""}`;
 
   /** The person this bot's turn must act for on a Team Cloud, by person key; null where any turn of the bot may. */
-  const ownerKey = (bot: BotRecord | null | undefined): string | null | false => {
+  const ownerKey = (_bot: BotRecord | null | undefined): string | null | false => {
     if (!skillsForAllBotsOnTeam()) return null;
-    const owner = bot ? botOwner(bot) : null;
-    return owner ? personKey({ id: "", email: owner }) : false;
+    return false;
   };
 
   function applyWithReceipt(bot: BotRecord, threadId: string, record: SkillRecord, card: { gist: string; preview: string; source: string; warnings: string[] }, direct: DirectApply):

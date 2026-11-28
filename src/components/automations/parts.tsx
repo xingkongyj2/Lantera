@@ -3,7 +3,7 @@ import { Check, TriangleAlert } from "lucide-react";
 import { AUTOMATION_FIX_LABEL, runAwaitingAnswer, type Automation, type AutomationStatus } from "@/lib/automations";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import type { useAllAutomationActions } from "./app-actions";
+import type { useAutomationActions } from "./actions";
 import { useStoreDispatch } from "@/state/store-select";
 
 /** A coloured dot for Working and Paused; a warning sign for Needs you; a quiet check for Done. */
@@ -17,7 +17,7 @@ export function StatusMark({ status, className }: { status: AutomationStatus; cl
 export function FixButton({ automation, status, actions, onEdit, className }: {
   automation: Automation;
   status: AutomationStatus;
-  actions: ReturnType<typeof useAllAutomationActions>;
+  actions: ReturnType<typeof useAutomationActions>;
   onEdit: () => void;
   className?: string;
 }) {
@@ -29,8 +29,7 @@ export function FixButton({ automation, status, actions, onEdit, className }: {
     if (fix === "answer") actions.openRun(automation, waiting);
     else if (fix === "sign-in") actions.openRun(automation, automation.runs.find((run) => run.status !== "queued"));
     else if (fix === "usage") dispatch({ type: "toggleAppSettings", open: true, section: "usage" });
-    else if (fix === "edit") onEdit();
-    else if (fix === "reconnect") dispatch({ type: "togglePlugins", open: true, surface: "apps" });
+    else if (fix === "edit" || fix === "reconnect") onEdit();
     else void actions.runNow(automation);
   };
   return (

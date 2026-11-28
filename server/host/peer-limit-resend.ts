@@ -2,7 +2,6 @@ import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { recoveryCapabilityError } from "../automatic-recovery.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import type { hostedModelPolicy } from "../hosted-models.ts";
 import { limitBackupAllowed } from "../limit-failover.ts";
 import { turnLimitScope, type QuotaSwitchDeps, type SettledTurn } from "../quota-switch.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
@@ -54,7 +53,6 @@ export interface PeerLimitResendDeps<Opts, Outcome> {
   registry: Pick<ProviderRegistry, "get">;
   takeover(): Pick<LimitTakeover, "weighBackups" | "passedOver" | "carriedOn">;
   turnStops: Pick<TurnStops, "read" | "failureCause">;
-  hostedModels: ReturnType<typeof hostedModelPolicy>;
   providerConfigs(): InstanceConfigMap;
   quotaSwitchEnabled(): boolean;
   policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined;
@@ -188,7 +186,7 @@ export function createPeerLimitResend<Opts extends PeerTurnOpts<Outcome>, Outcom
       if (refusal || !checked.ok) return giveUp(refusal);
       try {
         deps.assertWithinBudget();
-        store.switchTaskModel(turn.botId, threadId, checked.selection, false, false, { ...deps.hostedModels?.resetTask(from, checked.selection), rewound: true });
+        store.switchTaskModel(turn.botId, threadId, checked.selection, false, false, { rewound: true });
       } catch (error) {
         return giveUp(error instanceof Error ? error.message : String(error));
       }

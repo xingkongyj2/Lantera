@@ -1,11 +1,9 @@
 // What a bot hears when a call is refused for length: which field, the limit, that nothing happened, and how to send it
 // again. Without the last part a bot retries the same words or gives up.
 
-import { BRIEF_MAX } from "./bot-link/protocol.ts";
-
 /** The longest brief a coordinate_bots call carries: exactly what the engine keeps of one, so the route refuses nothing
  * the receiver would have kept, and the words below name the same number the catalog gives the tool. */
-export const coordinateMessageMax = BRIEF_MAX;
+export const coordinateMessageMax = 12_000;
 
 type Issue = { code: string; path: readonly PropertyKey[]; maximum?: number | bigint };
 

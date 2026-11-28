@@ -60,7 +60,6 @@ describe("guided tour", () => {
     for (const s of TOUR_STEPS) {
       if (s.onExit && ANCHOR_EFFECTS.has(s.onExit)) expect(s.anchor).not.toBeNull();
     }
-    expect(ANCHOR_EFFECTS.has("closeApps")).toBe(false);
   });
 
   it("points Advanced mode's model step up at the composer's footer, where its model now sits", () => {

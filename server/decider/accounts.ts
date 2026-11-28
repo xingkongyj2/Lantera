@@ -1,19 +1,20 @@
 // Whose key a decision or an extraction uses, shared by server/decider and server/extractor. The person's own key always
 // wins; Cloud's included token goes only to its relay; the engine's OpenRouter key goes only to OpenRouter's own address.
 import type { AppConfig } from "../config.ts";
-import { deciderCredential, type ServiceCredential } from "../included-services.ts";
 import { WORKERS_AI_ACCOUNT_ID } from "./config.ts";
 import { customEndpoint } from "./custom.ts";
 import { GEMINI_DECIDER_URL } from "./gemini.ts";
+import { JEV_DEFAULT_BASE_URL } from "./jev.ts";
 import { OPENROUTER_DEFAULT_BASE_URL } from "./openrouter.ts";
 import type { DeciderProvider } from "./types.ts";
 import { WORKERS_AI_DEFAULT_BASE_URL } from "./workers-ai.ts";
 
-export interface HelperAccount extends ServiceCredential {
+export interface HelperAccount {
   provider: DeciderProvider;
-  /** Workers AI: the Cloudflare account the token belongs to. */
+  token: string;
+  api: string;
+  included: boolean;
   accountId?: string;
-  /** OpenRouter: the decision model's own key, or the engine's from Settings → API keys. */
   keySource?: "own" | "shared";
 }
 
@@ -43,8 +44,7 @@ export function workersAiAccount(cfg: AppConfig, draft: { token?: string; accoun
 export function jevAccount(cfg: AppConfig, draft?: string): HelperAccount | null {
   const own = draft?.trim() || cfg.decider?.key?.trim();
   if (!own) return null;
-  const credential = deciderCredential(own, cfg.decider?.baseUrl);
-  return credential ? { ...credential, provider: "jev" } : null;
+  return { provider: "jev", token: own, api: cfg.decider?.baseUrl?.trim() || JEV_DEFAULT_BASE_URL, included: false };
 }
 
 /** The person's own gateway: a key with nowhere safe to send it is nothing. */
@@ -55,15 +55,13 @@ export function customAccount(cfg: AppConfig, draft?: string): HelperAccount | n
   return { provider: "custom", token, api: base, included: false };
 }
 
-/** Cloud's included relay, a Jev base URL whose `/v1/extract` also extracts. */
 export function includedAccount(): HelperAccount | null {
-  const credential = deciderCredential(undefined, undefined);
-  return credential?.included ? { ...credential, provider: "jev" } : null;
+  return null;
 }
 
-/** The Gemini key saved for speech, else the one saved for images: Google's Decisions API takes either. */
+/** The Gemini key saved for images: Google's Decisions API takes it. */
 export function geminiAccount(cfg: AppConfig): HelperAccount | null {
-  const token = cfg.tts?.geminiKey?.trim() || cfg.imageGen?.geminiKey?.trim();
+  const token = cfg.imageGen?.geminiKey?.trim();
   return token ? { provider: "gemini", token, api: GEMINI_DECIDER_URL, included: false } : null;
 }
 

@@ -3,18 +3,15 @@ import { Cloud, Laptop, Server } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { computerInventoryRequest } from "@/lib/computer-requests";
-import { useStoreSelector } from "@/state/store-select";
 import { KEYS_ANCHOR_FOR_FOCUS, requestKeyFocus } from "../keys/key-focus";
 import { LocalComputerSection } from "../LocalComputerSection";
-import { SettingRow, SettingsGroup, SettingsLinkRow, SettingsMark, SettingsRows, StatusDot } from "../SettingsPrimitives";
-import { useAccountSummary } from "./account-summary";
-import { useOtherPlaces } from "./settings-context";
+import { SettingRow, SettingsGroup, SettingsMark, SettingsRows, StatusDot } from "../SettingsPrimitives";
 import { SettingsDialog } from "./SettingsDialog";
 import { useSettingsShell } from "./settings-shell";
 import { serverFetch } from "@/lib/relay-server";
 
 type PrivateStatus = { runtime: string | null; daemonUp: boolean; image: boolean; ready: boolean } | null;
-type Kind = "ready" | "setup" | "none" | "attention" | "elsewhere";
+type Kind = "ready" | "setup" | "none" | "attention";
 
 const read = async <T,>(which: "status" | "cloud" | "vps"): Promise<T | null> => {
   const response = await serverFetch(...computerInventoryRequest(which)).catch(() => null);
@@ -22,11 +19,10 @@ const read = async <T,>(which: "status" | "cloud" | "vps"): Promise<T | null> =>
   return await response.json().catch(() => null) as T | null;
 };
 
-function statusLine(kind: Kind, place: string): { tone: "success" | "warning" | null; text: string } {
+function statusLine(kind: Kind): { tone: "success" | "warning" | null; text: string } {
   if (kind === "ready") return { tone: "success", text: t("settings.ai.ready") };
   if (kind === "attention") return { tone: "warning", text: t("settings.ai.attention") };
   if (kind === "setup") return { tone: null, text: t("settings.desktops.needsSetup") };
-  if (kind === "elsewhere") return { tone: null, text: t("settings.account.onPlace", { place }) };
   return { tone: null, text: t("settings.ai.notSetUp") };
 }
 
@@ -61,42 +57,28 @@ function PrivateSetup({ status, onCheck, onClose }: { status: PrivateStatus; onC
 
 /** Desktops: what each kind is, its state first, and one Set up. */
 export function DesktopKinds() {
-  const { ctx, place, go } = useSettingsShell();
-  const cloudHome = useStoreSelector((state) => state.config?.cloudHome === true);
+  const { ctx, go } = useSettingsShell();
   const [local, setLocal] = useState<PrivateStatus>(null);
   const [cloud, setCloud] = useState<{ configured: boolean; available: boolean } | null>(null);
   const [vps, setVps] = useState<{ configured: boolean; available: boolean } | null>(null);
   const [setup, setSetup] = useState(false);
   const load = useCallback(() => {
-    if (!cloudHome) void read<PrivateStatus>("status").then(setLocal);
+    void read<PrivateStatus>("status").then(setLocal);
     void read<{ configured: boolean; available: boolean }>("cloud").then(setCloud);
     void read<{ configured: boolean; available: boolean }>("vps").then(setVps);
-  }, [cloudHome]);
+  }, []);
   useEffect(load, [load]);
   const openKey = (id: "box" | "vps") => { requestKeyFocus(id); go("ai", KEYS_ANCHOR_FOR_FOCUS); };
-  const summary = useAccountSummary();
-  const others = useOtherPlaces("desktops");
-  const myCloud = others.find((other) => other.kind === "cloud");
-  // With a paid plan, Cloud desktops are My Cloud's: on This computer the row says so and goes there.
-  const onMyCloud = !cloudHome && summary.paid && !cloud?.configured;
   const privateKind: Kind = local?.ready ? "ready" : local?.runtime ? "setup" : "none";
-  const cloudKind: Kind = cloudHome ? "elsewhere" : onMyCloud ? "elsewhere" : cloud?.configured ? (cloud.available ? "ready" : "attention") : "none";
+  const cloudKind: Kind = cloud?.configured ? (cloud.available ? "ready" : "attention") : "none";
   const serversKind: Kind = vps?.configured ? (vps.available ? "ready" : "attention") : "none";
   const row = (kind: Kind, title: string, line: string, icon: React.ReactNode, onSetUp: () => void, data: string) => {
-    const status = statusLine(kind, onMyCloud && data === "cloud" ? myCloud?.name ?? t("cloudSetup.myCloud") : place.name);
-    if (kind === "elsewhere" && onMyCloud && data === "cloud") {
-      return (
-        <div data-desktop-kind={data} className="contents">
-          <SettingsLinkRow title={title} leading={<SettingsMark>{icon}</SettingsMark>} subtitle={<><StatusDot tone={status.tone} />{status.text} · {line}</>}
-            external onClick={() => myCloud?.open()} data={{ "data-desktop-elsewhere": "" }} />
-        </div>
-      );
-    }
+    const status = statusLine(kind);
     return (
       <div data-desktop-kind={data} className="contents">
         <SettingRow title={title} leading={<SettingsMark>{icon}</SettingsMark>}
           subtitle={<><StatusDot tone={status.tone} />{status.text} · {line}</>}>
-          {kind !== "elsewhere" && <button type="button" className="ui-button" onClick={onSetUp}>{t(kind === "ready" ? "settings.simple.ai.manage" : "settings.simple.ai.setUp")}</button>}
+          <button type="button" className="ui-button" onClick={onSetUp}>{t(kind === "ready" ? "settings.simple.ai.manage" : "settings.simple.ai.setUp")}</button>
         </SettingRow>
       </div>
     );
@@ -104,8 +86,8 @@ export function DesktopKinds() {
   return (
     <SettingsGroup label={t("settings.desktops.kinds")} block="desktops">
       <SettingsRows icons>
-        {row(cloudKind, t("settings.desktops.cloud"), t("settings.desktops.cloudLine"), <Cloud />, () => (ctx.plan && !cloud?.configured ? go("plan") : openKey("box")), "cloud")}
-        {!cloudHome && row(privateKind, t("settings.desktops.private"), t("settings.desktops.privateLine"), <Laptop />, () => setSetup(true), "private")}
+        {row(cloudKind, t("settings.desktops.cloud"), t("settings.desktops.cloudLine"), <Cloud />, () => openKey("box"), "cloud")}
+        {row(privateKind, t("settings.desktops.private"), t("settings.desktops.privateLine"), <Laptop />, () => setSetup(true), "private")}
         {(ctx.advanced || vps?.configured) && row(serversKind, t("settings.desktops.servers"), t("settings.desktops.serversLine"), <Server />, () => openKey("vps"), "servers")}
       </SettingsRows>
       {setup && <PrivateSetup status={local} onCheck={load} onClose={() => setSetup(false)} />}

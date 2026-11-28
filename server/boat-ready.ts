@@ -7,9 +7,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import { transientClaimFailure } from "./auto-vm-claims.ts";
-import { boatAccount, boatFetch, runCommand } from "./boat.ts";
+import { boatFetch, runCommand } from "./boat.ts";
 import { boatHealth, type BoatHealth } from "./boat-health.ts";
-import { relayBody } from "./boat-relay.ts";
 import { cloudComputerCounters, type CloudComputerCounters } from "./cloud-computer-counters.ts";
 import { cloudComputerDisk } from "./cloud-computer-disk.ts";
 import type { AppConfig } from "./config.ts";
@@ -98,7 +97,7 @@ async function probeOnce(cfg: AppConfig, boxId: string, signal?: AbortSignal): P
 export async function readBoat(cfg: AppConfig, boxId: string): Promise<unknown> {
   try {
     const res = await boatFetch(cfg, `/sandboxes/${boxId}`, { signal: AbortSignal.timeout(READY_WAIT.readTimeoutMs) });
-    const body = relayBody(boatAccount(cfg), await res.json().catch(() => null));
+    const body = await res.json().catch(() => null) as { sandbox?: unknown } | null;
     return res.ok ? body?.sandbox ?? null : null;
   } catch {
     return null;

@@ -19,7 +19,6 @@ import { Select } from "./Select";
 import { cn } from "@/lib/cn";
 import { localizeComputerProblem } from "@/lib/computer-messages";
 import { computerInventoryRequest, jsonPostRequest, type ComputerApiRequest } from "@/lib/computer-requests";
-import { useStore } from "@/state/store";
 import { VpsComputersCard } from "./VpsComputersCard"; import { KeysLink } from "./keys/KeysLink"; import { serverFetch } from "@/lib/relay-server";
 
 type Action = "pull" | "run" | "start" | "stop" | "remove" | "recreate";
@@ -762,7 +761,7 @@ function SafetyLine({ perBot, path }: { perBot: boolean; path: string }) {
 }
 
 export function LocalComputerSection({ privateOnly = false }: { privateOnly?: boolean }) {
-  const cloudHome = useStore().state.config?.cloudHome === true;
+  const cloudHome = false;
   const [status, setStatus] = useState<Status | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<Action | null>(null);

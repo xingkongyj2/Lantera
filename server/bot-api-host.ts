@@ -11,9 +11,7 @@ import { z } from "zod";
 
 import { redactSecretsInText } from "../shared/redact.ts";
 import { BOT_API_UPGRADE, botApiEndpoint, type BotApiReply } from "../shared/bot-api.ts";
-import type { AdminActionRow } from "./admin-activity.ts";
 import { BOT_API_MAX_MESSAGE_CHARS, BOT_API_MAX_PENDING, BotApiManager, botApiOwnerPrompt, botApiPrompt, withoutAttachedImages, type BotApiAttempt, type BotApiStatus } from "./bot-api.ts";
-import { personKey } from "./person-key.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
 import { parseJson, schemaIssue } from "./schema.ts";
@@ -67,8 +65,6 @@ export interface BotApiHostDeps {
   manageRefusal(auth: RequestAuth, botId: string): string | null;
   /** The same claim a webhook delivery makes on arrival (wakes, moves, maintenance). */
   claimRequest?(): () => void;
-  /** Settings → Activity on a Team Cloud. */
-  record?(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
   /** Whether a key may act as the owner here. Absent: never. */
   actsAsOwner?: {
     /** This server allows it now: one person's own, or a hosted workspace under the operator's policy. Asked on every call. */
@@ -103,7 +99,7 @@ function detailOf(error: unknown): string {
   return redactSecretsInText(parsed.success ? parsed.data.detail : error instanceof Error ? error.message : String(error));
 }
 
-const minter = (auth: RequestAuth) => (auth.kind === "session" ? personKey(auth.session) : undefined);
+const minter = (_auth: RequestAuth): string | undefined => undefined;
 
 function statusOf(error: unknown): number {
   const parsed = z.object({ status: z.number().int() }).safeParse(error);
@@ -353,46 +349,33 @@ export function createBotApiHost(deps: BotApiHostDeps) {
     if (method !== "POST") return PASS;
     const refusal = deps.manageRefusal(auth, botId);
     if (refusal) return answer(res, 403, { error: refusal });
-    const target = { kind: "bot", id: bot.id, name: bot.name };
     try {
       if (match[2] === "acts-as-owner") {
         const parsed = switchSchema.safeParse(await readBody(req));
         if (!parsed.success) return answer(res, 400, { error: schemaIssue(parsed.error, "Send {\"enabled\": true | false}") });
-        // Switching it off is always allowed to whoever manages the key; switching it on only to the owner, where allowed.
         const refused = parsed.data.enabled ? ownerRefusal(auth) : null;
         if (refused) return answer(res, 403, { error: refused });
         if (!manager.enabled(botId)) return answer(res, 409, { error: "The Bot API is off for this bot" });
         if (manager.actsAsOwner(botId) !== parsed.data.enabled) {
           manager.setActsAsOwner(botId, parsed.data.enabled);
-          deps.record?.(auth, { category: "bot-api", action: parsed.data.enabled ? "bot-api.acts-as-owner.on" : "bot-api.acts-as-owner.off", target });
         }
         return answer(res, 200, view(botId, auth));
       }
       if (match[2] === "new-key") {
         if (!included()) return answer(res, 403, { error: BOT_API_UPGRADE, upgrade: true });
         if (!manager.enabled(botId)) return answer(res, 409, { error: "The Bot API is off for this bot" });
-        const wasOwner = manager.actsAsOwner(botId);
         const minted = manager.enable(botId, minter(auth));
-        deps.record?.(auth, { category: "bot-api", action: "bot-api.new-key", target });
-        // A new key starts without the mark: say so in Activity, as switching it off by hand would.
-        if (wasOwner) deps.record?.(auth, { category: "bot-api", action: "bot-api.acts-as-owner.off", target });
         return answer(res, 200, { key: minted.key, ...view(botId, auth) });
       }
       const parsed = switchSchema.safeParse(await readBody(req));
       if (!parsed.success) return answer(res, 400, { error: schemaIssue(parsed.error, "Send {\"enabled\": true | false}") });
       if (parsed.data.enabled) {
-        // Already on keeps its key: only New key replaces one an app may be using.
         if (!included()) return answer(res, 403, { error: BOT_API_UPGRADE, upgrade: true });
         if (manager.enabled(botId)) return answer(res, 200, view(botId, auth));
         const minted = manager.enable(botId, minter(auth));
-        deps.record?.(auth, { category: "bot-api", action: "bot-api.on", target });
         return answer(res, 200, { key: minted.key, ...view(botId, auth) });
       }
-      const wasOwner = manager.actsAsOwner(botId);
-      if (manager.disable(botId)) {
-        deps.record?.(auth, { category: "bot-api", action: "bot-api.off", target });
-        if (wasOwner) deps.record?.(auth, { category: "bot-api", action: "bot-api.acts-as-owner.off", target });
-      }
+      manager.disable(botId);
       return answer(res, 200, view(botId, auth));
     } catch (error) {
       return answer(res, statusOf(error), { error: error instanceof Error ? error.message : String(error) });

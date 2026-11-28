@@ -2,7 +2,6 @@ import { useState } from "react";
 
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { api, type Bot } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 import { Select } from "../Select";
@@ -18,7 +17,6 @@ export function MemoryModelSetting({ bot, upkeep, className }: {
   const setting = status?.memoryModel;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const canEdit = useOwnerOrAdmin();
   const models = useStoreSelector((state) => state.instances?.find((instance) => instance.instanceId === setting?.instanceId)?.models.options);
   // Advanced only: Simple has no picker and no status line for it.
   const advanced = useAdvancedMode();
@@ -56,7 +54,7 @@ export function MemoryModelSetting({ bot, upkeep, className }: {
           <button type="button" className="ui-button h-8 px-3 text-[13px]" onClick={() => void reload()}>{t("common.tryAgain")}</button>
         ) : setting && (
           <Select size="sm" className="max-w-full" aria-label={t("memory.upkeep.model")} value={setting.model ?? ""}
-            disabled={saving || canEdit !== true} onChange={(event) => void save(event.target.value)}>
+            disabled={saving} onChange={(event) => void save(event.target.value)}>
             <option value="">{t("memory.upkeep.modelAuto")}</option>
             {showSavedChoice && <option value={setting.model}>{setting.model}</option>}
             {models?.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}

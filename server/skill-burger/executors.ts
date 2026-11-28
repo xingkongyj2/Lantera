@@ -6,12 +6,9 @@
 import { closeSync, constants, lstatSync, mkdirSync, openSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve as resolvePath, sep } from "node:path";
 
-import { appToolCall } from "../connector-app-tools.ts";
-import { toolData } from "../connected-reads.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import type { ExecResult, StepExecutors } from "./runner.ts";
 
-const MULTI_EXECUTE = "COMPOSIO_MULTI_EXECUTE_TOOL";
 const FILE_OUTSIDE = "a saved step writes files only inside this conversation's folder";
 const NO_FOLLOW = typeof constants.O_NOFOLLOW === "number" ? constants.O_NOFOLLOW : 0;
 
@@ -173,18 +170,6 @@ export function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
 }
 
-/** The connectors gate's call for an app step: a plain app tool by its own name, any other app action through the one
- * multi-execute tool. */
-export function appFrame(tool: string, args: Record<string, unknown>, account: string | undefined, id: number): { slug: string; frame: Record<string, unknown> } {
-  // Recorded plain app tools keep their dotted name (gmail.search_emails); a Composio slug always goes through multi-execute.
-  const plain = tool.includes(".") ? appToolCall(tool, { ...args, ...(account ? { account } : {}) }) : null;
-  if (plain) return { slug: plain.slug, frame: plain.frame(id) };
-  return {
-    slug: tool,
-    frame: { jsonrpc: "2.0", id, method: "tools/call", params: { name: MULTI_EXECUTE, arguments: { tools: [{ tool_slug: tool, arguments: args, ...(account ? { account } : {}) }] } } },
-  };
-}
-
 export function createExecutors(context: ExecutorContext): StepExecutors {
   return {
     ...(context.connected ? { connected: context.connected } : {}),
@@ -212,24 +197,8 @@ export function createExecutors(context: ExecutorContext): StepExecutors {
       return answer.ok && typeof row.status === "string" ? { status: row.status, result: typeof row.result === "string" ? row.result : "" } : null;
     },
     shell: (input) => (input.where === "vm" ? runOnVm(context, input) : runInBox(context, input)),
-    async app(input) {
-      const { slug, frame } = appFrame(input.tool, input.args, input.account, rpcId());
-      const answer = await context.internal("connectors", "/api/internal/connectors/mcp", frame, input.signal);
-      if (!answer.ok) return { ok: false, error: String(answer.body.error ?? "the app call was refused") };
-      if (Buffer.byteLength(JSON.stringify(answer.body)) > input.maxBytes) return tooLarge(input.maxBytes);
-      try {
-        return { ok: true, output: toolData(slug, answer.body) };
-      } catch (error) {
-        const content = record(answer.body.result)?.content;
-        const text = Array.isArray(content) ? content.map(record).find((part) => typeof part?.text === "string")?.text : undefined;
-        if (typeof text === "string") {
-          try { JSON.parse(text); } catch {
-            const plain = callText(answer.body);
-            if (plain.ok) return plain;
-          }
-        }
-        return { ok: false, error: error instanceof Error ? error.message : String(error) };
-      }
+    async app() {
+      return { ok: false, error: "Connected apps are not available." };
     },
     async browser(input) {
       const cloud = input.where === "vm";

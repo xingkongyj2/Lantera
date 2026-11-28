@@ -3,7 +3,6 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { VisibleSet } from "../bot-visibility.ts";
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
 import type { HandoffView } from "../coordinator.ts";
@@ -58,7 +57,7 @@ async function serve(f: Fixture, recheckMs = 60_000): Promise<string> {
     stopRefusal: () => f.refusal ?? null,
     groupThreadIsWorking: () => false,
     viewerFor: () => ({ kind: "all" }),
-    visibleTo: () => ({ thread: (threadId: string) => !f.hidden.has(threadId) }) as VisibleSet,
+    visibleTo: () => ({ thread: (threadId: string) => !f.hidden.has(threadId) }),
     sessions: { isLive: (id: string) => id === "phone" && f.session?.live === true },
     now: () => 5_000,
     recheckMs,

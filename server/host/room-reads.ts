@@ -5,9 +5,10 @@ import { z } from "zod";
 import type { WireGroup } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { isReply } from "../held-unread.ts";
-import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupRecord } from "../store.ts";
+
+const personKey = (session: { id: string }): string => session.id;
 
 const ROOM_READS_FILE = "room-reads.json";
 const fileSchema = z.object({ version: z.literal(1), reads: z.record(z.string(), z.record(z.string(), z.string())) });

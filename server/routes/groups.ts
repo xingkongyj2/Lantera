@@ -1,6 +1,5 @@
 import type { RoomCreateResponse, RoomUpdateResponse, WireGroup } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
-import type { VisibleSet } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
 import type { ThreadStarters } from "../thread-starters.ts";
@@ -9,8 +8,7 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface GroupRouteDeps {
   store: Pick<Store, "bot" | "group" | "messagesFor" | "patchGroup">;
   cloudHome: boolean;
-  /** A member may only put bots they can see in a room. */
-  visibleFor(auth: RequestAuth): VisibleSet;
+  visibleFor(auth: RequestAuth): { bot(id: string): boolean };
   actorKey(auth: RequestAuth & { kind: "session" }): string;
   threadStarters: Pick<ThreadStarters, "set">;
   createChannel(value: unknown): GroupRecord;

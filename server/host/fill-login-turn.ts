@@ -1,14 +1,12 @@
 // fill_login for one turn: filled by the server as one browser action, answered with a status in words, never a value.
 import type { Surface } from "../../shared/wire.ts";
 import type { BotLogins } from "../bot-logins.ts";
-import { productName } from "../brand.ts";
 import { BROWSER_CONTROL_REFUSAL } from "../browser-runtime.ts";
 import type { StepContext } from "../browser-steps.ts";
-import { CODE_FROM_INBOX, fillLogin, type FillLoginDeps, type FillLoginOutcome } from "../login-fill.ts";
+import { fillLogin, type FillLoginDeps, type FillLoginOutcome } from "../login-fill.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { BotRecord } from "../store.ts";
 import { surfaceLabel } from "../surface.ts";
-import type { LoginMailCodes } from "./login-mail-codes.ts";
 
 type Spec = { command: string; env: Record<string, string> };
 type Turn = { botId: string; threadId: string; generation: string };
@@ -34,13 +32,11 @@ export interface FillLoginTurnDeps {
   loginInput(session: string, spec: Spec, env: NodeJS.ProcessEnv): Pick<FillLoginDeps, "engine" | "insertText" | "press" | "click">;
   remember: FillLoginDeps["remember"];
   stepContext(bot: BotRecord, turn: Turn): StepContext;
-  /** Absent where no mailbox can be read for a sign-in. */
-  mailCodes?: Pick<LoginMailCodes, "find" | "offerConnect">;
   /** False once the turn that asked has ended. */
   turnActive?(turn: Turn): boolean;
 }
 
-const onlyInBrowser = () => `Saved logins are filled only in your own browser, the one your browser tools drive, where ${productName()} checks the page's site before it types a password`;
+const onlyInBrowser = () => "Saved logins are filled only in your own browser, the one your browser tools drive, where OpenMausBot checks the page's site before it types a password";
 
 export function createFillLoginTurn(deps: FillLoginTurnDeps) {
   // Security: on a screen the server cannot prove which site a focused box belongs to, so a secret is never typed there.
@@ -63,13 +59,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
       return { ok: false, text: `${onlyInBrowser()}${notHere}, and this run cannot move to your browser. ${signIn} For runs like this to sign in by themselves, the person can choose Browser under where this bot works.` };
     }
     const chrome = deps.myChrome(current) ? ", which is the person's own Chrome (My Chrome), signed in as them" : "";
-    return { ok: false, text: `${onlyInBrowser()}${notHere}. ${productName()} is moving this conversation to your own browser${chrome}. End this turn now without using the screen tools: the request continues there with your browser tools. Open the site's sign-in page in that browser, then call fill_login.` };
-  }
-
-  async function connectMailbox(bot: BotRecord, turn: Turn, outcome: FillLoginOutcome): Promise<Answer> {
-    const offer = await deps.mailCodes!.offerConnect(bot, turn).catch(() => ({ shown: false } as { shown: boolean; line?: string }));
-    if (offer.shown) return { ok: outcome.ok, text: `${outcome.text} ${productName()} showed the person a secure Connect card for Gmail. End this turn now: you continue automatically once it is connected, then call fill_login again.` };
-    return { ok: outcome.ok, text: `${outcome.text} ${offer.line ?? CODE_FROM_INBOX}` };
+    return { ok: false, text: `${onlyInBrowser()}${notHere}. OpenMausBot is moving this conversation to your own browser${chrome}. End this turn now without using the screen tools: the request continues there with your browser tools. Open the site's sign-in page in that browser, then call fill_login.` };
   }
 
   async function fillLoginForTurn(bot: BotRecord, capability: Turn, rawUsername: unknown, rawSubmit: unknown, rawEmail?: unknown): Promise<Answer> {
@@ -100,10 +90,8 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
         ...deps.loginInput(session, spec, env),
         remember: deps.remember,
         turnActive: () => deps.turnActive?.(capability) !== false,
-        ...(deps.mailCodes ? { emailCode: (ask) => deps.mailCodes!.find(current, capability, ask, () => deps.turnActive?.(capability) !== false) } : {}),
       }), deps.stepContext(current, capability));
       if (outcome.ok && outcome.loginId) deps.logins.markUsed(outcome.loginId);
-      if (outcome.wantsMailbox && deps.mailCodes) return await connectMailbox(current, capability, outcome);
       return { ok: outcome.ok, text: outcome.text };
     } catch (error) {
       if (error instanceof Error && error.message === BROWSER_CONTROL_REFUSAL) {

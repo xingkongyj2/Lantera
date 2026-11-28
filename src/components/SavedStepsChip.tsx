@@ -2,13 +2,12 @@ import { useRef, useState } from "react";
 import { Repeat } from "lucide-react";
 
 import { t } from "@/lib/i18n";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { api, type Message } from "@/state/store";
 
 export function SavedStepsChip({ botId, message }: { botId: string; message: Message }) {
   const [status, setStatus] = useState<"idle" | "forgotten" | "failed">("idle");
   const inFlight = useRef(false);
-  const canForget = useOwnerOrAdmin() === true;
+  const canForget = true;
   const saved = message.savedSteps;
   if (!saved) return null;
 

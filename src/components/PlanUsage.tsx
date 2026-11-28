@@ -4,8 +4,23 @@ import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { Card, SIMPLE_CARD, SettingsEmptyRow, SettingsGroup, SettingsLook, SettingsRows } from "./SettingsPrimitives";
-import { UsageSummaryCard } from "./CloudUsageMeter";
 import { formatPlanSpend, type PlanSpend } from "@/lib/plan-spend";
+
+function UsageSummaryCard({ kind, title, percent, label, note }: { kind: string; title: string; percent: number; label: string; note: string | null }) {
+  const clamped = Math.round(Math.min(100, Math.max(0, percent)));
+  return (
+    <section data-usage-summary={kind} className={cn(SIMPLE_CARD, "flex flex-col gap-2 px-4 py-3.5")}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[14px] font-medium leading-5 text-ink">{title}</span>
+        <span className="text-[13px] tabular-nums text-ink-secondary">{label}</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-inset" role="meter" aria-label={title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={clamped}>
+        <div className={cn("h-full rounded-full", usageTone(clamped))} style={{ width: `${clamped}%` }} />
+      </div>
+      {note && <div className="text-[12px] leading-4 text-ink-secondary">{note}</div>}
+    </section>
+  );
+}
 
 interface PlanWindow {
   available: boolean;

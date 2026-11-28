@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { LiveCallState, ServerFrame } from "../../shared/wire";
+import type { ServerFrame } from "../../shared/wire";
 import type { Action, AppState, BotAnnouncement, Message } from "./store";
 
 class FixtureEventSource {
@@ -115,14 +115,5 @@ describe("live frames reach the screen once per paint", () => {
     await task();
     flushSync(() => dispatch({ type: "messageAdded", threadId: "thread", message: message("from-action") }));
     expect(ids().slice(start)).toEqual(["from-stream", "from-action"]);
-  });
-
-  it("draws a live call at once, with every frame queued before it", () => {
-    const start = ids().length;
-    const call = { callId: "c1", botId: "bot", threadId: "thread", client: "desktop", voice: "vo", startedAt: 1, status: "live" } as LiveCallState;
-    stream().send(frame("before-call"), `run:${++cursor}`);
-    stream().send({ kind: "live.call", botId: "bot", threadId: "thread", call }, `run:${++cursor}`);
-    expect(seen.liveCall).toEqual(call);
-    expect(ids().slice(start)).toEqual(["before-call"]);
   });
 });

@@ -12,7 +12,8 @@ import { lstatSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import type { AttachmentReferences } from "../attachment-references.ts";
-import { baseBotId, isLayerId } from "../audience.ts";
+const isLayerId = (_id: string): boolean => false;
+const baseBotId = (id: string): string => id;
 
 /** A file in attachments/, by its URL or by its path (as JSON escapes it) a sent document's tag carries. */
 const ATTACHMENT = /attachments(?:\/|\\)+([A-Za-z0-9][\w.-]{0,200})/g;

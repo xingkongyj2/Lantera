@@ -74,6 +74,12 @@ describe("skin overlay chrome", () => {
     expect(isKnownSkin("diwali")).toBe(true);
   });
 
+  it("paints SheetMate's warm off-white page behind the caption buttons", () => {
+    expect(skinChrome("sheetmate")).toEqual({ color: "#fdfdfc", symbolColor: "#5c5853" });
+    expect(isKnownSkin("sheetmate")).toBe(true);
+    expect(skinIsLight("sheetmate")).toBe(true);
+  });
+
   it("paints Aurora's near-black ground behind the caption buttons", () => {
     expect(skinChrome("aurora")).toEqual({ color: "#0b0c0b", symbolColor: "#b4bab4" });
     expect(skinIsLight("aurora")).toBe(false);

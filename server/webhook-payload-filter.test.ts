@@ -104,10 +104,9 @@ describe("webhook_payload_filter in the trigger tool", () => {
   });
 
   it("reads a null filter on another kind's update as nothing to change", () => {
-    const update = (kind: "schedule" | "app") => parseTriggerRequest({ fromBotId: "b", fromThreadId: "t", action: "update", triggerId: "r-1", changes: { name: "N", payloadFilter: null } }, () => kind);
-    expect(update("schedule")).toMatchObject({ ok: true, proposal: { changes: { name: "N" } } });
-    expect(update("app")).toMatchObject({ ok: true, operation: { changes: { name: "N" } } });
-    expect(JSON.stringify([update("schedule"), update("app")])).not.toContain("payloadFilter");
+    const update = () => parseTriggerRequest({ fromBotId: "b", fromThreadId: "t", action: "update", triggerId: "r-1", changes: { name: "N", payloadFilter: null } }, () => "schedule");
+    expect(update()).toMatchObject({ ok: true, proposal: { changes: { name: "N" } } });
+    expect(JSON.stringify(update())).not.toContain("payloadFilter");
   });
 
   it("refuses it on other kinds and refuses a malformed filter before anything is sent", async () => {

@@ -1,7 +1,7 @@
 // What a routine's run is told about the items its checks found, and how a watch run's answer is read back. Mail and
 // invite text reach the model only inside records blocks; the answer is one small JSON object the server parses, and an
 // answer it cannot parse is a failure, never posted.
-import type { CalendarEvent, EmailHeader } from "../connected-reads.ts";
+import type { CalendarEvent, EmailHeader } from "./check-types.ts";
 import type { RoutineRun } from "../routines.ts";
 import { clean, recordsBlock } from "../records-block.ts";
 import { PICKS_PER_TRIAGE } from "./check-plan.ts";

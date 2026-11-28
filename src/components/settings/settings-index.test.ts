@@ -10,33 +10,29 @@ import {
 beforeEach(() => setLocale("en"));
 
 const ids = (ctx: SettingsContext) => visiblePages(ctx).map((page) => page.id);
-const PLACE_PAGES = ["overview", "devices", "ai", "bots", "desktops", "vault", "usage", "transfer", "data"];
+const PLACE_PAGES = ["overview", "devices", "ai", "mcp", "bots", "desktops", "vault", "usage", "transfer", "data"];
 const find = (query: string, ctx: SettingsContext = fullContext()) => searchSettings(query, ctx, (entry) => t(entry.labelKey), (page) => t(page.labelKey));
 const first = (query: string, ctx?: SettingsContext) => find(query, ctx)[0]?.entry;
 
 const PEOPLE = {
   "local only": fullContext(),
-  "This computer, with My Cloud": fullContext({ places: true }),
-  "My Cloud's page in the desktop window": fullContext({ here: false, cloud: true, places: true }),
-  "My Cloud in a browser (owner)": fullContext({ desktop: false, here: false, cloud: true, environments: false }),
-  "a team member": fullContext({ desktop: false, here: false, cloud: true, team: true, admin: false, plan: false, environments: false }),
-  "a team admin": fullContext({ desktop: false, here: false, cloud: true, team: true, admin: true, plan: false, environments: false }),
+  "This computer, with places": fullContext({ places: true }),
+  "remote server in the desktop window": fullContext({ here: false, places: true }),
+  "remote server in a browser": fullContext({ desktop: false, here: false, environments: false }),
 };
 
 describe("the pages", () => {
-  it("lists the place's pages, then Your account, then This app, in one fixed order", () => {
-    expect(ids(fullContext())).toEqual([...PLACE_PAGES, "features", "account", "plan", "app", "general", "appearance"]);
+  it("lists the place's pages, then This app, in one fixed order", () => {
+    expect(ids(fullContext())).toEqual([...PLACE_PAGES, "features", "app", "general", "appearance"]);
   });
 
-  it.each(Object.entries(PEOPLE))("keeps the same place pages, in the same order, for %s", (who, ctx) => {
-    // A team's member is offered none of the installation's admin pages (AI, Desktops, Spending, Import & export, Data).
-    const expected = who === "a team member" ? PLACE_PAGES.filter((id) => !["ai", "desktops", "usage", "transfer", "data"].includes(id)) : PLACE_PAGES;
-    expect(ids(ctx).filter((id) => PLACE_PAGES.includes(id))).toEqual(expected);
+  it.each(Object.entries(PEOPLE))("keeps the same place pages, in the same order, for %s", (_who, ctx) => {
+    expect(ids(ctx).filter((id) => PLACE_PAGES.includes(id))).toEqual(PLACE_PAGES);
   });
 
-  it.each(["local only", "This computer, with My Cloud", "My Cloud's page in the desktop window", "My Cloud in a browser (owner)"] as const)(
-    "shows Simple's eleven entries for %s", (who) => {
-      expect(ids({ ...PEOPLE[who], advanced: false })).toEqual(["overview", "devices", "ai", "vault", "usage", "transfer", "features", "account", "plan", "app", "appearance"]);
+  it.each(["local only", "This computer, with places", "remote server in the desktop window", "remote server in a browser"] as const)(
+    "shows Simple's entries for %s", (who) => {
+      expect(ids({ ...PEOPLE[who], advanced: false })).toEqual(["overview", "devices", "ai", "mcp", "vault", "usage", "transfer", "features", "app", "appearance"]);
     });
 
   it("is shorter in Simple: the four Advanced pages come back in Advanced, in place", () => {
@@ -86,8 +82,8 @@ describe("the pages", () => {
       }
       expect(find("tailscale", fullContext({ advanced }))[0]?.entry.id).toBe("other-computers");
     }
-    const cloud = find("other computers", fullContext({ desktop: false, here: false, cloud: true, environments: false }));
-    expect(cloud.filter((found) => found.entry.id === "other-computers")).toEqual([]);
+    const remote = find("other computers", fullContext({ desktop: false, here: false, environments: false }));
+    expect(remote.filter((found) => found.entry.id === "other-computers")).toEqual([]);
   });
 
   it("names Devices the same on every place, phones included: there is no Phone & devices or This server page", () => {
@@ -99,24 +95,8 @@ describe("the pages", () => {
     expect(JSON.stringify(SETTINGS_PAGES)).not.toContain("thisServer");
   });
 
-  it("shows People to admins of a team or a self-hosted server only, and Plan & billing where the plan can be read", () => {
-    expect(ids(PEOPLE["a team admin"])).toContain("people");
-    expect(ids(PEOPLE["a team member"])).not.toContain("people");
-    expect(ids(fullContext({ desktop: false, here: false, admin: true }))).toContain("people");
-    expect(ids(PEOPLE["My Cloud's page in the desktop window"])).not.toContain("people");
-    expect(ids(PEOPLE["a team member"])).not.toContain("plan");
-    expect(ids(fullContext({ plan: false }))).not.toContain("plan");
-  });
-
-  it("offers a team's member none of the installation's admin pages, and a team's admin all of them", () => {
-    for (const page of ["ai", "desktops", "usage", "transfer", "data"] as const) {
-      expect(ids(PEOPLE["a team member"])).not.toContain(page);
-      expect(ids(PEOPLE["a team admin"])).toContain(page);
-    }
-  });
-
-  it("drops the place's pages and Plan & billing for a paired client, which keeps This app", () => {
-    expect(ids(fullContext({ client: true }))).toEqual(["overview", "account", "app", "general", "appearance"]);
+  it("drops the place's pages for a paired client, which keeps This app", () => {
+    expect(ids(fullContext({ client: true }))).toEqual(["overview", "app", "general", "appearance"]);
   });
 });
 
@@ -135,16 +115,12 @@ describe("old links", () => {
     expect(where("phone")).toEqual({ page: "devices", anchor: "phones" });
     expect(where("companion")).toEqual({ page: "devices", anchor: "phones" });
     expect(where("remote")).toEqual({ page: "devices", anchor: "reach" });
-    expect(resolveSettingsTarget("remote", fullContext({ here: false, cloud: true }))).toEqual({ page: "devices", anchor: "phones" });
     expect(resolveSettingsTarget("remote", fullContext({ client: true }))).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("engines")).toEqual({ page: "ai", anchor: "providers" });
     expect(where("connections")).toEqual({ page: "ai", anchor: "ai-keys" });
     expect(where("imageGeneration")).toEqual({ page: "ai", anchor: "images" });
     expect(where("computer")).toEqual({ page: "desktops" });
     expect(where("logins")).toEqual({ page: "vault" });
-    expect(where("cloudAccount")).toEqual({ page: "plan", anchor: "plan" });
-    expect(resolveSettingsTarget("cloudAccount", fullContext({ plan: false }))).toEqual({ page: "account" });
-    expect(where("organization")).toEqual({ page: "account", anchor: "organization" });
     expect(where("desktopWorkspaces")).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("backups")).toEqual({ page: "transfer", anchor: "take-out" });
     expect(where("import")).toEqual({ page: "transfer", anchor: "bring-in" });
@@ -153,13 +129,7 @@ describe("old links", () => {
     expect(where("experimental")).toEqual({ page: "bots", anchor: "early" });
     expect(where("skills")).toEqual({ page: "bots" });
     expect(resolveSettingsTarget("skills", fullContext({ skills: true }))).toEqual({ page: "bots", anchor: "skills" });
-    expect(where("updates")).toEqual({ page: "app", anchor: "updates" });
-    expect(resolveSettingsTarget("updates", PEOPLE["My Cloud in a browser (owner)"])).toEqual({ page: "overview" });
     expect(where("usage")).toEqual({ page: "usage" });
-  });
-
-  it("opens Overview, saying so, when the page can't exist on this place", () => {
-    expect(resolveSettingsTarget("botAccess", PEOPLE["a team member"])).toEqual({ page: "overview", missing: "people" });
   });
 });
 
@@ -176,10 +146,7 @@ describe("search", () => {
   it.each(["notifications", "sounds"])("puts General › Notifications first for “%s”", (query) => expect(first(query)?.anchor).toBe("notifications"));
   it.each(["password", "login"])("puts Vault first for “%s”", (query) => expect(first(query)?.page).toBe("vault"));
   it.each(["dark mode", "night mode"])("puts Light or dark first for “%s”", (query) => expect(first(query)?.id).toBe("light-dark"));
-  it.each(["sign in", "log in", "log out"])("puts Your account first for “%s”", (query) => expect(first(query)?.page).toBe("account"));
   it.each(["wallpaper", "background"])("puts Sidebar picture first for “%s”", (query) => expect(first(query)?.id).toBe("sidebar-picture"));
-  it.each(["cancel", "billing", "invoice", "subscription", "refund"])("puts Plan & billing first for “%s”", (query) => expect(first(query)?.page).toBe("plan"));
-  it.each(["voice", "microphone", "dictation"])("puts the Talk shortcut first for “%s” on the desktop", (query) => expect(first(query)?.id).toBe("talk"));
   it("puts All bots on You and your bots", () => expect(first("all bots")?.page).toBe("bots"));
   it.each(["kimi", "hidden providers", "unhide"])("puts AI › Providers first for “%s”", (query) => expect(first(query)?.id).toBe("providers"));
   it("finds AI › Providers for “cursor” beside importing from Cursor", () => expect(find("cursor").map((hit) => hit.entry.id)).toEqual(expect.arrayContaining(["providers", "ai-apps"])));
@@ -198,8 +165,8 @@ describe("search", () => {
     }
   });
 
-  it("finds Activity in Data where it exists: a browser, for an admin", () => {
-    expect(first("activity", PEOPLE["a team admin"])?.anchor).toBe("activity");
+  it("finds Activity in Data where it exists: a browser", () => {
+    expect(first("activity", PEOPLE["remote server in a browser"])?.anchor).toBe("activity");
     expect(find("activity", fullContext()).some((hit) => hit.entry.anchor === "activity")).toBe(false);
   });
 
@@ -222,13 +189,6 @@ describe("search", () => {
       expect(found("backup")).toEqual(expect.arrayContaining(["backup-export", "backup-import"]));
       expect(first("restore", owner)?.id).toBe("backup-import");
     });
-
-    it("offers a team's member none of it, and a team's admin all of it", () => {
-      for (const query of ["grok", "import", "export", "backup", "restore", "bring"]) {
-        expect(find(query, { ...PEOPLE["a team member"], advanced }).filter((hit) => hit.entry.page === "transfer"), query).toEqual([]);
-        expect(find(query, { ...PEOPLE["a team admin"], advanced })[0]?.entry.page, query).toBe("transfer");
-      }
-    });
   });
 
   it("lists no import, export or backup row under Data", () => {
@@ -240,17 +200,14 @@ describe("search", () => {
     expect(find("parallel threads", fullContext({ advanced: false }))[0]?.advanced).toBe(true);
   });
 
-  it("lists This computer's rows under On your other places on My Cloud's rail, and never with one place", () => {
-    const wifi = find("wifi", PEOPLE["My Cloud's page in the desktop window"]);
+  it("lists This computer's rows under On your other places on a remote server's rail, and never in a browser", () => {
+    const wifi = find("wifi", PEOPLE["remote server in the desktop window"]);
     expect(wifi.find((hit) => hit.entry.id === "wifi")?.elsewhere).toBe(true);
-    // My Cloud has no Same Wi-Fi of its own, so its own Devices page isn't offered for it.
-    expect(wifi.some((hit) => hit.entry.id === "page:devices")).toBe(false);
-    expect(find("wifi", PEOPLE["My Cloud in a browser (owner)"]).some((hit) => hit.entry.id === "wifi")).toBe(false);
+    expect(find("wifi", PEOPLE["remote server in a browser"]).some((hit) => hit.entry.id === "wifi")).toBe(false);
   });
 
-  it("finds nothing for nonsense, and never a row whose page can't show here", () => {
+  it("finds nothing for nonsense", () => {
     expect(find("zzqx")).toEqual([]);
-    for (const hit of find("people", PEOPLE["a team member"])) expect(hit.entry.page).not.toBe("people");
   });
 
   it("has a label in English for every row, and every row's page is a real page", () => {

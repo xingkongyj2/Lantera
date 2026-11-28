@@ -6,16 +6,15 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, relative } from "node:path";
 
-import type { Audience } from "../audience.ts";
 import type { ProviderInstance } from "../contracts.ts";
-import { audienceHome, audienceHomeKey, audienceHomes, homedSpawn, type HomedSpawn } from "./layout.ts";
+import { audienceHome, audienceHomeKey, audienceHomes, homedSpawn, type EngineHomeAudience, type HomedSpawn } from "./layout.ts";
 import { migrateEngineHomes, type MigrationResult, type MigrationThread } from "./migrate.ts";
 import { syncSignIns } from "./sign-ins.ts";
 
 export interface EngineHomesSetup {
   dataDir: string;
   serverHome?: string;
-  audienceOf(threadId: string): Audience;
+  audienceOf(threadId: string): EngineHomeAudience;
   /** Every conversation the server resumes, for the first start's move. */
   threads(): Iterable<MigrationThread>;
   env?: Record<string, string | undefined>;

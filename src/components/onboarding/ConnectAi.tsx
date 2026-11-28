@@ -3,16 +3,12 @@ import { Check, ChevronDown, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { EngineSetup } from "@/components/EngineSetup";
 import { engineReady } from "@/components/EngineLibrary";
 import { InstanceProviderMark } from "@/components/ProviderIcons";
-import { ModelgoOption } from "@/components/ModelgoOffer";
 import { cn } from "@/lib/cn";
-import { useConnectAiPlace, useConnectAiSteps, useDialogOpened } from "@/lib/connect-ai-events";
 import { t } from "@/lib/i18n";
 import { engineDisplayName } from "@/lib/engine-name";
-import { modelgoOfferable } from "@/lib/modelgo-offer";
-import { aiChoices, aiWorks, firstAis, organisationSignIn, signInFollows } from "@/lib/onboarding";
+import { aiChoices, aiWorks, firstAis, signInFollows } from "@/lib/onboarding";
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { freeFallback } from "../../../shared/ai-ranking";
-import { OrganisationRow } from "./beats/OrganisationRow";
 import type { WelcomeAiNow } from "./welcome-ai";
 
 /** A local-model setup and a step finished in Terminal keep their own words; every other sign-in says the same plain line
@@ -48,14 +44,12 @@ function OtherWay({ instance, open, onToggle }: { instance: InstanceInfo; open: 
  * and OpenCode's own setups first (else the recommended one's), then the organization and every other AI. One that
  * didn't answer says why, with Check again; OpenCode's free model is only a backup until the person picks it
  * (`onChoose`). */
-export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boolean; tested: WelcomeAiNow | null; onChoose?: (instanceId: string) => void }) {
+export function ConnectAi({ tested, onChoose }: { hosted?: boolean; tested: WelcomeAiNow | null; onChoose?: (instanceId: string) => void }) {
   const { state, dispatch } = useStore();
-  const organisation = organisationSignIn(window.ogb, { hosted });
   const [failed, setFailed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const latestRequest = useRef(0);
-  const step = useConnectAiSteps(useConnectAiPlace());
 
   const refresh = useCallback(async (fresh = true) => {
     const request = ++latestRequest.current;
@@ -85,12 +79,7 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
   const first = firstAis(state.instances, engineReady).map(({ instance }) => instance).filter((instance) => offered.includes(instance));
   const { recommended } = aiChoices(offered);
   const leading = first.length ? first : recommended ? [recommended] : [];
-  const others = offered.filter((instance) => !leading.includes(instance));
-  const modelgoReady = state.instances.some((instance) => instance.driverKind === "modelgo" && engineReady(instance));
-  // Hosted: the organization provides the AI and refuses a key of the person's own.
-  const showModelgo = !hosted && !modelgoReady && modelgoOfferable(state.config?.managedPolicy);
-  const modelgo = others.find((instance) => instance.driverKind === "modelgo");
-  const otherRows = others.filter((instance) => !(showModelgo && instance === modelgo));
+  const otherRows = offered.filter((instance) => !leading.includes(instance));
 
   return (
     <div className="flex w-full flex-col">
@@ -131,7 +120,7 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
             <div className="flex w-full flex-col gap-3">
               {leading.map((instance) => (
                 <div key={instance.instanceId} data-ai-recommended={instance.instanceId} className="animate-rise w-full rounded-2xl bg-card p-4 text-left"
-                  onClickCapture={() => { step("chosen", { driverKind: instance.driverKind }); onChoose?.(instance.instanceId); }}>
+                  onClickCapture={() => { onChoose?.(instance.instanceId); }}>
                   <EngineSetup instance={instance} {...setupFor(instance)} className="border-0 bg-transparent p-0" />
                 </div>
               ))}
@@ -143,25 +132,11 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
       )}
       {failed && <p role="alert" className="mt-2 text-[13px] text-danger">{t("onboarding.engines.error")}</p>}
 
-      {(organisation || otherRows.length > 0 || showModelgo) && (
+      {otherRows.length > 0 && (
         <div className="mt-3 w-full divide-y divide-hairline/40 overflow-hidden rounded-2xl bg-card text-left">
-          {organisation && (
-            <OrganisationRow
-              bridge={organisation}
-              onOpenSettings={() => dispatch({ type: "toggleAppSettings", open: true, section: "organization" })}
-              onConnected={() => void refresh()}
-            />
-          )}
-          {showModelgo && <ModelgoOption open={open === "modelgo"} onToggle={() => {
-            if (open !== "modelgo") step("chosen", { driverKind: "modelgo" });
-            setOpen(open === "modelgo" ? null : "modelgo");
-          }}>
-            {modelgo && <EngineSetup instance={modelgo} {...setupFor(modelgo)} className="mx-4 mb-3.5 border-0 bg-inset" />}
-          </ModelgoOption>}
           {otherRows.map((instance) => (
             <OtherWay key={instance.instanceId} instance={instance} open={open === instance.instanceId}
               onToggle={() => {
-                if (open !== instance.instanceId) step("chosen", { driverKind: instance.driverKind });
                 setOpen(open === instance.instanceId ? null : instance.instanceId);
               }} />
           ))}
@@ -184,7 +159,6 @@ export function ConnectAi({ hosted = false, tested, onChoose }: { hosted?: boole
 export function ConnectAiDialog({ hosted = false, tested, onChoose, onClose }: {
   hosted?: boolean; tested: WelcomeAiNow | null; onChoose?: (instanceId: string) => void; onClose: () => void;
 }) {
-  useDialogOpened(useConnectAiPlace());
   return (
     <div
       className="ui-scrim fixed inset-0 z-[60] flex items-center justify-center p-4"

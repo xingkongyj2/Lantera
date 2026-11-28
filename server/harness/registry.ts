@@ -18,8 +18,12 @@ import { withTurnScope } from "../crash-guard.ts";
 import { withWslNotice } from "./wsl-launch.ts";
 import { modelManifest, startModelManifestRefresh } from "../model-manifest/manifest.ts";
 import { machinePressure } from "../machine-pressure.ts";
-import { signInMethodOf } from "../sign-in-trace.ts";
 export { engineMemory } from "../engine-memory.ts";
+
+function signInMethodOf(inst: { authenticationMethod?: string; getAuthentication?: unknown; completeAuthentication?: unknown }): "paste-code" | "device-code" | "callback-url" | "browser-pkce" | "browser" {
+  if (inst.authenticationMethod === "browser-pkce" || inst.authenticationMethod === "browser" || inst.authenticationMethod === "callback-url") return inst.authenticationMethod;
+  return inst.getAuthentication && inst.completeAuthentication ? "paste-code" : inst.getAuthentication ? "device-code" : "callback-url";
+}
 import { clientInstall } from "../contracts.ts";
 import type {
   AnyProviderDriver,

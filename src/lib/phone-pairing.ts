@@ -1,9 +1,5 @@
-import type { CloudAccountState } from "../../electron/cloud-account.mjs";
-import { teamPlan } from "../../electron/cloud-team-plan.mjs";
 import type { LocaleKey } from "@/locales";
-import { cloudPlanView } from "./cloud-plan";
 import type { Action } from "@/state/store";
-import { readMembership } from "./membership";
 import { isOwnerOrAdmin, readSessionState, type SessionState } from "./session";
 import { scrollWithin } from "./scroll-within";
 import { serverFetch } from "./relay-server";
@@ -17,13 +13,12 @@ export const phonePairingSettingsAction = (): Extract<Action, { type: "toggleApp
   phonePairing: true,
 });
 
-export function currentPhonePairingTarget(cloudHome: boolean): PhonePairingTarget {
+export function currentPhonePairingTarget(_cloudHome = false): PhonePairingTarget {
   const ogb = typeof window === "undefined" ? undefined : (window.ogb as { companion?: unknown; remoteClient?: { active?: boolean } } | undefined);
-  return phonePairingTarget({ companion: Boolean(ogb?.companion), remoteClient: ogb?.remoteClient?.active === true, cloudHome });
+  return phonePairingTarget({ companion: Boolean(ogb?.companion), remoteClient: ogb?.remoteClient?.active === true, cloudHome: false });
 }
 
-export function phonePairingTarget(input: { companion: boolean; remoteClient: boolean; cloudHome: boolean }): PhonePairingTarget {
-  if (input.cloudHome) return "cloud";
+export function phonePairingTarget(input: { companion: boolean; remoteClient: boolean; cloudHome?: boolean }): PhonePairingTarget {
   return input.companion && !input.remoteClient ? "computer" : "server";
 }
 
@@ -35,7 +30,6 @@ export interface PhonePairingAccess {
 export interface ConnectPhoneEntry {
   target: PhonePairingTarget;
   subtitleKey: LocaleKey;
-  /** A Team Cloud's name: everyone in the team opens it on their own phone. */
   team?: string;
 }
 
@@ -46,17 +40,14 @@ const SUBTITLE: Record<PhonePairingTarget, LocaleKey> = {
 };
 
 export function connectPhoneEntry(target: PhonePairingTarget, access: PhonePairingAccess | null): ConnectPhoneEntry | null {
-  const team = access?.session?.kind === "session" ? access.session.team?.name : undefined;
-  if (team) return { target, subtitleKey: "sidebar.menu.connectPhone.team", team };
   if (target !== "computer" && !(access && access.pairingCodes && isOwnerOrAdmin(access.session))) return null;
   return { target, subtitleKey: SUBTITLE[target] };
 }
 
 export type CloudPhoneDestination = "ready" | "not-ready" | null;
 
-export function cloudPhoneDestination(account: CloudAccountState | null | undefined): CloudPhoneDestination {
-  if (cloudPlanView(account).kind !== "paid" || teamPlan(account)) return null;
-  return account?.status === "connected" && account.machine?.status === "ready" ? "ready" : "not-ready";
+export function cloudPhoneDestination(_account?: unknown): CloudPhoneDestination {
+  return null;
 }
 
 export interface PhoneDestination extends ConnectPhoneEntry {
@@ -64,12 +55,9 @@ export interface PhoneDestination extends ConnectPhoneEntry {
   noteKey?: LocaleKey;
 }
 
-export function phoneDestinations(entry: ConnectPhoneEntry | null, cloud: CloudPhoneDestination): PhoneDestination[] {
+export function phoneDestinations(entry: ConnectPhoneEntry | null, _cloud?: CloudPhoneDestination): PhoneDestination[] {
   if (!entry) return [];
-  const here: PhoneDestination = { ...entry, id: "here" };
-  if (entry.target !== "computer" || !cloud) return [here];
-  if (cloud === "not-ready") return [{ ...here, noteKey: "sidebar.menu.connectPhone.cloudNotReady" }];
-  return [{ id: "cloud", target: "cloud", subtitleKey: "sidebar.menu.connectPhone.cloudAlwaysOn" }, here];
+  return [{ ...entry, id: "here" }];
 }
 
 let pending: Promise<PhonePairingAccess> | null = null;
@@ -77,10 +65,7 @@ let pending: Promise<PhonePairingAccess> | null = null;
 export function loadPhonePairingAccess(fetchImpl: typeof serverFetch = serverFetch): Promise<PhonePairingAccess> {
   pending ??= readSessionState(fetchImpl).then(async (session): Promise<PhonePairingAccess> => {
     if (!isOwnerOrAdmin(session)) return { session, pairingCodes: false };
-    const config: unknown = await fetchImpl("/api/config", { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : null))
-      .catch(() => null);
-    return { session, pairingCodes: readMembership(config).pairingCodes };
+    return { session, pairingCodes: true };
   });
   return pending;
 }

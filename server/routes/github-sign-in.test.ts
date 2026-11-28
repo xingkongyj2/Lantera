@@ -2,10 +2,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
 import { GithubSignInError, type GithubSignIn } from "../github/sign-in.ts";
-import { personKey } from "../person-key.ts";
 import { requiredScope, type RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../sessions.ts";
-import { createGithubSignInRoutes, githubAudience } from "./github-sign-in.ts";
+import { createGithubSignInRoutes } from "./github-sign-in.ts";
 import { PASS } from "./table.ts";
 
 const PASTED = ["github", "pat", "11FIXTURE0", "y".repeat(40)].join("_");
@@ -17,7 +16,6 @@ const BOT_SHELL: RequestAuth = { kind: "loopback", scopes: ["admin"], trust: "se
 const ADMIN_DEVICE = session({}, ["admin"]);
 const PHONE = session({}, ["client"]);
 const ADA = session({ email: "ada@example.com", teamRole: "member", membershipAuthority: "team" }, ["client"]);
-const TEAM_ADMIN = session({ email: "bo@example.com", teamRole: "admin", membershipAuthority: "team" }, ["admin", "client"]);
 
 function fakeSignIn() {
   const seen: Array<{ action: string; audience: string; token?: string }> = [];
@@ -60,20 +58,6 @@ describe("GitHub sign-in routes", () => {
       expect(answer?.status).toBe(403);
       expect(seen).toEqual([]);
     }
-  });
-
-  it("on a Team Cloud: each member reaches only their own, and the loopback or a session without membership none", async () => {
-    const ada = await call(true, ADA, "GET", "/api/github/sign-in?check=1");
-    expect(ada.answer?.status).toBe(200);
-    expect(ada.seen).toEqual([{ action: "status", audience: personKey({ id: "", email: "ada@example.com" }) }]);
-    const bo = await call(true, TEAM_ADMIN, "POST", "/api/github/sign-in/cancel");
-    expect(bo.seen).toEqual([{ action: "cancel", audience: personKey({ id: "", email: "bo@example.com" }) }]);
-    for (const auth of [OWNER_WINDOW, BOT_SHELL, ADMIN_DEVICE, PHONE]) {
-      const { answer, seen } = await call(true, auth, "POST", "/api/github/sign-in/start");
-      expect(answer?.status).toBe(403);
-      expect(seen).toEqual([]);
-    }
-    expect(githubAudience(ADA, true)).not.toBe(githubAudience(TEAM_ADMIN, true));
   });
 
   it("is reachable by a client session only so a Team Cloud member can use it, and only these paths", () => {

@@ -1,16 +1,12 @@
-import { isLinkedId } from "../bot-link/protocol.ts";
 import type { HandoffView, RoomAddress } from "../coordinator.ts";
 import { peerAllowed, reachRefusal, type LookedAfterBy } from "../peer-roster.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
-import type { PersonalReach } from "./personal-reach.ts";
 
 export interface RoomAccessDeps {
   store: Store;
   /** The person a conversation is private to on a Team Cloud; null elsewhere. */
   privateTo?(threadId: string): string | null;
   lookedAfterBy?: LookedAfterBy;
-  /** A person's own MausBot reaching the bots they may chat with (personal-reach.ts). */
-  personalReach?(): Pick<PersonalReach, "carries" | "refusal">;
 }
 
 /** Security: what is said in a Team Cloud member's private chat never reaches a room. */
@@ -28,12 +24,10 @@ export type RoomTalksVerdict =
 const NOT_A_MEMBER = "The addressed agent isn't a member of this room; work sent to it again goes to it directly, in a thread of its own";
 const LEFT_THE_ROOM = "The addressed agent is no longer a member of this room, so its room job stopped; work sent to it again goes to it directly, in a thread of its own";
 
-export function createRoomAccess({ store, privateTo = () => null, lookedAfterBy, personalReach }: RoomAccessDeps) {
-  function reachProblem(from: BotRecord, bot: BotRecord, parent: Pick<HandoffView, "threadId">, node: Pick<HandoffView, "threadId"> & Partial<Pick<HandoffView, "id" | "origin">>): string | undefined {
+export function createRoomAccess({ store, privateTo = () => null, lookedAfterBy }: RoomAccessDeps) {
+  function reachProblem(from: BotRecord, bot: BotRecord, _parent: Pick<HandoffView, "threadId">, _node: Pick<HandoffView, "threadId"> & Partial<Pick<HandoffView, "id" | "origin">>): string | undefined {
     if (peerAllowed(from, bot)) return undefined;
-    const personal = personalReach?.();
-    if (personal?.carries(from, bot, parent.threadId, node)) return undefined;
-    return personal?.refusal(from, bot, parent.threadId) ?? reachRefusal(from, bot, lookedAfterBy)!;
+    return reachRefusal(from, bot, lookedAfterBy)!;
   }
   function roomRootProblem(node: Pick<HandoffView, "groupId" | "threadId" | "botId">): string | undefined {
     const group = node.groupId ? store.group(node.groupId) : undefined;
@@ -44,8 +38,6 @@ export function createRoomAccess({ store, privateTo = () => null, lookedAfterBy,
     return undefined;
   }
   function roomHandoffProblem(node: Pick<HandoffView, "groupId" | "threadId" | "botId"> & Partial<Pick<HandoffView, "kind" | "id" | "origin">>, parent?: Pick<HandoffView, "groupId" | "threadId" | "botId">): string | undefined {
-    // A bot of the person's other place is no record here: whether it can be reached is the link's to say.
-    if (isLinkedId(node.botId)) return undefined;
     const group = node.groupId ? store.group(node.groupId) : undefined;
     const bot = store.bot(node.botId);
     if (!bot || bot.hidden) return "The addressed agent no longer exists";
@@ -58,8 +50,7 @@ export function createRoomAccess({ store, privateTo = () => null, lookedAfterBy,
     const laneThread = laneRoomThread(node);
     const laneRoom = laneThread ? store.groupByThread(laneThread) : undefined;
     if (laneRoom && !laneRoom.dm && !laneRoom.memberIds.includes(bot.id)) return LEFT_THE_ROOM;
-    // Work the person's other place handed over the link has no sender here to check: the link itself admits it.
-    if (parent && !isLinkedId(parent.botId)) {
+    if (parent) {
       const from = store.bot(parent.botId);
       const source = parent.groupId ? store.group(parent.groupId) : undefined;
       if (!from || from.hidden || (parent.groupId ? !source || !source.memberIds.includes(from.id) || !store.groupTaskByThread(source.id, parent.threadId) : !store.taskByThread(from.id, parent.threadId))) return "Source membership or task was removed";

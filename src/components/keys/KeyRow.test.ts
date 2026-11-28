@@ -71,13 +71,6 @@ describe("a saved key", () => {
     expect(html).not.toContain("<input");
   });
 
-  it("reads the keys kept inside other settings back from savedKeys", () => {
-    fixture.config = { savedKeys: { ttsKey: { configured: true, last4: "11aa" }, openaiLiveKey: { configured: true, last4: "22bb" } } };
-    expect(render({ id: "elevenlabs" })).toContain("••••••••11aa");
-    expect(render({ id: "liveKey" })).toContain("••••••••22bb");
-    expect(render({ id: "jev" })).toContain("<input");
-  });
-
   it("marks a key its provider has since rejected as not working, keeping it in view to replace", () => {
     fixture.config = { openai: { configured: true, last4: "a1b2" } };
     fixture.instances = [{ instanceId: "openai", driverKind: "openai-compat", displayName: "OpenAI", access: "api",
@@ -122,31 +115,6 @@ describe("a saved key", () => {
     fixture.config = {};
     fixture.instances = [deepseek("unavailable")];
     expect(render({ id: "deepseek" })).not.toContain("data-key-engine-missing");
-  });
-});
-
-describe("a key that comes with the Cloud plan", () => {
-  it("says it is included and offers the person's own key only on request", () => {
-    fixture.config = { box: { configured: true, included: true } };
-    const html = render({ id: "box" });
-    expect(html).toContain("Included with your Cloud plan");
-    expect(html).toContain("Use your own key");
-    expect(html).not.toContain("<input");
-    expect(html).not.toContain("data-key-remove");
-  });
-});
-
-describe("a row that uses another row's key", () => {
-  it("shows the OpenAI key under its own name in Voice and calls, without a second Remove", () => {
-    fixture.config = { openai: { configured: true, last4: "a1b2" } };
-    const html = render({ id: "openai", row: "liveCalls" });
-    expect(html).toContain('data-key-row="liveCalls"');
-    expect(html).not.toContain("data-api-key-row");
-    expect(html).toContain("OpenAI key");
-    expect(html).toContain("Live calls use the same key as OpenAI&#x27;s models");
-    expect(html).toContain("••••••••a1b2");
-    expect(html).toContain("data-key-replace");
-    expect(html).not.toContain("data-key-remove");
   });
 });
 

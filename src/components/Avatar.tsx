@@ -9,43 +9,22 @@ import {
 } from "react";
 import { cn } from "@/lib/cn";
 import { avatarMarks, type AvatarKind } from "@/lib/avatar-marks";
-import { CHROME_EYES, CHROME_GRADIENT, MAUS_COLORS, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
-import { CursorAvatar, type CursorAvatarHandle } from "./CursorAvatar";
+import { MAUS_COLORS, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
+import type { CursorAvatarHandle } from "./CursorAvatar";
 import { ACTIVE_STATES } from "./mascot-motion";
 import { MOTION_FACE, useBeatState } from "./mascot-beat";
-import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotBodyColorSchema, mascotFaceInk, mascotMaterialSchema, type BotAvatarCrop, type MascotFaceColor, type MascotMaterial } from "../../shared/bot-avatar";
-import { MASCOT_BODIES, botMascotBody } from "../../shared/mascot-bodies";
-import { isCarvedBody, type BotBodyId } from "../../shared/bot-body";
+import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotBodyColorSchema, mascotMaterialSchema, type BotAvatarCrop, type MascotFaceColor, type MascotMaterial } from "../../shared/bot-avatar";
+import { isCarvedBody, isTuanziBody, type BotBodyId } from "../../shared/bot-body";
+import { tuanziVariantFromBodyId } from "../../shared/tuanzi-bodies";
 import { engineBody } from "../../shared/object-bodies";
 import { useFestivalDress, wornBody } from "@/lib/festival-dress";
 import { t } from "@/lib/i18n";
 import { CarvedAvatar, vivid } from "./CarvedAvatar";
 import { ObjectAvatar } from "./ObjectAvatar";
-import { steelBodyImage } from "@/lib/steel-body";
+import { TuanziMascot } from "./tuanzi";
 
 export const EYE_SCALE = 1.12;
 export const MOUTH_WEIGHT = 11;
-
-const POINTER_GAZE = { forward: 1, authored: 0.25 };
-
-function mix(hex: string, toward: string, t: number): string {
-  const a = Number.parseInt(hex.slice(1), 16);
-  const b = Number.parseInt(toward.slice(1), 16);
-  const channel = (shift: number) => {
-    const va = (a >> shift) & 0xff;
-    const vb = (b >> shift) & 0xff;
-    return Math.round(va + (vb - va) * t);
-  };
-  return `#${[channel(16), channel(8), channel(0)]
-    .map((part) => part.toString(16).padStart(2, "0"))
-    .join("")}`;
-}
-
-const gradientFor = (color: MausColor, custom?: string): [string, string, string] => {
-  if (!custom && color === "chrome") return CHROME_GRADIENT;
-  const fill = custom ?? MAUS_COLORS[color] ?? MAUS_COLORS.green;
-  return [mix(fill, "#ffffff", 0.55), fill, mix(fill, "#000000", 0.42)];
-};
 
 /** A bot's own body colour when it picked one, else undefined. */
 const customFill = (value: unknown): string | undefined => mascotBodyColorSchema.safeParse(value).data;
@@ -88,7 +67,7 @@ export type MausAvatarProps = {
   faceColor?: MascotFaceColor | null;
   /** A custom `#rrggbb` body colour; it wins over `color` for the body only. */
   bodyColor?: string | null;
-  /** The finish (matte, metallic or fluffy fur) of a body the engine draws (the shapes and objects); the cursor and festival bodies stay flat. */
+  /** The finish (matte, metallic or fluffy fur) of a body the engine draws (the shapes and objects); the default 小团子 and festival bodies stay flat. */
   material?: MascotMaterial | null;
   /** Whose face this is; a decorative mascot has none. */
   kind?: AvatarKind;
@@ -115,58 +94,45 @@ function MausAvatarComponent(props: MausAvatarProps, ref: React.Ref<MausAvatarHa
       />
     );
   }
-  const definition = engineBody(bodyId);
-  if (definition) {
-    return (
-      <ObjectAvatar
-        definition={definition}
-        fill={customFill(props.bodyColor) ?? vivid(MAUS_COLORS[color] ?? MAUS_COLORS.green)}
-        material={mascotMaterialSchema.safeParse(props.material).data}
-        faceColor={props.faceColor}
-        size={size}
-        state={state}
-        trackPointer={trackPointer}
-        animated={animated}
-        label={label}
-        kind={kind}
-      />
-    );
+  if (!isTuanziBody(bodyId)) {
+    const definition = engineBody(bodyId);
+    if (definition) {
+      return (
+        <ObjectAvatar
+          definition={definition}
+          fill={customFill(props.bodyColor) ?? vivid(MAUS_COLORS[color] ?? MAUS_COLORS.green)}
+          material={mascotMaterialSchema.safeParse(props.material).data}
+          faceColor={props.faceColor}
+          size={size}
+          state={state}
+          trackPointer={trackPointer}
+          animated={animated}
+          label={label}
+          kind={kind}
+        />
+      );
+    }
   }
-  return <GradientAvatar ref={ref} {...props} />;
+  return <TuanziAvatar ref={ref} {...props} />;
 }
 
-function GradientAvatarComponent(
+function TuanziAvatarComponent(
   {
     color,
     state = "idle",
-    expression,
     size = 44,
     label,
     motion = "none",
     motionKey = 0,
-    turn,
-    gaze,
-    spring,
-    eyeScale,
-    showMouth,
-    mouthStroke,
-    forward = true,
-    lookAround,
     trackPointer = true,
     animated,
     bodyId,
-    gradient,
     faceColor,
     bodyColor,
     kind,
   }: MausAvatarProps,
   ref: React.Ref<MausAvatarHandle>,
 ) {
-  const silhouette = MASCOT_BODIES[botMascotBody(bodyId)];
-  const custom = customFill(bodyColor);
-  const chrome = color === "chrome" && !custom;
-  const paint = custom ? gradientFor(color, custom) : gradient ?? gradientFor(color);
-  const faceInk = mascotFaceInk(faceColor);
   const inner = useRef<CursorAvatarHandle>(null);
   useImperativeHandle(ref, () => ({
     blink: () => inner.current?.blink(),
@@ -182,37 +148,32 @@ function GradientAvatarComponent(
     if (beat?.spin) inner.current?.spin(beat.spin);
   }, [motion, motionKey, animated]);
 
+  const variant = tuanziVariantFromBodyId(bodyId);
+  const custom = customFill(bodyColor);
   const live = animated ?? (ACTIVE_STATES.has(state) || motionState !== null);
+
   return (
     <span
       {...avatarMarks(kind, "mascot")}
-      className="inline-flex shrink-0"
+      className="inline-flex shrink-0 items-center justify-center"
     >
-      <CursorAvatar
+      <TuanziMascot
         ref={inner}
+        variant={variant}
+        color={color}
+        bodyColor={custom ?? null}
+        faceColor={faceColor}
         state={motionState ?? state}
-        expression={expression}
         size={size}
-        silhouette={silhouette}
-        gradient={paint}
-        picture={chrome && !faceInk ? steelBodyImage(silhouette.id, size, globalThis.devicePixelRatio ?? 1) : null}
-        eyeColor={faceInk ?? (chrome ? CHROME_EYES : undefined)}
-        title={label ?? null}
-        lookAround={lookAround ?? (forward ? 0 : 1)}
-        gaze={gaze}
-        turn={turn}
-        spring={spring}
-        eyeScale={eyeScale}
-        showMouth={showMouth}
-        mouthStroke={mouthStroke}
-        resting={!live}
-        pointerGaze={trackPointer ? (forward ? POINTER_GAZE.forward : POINTER_GAZE.authored) : 0}
+        trackPointer={trackPointer}
+        animated={live}
+        label={label ?? null}
       />
     </span>
   );
 }
 
-const GradientAvatar = forwardRef(GradientAvatarComponent);
+const TuanziAvatar = forwardRef(TuanziAvatarComponent);
 
 export const MausAvatar = memo(forwardRef(MausAvatarComponent));
 

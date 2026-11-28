@@ -4,8 +4,6 @@ import { useStore } from "@/state/store";
 import { installCommandFor } from "@/state/engine-install";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import type { KeyResult, KeyVia } from "@/lib/analytics-allowlist";
-import { keyRemoved, keySaved, keySaveFailure, savedKeyResult } from "@/lib/product-events";
 import { InstanceProviderMark } from "../ProviderIcons";
 import { FIELD_EDGE, SettingsLook, SettingsMark } from "../SettingsPrimitives";
 import { keyEntry, keyForInstance, looksLikeOtherKey, savedState, shownKeyEntry, type KeyEntry, type KeyId, type SavedState } from "./key-catalog";
@@ -85,7 +83,6 @@ function errorText(cause: unknown): string {
 export function KeyRow({
   id,
   row: rowId,
-  via = "settings",
   onSaved,
   bare = false,
   rejected: rejectedHere,
@@ -94,7 +91,7 @@ export function KeyRow({
 }: {
   id: KeyId;
   row?: KeyId;
-  via?: KeyVia;
+  via?: string;
   onSaved?: (configured: boolean) => void;
   bare?: boolean;
   rejected?: boolean;
@@ -106,7 +103,6 @@ export function KeyRow({
   const [draft, setDraft] = useState("");
   const [shown, setShown] = useState(false);
   const [replacing, setReplacing] = useState(false);
-  const [ownKey, setOwnKey] = useState(false);
   const [busy, setBusy] = useState<"saving" | "checking" | "removing" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -130,7 +126,6 @@ export function KeyRow({
 
   const entry = shownKeyEntry(id, state.config);
   const row = rowId ? shownKeyEntry(rowId, state.config) : entry;
-  // The Live key row changes service with the Live calls choice: a key typed for one service is never saved for another.
   const [draftFor, setDraftFor] = useState(entry.name);
   if (draftFor !== entry.name) {
     setDraftFor(entry.name);
@@ -141,8 +136,6 @@ export function KeyRow({
     setVerdict(null);
     setWorks(false);
   }
-  // A check or save still running for the previous service must not show its result on this one. A layout effect's
-  // cleanup runs while the new service commits, before any later answer can land, where a passive effect's may run after.
   useLayoutEffect(() => () => { generation.current += 1; }, [entry.name]);
   const target = entry.target;
   if (!target) throw new Error(`${id} is not saved by a key row`);
@@ -151,8 +144,6 @@ export function KeyRow({
   const saved = savedState(entry, state.config);
   const engineRejected = (state.instances ?? []).some((instance) => instance.access === "api" && keyForInstance(instance.instanceId) === entry.id
     && instance.snapshot.state === "available" && instance.snapshot.authenticated === false);
-  // A key engine with its own CLI (DeepSeek Harness) can't use a saved key until that CLI runs here.
-  // The Grok CLI signs in with a grok.com account and drops XAI_API_KEY, so installing it never puts the xAI key to use.
   const keyEngines = saved.configured
     ? (state.instances ?? []).filter((instance) => instance.driverKind !== "grokAgent" && keyForInstance(instance.instanceId) === entry.id)
     : [];
@@ -162,8 +153,7 @@ export function KeyRow({
   const installCommand = installCommandFor(missingEngine?.install);
   const rejected = !works && (rejectedHere ?? (saved.configured && engineRejected));
   const failure = problem ?? (rejected && !busy ? t("keys.testRejected") : null);
-  const editing = !saved.configured || replacing;
-  const fieldShown = editing && (!saved.included || saved.configured || ownKey);
+  const fieldShown = !saved.configured || replacing;
   const other = fieldShown && draft ? looksLikeOtherKey(row, draft) : null;
 
   const status: KeyStatus = busy === "saving" ? { tone: "busy", text: t("keys.row.saving") }
@@ -171,14 +161,13 @@ export function KeyRow({
       : busy === "checking" ? { tone: "busy", text: t("common.checking") }
         : failure && (saved.configured || !fieldShown) ? { tone: "bad", text: t("keys.row.didntWork") }
           : saved.configured ? { tone: "ok", text: target.test || target.verifiedOnSave || works ? t("keys.connected") : t("common.saved") }
-            : saved.included ? { tone: "ok", text: t("keys.includedWithCloudPro") }
-              : null;
+            : null;
 
   const testAt = state.config && target.testAt ? target.testAt(state.config) ?? "" : null;
   const checkedAt = useRef(testAt);
 
-  const runCheck = async (): Promise<KeyResult> => {
-    if (!target.test) return "unverified";
+  const runCheck = async (): Promise<void> => {
+    if (!target.test) return;
     const mine = ++generation.current;
     const at = checkedAt.current;
     setBusy("checking");
@@ -190,11 +179,9 @@ export function KeyRow({
         setVerdict(check.ok ? check.text : null);
         setProblem(check.ok ? null : check.text);
       }
-      return check.result;
     } catch (cause) {
       if (mine === generation.current && checkedAt.current !== at) return await runCheck();
       if (mine === generation.current) setProblem(errorText(cause));
-      return "unverified";
     }
   };
 
@@ -222,16 +209,13 @@ export function KeyRow({
         setDraft("");
         setShown(false);
         setReplacing(false);
-        setOwnKey(false);
         if (hadFocus) focusAfter.current = now.configured ? "replace" : "input";
         if (!now.configured) setProblem(t("keys.row.notKept"));
       }
       onSaved?.(now.configured);
-      if (now.configured && via === "settings") target.settingsEvent?.("add_key");
-      keySaved(target.analytics, via, current && now.configured && target.test ? await runCheck() : savedKeyResult(target.analytics));
+      if (current && now.configured && target.test) await runCheck();
     } catch (cause) {
       if (mine === generation.current) setProblem(errorText(cause));
-      keySaved(target.analytics, via, keySaveFailure(cause));
     } finally {
       busyRef.current = false;
       setBusy(null);
@@ -283,7 +267,6 @@ export function KeyRow({
       setReplacing(false);
       setDraft("");
       onSaved?.(target.saved(status).configured);
-      keyRemoved(target.analytics, via);
     } catch (cause) {
       setProblem(errorText(cause));
     } finally {
@@ -340,13 +323,12 @@ export function KeyRow({
       className={KEY_FIELD}
     />
   );
-  // In Settings: the field, one line ending in Get a key, then Save on the right (§6.5 provider fold).
   const settingsField = (
     <div className="flex flex-col gap-2">
       {input}
       {target.href && (
         <p className="text-[13px] leading-[18px] text-ink-secondary">
-          <a href={target.href} target="_blank" rel="noopener noreferrer" onClick={() => { if (via === "settings") target.settingsEvent?.("get_key"); }} className="text-accent-text hover:underline focus-visible:underline">
+          <a href={target.href} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline focus-visible:underline">
             {t("keys.row.getKey")}
           </a>
         </p>
@@ -430,18 +412,14 @@ export function KeyRow({
     <div
       data-key-row={row.id}
       data-api-key-row={pointer ? undefined : entry.id}
-      data-key-state={saved.configured ? "saved" : saved.included ? "included" : "empty"}
+      data-key-state={saved.configured ? "saved" : "empty"}
       aria-labelledby={bare ? undefined : titleId}
       role="group"
       className={cn(KEY_ROW, className)}
     >
       {bare ? status && <KeyStatusChip status={status} /> : <RowHeading entry={row} status={status} titleId={titleId} />}
       <div className={cn("flex flex-col gap-2", !bare && KEY_CONTENT)}>
-        {fieldShown ? field : saved.configured ? masked : (
-          <div>
-            <button type="button" data-key-own className="ui-button" onClick={() => { setOwnKey(true); focusAfter.current = "input"; }}>{t("keys.row.useOwn")}</button>
-          </div>
-        )}
+        {fieldShown ? field : masked}
         {(notice || failure || other || warning || installCommand || note || verdict || (fieldShown && target.href && !settings) || (!fieldShown && saved.configured && target.test)) && (
           <div className="flex flex-col gap-1.5 text-[12px] leading-4">
             {notice && <p role="alert" className="text-danger">{notice}</p>}
@@ -482,7 +460,7 @@ export function KeyRow({
             {(fieldShown && target.href && !settings) || (!fieldShown && saved.configured && target.test) ? (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 {fieldShown && target.href && !settings && (
-                  <a href={target.href} target="_blank" rel="noopener noreferrer" onClick={() => { if (via === "settings") target.settingsEvent?.("get_key"); }} className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline">
+                  <a href={target.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline">
                     {t("keys.row.getKey")}
                     <ExternalLink size={11} aria-hidden="true" />
                   </a>

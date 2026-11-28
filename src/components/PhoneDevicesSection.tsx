@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
-import type { CompanionAccountState } from "../types/ogb";
+import type { CompanionAccountState } from "../lib/companion-types";
 import {
   PhoneSetupFlowView,
   companionAccountActionError,
@@ -67,8 +67,8 @@ export function deriveTailscalePairingStatus(
 
 /** The control plane gives a build with the encrypted connection no free web address (`relay_capable`): there the row
  * shows only while the route is on or the account still holds an address. `renewPairing` is what such a build's bridge adds. */
-export function showHttpsAddressRow(state: Pick<CompanionState, "routes">, account: Pick<CompanionAccountState, "endpoint"> | null, bridge: Pick<CompanionBridge, "renewPairing"> | null): boolean {
-  return state.routes?.https?.on === true || Boolean(account?.endpoint) || typeof bridge?.renewPairing !== "function";
+export function showHttpsAddressRow(_state: Pick<CompanionState, "routes">, _account: Pick<CompanionAccountState, "endpoint"> | null, _bridge: Pick<CompanionBridge, "renewPairing"> | null): boolean {
+  return false;
 }
 
 /** Older app builds have no switch: on falls back to the check that turns it on, and off cannot be asked of them. */
@@ -258,8 +258,8 @@ export type PairAsk = "https" | "sign-in" | null;
  * page's own look). The page's Back is the way out; a code still open is cancelled when the steps go away.
  */
 export function PairPhoneSteps({ c, state, ask = null, codeView }: { c: PhoneSetupController; state: CompanionState; ask?: PairAsk; codeView: ReactNode }) {
-  const signedIn = c.account?.status === "ready";
-  const relayAvailable = c.account?.available !== false;
+  const signedIn = false;
+  const relayAvailable = false;
   const [picked, setPicked] = useState<ReadonlySet<PairRoute>>(() => new Set([signedIn && relayAvailable ? "relay" : "wifi"]));
   const pick = (route: PairRoute, on: boolean) => setPicked((now) => {
     const next = new Set(now);
@@ -381,7 +381,6 @@ export function ReachSection({ c, state, simple, moreWaysAsked, managedBy, onPai
     <SettingsGroup label={t("phone.reach.title")} block="reach">
       <SettingsRows>
         <RouteRow c={c} state={state} route="wifi" blocked={managedBy} />
-        <RouteRow c={c} state={state} route="relay" blocked={managedBy} onSignIn={() => onPair("sign-in")} />
         <SettingRow title={t("remote.keepAwake")} subtitle={t("phone.reach.awakeLine")} inert={!anyRoute ? t("remote.keepAwakeNeedsRoute") : undefined}>
           <Switch checked={state.keepAwake} aria-label={t("remote.keepAwakeAria")} disabled={c.busy || !anyRoute}
             onClick={() => void c.act((companion) => companion.keepAwake(!state.keepAwake))} />

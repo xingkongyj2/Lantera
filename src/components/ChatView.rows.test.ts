@@ -28,32 +28,14 @@ vi.mock("./ToolActivity", async (importOriginal) => ({
     return createElement("span", null, tool.name);
   },
 }));
-// The real button, run inside a counting component, so every render of it is counted.
-vi.mock("./SpeakButton", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./SpeakButton")>();
-  return {
-    ...actual,
-    SpeakButton: (props: Parameters<typeof actual.SpeakButton>[0]) => {
-      renders.speak++;
-      return actual.SpeakButton(props);
-    },
-    useSpeakAction: (args: Parameters<typeof actual.useSpeakAction>[0]) => {
-      renders.speak++;
-      return actual.useSpeakAction(args);
-    },
-  };
-});
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
 }));
-vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
-vi.mock("@/lib/cloud-guest", () => ({ useCanWriteIn: () => true, useReactor: () => "user" }));
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 
 const { ChatView } = await import("./ChatView");
 const { BotEditorStore, initialState, reducer } = await import("@/state/store");
-const { setRemoteVoiceProvider } = await import("@/lib/local-voice");
 const { t } = await import("@/lib/i18n");
 
 const message = (id: string, parentId: string | undefined, fields: Partial<Message>): Message =>
@@ -183,31 +165,5 @@ describe("chat transcript rows", () => {
     expect(await regenerate()).toEqual([]);
     await rowRendersAfter(busy(false));
     expect(await regenerate()).toEqual(["m5"]);
-  });
-
-  it("follows this device's voice choice at the next store event", async () => {
-    const bridge = window.ogb;
-    window.ogb = { ...bridge, platform: "darwin", remoteClient: { active: true } } as typeof window.ogb;
-    const kept = new Map<string, string>();
-    vi.stubGlobal("localStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) });
-    vi.stubGlobal("speechSynthesis", { getVoices: () => [] });
-    vi.stubGlobal("SpeechSynthesisUtterance", class {});
-    const speak = async () => (await menusWith(t("chat.speak.read"))).map((item) => `${item.title}${item.disabled ? " (off)" : ""}`);
-    const switchTo = async (provider: "host" | "system") => {
-      await rowRendersAfter((current) => reducer(current, { type: "toggleSettings", open: true }));
-      setRemoteVoiceProvider(provider);
-      await rowRendersAfter((current) => reducer(current, { type: "toggleSettings", open: false }));
-    };
-    try {
-      const barButtons = () => document.querySelectorAll(`[data-testid="message-actions"] > button[aria-label="${t("chat.speak.read")}"]`).length;
-      await switchTo("system");
-      expect(await speak()).toEqual([]);
-      expect(barButtons()).toBe(2);
-      await switchTo("host");
-      expect(await speak()).toEqual([`${t("chat.speak.needsKey")} (off)`, `${t("chat.speak.needsKey")} (off)`]);
-      expect(barButtons()).toBe(0);
-    } finally {
-      window.ogb = bridge;
-    }
   });
 });

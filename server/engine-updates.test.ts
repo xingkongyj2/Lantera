@@ -15,7 +15,15 @@ import { createEngineUpdater, ENGINE_UPDATE_BUSY_RETRY_MS, ENGINE_UPDATE_EVERY_M
 import { ENGINE_VERSIONS, LATEST } from "./engine-versions.ts";
 import { resetPathCacheForTests } from "./env-path.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
-import { isNewerVersion } from "./update-check.ts";
+
+function isNewerVersion(candidate: string, current: string): boolean {
+  const a = candidate.split(".").map(Number), b = current.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff > 0;
+  }
+  return false;
+}
 
 // A stand-in npm that lays a global install out as npm does (lib/node_modules/<pkg> and a relative link in bin/). The
 // command prints its version; FAKE_NPM_MODE makes the next install's command fail everywhere ("broken") or only once

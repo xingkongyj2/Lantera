@@ -6,8 +6,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { closeInbox, openInbox, useInboxPanel, useInboxSupport, useInboxView } from "@/state/inbox";
 import { useStore } from "@/state/store";
-import { useTeamPeople } from "@/state/team-people";
-import { activityUnread, forYouCount, inboxFixes } from "./inbox/inbox-view";
+import { activityUnread, forYouCount } from "./inbox/inbox-view";
 import { inboxAttentionEntries, unreadConversations } from "./inbox/InboxActive";
 
 export function SidebarInboxRow({ icons, large, running, onOpened }: {
@@ -20,10 +19,9 @@ export function SidebarInboxRow({ icons, large, running, onOpened }: {
   const support = useInboxSupport();
   const view = useInboxView();
   const { state } = useStore();
-  const team = useTeamPeople();
   const { open } = useInboxPanel();
   if (support === "no") return null;
-  const count = forYouCount(view) + inboxFixes(team?.needsYou, view).length;
+  const count = forYouCount(view);
   const activity = count === 0 && (activityUnread(view) || unreadConversations(inboxAttentionEntries(state, view), view) > 0);
   const shown = count > 9 ? "9+" : String(count);
   const label = count > 0 ? t("inbox.row.count", { count }) : activity ? t("inbox.row.activity") : t("inbox.panel.title");

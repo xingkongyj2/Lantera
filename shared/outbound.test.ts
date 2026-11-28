@@ -16,7 +16,6 @@ describe("isOutboundTool", () => {
       "GITHUB_CREATE_AN_ISSUE_COMMENT",
       "HUBSPOT_SEND_EMAIL",
       "GOOGLECALENDAR_INVITE_ATTENDEES",
-      "mcp__composio__WHATSAPP_SEND_MESSAGE",
       "mcp__claude_ai_Gmail__send_message",
       "mcp__claude_ai_Gmail__reply",
       "mcp__claude_ai_Gmail__forward",
@@ -211,15 +210,13 @@ describe("outboundCallsIn", () => {
     expect(isOutboundTool("COMPOSIO_PROXY_EXECUTE")).toBe(true);
   });
   it("resolves generic ACP tool placeholders from Run mcp_* summaries", () => {
-    expect(effectiveToolName("other", "Run mcp_composio_GMAIL_SEND_EMAIL")).toBe("mcp_composio_GMAIL_SEND_EMAIL");
-    expect(effectiveToolName("bash", "Run mcp_composio_GMAIL_SEND_EMAIL")).toBe("bash");
-    expect(isOutboundTool("other", "Run mcp_composio_GMAIL_SEND_EMAIL")).toBe(true);
-    expect(isOutboundTool("other", "Run mcp_composio_COMPOSIO_PROXY_EXECUTE")).toBe(true);
+    expect(effectiveToolName("other", "Run mcp_gmail_send_message")).toBe("mcp_gmail_send_message");
+    expect(effectiveToolName("bash", "Run mcp_gmail_send_message")).toBe("bash");
+    expect(isOutboundTool("other", "Run mcp_gmail_send_message")).toBe(true);
     expect(isOutboundTool("other", "Run mcp_telnyx_invoke_api_endpoint")).toBe(true);
     expect(isOutboundTool("other", "Run mcp_telnyx_list_numbers")).toBe(false);
-    expect(isReadOnlyTool("mcp_composio_REDDIT_GET_POST")).toBe(true);
-    expect(isReadOnlyTool("mcp_composio_GOOGLECALENDAR_EVENTS_LIST")).toBe(true);
-    expect(isOutboundTool("other", "Run mcp_composio_REDDIT_GET_POST")).toBe(false);
+    expect(isReadOnlyTool("mcp_reddit_get_post")).toBe(true);
+    expect(isOutboundTool("other", "Run mcp_reddit_get_post")).toBe(false);
     expect(isOutboundTool("other", "Run mcp_computer_click")).toBe(false);
   });
 });

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { activeRoutinesContext, ACTIVE_ROUTINES_MAX_CHARS, ACTIVE_ROUTINES_MAX_COUNT } from "./active-routines-context.ts";
-import { mayRead, memberAudience } from "./audience.ts";
 import type { Routine } from "./routines.ts";
 import { buildSystemPrompt } from "./system-prompt.ts";
 
@@ -64,10 +63,9 @@ describe("activeRoutinesContext", () => {
     expect(context(Array.from({ length: 30 }, (_, i) => routine(String(i)))).match(/"id":/g)).toHaveLength(ACTIVE_ROUTINES_MAX_COUNT);
   });
 
-  it("uses the conversation audience for source and results and refuses missing provenance when scoped", () => {
-    const alice = memberAudience("alice");
-    const audiences = new Map([["alice", alice], ["bob", memberAudience("bob")], ["team", "team" as const]]);
-    const include = (id: string) => audiences.has(id) && mayRead(audiences.get(id)!, alice);
+  it("uses the include predicate for source and results and refuses missing provenance when scoped", () => {
+    const allowed = new Set(["alice", "team"]);
+    const include = (id: string) => allowed.has(id);
     const title = (id: string) => `Title ${id}`;
     const text = context([
       routine("own", { sourceThreadId: "alice" }), routine("shared", { sourceThreadId: "team" }),

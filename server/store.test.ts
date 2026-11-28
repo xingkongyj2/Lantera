@@ -60,26 +60,6 @@ describe("Store", () => {
     expect(loaded.bot(bot.id)?.connectorTools, "a list already chosen for an app stays").toEqual({ gmail: { tools: ["GMAIL_FETCH_EMAILS"] }, github: { tools: "*" } });
   });
 
-  it("loads a bot saved with the retired HighLevel app, dropping it from its scopes and tool grants", () => {
-    const store = new Store(selection);
-    const crm = store.createBot({ name: "CRM helper" });
-    const only = store.createBot({ name: "Limited bot" });
-    const file = join(DATA_DIR, "bots.json");
-    const rows = JSON.parse(readFileSync(file, "utf8")) as BotRecord[];
-    Object.assign(rows.find((row) => row.id === crm.id)!, { composio: true,
-      connectorTools: { gmail: { tools: "*" }, highlevel: { tools: ["HIGHLEVEL_GET_CONTACT"] } }, connectorScopes: { apps: { gmail: "read", highlevel: "write" } } });
-    Object.assign(rows.find((row) => row.id === only.id)!, { composio: true, connectorTools: { highlevel: { tools: "*" } }, connectorScopes: { apps: { highlevel: "read" } } });
-    writeFileSync(file, JSON.stringify(rows));
-
-    const loaded = new Store(selection);
-    expect(loaded.bot(crm.id)).toMatchObject({ name: "CRM helper", connectorTools: { gmail: { tools: "*" } }, connectorScopes: { apps: { gmail: "read" } } });
-    expect(loaded.bot(crm.id)?.connectorTools).not.toHaveProperty("highlevel");
-    expect(loaded.bot(only.id), "limited to HighLevel alone, it stays limited, to no app").toMatchObject({ name: "Limited bot", connectorTools: {}, connectorScopes: { apps: {} } });
-    const saved = readFileSync(file, "utf8");
-    expect(saved, "saved").not.toContain("highlevel");
-    expect(JSON.parse(saved).map((row: BotRecord) => row.id)).toEqual(expect.arrayContaining([crm.id, only.id]));
-  });
-
   it.each([undefined, { allow: ["native:read"] }, { deny: ["native:bash"] }])("does not activate a wider tool selection when saving %j fails", (toolScope) => {
     const store = new Store(selection);
     const bot = store.createBot();
@@ -367,22 +347,6 @@ describe("Store", () => {
     for (const field of Object.keys(patch)) expect(wire).not.toHaveProperty(field);
   });
 
-  it("keeps a Live call row's record across a restart and scrubs a secret from its title", () => {
-    const store = new Store(selection);
-    const bot = store.createBot({}, { seedMessages: false });
-    const key = "sk-ant-" + "c".repeat(90);
-    const row = store.appendMessage(bot.threadId, {
-      role: "bot",
-      kind: "call",
-      text: "Call with Ada · 1:42",
-      call: { callId: "call-1", botId: bot.id, client: "ios", startedAt: 1_000, endedAt: 103_000, seconds: 102, endReason: "hung-up", title: `Deploy with ${key}` },
-    });
-    expect(row.call?.title).not.toContain(key);
-    const reloaded = new Store(selection).messagesFor(bot.threadId).find((message) => message.id === row.id);
-    expect(reloaded?.call).toMatchObject({ callId: "call-1", botId: bot.id, client: "ios", seconds: 102, endReason: "hung-up" });
-    expect(JSON.stringify(reloaded)).not.toContain(key);
-  });
-
   it("round-trips audio attachments with their metadata through persistence", () => {
     const store = new Store(selection);
     const bot = store.createBot({}, { seedMessages: false });
@@ -637,27 +601,6 @@ describe("Store", () => {
     expect(greeting("Ivy")).toBe("Hi, I'm Ivy. What would you like me to do?");
     person = "Milind Soni";
     expect(greeting("Scout")).toBe("Hi Milind, I'm Scout. What would you like me to do?");
-  });
-
-  it("clears provider-owned voice ids as one durable mutation", () => {
-    const store = new Store(selection);
-    const first = store.createBot();
-    const second = store.createBot();
-    store.patchBot(first.id, { voice: "provider-a-1" });
-    store.patchBot(second.id, { voice: "provider-a-2" });
-
-    const save = vi.spyOn(store as unknown as { saveBots(bots: BotRecord[]): void }, "saveBots");
-    save.mockImplementationOnce(() => { throw new Error("disk full"); });
-    expect(() => store.clearVoiceSelections()).toThrow("disk full");
-    expect(first.voice).toBe("provider-a-1");
-    expect(second.voice).toBe("provider-a-2");
-
-    expect(store.clearVoiceSelections().map((bot) => bot.id).sort()).toEqual([first.id, second.id].sort());
-    expect(first.voice).toBeUndefined();
-    expect(second.voice).toBeUndefined();
-    const reloaded = new Store(selection);
-    expect(reloaded.bot(first.id)?.voice).toBeUndefined();
-    expect(reloaded.bot(second.id)?.voice).toBeUndefined();
   });
 
   it("restarts with legacy bot and group migrations despite an unreadable team registry, without permitting later team writes", () => {
@@ -971,14 +914,6 @@ describe("Store", () => {
     expect(store.activePath(bot.threadId).at(-1)?.id).toBe(orphan.id);
   });
 
-  it("persists the per-bot composio gate", () => {
-    const store = new Store(selection);
-    const bot = store.createBot();
-    store.patchBot(bot.id, { composio: false });
-    const reloaded = new Store(selection);
-    expect(reloaded.bot(bot.id)?.composio).toBe(false);
-  });
-
   it("persists per-bot connector tool grants without touching legacy records", () => {
     const store = new Store(selection);
     const bot = store.createBot();
@@ -996,7 +931,6 @@ describe("Store", () => {
     const reloaded = new Store(selection);
     expect(reloaded.bot(bot.id)?.connectorTools).toEqual(store.bot(bot.id)?.connectorTools);
     expect(reloaded.bot(legacy.id)?.connectorTools).toBeUndefined();
-    expect(reloaded.bot(legacy.id)?.composio).toBeUndefined();
   });
 
   it("rejects malformed connector tool grants at the store boundary", () => {
@@ -2745,26 +2679,6 @@ describe("soul", () => {
     save.mockRestore();
   });
 
-  it("gives a teammate a restricted Chief's reviewed setup creates the Chief's own audience", () => {
-    const store = new Store(selection);
-    const chief = store.createBot({ name: "Board", section: "People", visibility: { people: ["hr@example.test"] } });
-    store.patchBot(chief.id, { chiefOfStaff: true });
-    const request: TeamSetupRequest = { version: 1, requestId: "setup-restricted", botId: chief.id, threadId: chief.threadId,
-      reason: "Requested", createdAt: 1, requesterRevision: "fixture", newTeams: [], operations: [
-        { action: "create", botId: "created-by-chief", threadId: "created-by-chief-thread", fields: { name: "Layoff Modeler", section: "People", modelSelection: selection() } },
-      ] };
-    store.applyTeamSetup(request);
-    expect(new Store(selection).bot("created-by-chief")?.visibility).toEqual({ people: ["hr@example.test"] });
-    expect(new Store(selection).bot("created-by-chief")).toMatchObject({ autoApprove: false });
-    const open = new Store(selection);
-    const everyoneChief = open.createBot({ name: "Ops", section: "Ops" });
-    open.patchBot(everyoneChief.id, { chiefOfStaff: true });
-    open.applyTeamSetup({ ...request, requestId: "setup-open", botId: everyoneChief.id, threadId: everyoneChief.threadId, operations: [
-      { action: "create", botId: "created-open", threadId: "created-open-thread", fields: { name: "Helper", section: "Ops", modelSelection: selection() } },
-    ] });
-    expect(open.bot("created-open")?.visibility).toBeUndefined();
-  });
-
   const createdBy = (store: Store, chief: BotRecord, botId: string, requestId = `setup-${botId}`) => {
     store.applyTeamSetup({ version: 1, requestId, botId: chief.id, threadId: chief.threadId, reason: "Requested", createdAt: 1,
       requesterRevision: "fixture", newTeams: [], operations: [
@@ -2772,57 +2686,32 @@ describe("soul", () => {
       ] });
     return store.bot(botId)!;
   };
-  const grantsOf = (bot: BotRecord) => ({ composio: bot.composio, connectorTools: bot.connectorTools, connectorScopes: bot.connectorScopes, mcpServers: bot.mcpServers });
-
-  it("starts a bot a Chief creates with the Chief's own connected apps and levels, copied, never more", () => {
+  it("starts a bot a Chief creates with the Chief's own MCP servers, copied, never more", () => {
     const store = new Store(selection);
     const chief = store.createBot({ name: "Ops", section: "Ops" });
-    store.patchBot(chief.id, { chiefOfStaff: true, composio: true, mcpServers: ["notes"],
-      connectorTools: { gmail: { tools: ["GMAIL_FETCH_EMAILS"] }, slack: { tools: "*" } },
-      connectorScopes: { apps: { gmail: "read", slack: "write" } } });
+    store.patchBot(chief.id, { chiefOfStaff: true, mcpServers: ["notes"] });
     const helper = createdBy(store, chief, "helper");
-    expect(grantsOf(helper)).toEqual({ composio: true, mcpServers: ["notes"],
-      connectorTools: { gmail: { tools: ["GMAIL_FETCH_EMAILS"] }, slack: { tools: "*" } },
-      connectorScopes: { apps: { gmail: "read", slack: "write" } } });
-    expect(grantsOf(new Store(selection).bot("helper")!)).toEqual(grantsOf(helper));
+    expect(helper.mcpServers).toEqual(["notes"]);
+    expect(new Store(selection).bot("helper")!.mcpServers).toEqual(["notes"]);
     expect(helper).toMatchObject({ autoApprove: false });
-    chief.connectorScopes!.apps.gmail = "write";
-    (chief.connectorTools!.gmail.tools as string[]).push("GMAIL_SEND_EMAIL");
-    expect(helper.connectorScopes?.apps.gmail, "a copy, not the Chief's own record").toBe("read");
-    expect(helper.connectorTools?.gmail).toEqual({ tools: ["GMAIL_FETCH_EMAILS"] });
+    chief.mcpServers!.push("extra");
+    expect(helper.mcpServers, "a copy, not the Chief's own record").toEqual(["notes"]);
 
-    store.patchBot(chief.id, { connectorScopes: { apps: { slack: "read" } }, connectorTools: { slack: { tools: ["SLACK_LIST_CHANNELS"] } }, mcpServers: [] });
+    store.patchBot(chief.id, { mcpServers: [] });
     const later = createdBy(store, chief, "later");
-    expect(grantsOf(later), "what the Chief has when the bot is made").toEqual({ composio: true, mcpServers: [],
-      connectorTools: { slack: { tools: ["SLACK_LIST_CHANNELS"] } }, connectorScopes: { apps: { slack: "read" } } });
-    expect(grantsOf(helper).connectorScopes, "a bot made earlier keeps its own").toEqual({ apps: { gmail: "read", slack: "write" } });
+    expect(later.mcpServers, "what the Chief has when the bot is made").toEqual([]);
+    expect(helper.mcpServers, "a bot made earlier keeps its own").toEqual(["notes"]);
 
-    store.patchBot(chief.id, { composio: false, connectorTools: undefined, connectorScopes: undefined, mcpServers: undefined });
-    expect(grantsOf(createdBy(store, chief, "off")), "off stays off, even once the switch is turned on").toEqual({ composio: false, connectorTools: {} });
+    store.patchBot(chief.id, { mcpServers: undefined });
+    expect(createdBy(store, chief, "off").mcpServers).toBeUndefined();
   });
 
   it("leaves a bot the person creates with today's defaults, whatever a Chief has", () => {
     const store = new Store(selection);
     const chief = store.createBot({ name: "Ops", section: "Ops" });
-    store.patchBot(chief.id, { chiefOfStaff: true, composio: false, connectorTools: {}, connectorScopes: { apps: {} }, mcpServers: [] });
+    store.patchBot(chief.id, { chiefOfStaff: true, mcpServers: [] });
     const mine = store.createBot({ name: "Mine", section: "Ops" });
-    for (const field of ["composio", "connectorTools", "connectorScopes", "mcpServers"]) expect(mine).not.toHaveProperty(field);
-  });
-
-  it("on a Team Cloud, gives a member's Chief's apps only to the bot it makes for that member", () => {
-    const store = new Store(selection);
-    const ada = "ada@acme.test";
-    const chief = store.createBot({ name: "Ada's MausBot", section: "Sales", createdBy: ada, visibility: { people: [ada] } });
-    store.patchBot(chief.id, { chiefOfStaff: true, connectorTools: { gmail: { tools: "*" }, slack: { tools: ["SLACK_SEND_MESSAGE"] } },
-      connectorScopes: { apps: { gmail: "write", slack: "read" } } });
-    const helper = createdBy(store, chief, "ada-helper");
-    expect(helper).toMatchObject({ createdBy: ada, visibility: { people: [ada] } });
-    expect(grantsOf(helper)).toEqual(grantsOf(chief));
-    const shared = store.createBot({ name: "Team Chief", section: "Ops" });
-    store.patchBot(shared.id, { chiefOfStaff: true, connectorScopes: { apps: { slack: "write" } } });
-    const teamHelper = createdBy(store, shared, "team-helper");
-    expect(teamHelper.createdBy, "a bot nobody owns makes bots nobody owns").toBeUndefined();
-    expect(grantsOf(teamHelper)).toEqual({ connectorScopes: { apps: { slack: "write" } } });
+    expect(mine).not.toHaveProperty("mcpServers");
   });
 
   it("deleteBot removes the bot folder with the workspace", () => {

@@ -24,7 +24,7 @@ afterEach(() => {
 
 // The real skins set --code-color-scheme per skin; this stands in for them so paint() reads the worn skin's mode.
 const skinModes = document.createElement("style");
-skinModes.textContent = ':root[data-skin="daylight"] { --code-color-scheme: light; } :root[data-skin="midnight"] { --code-color-scheme: dark; }';
+skinModes.textContent = ':root[data-skin="sheetmate"] { --code-color-scheme: light; } :root[data-skin="daylight"] { --code-color-scheme: light; } :root[data-skin="midnight"] { --code-color-scheme: dark; }';
 document.head.append(skinModes);
 
 async function wear(theme: ThemeFile, skinChoice: string) {
@@ -41,9 +41,9 @@ const bothModes = { light: { canvas: "#ffffff", accent: "#d97757" }, dark: { can
 it("follows the person's Light or dark choice when the theme has both a light and a dark block", async () => {
   expect(await wear({ name: "Repro", skin: "system", ...bothModes }, "midnight")).toBe("midnight");
   expect(appColor()).toBe("#121212");
-  expect(await wear({ name: "Repro", skin: "midnight", ...bothModes }, "daylight")).toBe("daylight");
+  expect(await wear({ name: "Repro", skin: "midnight", ...bothModes }, "sheetmate")).toBe("sheetmate");
   expect(appColor()).toBe("#ffffff");
-  expect(await wear({ name: "Repro", canvas: "#121212", ...bothModes }, "daylight")).toBe("daylight");
+  expect(await wear({ name: "Repro", canvas: "#121212", ...bothModes }, "sheetmate")).toBe("sheetmate");
   expect(appColor()).toBe("#ffffff");
 });
 
@@ -69,7 +69,7 @@ it("follows the system's light or dark change while a theme with both blocks is 
   skins.applySkinChoice("system");
   expect(document.documentElement.dataset.skin).toBe("midnight");
   expect(appColor()).toBe("#121212");
-  for (const [nowDark, skin, canvas] of [[false, "daylight", "#ffffff"], [true, "midnight", "#121212"]] as const) {
+  for (const [nowDark, skin, canvas] of [[false, "sheetmate", "#ffffff"], [true, "midnight", "#121212"]] as const) {
     dark = nowDark;
     for (const listener of onChange) listener();
     expect(document.documentElement.dataset.skin).toBe(skin);

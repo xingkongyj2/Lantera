@@ -74,7 +74,7 @@ describe("a department's Mark all as read", () => {
 
 describe("a department's menu", () => {
   const full = (extra: Partial<Parameters<typeof TeamMenuItems>[0]> = {}) => flushSync(() => root.render(createElement(TeamMenuItems, {
-    department: "Ops", onRead, onAddBots: noop, onRename: noop, onShare: noop, onDelete: noop, onSetForAll: noop, ...extra,
+    department: "Ops", onRead, onAddBots: noop, onRename: noop, onShare: noop, onDelete: noop, ...extra,
   })));
   const rows = () => [...host.children].map((node) => node.getAttribute("role") === "separator" ? "—" : node.textContent);
 

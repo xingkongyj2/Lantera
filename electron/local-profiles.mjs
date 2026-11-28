@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 import nodeFs from "node:fs";
 import path from "node:path";
 
-import { CLOUD_SWATCHES, swatchColor } from "./cloud-list.mjs";
+import { PLACE_SWATCHES, swatchColor } from "./place-look.mjs";
 import { DEFAULT_PROFILE, PROFILE_ID, profileDir, profilesDir } from "./clean-workspace.mjs";
 
 export const PROFILES_FILE = "profiles.json";
@@ -30,7 +30,7 @@ export function profileName(value) {
   return name || null;
 }
 
-const swatch = (value) => (CLOUD_SWATCHES.includes(value) ? value : null);
+const swatch = (value) => (PLACE_SWATCHES.includes(value) ? value : null);
 const sameName = (a, b) => typeof a === "string" && typeof b === "string" && a.toLocaleLowerCase() === b.toLocaleLowerCase();
 
 /**

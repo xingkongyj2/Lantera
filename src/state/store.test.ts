@@ -7,12 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   api,
   ApiError,
-  CLOUD_LINK_SETTINGS,
   configStatusFromFrame,
   currentTaskBot,
   desktopApprovalBridge,
   initialState,
-  liveCallFromFrame,
   loadSnapshotBoundary,
   openBot,
   openThread,
@@ -41,7 +39,6 @@ import { NOTIFICATION_TRAY_PINNED_KEY } from "@/lib/notification-preferences";
 import { transcriptLookups } from "@/lib/transcript-derivations";
 import { openLiveEvents, type LiveEventSourceLike, type LiveEventsPlatform } from "../lib/live-events";
 import type { ModelVariantState, RuntimeEvent } from "../../shared/runtime-events";
-import type { ConnectorToolGrant } from "../../shared/wire";
 import type { RoutineRun } from "../lib/routines";
 
 describe("api refusals", () => {
@@ -199,13 +196,6 @@ describe("independent bot threads", () => {
     for (const action of actions) expect(pinBotThreadAction(action, [bot])).toMatchObject({ threadId: "first" });
     const pinned: Action = { type: "send", botId: bot.id, text: "Background", threadId: "second" };
     expect(pinBotThreadAction(pinned, [bot])).toBe(pinned);
-  });
-
-  it("a frame without onlyPeopleAdded clears it: the bot is back to everyone", () => {
-    const limited = reducer(start(), { type: "botPatched", bot: { ...bot, onlyPeopleAdded: true } });
-    expect(limited.bots[0]?.onlyPeopleAdded).toBe(true);
-    const open = reducer(limited, { type: "botPatched", bot: { ...bot, onlyPeopleAdded: undefined } });
-    expect(open.bots[0]?.onlyPeopleAdded).toBeUndefined();
   });
 
   it("a frame without liveVoice clears the bot's own call voice", () => {
@@ -401,21 +391,6 @@ describe("keyboard shortcuts dialog state", () => {
   });
 });
 
-describe("Settings opened by the Cloud link", () => {
-  it("marks only the link's own opening, counts each link, and clears on any other Settings navigation", () => {
-    expect(initialState.appSettingsCloudLink).toBe(0);
-    const link = CLOUD_LINK_SETTINGS;
-    const opened = reducer(initialState, link);
-    expect(opened).toMatchObject({ appSettingsOpen: true, appSettingsSection: "cloudAccount", appSettingsCloudLink: 1 });
-    expect(reducer(opened, link).appSettingsCloudLink).toBe(2);
-    expect(reducer(opened, { type: "toggleAppSettings", open: true, section: "cloudAccount" }).appSettingsCloudLink).toBe(0);
-    expect(reducer(opened, { type: "toggleAppSettings", open: true, section: "general" }).appSettingsCloudLink).toBe(0);
-    expect(reducer(opened, { type: "toggleAppSettings", open: false })).toMatchObject({ appSettingsOpen: false, appSettingsCloudLink: 0 });
-    expect(reducer(opened, { type: "toggleAppSettings" }).appSettingsCloudLink).toBe(0);
-    expect(reducer(initialState, { ...link, open: false }).appSettingsCloudLink).toBe(0);
-  });
-});
-
 describe("Settings opened on the phone pairing", () => {
   it("counts each request, and clears on any other Settings navigation", () => {
     expect(initialState.appSettingsPhonePairing).toBe(0);
@@ -426,37 +401,6 @@ describe("Settings opened on the phone pairing", () => {
     expect(reducer(opened, { type: "toggleAppSettings", open: true, section: "companion" }).appSettingsPhonePairing).toBe(0);
     expect(reducer(opened, { type: "toggleAppSettings", open: false }).appSettingsPhonePairing).toBe(0);
     expect(reducer(initialState, { ...phone, open: false }).appSettingsPhonePairing).toBe(0);
-  });
-});
-
-describe("connector grants persistence", () => {
-  const announcement = () => ({
-    id: "bot-1",
-    threadId: "thread-1",
-    name: "Maus",
-    title: "Helper",
-    description: "",
-    notifications: true,
-    color: "green" as const,
-    unread: false,
-    modelSelection: { instanceId: "codex", model: "gpt-5.6-sol" },
-    approvalMode: "ask" as const,
-  });
-
-  it("PATCHes the exact explicit tool set the editor saved", async () => {
-    const request = vi.fn(async (_path: string, _init?: RequestInit) => ({ bot: announcement() }));
-    const grants: Record<string, ConnectorToolGrant> = {
-      gmail: { tools: ["GMAIL_FETCH_EMAILS", "GMAIL_SEND_EMAIL"] },
-      slack: { tools: "*" },
-    };
-    await persistBotUpdate("bot-1", { connectorTools: grants }, new AbortController().signal, request);
-    expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toEqual({ connectorTools: grants });
-  });
-
-  it("sends null to drop the record and return to the legacy boolean", async () => {
-    const request = vi.fn(async (_path: string, _init?: RequestInit) => ({ bot: announcement() }));
-    await persistBotUpdate("bot-1", { connectorTools: null }, new AbortController().signal, request);
-    expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toEqual({ connectorTools: null });
   });
 });
 
@@ -1071,18 +1015,15 @@ describe("config status frames", () => {
     const status = configStatusFromFrame({
       openai: { configured: true, last4: "a1b2" },
       box: { configured: true, last4: "c3d4" },
-      savedKeys: { ttsKey: { configured: true, last4: "e5f6" }, openaiLiveKey: { configured: false } },
     } as ConfigStatusFrame);
     expect(status.openai).toEqual({ configured: true, last4: "a1b2" });
     expect(status.box).toEqual({ configured: true, last4: "c3d4" });
-    expect(status.savedKeys).toEqual({ ttsKey: { configured: true, last4: "e5f6" }, openaiLiveKey: { configured: false } });
   });
 
   it("keeps thread capacity and room timeout with the existing config fields", () => {
     expect(
       configStatusFromFrame({
         xai: { configured: true },
-        composio: { configured: true, mode: "managed" },
         box: { configured: false },
         vps: { configured: true, sshAlias: "homelab" },
         rooms: { turnTimeoutMinutes: 20 },
@@ -1090,13 +1031,11 @@ describe("config status frames", () => {
         threads: { maxConcurrentPerBot: 10 },
         localVm: { mode: "per-bot", maxInstances: 3 },
         opencodeGo: { configured: true },
-        tts: { configured: true, ready: true, voice: "Ada" },
         profile: { name: "Ian", email: "ian@example.test" },
         features: { skillAuthoring: true },
       }),
     ).toEqual({
       xai: { configured: true },
-      composio: { configured: true, mode: "managed" },
       box: { configured: false },
       vps: { configured: true, sshAlias: "homelab" },
       rooms: { turnTimeoutMinutes: 20 },
@@ -1104,7 +1043,6 @@ describe("config status frames", () => {
       threads: { maxConcurrentPerBot: 10 },
       localVm: { mode: "per-bot", maxInstances: 3 },
       opencodeGo: { configured: true },
-      tts: { configured: true, ready: true, voice: "Ada" },
       profile: { name: "Ian", email: "ian@example.test" },
       features: { skillAuthoring: true },
     });
@@ -1175,7 +1113,6 @@ describe("task rename", () => {
 
 describe("config status", () => {
   const config = configStatusFromFrame({
-    composio: { configured: false },
     box: { configured: false },
     vps: { configured: false, sshAlias: "" },
     rooms: { turnTimeoutMinutes: 5 },
@@ -2573,15 +2510,6 @@ describe("activity panel", () => {
     expect(reducer(open, { type: "showTeamMap" }).activityOpen).toBe(false);
   });
 
-  it("opens Files as its own page, carrying the folders it should offer to share only when asked", () => {
-    const open = { ...initialState, activityOpen: true, appSettingsOpen: true, settingsOpen: true };
-    const suggested = reducer(open, { type: "showFiles", suggest: ["/Users/ada/site"] });
-    expect(suggested).toMatchObject({ activeView: "files", filesSuggest: ["/Users/ada/site"], activityOpen: false, appSettingsOpen: false, settingsOpen: false });
-    expect(reducer(suggested, { type: "showFiles" })).toMatchObject({ activeView: "files", filesSuggest: null });
-    expect(reducer(suggested, { type: "showFiles", suggest: [] }).filesSuggest).toBeNull();
-    expect(reducer(suggested, { type: "showTeamMap" })).toMatchObject({ activeView: "team-map", filesSuggest: null });
-  });
-
   it("a pinned web panel replaces the main view like the team map, and chat comes back", () => {
     const open = { ...initialState, activityOpen: true, computerOpen: true, settingsOpen: true };
     const panel = reducer(open, { type: "showWebPanel", id: "panel-1" });
@@ -2593,7 +2521,6 @@ describe("activity panel", () => {
 
 describe("live config frames", () => {
   const baseFrame: ConfigStatusFrame = {
-    composio: { configured: false },
     box: { configured: false },
     vps: { configured: false, sshAlias: "" },
     rooms: { turnTimeoutMinutes: 10 },
@@ -2607,33 +2534,7 @@ describe("live config frames", () => {
     expect(configStatusFromFrame({ ...baseFrame, automaticRecovery: { enabled: false } }).automaticRecovery).toEqual({ enabled: false });
   });
 
-  it("keeps a Team Cloud's team through live config refreshes, so its people stay in the @ list", () => {
-    const team = { id: "team-acme", name: "Acme", cloudPage: "https://cloud.example.test/cloud" };
-    expect(configStatusFromFrame({ ...baseFrame, team }).team).toEqual(team);
-    expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("team");
-  });
-
-  it("keeps an OMB Cloud home's flag through live config refreshes, and adds none elsewhere", () => {
-    expect(configStatusFromFrame({ ...baseFrame, cloudHome: true }).cloudHome).toBe(true);
-    expect(configStatusFromFrame({ ...baseFrame, awakeLimit: 3, pausedBots: ["scout"] })).toMatchObject({ awakeLimit: 3, pausedBots: ["scout"] });
-    expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("pausedBots");
-    expect(configStatusFromFrame(baseFrame)).not.toHaveProperty("cloudHome");
-  });
-
-  it("preserves edition, budgets and billing through configStatusFromFrame", () => {
-    const frame: ConfigStatusFrame = {
-      ...baseFrame,
-      edition: { edition: "enterprise", features: ["budgets", "billing"] },
-      budgets: { monthlyUsd: 10, warnAtPercent: 80 },
-      billing: { currency: "USD", prices: { default: { inputPerMillion: 1, outputPerMillion: 2 } } },
-    };
-    const status = configStatusFromFrame(frame);
-    expect(status.edition).toEqual(frame.edition);
-    expect(status.budgets).toEqual(frame.budgets);
-    expect(status.billing).toEqual(frame.billing);
-  });
-
-  it("keeps saved provider keys and the fleet flag after a config SSE frame lands after a save's own response", () => {
+  it("keeps saved provider keys after a config SSE frame lands after a save's own response", () => {
     const saved = reducer(initialState, {
       type: "configStatus",
       config: configStatusFromFrame({ ...baseFrame, openaiCompat: { configured: true, url: "http://127.0.0.1:1/v1" } }),
@@ -2645,7 +2546,6 @@ describe("live config frames", () => {
       groq: { configured: true },
       meta: { configured: true },
       openaiCompat: { configured: true, url: "http://127.0.0.1:1/v1" },
-      fleet: { available: true },
     };
     const state = reducer(saved, { type: "configStatus", config: configStatusFromFrame(frame) });
     expect(state.config).toMatchObject({
@@ -2654,38 +2554,7 @@ describe("live config frames", () => {
       groq: { configured: true },
       meta: { configured: true },
       openaiCompat: { configured: true, url: "http://127.0.0.1:1/v1" },
-      fleet: { available: true },
     });
-  });
-
-  it("carries the organisation's read-only desktop policy through a config frame", () => {
-    const managedPolicy = { organizationName: "Fixture Agency", version: 2, companyModelsOnly: true, allowedEngines: ["codex"],
-      mcp: { allowCustom: false, allowlist: ["github"] }, computers: { thisComputer: false, localVm: true, box: true, vps: true }, remoteAccess: false };
-    expect(configStatusFromFrame({ ...baseFrame, managedPolicy }).managedPolicy).toEqual(managedPolicy);
-    expect(configStatusFromFrame({ ...baseFrame, managedPolicy: null }).managedPolicy).toBeNull();
-  });
-
-  it("keeps edition, budgets and billing in state.config after a config SSE frame lands", () => {
-    const frame: ConfigStatusFrame = {
-      ...baseFrame,
-      edition: { edition: "enterprise", features: ["budgets", "billing"] },
-      budgets: { monthlyUsd: 10, warnAtPercent: 80 },
-      billing: { currency: "USD" },
-    };
-    const state = reducer(initialState, { type: "configStatus", config: configStatusFromFrame(frame) });
-    expect(state.config).toMatchObject({
-      edition: { edition: "enterprise", features: ["budgets", "billing"] },
-      budgets: { monthlyUsd: 10, warnAtPercent: 80 },
-      billing: { currency: "USD" },
-    });
-  });
-
-  it("keeps live settings when a config frame arrives", () => {
-    const live = { configured: true, voice: "sol", readTypedReplies: false, idleMinutes: 7 };
-    const config = configStatusFromFrame({ ...baseFrame, live });
-    expect(config.live).toEqual(live);
-    const state = reducer(initialState, { type: "configStatus", config });
-    expect(state.config?.live).toEqual(live);
   });
 });
 
@@ -2784,44 +2653,6 @@ describe("conversation model variant discoveries", () => {
     state = reducer(state, { type: "hydrate", bots: [owner], groups: [], computerControl: {} });
     expect(state.modelVariantSessions).toEqual({});
     expect(state.bots[0].tasks![0].modelSelection?.variant).toBe("minimal");
-  });
-});
-
-describe("live call state", () => {
-  const call = { callId: "c1", botId: "b1", threadId: "t1", client: "ios", voice: "marin", startedAt: 1, status: "live" } as const;
-  it("starts empty and follows live.call frames", () => {
-    expect(initialState.liveCall).toBeNull();
-    const live = reducer(initialState, { type: "liveCall", call });
-    expect(live.liveCall).toEqual(call);
-    const ended = reducer(live, { type: "liveCall", call: { ...call, status: "ended", endReason: "idle" } });
-    expect(ended.liveCall?.status).toBe("ended");
-    expect(reducer(ended, { type: "liveCall", call: null }).liveCall).toBeNull();
-  });
-
-  it("takes a lookup of the line only if no newer frame landed while it was out", () => {
-    const since = initialState.liveCallVersion;
-    const framed = reducer(initialState, { type: "liveCall", call });
-    expect(reducer(framed, { type: "liveCallLookup", call: null, since, seq: 1 })).toBe(framed);
-    const fresh = reducer(framed, { type: "liveCallLookup", call: { ...call, status: "ended", endReason: "idle" }, since: framed.liveCallVersion, seq: 2 });
-    expect(fresh.liveCall?.status).toBe("ended");
-    expect(fresh.liveCallVersion).toBe(framed.liveCallVersion);
-  });
-
-  it("never lets an earlier lookup's answer replace a later one's", () => {
-    const since = initialState.liveCallVersion;
-    const later = reducer(initialState, { type: "liveCallLookup", call, since, seq: 2 });
-    expect(later.liveCall).toEqual(call);
-    expect(reducer(later, { type: "liveCallLookup", call: null, since, seq: 1 })).toBe(later);
-    const inOrder = reducer(reducer(initialState, { type: "liveCallLookup", call: null, since, seq: 1 }), { type: "liveCallLookup", call, since, seq: 2 });
-    expect(inOrder.liveCall).toEqual(call);
-  });
-
-  it("reads a live.call frame's call, and ignores a frame without one", () => {
-    expect(liveCallFromFrame({ kind: "live.call", botId: "b1", threadId: "t1", call })).toEqual({ call });
-    expect(liveCallFromFrame({ kind: "live.call", botId: "b1", threadId: "t1", call: null })).toEqual({ call: null });
-    expect(liveCallFromFrame({ kind: "live.call", botId: "b1", threadId: "t1" })).toBeNull();
-    expect(liveCallFromFrame({ kind: "live.call", call: "c1" })).toBeNull();
-    expect(liveCallFromFrame({ kind: "live.call", call: { status: "live" } })).toBeNull();
   });
 });
 

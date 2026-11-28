@@ -44,7 +44,7 @@ async function serve(onePasswordToken: string | null = null, team = false) {
   await onePassword.refresh();
   const botLogins = new BotLogins(store, onePassword);
   const logins = botLogins.routes((id) => ["pepper", "quill"].includes(id));
-  const readers = createVaultReaders({ team, audienceOf: () => "team", personOf: (auth) => auth.session.id });
+  const readers = createVaultReaders({ team, personOf: (auth) => auth.session.id });
   const routes = [createLoginRoutes(logins), createVaultRoutes({ logins, secrets: store, linked: () => botLogins.linkedSecrets(), keys: { usedBy: (item) => store.serversUsingKey(item) }, reader: readers.viewer })];
   const answers: string[] = [];
   const server = createServer(async (req, res) => {

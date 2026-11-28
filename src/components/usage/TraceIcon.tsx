@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import {
   Blocks, Brain, CalendarClock, Database, FileText, Globe, Image, LayoutDashboard, ListChecks, Monitor, Newspaper, Plug,
   Search, Smartphone, Sparkles, SquareTerminal, Users, Wrench, type LucideIcon,
@@ -7,8 +6,12 @@ import { cn } from "@/lib/cn";
 import type { Bot } from "@/state/store";
 import type { TraceToolIcon } from "../../../shared/usage-trace";
 import { BotAvatar } from "../Avatar";
-import { loadAppCards } from "../bot-settings/useBotApps";
-import { ServiceIcon, type ToolkitCard } from "../ServiceIcon";
+
+export interface ToolkitCard {
+  label?: string;
+  logo?: string | null;
+  domain?: string | null;
+}
 
 const ICONS: Record<Exclude<TraceToolIcon, "app">, LucideIcon> = {
   search: Search, web: Globe, browser: Globe, computer: Monitor, phone: Smartphone, files: FileText, terminal: SquareTerminal,
@@ -18,21 +21,10 @@ const ICONS: Record<Exclude<TraceToolIcon, "app">, LucideIcon> = {
 
 const BOX = "flex size-6 shrink-0 items-center justify-center rounded-md border border-hairline/50 bg-raised";
 
-let cards: ReadonlyMap<string, ToolkitCard> | null = null;
+const EMPTY_CARDS: ReadonlyMap<string, ToolkitCard> = new Map();
 
-/** The connected-app catalog's cards, fetched once for every trace on the page. */
 export function useAppCards(): ReadonlyMap<string, ToolkitCard> {
-  const [loaded, setLoaded] = useState(cards ?? new Map<string, ToolkitCard>());
-  useEffect(() => {
-    if (cards) return;
-    let current = true;
-    void loadAppCards().then((result) => {
-      cards = result;
-      if (current) setLoaded(result);
-    });
-    return () => { current = false; };
-  }, []);
-  return loaded;
+  return EMPTY_CARDS;
 }
 
 export function appName(app: string | undefined, catalog: ReadonlyMap<string, ToolkitCard>): string | undefined {
@@ -40,15 +32,7 @@ export function appName(app: string | undefined, catalog: ReadonlyMap<string, To
   return catalog.get(app)?.label ?? app.charAt(0).toUpperCase() + app.slice(1);
 }
 
-export function ToolIcon({ icon, app, catalog, error = false }: { icon: TraceToolIcon; app?: string; catalog: ReadonlyMap<string, ToolkitCard>; error?: boolean }) {
-  if (icon === "app" && app) {
-    const card = catalog.get(app);
-    return (
-      <span className={BOX}>
-        <ServiceIcon key={`${card?.logo}:${card?.domain}`} card={{ logo: card?.logo ?? null, domain: card?.domain ?? null, label: card?.label ?? app }} className="size-4 rounded-[4px]" />
-      </span>
-    );
-  }
+export function ToolIcon({ icon, error = false }: { icon: TraceToolIcon; app?: string; catalog?: ReadonlyMap<string, ToolkitCard>; error?: boolean }) {
   const Icon = icon === "app" ? Blocks : ICONS[icon];
   return (
     <span className={BOX} aria-hidden>

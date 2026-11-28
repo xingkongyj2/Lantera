@@ -70,21 +70,6 @@ describe("bot patch queue", () => {
       expect.objectContaining({ id: "bot-1" }),
       false,
     );
-
-    await queue.flush("bot-1");
-    queue.enqueue(
-      "bot-1",
-      { connectorTools: { gmail: { tools: ["GMAIL_SEND_EMAIL"] } } },
-      bot(),
-    );
-    await vi.runAllTicks();
-    expect(send).toHaveBeenLastCalledWith(
-      "bot-1",
-      { connectorTools: { gmail: { tools: ["GMAIL_SEND_EMAIL"] } } },
-      expect.any(AbortSignal),
-      expect.objectContaining({ id: "bot-1" }),
-      false,
-    );
   });
 
   it("aborts an in-flight trusted grant when a newer approval level arrives", async () => {
@@ -161,8 +146,6 @@ describe("bot patch queue", () => {
         return bot({
           ...patch,
           computer: patch.computer ?? undefined,
-          connectorTools: patch.connectorTools ?? undefined,
-          connectorScopes: patch.connectorScopes ?? undefined,
           phoneApps: patch.phoneApps ?? undefined,
           defaultBot: patch.defaultBot ?? undefined,
         });
@@ -454,28 +437,6 @@ describe("bot patch queue", () => {
 
     expect(sent).toEqual([{ computer: null }]);
     expect(overlays).toEqual([{ computer: undefined }]);
-  });
-
-  it("sends null to drop a grants record but keeps bot state on the legacy boolean", async () => {
-    const sent: BotUpdatePatch[] = [];
-    const overlays: BotUpdatePatch[] = [];
-    const queue = createBotPatchQueue({
-      send: async (_botId, patch) => {
-        sent.push(patch);
-        return bot();
-      },
-      reconcile: async () => bot(),
-      onAuthoritative: (_bot, overlay) => overlays.push(overlay),
-      onError: vi.fn(),
-    });
-
-    queue.enqueue("bot-1", { connectorTools: null }, bot({ connectorTools: { gmail: { tools: "*" } } }));
-    expect(queue.overlayFor("bot-1")).toEqual({ connectorTools: undefined });
-    await vi.runAllTicks();
-    await queue.flush("bot-1");
-
-    expect(sent).toEqual([{ connectorTools: null }]);
-    expect(overlays).toEqual([{ connectorTools: undefined }]);
   });
 
   it("revive undoes a dispose, so StrictMode's dev probe cannot kill saving", async () => {

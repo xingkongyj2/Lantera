@@ -14,7 +14,6 @@ import { BotAvatar } from "../Avatar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { THREAD_MENU_WIDTH, threadMenuAt, threadUpdatedLabel, useThreadRowMenu, type ThreadMenuAt } from "../SidebarThreadRow";
 import { ThreadRenameField } from "./ThreadRenameField";
-import { PersonFace } from "../TeamOwner";
 import { ThreadRefText } from "../ThreadRefs";
 import { localizedTaskTitle } from "@/lib/task-title";
 
@@ -72,7 +71,7 @@ function Face({ who: speaker, size }: { who: Who; size: number }) {
   if (speaker.key.startsWith("bot:")) {
     return <BotAvatar bot={speaker.bot ?? { name: speaker.name, color: "blue" }} state="happy" size={size} motion="none" motionKey={0} animated={false} />;
   }
-  return <PersonFace person={{ email: speaker.personId ?? speaker.name, name: speaker.name, role: "member" }} size={size} />;
+  return <span aria-hidden="true" style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-full bg-ink/[0.08] text-[10px] font-medium text-ink-secondary">{(speaker.name.trim()[0] ?? "?").toUpperCase()}</span>;
 }
 
 function Name({ who: speaker }: { who: Who }) {

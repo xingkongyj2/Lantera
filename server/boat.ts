@@ -6,8 +6,11 @@ import { createHash } from "node:crypto";
 
 import { DATA_DIR, type AppConfig } from "./config.ts";
 import { loadEnvironmentId } from "./environment.ts";
-import { boatCredential, boatProviderApi, type ServiceCredential } from "./included-services.ts";
-import { relayBody, relayPath } from "./boat-relay.ts"; import { COMMAND_WALL, runToEnd, type CommandOutcome } from "./boat-command.ts";
+import { COMMAND_WALL, runToEnd, type CommandOutcome } from "./boat-command.ts";
+import type { ServiceCredential } from "./x-research.ts";
+
+export const BOAT_API_DEFAULT = "https://boat.dev/api/v1";
+export const boatProviderApi = (env: NodeJS.ProcessEnv = process.env): string => env.OMB_BOAT_API || BOAT_API_DEFAULT;
 import { boatHealth, DEAD_COMPUTER, unansweredStatus } from "./boat-health.ts";
 import { CLOUD_COMPUTER_NO_ANSWER } from "../shared/cloud-computer-recovery.ts";
 import { cloudLimitFromBody, type CloudLimit } from "../shared/place-view.ts";
@@ -138,10 +141,9 @@ function snapshotBoatConfig(cfg: AppConfig): AppConfig {
   return { box: cfg.box ? { token: cfg.box.token } : undefined };
 }
 
-/** An own token goes to Boat; Cloud Pro's included token only to its relay. */
 export function boatFetch(cfg: AppConfig, path: string, opts: RequestInit = {}) {
   const account = boatAccount(cfg);
-  return fetch(`${account?.api ?? boatProviderApi()}${relayPath(account, path)}`, {
+  return fetch(`${account?.api ?? boatProviderApi()}${path}`, {
     ...opts,
     headers: {
       authorization: `Bearer ${account?.token}`,
@@ -153,7 +155,7 @@ export function boatFetch(cfg: AppConfig, path: string, opts: RequestInit = {}) 
 
 async function boatJson(cfg: AppConfig, path: string, opts: RequestInit = {}) {
   const res = await boatFetch(cfg, path, opts);
-  const body: any = relayBody(boatAccount(cfg), await res.json().catch(() => null));
+  const body: any = await res.json().catch(() => null);
   return { ok: res.ok && body?.ok !== false, status: res.status, body };
 }
 
@@ -887,7 +889,10 @@ export async function readyBoat(cfg: AppConfig, botId: string, budgetMs = 60_000
   return waitReady(cfg, boat.id, budgetMs);
 }
 
-export const boatAccount = (cfg: AppConfig): ServiceCredential | null => boatCredential(cfg.box?.token);
+export const boatAccount = (cfg: AppConfig): ServiceCredential | null => {
+  const token = cfg.box?.token?.trim();
+  return token ? { token, api: boatProviderApi(), included: false } : null;
+};
 
 export const boatConfigured = (cfg: AppConfig) => Boolean(boatAccount(cfg));
 

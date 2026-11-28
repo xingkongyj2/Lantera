@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync,
 import { join } from "node:path";
 
 import type { AppConnectorUse, AppNetwork, AppSource, AppToolDefinition, AppToolResult, AppUse } from "../shared/app.ts";
-import type { PageVideo } from "./pages/bundle.ts";
+import type { PageVideo } from "./page-bundle.ts";
 
 export const APP_DOCS_MAX_BYTES = 512 * 1024 * 1024;
 export const APP_DOCS_SWEEP_GRACE_MS = 10 * 60_000;

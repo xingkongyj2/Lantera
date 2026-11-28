@@ -23,8 +23,6 @@
 import { statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { isLayerId } from "../audience.ts";
-
 export type BoxNet = "isolated" | "shared";
 
 /** One line of the plan. `bind` is read-write, `ro` read-only; `tmpfs` an empty private folder; `mask` an empty read-only
@@ -392,10 +390,10 @@ export function planBox(setup: BoxSetup, request: BoxRequest, signIns?: SignInMa
 /** The bot's own folder (workspaces/<bot>) a turn has: its bot's, or the one its working folder is (a room's turn), never
  * a memory layer (a sibling folder, the turn's own). */
 export function teamFolderOf(botId: string | null, cwd: string | null, dataDir: string): string | null {
-  if (botId && ID.test(botId) && !isLayerId(botId)) return join(dataDir, "workspaces", botId);
+  if (botId && ID.test(botId)) return join(dataDir, "workspaces", botId);
   if (!cwd) return null;
   const [owner, ...rest] = relative(join(dataDir, "workspaces"), cwd).split(sep);
-  return owner && ID.test(owner) && !isLayerId(owner) && !rest.includes("..") ? join(dataDir, "workspaces", owner) : null;
+  return owner && ID.test(owner) && !rest.includes("..") ? join(dataDir, "workspaces", owner) : null;
 }
 
 /** bubblewrap's argv for the plan (the command follows `--`). */

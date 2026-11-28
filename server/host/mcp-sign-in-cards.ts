@@ -8,14 +8,16 @@ import type { IncomingMessage } from "node:http";
 import type { ConnectorCardData } from "../../shared/connector-card.ts";
 import type { WireMessage as Message } from "../../shared/wire.ts";
 import type { AppConfig } from "../config.ts";
-import { mcpSignInCardDescription, mcpSignInCardText } from "../connector-card-text.ts";
 import { cardOwner, McpOAuthError, McpSignInError, mcpCallbackOrigin, type McpOAuthManager, type McpSignInBrowser, type McpSignInPhase } from "../mcp-oauth.ts";
 import { isRemoteMcpServer, parseStoredMcpServer, type StoredRemoteMcpServer } from "../mcp-registry.ts";
-import { personKey } from "../person-key.ts";
 import { isLoopbackHost, isProxied, provesSameOrigin, requestOrigin, type RequestAuth } from "../request-auth.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
-import { appLabel } from "../team-connections.ts";
 import { runsElsewhere } from "./mcp-config.ts";
+
+const appLabel = (name: string): string => name;
+const mcpSignInCardText = (label: string, _language?: string): string => `Sign in to ${label} to continue.`;
+const mcpSignInCardDescription = (botName: string, label: string, host: string, _language?: string): string => `${botName} needs you to sign in to ${label} (${host}).`;
+const personKey = (_session: unknown): string => "owner";
 
 interface CardStore {
   messagesFor(threadId: string): readonly Message[];

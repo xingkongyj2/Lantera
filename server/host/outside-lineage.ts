@@ -2,11 +2,33 @@
 // came in from outside stay in the conversation, so once work traces to outside that conversation, and everything it
 // starts, retries, wakes, queues or schedules, stays outside. A person's line in such a conversation runs confined too:
 // its engine reads those words as context, whoever typed last.
-import { CLOUD_OUTSIDE_KEY, outsideDriven } from "../cloud-sharing.ts";
 import type { HandoffView } from "../coordinator.ts";
 import type { RoutineRun } from "../routines.ts";
 import { serverLine } from "../server-lines.ts";
 import type { Store } from "../store.ts";
+
+const CLOUD_OUTSIDE_KEY = "outside";
+
+function outsideDriven(
+  threadId: string,
+  check: {
+    marked(id: string): boolean;
+    webhookRun(id: string): boolean;
+    webhookPosted(id: string): boolean;
+    handedFrom(id: string): string[];
+  },
+): boolean {
+  const seen = new Set<string>();
+  const queue = [threadId];
+  while (queue.length) {
+    const id = queue.shift()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    if (check.marked(id) || check.webhookRun(id) || check.webhookPosted(id)) return true;
+    for (const parent of check.handedFrom(id)) if (!seen.has(parent)) queue.push(parent);
+  }
+  return false;
+}
 
 /** What a turn hears when it tries to carry outside work into a conversation that is not outside. */
 export const OUTSIDE_STAYS_HERE = "This work came in from outside, so it stays in this conversation and can't reach that one. Finish it here and say plainly what a person would need to do.";

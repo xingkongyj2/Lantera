@@ -18,12 +18,6 @@ describe("liveActivityLabel", () => {
     expect(liveActivityLabel(activity("Read", { ok: true }))).toBe("Thinking");
   });
 
-  it("uses the server's narration for the exact live action", () => {
-    expect(liveActivityLabel(activity("Edit", { spoken: "editing a file" }))).toBe(
-      "Editing a file",
-    );
-  });
-
   it("maps common native and MCP tool names when narration is unavailable", () => {
     expect(liveActivityLabel(activity("Bash: pnpm test"))).toBe("Running a command");
     expect(liveActivityLabel(activity("mcp__computer__click"))).toBe("Using the screen");
@@ -45,8 +39,7 @@ describe("liveActivityLabel", () => {
 });
 
 describe("activityStepLabel", () => {
-  it("names a step the way the working line does: the server's narration first", () => {
-    expect(activityStepLabel({ name: "Edit", spoken: "editing a file" })).toBe("Editing a file");
+  it("names a step the way the working line does", () => {
     expect(activityStepLabel({ name: "mcp__computer__click" })).toBe("Using the screen");
   });
 
@@ -57,15 +50,6 @@ describe("activityStepLabel", () => {
 
   it("names a step by its tool alone, whatever its arguments say", () => {
     expect(activityStepLabel({ name: "make_invoice: read the file" })).toBe("Working");
-  });
-
-  // "Edit" and "editing a file" read the same, so only these cases tell narration from a name-derived label.
-  it("prefers the narration to the label the tool's name would give", () => {
-    expect(activityStepLabel({ name: "Bash", spoken: "checking the build." })).toBe("Checking the build");
-  });
-
-  it("falls back to the tool's name when the narration is blank", () => {
-    expect(activityStepLabel({ name: "Bash", spoken: "   " })).toBe("Running a command");
   });
 });
 
@@ -87,12 +71,6 @@ describe("liveActivityPhrases", () => {
   it("keeps activity phrases about the activity", () => {
     expect(liveActivityPhrases(activity("web_search")).phrases).toEqual(["Searching the web", "Looking it up", "Going through results"]);
     expect(liveActivityPhrases(activity("Read")).phrases).toEqual(["Reading a file", "Reading through", "Looking it over"]);
-  });
-
-  it("never rotates the server's exact narration", () => {
-    const narrated = liveActivityPhrases(activity("Bash", { spoken: "running the test suite" }));
-    expect(narrated.phrases).toEqual(["Running the test suite"]);
-    expect(narrated.phase).toBe("spoken:running the test suite");
   });
 });
 
@@ -168,8 +146,8 @@ describe("turnNowPhrases: what the status line says is happening now", () => {
     expect(turnNowPhrases({ activity: "fetch", target: "linkedin.com" })?.phrases).toEqual(["Reading linkedin.com"]);
   });
 
-  it("names a running chip by the step stored with it, before the server's English narration", () => {
-    const chip = activity("Bash", { spoken: "running a command", step: { activity: "command", target: "pnpm test", detail: "cd web && pnpm test" } });
+  it("names a running chip by the step stored with it", () => {
+    const chip = activity("Bash", { step: { activity: "command", target: "pnpm test", detail: "cd web && pnpm test" } });
     expect(turnNowPhrases(null, chip)).toMatchObject({ phrases: ["Running pnpm test"], hover: "cd web && pnpm test" });
     expect(activityStepLabel({ name: "Write", step: { activity: "write", target: "report.md" } })).toBe("Writing report.md");
     expect(turnNowPhrases(null, activity("Bash", { ok: true, step: { activity: "command", target: "pnpm test" } }))).toBeNull();

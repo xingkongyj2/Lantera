@@ -6,7 +6,6 @@ import { ChatMarkdown } from "../ChatMarkdown";
 import { InboxSender } from "../InboxLine";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "../SidebarPopoverMenu";
 import { threadUpdatedLabel } from "../SidebarThreadRow";
-import { accessRequestWords } from "../bot-access/access-card";
 import { InboxAnswer } from "./InboxAnswer";
 import { answerKindOf, headlineOf, singleQuestion } from "./inbox-answer";
 import { askOf, closeResponse, reasonOf, senderLabel, textOf } from "./inbox-view";
@@ -32,7 +31,7 @@ function ownWords(row: InboxRow): string | null {
   if (row.kind !== "ask") return textOf(row);
   if (row.card?.tool) return null;
   const question = singleQuestion(row);
-  return question ? accessRequestWords(row.card)?.question ?? question.question : row.card?.questionRequest ? null : row.card?.subtitle || row.text;
+  return question ? question.question : row.card?.questionRequest ? null : row.card?.subtitle || row.text;
 }
 
 export function InboxReading({ view, row, now, position, onStep }: {

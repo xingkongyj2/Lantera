@@ -1,21 +1,18 @@
 import { useEffect, useId, useState } from "react";
 import { api } from "@/state/store";
-import { useStoreSelector } from "@/state/store-select";
 import { t } from "@/lib/i18n";
 import { SETTINGS_INPUT } from "./SettingsPrimitives";
 
 interface OwnName { displayName: string; shownAs: string }
 
 /** Settings → Bots → About you on a self-hosted server: the name a signed-in person goes by there (GET/PUT /api/me).
- * Nothing on a team, or on the owner's own computer, which goes by the profile's name. */
+ * Nothing on the owner's own computer, which goes by the profile's name. */
 export function DisplayNameSetting() {
-  const team = useStoreSelector((state) => Boolean(state.config?.team));
   const [own, setOwn] = useState<OwnName | null>(null);
   const [draft, setDraft] = useState("");
   const [failed, setFailed] = useState(false);
   const label = useId();
   useEffect(() => {
-    if (team) return;
     let active = true;
     void api<OwnName>("/api/me", { timeoutMs: 10_000 }).then((answer) => {
       if (!active || typeof answer?.displayName !== "string") return;
@@ -23,8 +20,8 @@ export function DisplayNameSetting() {
       setDraft(answer.displayName);
     }, () => {});
     return () => { active = false; };
-  }, [team]);
-  if (team || !own) return null;
+  }, []);
+  if (!own) return null;
   const save = () => {
     if (draft.trim() === own.displayName) return;
     setFailed(false);

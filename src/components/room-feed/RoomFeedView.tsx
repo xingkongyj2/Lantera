@@ -87,7 +87,7 @@ export function RoomFeedView({ group }: { group: Group }) {
   const [showArchived, setShowArchived] = useState(false);
   const { threads, failed, retry } = useRoomThreads(group, showArchived && hasArchived);
   const work = useRoomWorkStatuses(group.id, bots);
-  const team = useStoreSelector((state) => Boolean(state.config?.team));
+  const team = false;
   const actions = useMemo<FeedRowActions>(() => {
     const room = roomThreadRowActions(group.id, dispatch);
     const leave = (threadId: string) => { if (store.state().forkPanel?.threadId === threadId) dispatch({ type: "closeForkPanel" }); };

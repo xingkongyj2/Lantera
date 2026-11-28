@@ -23,10 +23,9 @@ const LABELS: Record<Exclude<(typeof PROFILE_REQUEST_FIELDS)[number], "soul" | "
   title: "Title",
   description: "Description",
   notifications: "Notifications",
-  speakReplies: "Speak replies",
 };
 const PRIVATE_WORKSPACE = "its private workspace";
-const CHOOSE_ONE = "Choose at least one of name, title, description, soul, cwd, notifications, speakReplies, browserProfile";
+const CHOOSE_ONE = "Choose at least one of name, title, description, soul, cwd, notifications, browserProfile";
 const BROWSER_PROFILE_FIELD = "browserProfile";
 const OWN_BROWSER_PROFILE_REFUSAL = (current: string) =>
   `A bot can't switch its own browser profile: it is mid-turn, and the profile only changes while it is idle. It uses ${current} now. The person picks another one from the profile menu in this bot's Browser tab.`;
@@ -61,7 +60,7 @@ export interface ProfileRequestStore {
     },
   ): { id: string };
   patchMessage(threadId: string, messageId: string, patch: { card: OptionCardLike }): { id: string } | null;
-  patchBotProfile(id: string, patch: Partial<Pick<BotRecord, "name" | "title" | "description" | "cwd" | "soul" | "notifications" | "speakReplies" | "browserProfile" | "lastProfileRequestId">>): BotRecord | null;
+  patchBotProfile(id: string, patch: Partial<Pick<BotRecord, "name" | "title" | "description" | "cwd" | "soul" | "notifications" | "browserProfile" | "lastProfileRequestId">>): BotRecord | null;
 }
 
 export interface ProfileRequestServiceOptions {
@@ -151,7 +150,7 @@ function parseChanges(input: unknown): ProfileRequestChanges {
   for (const field of PROFILE_REQUEST_FIELDS) {
     if (field === "cwd") continue;
     const value = parsed.patch[field];
-    if (field === "notifications" || field === "speakReplies") {
+    if (field === "notifications") {
       if (value !== undefined) changes[field] = value as boolean;
       continue;
     }
@@ -198,7 +197,7 @@ export function profileCardCopy(
   for (const field of PROFILE_REQUEST_FIELDS) {
     if (field === "soul" || field === "cwd") continue;
     if (changes[field] === undefined) continue;
-    if (field === "notifications" || field === "speakReplies") {
+    if (field === "notifications") {
       lines.push(`${LABELS[field]}: ${toggleText(before[field] as boolean | undefined)} → ${toggleText(changes[field] as boolean | undefined)}`);
       continue;
     }
@@ -288,7 +287,7 @@ export class ProfileRequestService {
     const finalChanges: ProfileRequestChanges = {};
     let exactBefore = true;
     for (const field of PROFILE_REQUEST_FIELDS) {
-      if (field === "notifications" || field === "speakReplies") {
+      if (field === "notifications") {
         const value = changes[field];
         if (value === undefined || value === snapshot[field]) continue;
         before[field] = snapshot[field];

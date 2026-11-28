@@ -12,7 +12,15 @@ export { sharedCuaConnection };
 import { createLendingActivity, describeSharedOperation } from "./lending-activity.mjs";
 import { cuaUnavailable, SCREEN_LOCKED } from "./lent-screen-failures.mjs";
 import { createLentScreenPresence } from "./lent-screen-presence.mjs";
-import { BACKGROUND_HEADERS, CloudAsleepError, asleepAnswer, createCloudPowerGate } from "./cloud-power.mjs";
+const BACKGROUND_HEADERS = Object.freeze({ "x-omb-background": "1" });
+class CloudAsleepError extends Error {
+  constructor() { super("Server is asleep"); this.name = "CloudAsleepError"; }
+}
+const asleepAnswer = (response) => response?.status === 503 && response.headers?.get?.("x-omb-cloud-power") === "asleep";
+function createCloudPowerGate() {
+  const signal = new AbortController().signal;
+  return { asleep: () => false, hold() {}, changed() {}, signal: () => signal, wait: () => Promise.resolve() };
+}
 import { linkUrl, runDeviceLink } from "./device-link.mjs";
 import { createComputerAsks } from "./computer-asks.mjs";
 import { LINK_ASLEEP, linkPath } from "./device-link-protocol.mjs";

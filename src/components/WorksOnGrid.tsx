@@ -1,6 +1,6 @@
 import { Box, Check, Cloud, Globe, Monitor, Power, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import type { Bot, ConfigStatus } from "@/state/store";
+import type { Bot } from "@/state/store";
 import type { PlaceView } from "../../shared/place-view";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -24,18 +24,12 @@ export function worksOnChoices(config: Parameters<typeof placeOffered>[1], capab
 }
 
 /** A page on a remote server can't offer the desktop's own computer, so its line says how a shared one is used instead. */
-export function worksOnHintKey(config: Parameters<typeof placeOffered>[1], capabilities: DesktopCapabilities): LocaleKey {
-  if (config?.cloudHome) return "computer.worksOnHintCloudHome";
+export function worksOnHintKey(_config: Parameters<typeof placeOffered>[1], capabilities: DesktopCapabilities): LocaleKey {
   return pageOnRemoteServer(capabilities) ? "computer.worksOnHintServer" : "computer.worksOnHint";
 }
 
 export function worksOnSelected(mode: WorksOnMode, computer: Bot["computer"], capabilities: DesktopCapabilities): boolean {
   return mode === null ? !computer || (computer === "local" && pageOnRemoteServer(capabilities)) : computer === mode;
-}
-
-export function placeManagedBy(mode: WorksOnMode, cloudBackend: Bot["cloudBackend"], policy: ConfigStatus["managedPolicy"]): string | undefined {
-  const kind = mode === "local" ? "thisComputer" : mode === "vm" ? "localVm" : mode === "cloud" ? (cloudBackend === "vps" ? "vps" : "box") : null;
-  return policy && kind && !policy.computers[kind] ? t("policy.managedBy", { organization: policy.organizationName }) : undefined;
 }
 
 export interface WorksOnOption {
@@ -44,7 +38,6 @@ export interface WorksOnOption {
   descriptionKey: LocaleKey;
   Icon: LucideIcon;
   selected: boolean;
-  managedBy?: string;
   disabled: boolean;
   unavailableTitle?: string;
   note?: string;
@@ -55,7 +48,7 @@ export interface WorksOnOption {
 export function WorksOnGrid({ options, onSelect }: { options: readonly WorksOnOption[]; onSelect: (mode: WorksOnMode) => void }) {
   return (
     <div role="group" aria-label={t("computer.destinationAria")} className="mt-3 grid auto-rows-fr grid-cols-2 gap-2">
-      {options.map(({ mode, labelKey, descriptionKey, Icon, selected, managedBy, disabled, unavailableTitle, note, issue, view }) => (
+      {options.map(({ mode, labelKey, descriptionKey, Icon, selected, disabled, unavailableTitle, note, issue, view }) => (
         <button
           key={mode ?? "auto"}
           disabled={disabled}
@@ -78,7 +71,7 @@ export function WorksOnGrid({ options, onSelect }: { options: readonly WorksOnOp
             <span>{t(labelKey)}</span>
           </span>
           <span className="mt-1.5 block text-[11px] leading-4 text-ink-secondary">
-            {managedBy ?? note ?? (disabled ? view.line : issue ? view.short : t(descriptionKey))}
+            {note ?? (disabled ? view.line : issue ? view.short : t(descriptionKey))}
           </span>
         </button>
       ))}

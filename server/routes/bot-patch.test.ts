@@ -342,37 +342,6 @@ describe("PATCH /api/bots/:id toolsOff", () => {
   });
 });
 
-describe("PATCH /api/bots/:id liveVoice", () => {
-  it.each(["nuri", "juni", "flitz", "brise", "sillage", "nira", "harema", "shida", "noeul"])("saves %s as the bot's Live call voice", async (liveVoice) => {
-    const { store, bot, patch } = fixture();
-    const response = await patch(bot.id, { liveVoice });
-    expect(response.status).toBe(200);
-    expect(response.body.bot.liveVoice).toBe(liveVoice);
-    expect(store.bot(bot.id)?.liveVoice).toBe(liveVoice);
-  });
-
-  it("gives one bot its own Live call voice, leaves the others on the app's, clears it, and refuses a voice that is not a Live one", async () => {
-    const { store, bot, patch } = fixture();
-    const other = store.createBot({ name: "Echo" });
-    expect((await patch(bot.id, { liveVoice: "cedar" })).status).toBe(200);
-    expect(store.bot(bot.id)?.liveVoice).toBe("cedar");
-    expect(store.bot(other.id)?.liveVoice).toBeUndefined();
-    expect((await patch(bot.id, { liveVoice: "Kore" })).status).toBe(200);
-    expect(store.bot(bot.id)?.liveVoice).toBe("Kore");
-    for (const liveVoice of ["robot", "kore", 7, "cedar ".repeat(3)]) {
-      const refused = await patch(bot.id, { liveVoice });
-      expect(refused.status, String(liveVoice)).toBe(400);
-      expect(refused.body.error).toBe("liveVoice must be a GPT-Live or Gemini Live voice, or empty");
-    }
-    expect(store.bot(bot.id)?.liveVoice).toBe("Kore");
-    expect((await patch(bot.id, { liveVoice: "" })).status).toBe(200);
-    expect(store.bot(bot.id)?.liveVoice).toBeUndefined();
-    await patch(bot.id, { liveVoice: "ash" });
-    expect((await patch(bot.id, { liveVoice: null })).status).toBe(200);
-    expect(store.bot(bot.id)?.liveVoice).toBeUndefined();
-  });
-});
-
 describe("PATCH /api/bots/:id alwaysAllow", () => {
   it("stores the list once each, and refuses a list over the limit instead of cutting it", async () => {
     const { store, bot, patch } = fixture();

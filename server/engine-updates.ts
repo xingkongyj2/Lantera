@@ -15,9 +15,8 @@ import { enginesBinDir, enginesPrefix, npmCopyVersion, npmLatestVersion, npmModu
 import { EngineInUse, npmCommandNames, removeNpmCopy, sweepNpmLeftovers, updateNpmEngineStaged, type StagedNpmUpdate } from "./engine-npm-update.ts";
 import { installStandaloneEngine, standaloneAssetFor, standaloneCurrentVersion, standaloneEngineDir, type StandaloneInstallOptions } from "./engine-standalone.ts";
 import { ENGINE_VERSIONS, LATEST, type EngineVersionPin } from "./engine-versions.ts";
-import { imageCopyTooOld, orderImageEngines, runningImageVersion } from "./image-engines.ts";
+import { imageCopyTooOld, isNewerVersion, orderImageEngines, runningImageVersion } from "./image-engines.ts";
 import { liveCliCommands } from "./procs.ts";
-import { isNewerVersion } from "./update-check.ts";
 
 export const ENGINE_UPDATE_START_DELAY_MS = 2 * 60_000;
 export const ENGINE_UPDATE_EVERY_MS = 24 * 60 * 60_000;

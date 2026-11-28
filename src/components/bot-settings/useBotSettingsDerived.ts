@@ -3,7 +3,6 @@ import { browserAvailable, builtInBrowserEnabled } from "@/lib/feature-flags";
 import { stateForBot } from "@/lib/mascot";
 import { type Bot } from "@/state/store";
 import { approvalModeFor } from "../../../shared/approval-mode";
-import { connectorGrantsState, type ConnectorGrantsState } from "@/lib/connector-grants";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useBotApartFromTurns } from "@/state/apart-from-turns";
 
@@ -34,17 +33,11 @@ export type BotPatch = Partial<
     | "approvalMode"
     | "outbound"
     | "fallback"
-    | "speakReplies"
     | "replyStyle"
     | "memoryEnabled"
-    | "xResearch"
-    | "teamFilesEdit"
     | "toolsOff"
-    | "voice"
-    | "liveVoice"
     | "chiefOfStaff"
     | "managedSections"
-    | "composio"
     | "browser"
     | "recordBrowserSteps"
     | "mcpServers"
@@ -52,8 +45,6 @@ export type BotPatch = Partial<
   >
 > & {
   computer?: Bot["computer"] | null;
-  connectorTools?: Bot["connectorTools"] | null;
-  connectorScopes?: Bot["connectorScopes"] | null;
   phoneApps?: Bot["phoneApps"] | null;
   acknowledgeLocalAuto?: boolean;
   acknowledgePeerScope?: boolean;
@@ -73,11 +64,6 @@ export function useBotSettingsDerived(bot: Bot) {
   const approvalMode = approvalModeFor(bot);
   const trustedModesAvailable = Boolean(window.ogb?.approvals && capabilities.host.packaged);
   const canCoordinate = engine?.capabilities?.agentsMcp === true;
-  // Connected apps reach a bot through Composio's MCP or the native Email one; either lets the switch work.
-  const canUseConnectedApps = engine?.capabilities?.composioMcp === true || engine?.capabilities?.emailMcp === true;
-  const connectedAppsConfigured = state.config?.composio?.configured === true;
-  const connectedAppsEnabled = bot.composio !== false;
-  const connectorGrantState: ConnectorGrantsState = connectorGrantsState(bot);
   const canUseBrowser = engine?.capabilities?.browserMcp === true;
   const desktopBrowser = browserAvailable(state.config);
   const browserBlockedOnWindows = window.ogb?.platform === "win32" && !desktopBrowser;
@@ -94,10 +80,6 @@ export function useBotSettingsDerived(bot: Bot) {
     approvalMode,
     trustedModesAvailable,
     canCoordinate,
-    canUseConnectedApps,
-    connectedAppsConfigured,
-    connectedAppsEnabled,
-    connectorGrantState,
     canUseBrowser,
     desktopBrowser,
     browserBlockedOnWindows,

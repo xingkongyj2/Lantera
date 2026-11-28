@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { usePlaceLook } from "@/lib/place-look";
 import { type WorkspaceState, windowPlaceName } from "@/lib/places";
-import { useStore } from "@/state/store";
 import { PlaceMark } from "./PlacesRail";
 
 export { windowPlaceName };
@@ -21,16 +20,14 @@ export function useWindowPlace(): WorkspaceState | null {
   return place;
 }
 
-/** The middle of the window frame's top bar: the place on screen, its mark as the rail draws it and its name, quiet. It
- * stays part of the bar's drag region. */
+/** The middle of the window frame's top bar: the place on screen, its mark as the rail draws it and its name, quiet. */
 export function WindowPlaceTitle() {
   const place = useWindowPlace();
   const look = usePlaceLook();
-  const { state } = useStore();
   if (!place) return <span aria-hidden="true" />;
-  const name = windowPlaceName(place, state.config?.team?.name);
+  const name = windowPlaceName(place);
   return <div data-window-place className="flex min-w-0 items-center justify-center gap-1.5 px-2 text-[12px] font-medium text-ink-secondary">
-    <PlaceMark place={{ kind: place.local ? "computer" : place.role ? "team" : "cloud", name, color: look?.color ?? place.color ?? null }} size={16} />
+    <PlaceMark place={{ kind: place.local ? "computer" : "server", name, color: look?.color ?? place.color ?? null }} size={16} />
     <span className="min-w-0 truncate">{name}</span>
   </div>;
 }

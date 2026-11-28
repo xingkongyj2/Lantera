@@ -23,7 +23,6 @@ const { pendingApprovals, PendingApprovalActions } = await import("./PendingAppr
 const { QuestionCard } = await import("./QuestionCard");
 const { SecretRequestCard } = await import("./SecretRequestCard");
 const { SignInRequestCard } = await import("./SignInRequestCard");
-const { ConnectorCard } = await import("./ConnectorCard");
 
 afterAll(() => vi.unstubAllGlobals());
 
@@ -101,14 +100,5 @@ describe("a bot's cards answer in its own colour", () => {
     const signInHtml = renderToStaticMarkup(createElement(SignInRequestCard, { botId: "scout", botName: "Scout", color: "green", threadId: "t", message: signIn }));
     expectOwn(button(signInHtml, t("signIn.done")), "green");
     expectPlain(button(signInHtml, t("signIn.cancel")));
-
-    const connector: Message = {
-      id: "connector-1", role: "bot", kind: "connector", at: 1,
-      connector: { slug: "github", label: "GitHub", description: "", status: "required", resumeKey: "resume-1" },
-    };
-    expectOwn(button(renderToStaticMarkup(createElement(ConnectorCard, { botId: "scout", color: "silver", threadId: "t", message: connector })), t("connectors.card.connectSecurely")), "silver");
-    const plain = button(renderToStaticMarkup(createElement(ConnectorCard, { botId: "scout", threadId: "t", message: connector })), t("connectors.card.connectSecurely"));
-    expectPlain(plain);
-    expect(classes(plain)).toContain("ui-button-primary");
   });
 });

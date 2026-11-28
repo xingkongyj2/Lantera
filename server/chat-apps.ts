@@ -13,11 +13,10 @@ import { speakerIn, type AgentCardResult, type AgentCardStore } from "./chat-wid
 import { compileJsxPage } from "./jsx-compile.ts";
 import { appDocRefs } from "./message-db.ts";
 import { createPageFiles, type PageFilesViewer } from "./page-files.ts";
-import { pageSignature, PageBundleError, readBotPageBundle, readPageBundle, skippedNote, stillReadable, type BotFolders, type PageBundle, type PageFile } from "./pages/bundle.ts";
+import { pageSignature, PageBundleError, readBotPageBundle, readPageBundle, skippedNote, stillReadable, type BotFolders, type PageBundle, type PageFile } from "./page-bundle.ts";
 import { redactSecretsInText } from "./redact.ts";
 import type { Message, StoreChange } from "./store.ts";
 import { userError, type UserError } from "./user-errors.ts";
-import type { PublishedPageCard as PublishedPage } from "../shared/published-page.ts";
 import type { MausColor } from "../shared/wire.ts";
 
 const NO_SUCH_PAGE = "No page with that id in this conversation.";
@@ -286,32 +285,6 @@ export function publishablePage(args: { store: Pick<AgentCardStore, "messagesFor
 /** Where publish_page's page shows in its conversation: the inline card of a page the same bot already showed from the
  * same file or folder gains the new version and the link, or a new card holds both. null when a card can't hold it (a
  * page with nothing to preview); the caller then posts the plain link. */
-export function showPublishedPage(args: {
-  store: AgentCardStore; docs: AppDocs; threadId: string; card: PublishedPage; bundle: PageBundle; bot: { id: string; name: string; color: MausColor };
-}): string | null {
-  const { store, docs, threadId, card, bundle } = args;
-  if (card.state !== "live") return null;
-  const made = bundlePage(bundle, card.title);
-  if (!made.ok) return null;
-  const speaker = speakerIn(store, threadId, args.bot);
-  const shown = store.messagesFor(threadId).filter((message): message is Message & { app: AppPayload } =>
-    message.kind === "app" && isRecord(message.app) && message.app.source === "html" && message.from?.botId === speaker.from?.botId)
-    .reverse().find((message) => message.app.doc && docs.read(message.app.doc)?.data?.folder === bundle.source);
-  if (shown) {
-    const videos = docs.read(shown.app.doc)?.data?.videos;
-    if (videos) made.page.videos = videos;
-    const replaced = replacePage(store, docs, threadId, shown, made);
-    return replaced && store.patchMessage(threadId, shown.id, { publishedPage: card }) ? shown.id : null;
-  }
-  const stored = storePage(docs, made.page);
-  if (!stored.ok) return null;
-  const payload: AppPayload = {
-    v: 1, source: "html", title: made.title, doc: stored.doc, rev: 0, bytes: pageBytes(made.page), border: true,
-    network: { connect: [...BOT_HTML_NETWORK.connect], resources: [...BOT_HTML_NETWORK.resources] },
-  };
-  return store.appendMessage(threadId, { role: "bot", kind: "app", text: pageFallback(made.title, made.page), app: payload, publishedPage: card, ...speaker }).id;
-}
-
 export type AppRouteResult = { ok: true } | { ok: false; status: 400 | 404 | 409 | 429; error: string };
 
 function clip(text: string, limit: number): string {
@@ -476,7 +449,6 @@ export interface ChatApps {
    * whose own token those files load with. */
   appDocument(threadId: string, messageId: string, rev?: number, origin?: string, viewer?: PageFilesViewer): AppDocument | null;
   publishablePage(threadId: string, messageId: string, rev?: number): PublishablePage;
-  showPublishedPage(args: { threadId: string; card: PublishedPage; bundle: PageBundle; bot: { id: string; name: string; color: MausColor } }): string | null;
   /** The folder pages' files route, ahead of the sign-in gate: true when the request was its own. */
   serveFile(req: IncomingMessage, res: ServerResponse, path: string, method: string): boolean;
   setAppContext(args: { threadId: string; messageId: string; content?: unknown; structuredContent?: unknown }): AppRouteResult;
@@ -641,7 +613,6 @@ export function createChatApps(deps: {
       ...(apps.mcpAccess ? { mcpAccess: apps.mcpAccess } : {}),
       ...(origin ? { files: { origin, folder: (target) => files.folder(target, { key: viewer?.key ?? "", allowed: () => stillShown(target) && (viewer?.allowed() ?? true) }) } } : {}) }),
     publishablePage: (threadId, messageId, rev) => publishablePage({ store: deps.store, docs, threadId, messageId, ...(rev !== undefined ? { rev } : {}) }),
-    showPublishedPage: (args) => showPublishedPage({ ...args, store: deps.store, docs }),
     serveFile: (req, res, path, method) => files.serve(req, res, path, method),
     setAppContext: (args) => setAppContext(deps.store, args),
     withAppContext: (text, threadId) => withAppContext(deps.store, text, threadId),
