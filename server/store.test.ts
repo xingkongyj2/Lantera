@@ -1683,7 +1683,8 @@ describe("Store", () => {
     const later = Array.from({ length: 25 }, () => store.createBot());
     expect(later.map((bot) => bot.color)).not.toContain("silver");
     expect(later.map((bot) => bot.color)).not.toContain("chrome");
-    expect(later[0]?.color).toBe("blue");
+    expect(new Set(later.map((bot) => bot.mascotBody)).size).toBe(25);
+    expect(later.every((bot) => bot.mascotBody?.startsWith("tuanzi-"))).toBe(true);
     expect(later.map((bot) => bot.name)).not.toContain("MausBot");
     expect(new Store(selection).bot(chief.id)).toMatchObject({ name: "MausBot", color: "chrome", defaultBot: {} });
   });

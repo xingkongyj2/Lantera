@@ -27,12 +27,13 @@ describe("chat width", () => {
     expect(readChatWidth()).toBe("standard");
   });
 
-  it("sizes the standard width like Grok Bot: a 960px column and bubbles of min(80%, 560px)", () => {
+  it("sizes the standard width like SheetMate: a 632px column and bubbles of min(85%, 536px)", () => {
     const body = css.match(/:root\s*\{\s*(--chat-bubble-max[^}]*)\}/)?.[1] ?? "";
-    expect(body).toMatch(/--chat-bubble-max:\s*35rem/);
-    expect(body).toMatch(/--chat-bubble-pct:\s*80%/);
+    expect(body).toMatch(/--chat-bubble-max:\s*33\.5rem/);
+    expect(body).toMatch(/--chat-bubble-pct:\s*85%/);
     expect(body).toMatch(/--chat-card-pct:\s*88%/);
-    expect(body).toMatch(/--chat-column-max:\s*60rem/);
+    expect(body).toMatch(/--chat-prose-max:\s*39\.5rem/);
+    expect(body).toMatch(/--chat-column-max:\s*39\.5rem/);
   });
 
   it("gives every non-default width a stylesheet block that sets the bubble variables", () => {

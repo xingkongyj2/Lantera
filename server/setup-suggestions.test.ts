@@ -271,7 +271,7 @@ describe("renaming a new bot before its card is answered", () => {
 
   function setup(options: { name?: string; replies?: Record<string, Reply>; withinBudget?: () => boolean; canSetUp?: () => boolean } = {}) {
     const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }), undefined, undefined, "en");
-    const bot = store.createBot({ name: options.name ?? "Pepper" });
+    const bot = store.createBot({ name: options.name ?? "望舒" });
     const replies: Record<string, Reply> = { Recruiter: replying(RECRUITER), Gardener: replying(GARDENER), "Party Planner": replying(PLANNER), ...options.replies };
     const calls: Array<{ name: string; signal?: AbortSignal }> = [];
     const writer: SideJobText = { via: "engine", generateText: (prompt, callOptions) => {
@@ -319,7 +319,7 @@ describe("renaming a new bot before its card is answered", () => {
     s.store.patchBot(s.bot.id, { name: "Gardener" });
     await s.settle();
     expect(s.greeting().setupChoices).toEqual(GARDENER);
-    s.store.patchBotProfile(s.bot.id, { name: "Pepper", title: "Party Planner" });
+    s.store.patchBotProfile(s.bot.id, { name: "清欢", title: "Party Planner" });
     await s.settle();
     expect(s.calls.at(-1)!.name).toBe("");
     s.store.patchBot(s.bot.id, { section: "Hiring" });
@@ -336,13 +336,13 @@ describe("renaming a new bot before its card is answered", () => {
     const s = setup({ name: "Recruiter" });
     await vi.advanceTimersByTimeAsync(0);
     expect(s.greeting().setupChoices).toEqual(RECRUITER);
-    s.rename("Pesto");
+    s.rename("清欢");
     await s.settle();
     expect(s.named()).toEqual(["Recruiter"]);
     expect(s.greeting().setupChoices).toEqual(FIXED);
     expect(s.greeting().setupChoicesUpdating).toBeUndefined();
     const seen = s.patches.length;
-    s.rename("Pepper 2");
+    s.rename("望舒 2");
     await s.settle();
     expect(s.patches).toHaveLength(seen);
     s.rename("Gardener");

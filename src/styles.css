@@ -220,12 +220,12 @@
 /* Tokens that no utility generates — declared outside `@theme` so Tailwind
    can't tree-shake them away, and so a skin can redefine them freely. */
 :root {
-  --chat-bubble-max: 35rem;
-  --chat-bubble-pct: 80%;
+  --chat-bubble-max: 33.5rem;
+  --chat-bubble-pct: 85%;
   --chat-card-pct: 88%;
-  --chat-prose-max: 44rem;
+  --chat-prose-max: 39.5rem;
   /* .chat-column: fills a narrow pane, then stops at this width and centers, so wider windows only grow the gutters. */
-  --chat-column-max: 60rem;
+  --chat-column-max: 39.5rem;
   /* Menus; a phone rounds them like its sheets. */
   --radius-menu: 12px;
 }
