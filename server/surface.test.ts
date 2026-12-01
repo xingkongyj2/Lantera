@@ -267,6 +267,8 @@ describe("surfacePrompt", () => {
   it("on the person's own computer, sends web work to a connected app first, then the bot's own browser, and their screen last", () => {
     const beside = surfacePrompt({ computer: "local", browser: true });
     expect(beside).toMatch(/Web tasks → the built-in browser/);
+    expect(beside).toContain("agent_browser_open, agent_browser_navigate, agent_browser_snapshot, agent_browser_click, agent_browser_fill");
+    expect(beside).toContain("always open it in the built-in browser (agent_browser_open) by default");
     expect(beside).toContain("This computer is the person's own: their screen, their apps and the browsers they are signed in to.");
     expect(beside).toContain("use, in this order: a connected app that does it, your built-in browser, a cloud computer if select_computer offers one.");
     expect(beside).toContain("Use their own browser or screen only when the task needs their own signed-in session and nothing else works.");

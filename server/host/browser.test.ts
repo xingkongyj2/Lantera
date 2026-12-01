@@ -40,8 +40,8 @@ afterEach(async () => { await Promise.all(hosts.splice(0).map((host) => host.bro
 
 const turn = { threadId: "thread-1", generation: "gen-1" };
 
-function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = false, server = false, hosted = false, device, holder, audienceOf, bots: botIds = ["scout"], browserBox, turnResources, browsersAtOnce }: {
-  cloudHome?: boolean; server?: boolean; hosted?: boolean; device?: BrowserHostDeps["device"]; holder?: (resource: string) => TurnOwner | undefined;
+function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = false, server = false, localDev = false, hosted = false, device, holder, audienceOf, bots: botIds = ["scout"], browserBox, turnResources, browsersAtOnce }: {
+  cloudHome?: boolean; server?: boolean; localDev?: boolean; hosted?: boolean; device?: BrowserHostDeps["device"]; holder?: (resource: string) => TurnOwner | undefined;
   audienceOf?: BrowserHostDeps["audienceOf"]; bots?: string[]; browserBox?: BrowserHostDeps["browserBox"];
   turnResources?: BrowserHostDeps["turnResources"]; browsersAtOnce?: BrowserHostDeps["browsersAtOnce"];
 } = {}) {
@@ -62,6 +62,7 @@ function setup(engine: "chrome" | "agent-browser" | undefined, { cloudHome = fal
     activeInternalGenerationByThread: new Map([[turn.threadId, turn.generation]]),
     mintInternalCapability: (capability) => { minted.push(capability); return "capability-token"; },
     DESKTOP_MANAGED: !cloudHome && !server,
+    LOCAL_DEV: localDev,
     CLOUD_HOME: cloudHome ? { machineId: "m-1" } : null,
     HOSTED_WORKSPACE: hosted,
     PORT: 4100,
@@ -179,6 +180,9 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
     desktop.cfg.browserEngine = { engine: "agent-browser", egress: { allow: ["10.0.0.5"] } };
     expect(desktop.host.engineSummary(unavailable).serverSites).toBeUndefined();
     // The desktop's own default stays: its browsers reach the local network unless egress.localNetwork is false.
+    expect(browserEgress.rules().localNetwork).toBe(true);
+    setup("agent-browser", { server: true, localDev: true });
+    expect(browserEgress.rules().host).toBe("desktop");
     expect(browserEgress.rules().localNetwork).toBe(true);
   });
 

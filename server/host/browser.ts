@@ -77,6 +77,8 @@ export interface BrowserHostDeps {
     depth: number; skillAuthoring: boolean; createdBots: number; openedThreads: number;
   }): string;
   DESKTOP_MANAGED: boolean;
+  /** Local source dev server (`pnpm dev:server`): runs on the developer's own machine, so desktop egress (e.g. proxy fake-IP) applies. */
+  LOCAL_DEV?: boolean;
   CLOUD_HOME: unknown;
   /** A shared company workspace: the server's network is the operator's, so the stored local-sites switch and allow-list are ignored. */
   HOSTED_WORKSPACE?: boolean;
@@ -170,7 +172,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const usedBrowserSessions = new Map<string, Spec>();
   const audiences = { variants: () => [""], note: (_suffix: string) => {} };
   const browserAudience = (_threadId: string | undefined): Audience => "team";
-  const egressHost = DESKTOP_MANAGED ? "desktop" : "server";
+  const egressHost = DESKTOP_MANAGED || deps.LOCAL_DEV ? "desktop" : "server";
   // Self-hosted servers only: the owner's switch for this server's own sites and its local network. A shared company
   // workspace's network is the operator's, so its stored switch and allow-list are ignored, like MausBot Cloud's.
   const hostedServer = egressHost === "server" && Boolean(deps.HOSTED_WORKSPACE);
