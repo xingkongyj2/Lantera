@@ -34,15 +34,16 @@ function ownWords(row: InboxRow): string | null {
   return question ? question.question : row.card?.questionRequest ? null : row.card?.subtitle || row.text;
 }
 
-export function InboxReading({ view, row, now, position, onStep }: {
+export function InboxReading({ view, row, now, position, onStep, closeOnOpen = false }: {
   view: InboxView;
   row: InboxRow;
   now: number;
   /** Where the line is in the list the person came from; null when it has left it. */
   position: { index: number; count: number } | null;
   onStep(by: -1 | 1): void;
+  closeOnOpen?: boolean;
 }) {
-  const { answer, openInChat, run } = useInboxActions(view);
+  const { answer, openInChat, run } = useInboxActions(view, { closeOnOpen });
   const asker = useInboxAsker(row);
   const context = useAskContext(row);
   const kind = answerKindOf(row);

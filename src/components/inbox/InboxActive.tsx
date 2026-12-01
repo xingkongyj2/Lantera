@@ -62,7 +62,7 @@ export function unreadConversations(entries: readonly AttentionThread[], view?: 
   return entries.filter((entry) => entry.task.unread === true && !lined.has(entry.task.threadId)).length;
 }
 
-export function InboxActive({ view, current, exclude, faces, filter = {} }: {
+export function InboxActive({ view, current, exclude, faces, filter = {}, closeOnOpen = false }: {
   view: InboxView | null; current?: OpenThread;
   /** The bots' pictures, from botFaces: each row leads with its own. */
   faces: readonly BotFace[];
@@ -70,8 +70,9 @@ export function InboxActive({ view, current, exclude, faces, filter = {} }: {
   exclude?: ReadonlySet<string>;
   /** The bot and status the person picked above the lists. */
   filter?: ThreadFilter;
+  closeOnOpen?: boolean;
 }) {
-  const jump = useInboxJump();
+  const jump = useInboxJump({ closeOnOpen });
   const pinned = useAttentionPinned();
   const entries = useStoreSelector((state) => inboxAttentionEntries(state, view)
     .filter((entry) => !exclude?.has(entry.task.threadId) && matchesThreadFilter(entry, filter)), sameJson);

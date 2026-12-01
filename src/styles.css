@@ -2518,8 +2518,9 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   [data-sidebar] [data-sidebar-studio-pane] :is([data-studio-chat-row][data-active], [data-studio-chat-draft]) {
     background-color: #ffffff;
     box-shadow:
-      0 1px 3px rgb(60 50 40 / 0.05),
-      0 4px 12px -2px rgb(60 50 40 / 0.05);
+      0 1px 2px rgb(60 50 40 / 0.06),
+      0 4px 14px -3px rgb(60 50 40 / 0.08),
+      0 0 0 1px rgb(11 11 12 / 0.045);
   }
   [data-sidebar] [data-sidebar-tile][aria-current="page"] {
     --tile: #ffffff;
@@ -2726,6 +2727,17 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
       height: calc(100% - 16px);
       box-shadow: 0 4px 12px rgb(0 0 0 / 0.06), 0 18px 40px -8px rgb(0 0 0 / 0.14);
     }
+    [data-look="app"][data-app-shell="unified"] main,
+    [data-look="app"][data-app-shell="unified"] aside:not([data-sidebar], [data-notice], [data-cloud-setup], [data-cloud-setup-ready], [data-testid="peer-exchange"], .top-1\/2) {
+      margin-top: 0;
+      margin-bottom: 8px;
+      height: calc(100% - 8px);
+    }
+    [data-look="app"][data-app-shell="unified"] aside:not([data-sidebar]).md\:shadow-2xl {
+      top: 0;
+      bottom: 8px;
+      height: calc(100% - 8px);
+    }
   }
 }
 
@@ -2735,6 +2747,22 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
 @media (min-width: 768px) {
   :root[data-skin="midnight"] aside[data-sidebar] {
     background-color: transparent;
+    border-right-width: 0;
+    border-right-color: transparent;
+  }
+  :root[data-skin="midnight"] [data-sidebar-studio-pane] {
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 0.35),
+      0 0 0 0.5px rgb(255 255 255 / 0.06);
+  }
+  :root[data-skin="midnight"] [data-look="app"][data-app-shell="unified"] main,
+  :root[data-skin="midnight"] [data-look="app"][data-app-shell="unified"] aside:not([data-sidebar], [data-notice], [data-cloud-setup], [data-cloud-setup-ready], [data-testid="peer-exchange"], .top-1\/2) {
+    margin-top: 0;
+    margin-bottom: 8px;
+    margin-inline-end: 8px;
+    height: calc(100% - 8px);
+    border-radius: 16px;
+    overflow: hidden;
   }
 }
 

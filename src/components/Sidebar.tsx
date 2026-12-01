@@ -30,6 +30,7 @@ import { MIN_QUERY, SearchResults } from "./SearchResults";
 import { ImportDialog, ShareTemplateDialog, TeamDialog } from "./lazy-screens";
 import { SidebarNewChatPanel } from "./SidebarNewChatPanel";
 import { openCommandPalette } from "./CommandPalette";
+import { SidebarCreateHub, useCreateHubEvent } from "./CreateHubModal";
 import { RenameTitle } from "./RenameTitle";
 import { BotProjectDialog, FolderActions, FolderIcon, navigateThreadMenu } from "./BotProjects";
 import { NewTaskFolderDialog } from "./NewTaskFolderDialog";
@@ -72,13 +73,13 @@ import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { ChromeRailToggle } from "./ChromeRailToggle";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { SidebarInboxRow } from "./SidebarInboxRow"; import { SidebarActiveThreads } from "./SidebarActiveThreads"; import { setAttentionPinned, useAttentionPinned } from "./inbox/attention-pinned"; import { useInboxSupport } from "@/state/inbox";
+import { SidebarInboxRow } from "./SidebarInboxRow"; import { SidebarActiveThreads } from "./SidebarActiveThreads"; import { setAttentionPinned, useAttentionPinned } from "./inbox/attention-pinned"; import { closeInbox, useInboxPanel, useInboxSupport } from "@/state/inbox";
 import { TeamMenuItems } from "./SidebarTeamMenu";
 import { MENU_ITEM, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 import { ELEVATED_CONTROL } from "./elevated";
 export { TeamMenuItems };
 import { SidebarResizeHandle, useSidebarWidth } from "./SidebarResizeHandle";
-import { PHONE_TOP_BUTTON, SIDEBAR_GHOST_BUTTON, SIMPLE_ROW_FOCUS, SidebarSimpleTopBar } from "./SidebarSimpleTop";
+import { PHONE_TOP_BUTTON, SIDEBAR_GHOST_BUTTON, SIMPLE_ROW_FOCUS, SidebarSimpleNavTop, SidebarSimpleTopBar } from "./SidebarSimpleTop";
 import { isSidebarToggle } from "@/lib/keyboard-shortcuts";
 import { SidebarStudioRail } from "./SidebarSimpleRail";
 import { SidebarSimpleBotCard } from "./SidebarSimpleBotCard";
@@ -147,8 +148,8 @@ export const GroupListItem = memo(function GroupListItem({
   onMenu: (menu: { groupId: string; x: number; y: number }) => void;
 }) {
   const dispatch = useStoreDispatch(), bots = useStoreSelector((s) => s.bots, sameDrawnBots), instances = useStoreSelector((s) => s.instances);
-  const advanced = useAdvancedMode(), feed = useRoomFeed(group);
-  const selected = useStoreSelector((s) => s.activeView === "chat" && s.selectedId === group.id);
+  const advanced = useAdvancedMode(), feed = useRoomFeed(group), inboxOpen = useInboxPanel().open;
+  const selected = useStoreSelector((s) => s.activeView === "chat" && s.selectedId === group.id) && (advanced || !inboxOpen);
   const [threadsOpen, setThreadsOpen] = useSearchDisclosure(`group:${group.id}`, query ?? "", searchMatchesThreads(query ?? "", group.tasks), selected);
   const wasSelected = useRef(selected);
   useEffect(() => {
@@ -900,10 +901,10 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   );
 }, sameBotRowProps);
 
-export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = false, besidePanel = false }: {
+export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = false, besidePanel = false, topBar = false, searchOpen = false, inboxPage = false }: {
   open: boolean;
   onClose: () => void;
-  collapseToIcons?: boolean; besidePanel?: boolean;
+  collapseToIcons?: boolean; besidePanel?: boolean; topBar?: boolean; searchOpen?: boolean; inboxPage?: boolean;
 }) {
   const state = useStoreSelector(sidebarState, sameFields), dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
@@ -940,8 +941,11 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const [deletingRoomId, setDeletingRoomId] = useState<string | null>(null);
   const deletingRoom = deletingRoomId ? state.groups.find((g) => g.id === deletingRoomId) : undefined;
   const [plusOpen, setPlusOpen] = useState(false);
+  const [createHubOpen, setCreateHubOpen] = useState(false);
+  const openCreateModal = useCallback(() => setCreateHubOpen(true), []);
   const plusMotion = useMenuMotion(plusOpen);
   const advanced = useAdvancedMode();
+  useCreateHubEvent(openCreateModal, topBar && !advanced);
   const attentionPinned = useAttentionPinned();
   const inboxSupport = useInboxSupport();
   const [newRoom, setNewRoom] = useState(false);
@@ -964,6 +968,16 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const pinnedCircles = usePinnedCircles();
   const universalPins = useUniversalPins();
   const [pinnedCircleThreadsCollapsed, setPinnedCircleThreadsCollapsed] = useState(true);
+
+  useEffect(() => {
+    if (!topBar || !sidebarRef.current) return;
+    const node = sidebarRef.current;
+    const sync = () => document.documentElement.style.setProperty("--app-sidebar-width", `${Math.round(node.getBoundingClientRect().width)}px`);
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [topBar, density, sizing.width]);
 
   useEffect(() => {
     if (density === "icons") setQuery("");
@@ -1093,7 +1107,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const managerBots = (simpleDesk || rail) ? [...(primary ? [primary] : []), ...pinnedBots] : [];
   const selectedBot = state.activeView === "chat" ? state.bots.find((candidate) => candidate.id === state.selectedId) : undefined;
   const selectedGroup = state.activeView === "chat" ? state.groups.find((candidate) => candidate.id === state.selectedId) : undefined;
-  const studioOpen = rail && !collapseToIcons && !phone && Boolean(selectedBot || selectedGroup);
+  const studioOpen = rail && !collapseToIcons && !phone && !inboxPage && Boolean(selectedBot || selectedGroup);
   const railBots = useMemo(() => {
     if (!rail) return [];
     const ordered = [...managerBots, ...(unsectionedChief ? [unsectionedChief] : []), ...unsectionedBots, ...sectionChiefs, ...sectionedBots];
@@ -1108,7 +1122,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const attention = showAttention ? crossBotAttentionThreads(state.bots, state.pendingQueued, undefined, state.groups) : [];
   const inboxRunning = showAttention ? attentionHasRunningWork(attention) : hasCrossBotRunningWork(state.bots, state.pendingQueued, state.groups);
   const restoreBot = teamFeedback?.restoreBot, pendingUndo = teamFeedback?.undo ?? (restoreBot ? () => void undoBotArchive(restoreBot) : undefined);
-  const botRow = (bot: Bot) => botRowProps(state, dispatch, bot, { density, query: q, onMenu: setMenu, renameRequest: renameRequest?.botId === bot.id ? renameRequest.nonce : 0, ...drops.row(bot.id) });
+  const botRow = (bot: Bot) => ({ ...botRowProps(state, dispatch, bot, { density, query: q, onMenu: setMenu, renameRequest: renameRequest?.botId === bot.id ? renameRequest.nonce : 0, ...drops.row(bot.id) }), ...(inboxPage ? { selected: false } : {}) });
   const railSearch = () => {
     if (collapseToIcons) return openCommandPalette();
     toggleCollapsed();
@@ -1119,15 +1133,15 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     <div ref={plusMenuRef} className="contents">
     <button
       ref={importReturnRef}
-      onClick={() => setPlusOpen((o) => !o)}
+      onClick={() => (topBar && rail ? setCreateHubOpen(true) : setPlusOpen((o) => !o))}
       aria-label={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")}
-      className={phone ? PHONE_TOP_BUTTON : rail ? cn(SIDEBAR_GHOST_BUTTON, "size-9 rounded-xl") : simple ? SIDEBAR_GHOST_BUTTON : cn(
+      className={phone ? PHONE_TOP_BUTTON : rail ? cn(SIDEBAR_GHOST_BUTTON, "size-9 rounded-xl", createHubOpen && "bg-composer text-ink shadow-(--shadow-float)") : simple ? SIDEBAR_GHOST_BUTTON : cn(
         "flex items-center justify-center text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
         density === "icons" ? "size-[46px] shrink-0 rounded-xl" : "size-8 rounded-full",
       )}
       title={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")}
     >
-      <Plus size={phone || (density === "icons" && !rail) ? 20 : 16} />
+      {topBar && rail ? <SquarePen size={17} strokeWidth={2} aria-hidden="true" /> : <Plus size={phone || (density === "icons" && !rail) ? 20 : 16} />}
     </button>
     {plusMotion.shown && (
       <>
@@ -1202,15 +1216,17 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       data-native-view-overlay
       data-sidebar
       onClick={(event) => {
+        if (!(event.target instanceof Element) || event.target instanceof HTMLInputElement) return;
+        if (inboxPage && event.target.closest("[data-sidebar-bot-row], [data-sidebar-group-row], [data-sidebar-thread-row], [data-sidebar-hero]")) closeInbox();
         // The phone's list covers the whole screen: choosing the bot that is already open has to dismiss it too.
-        if (phone && open && event.target instanceof Element && !(event.target instanceof HTMLInputElement) && event.target.closest("[data-sidebar-bot-row], [data-sidebar-hero]")) onClose();
+        if (phone && open && event.target.closest("[data-sidebar-bot-row], [data-sidebar-hero]")) onClose();
       }}
-      style={{ "--sidebar-width": `${sizing.width}px`, "--sidebar-max": sidePanelOpen ? (studioOpen ? "316px" : "280px") : "calc(100vw - 320px)" } as CSSProperties}
+      style={{ "--sidebar-width": `${sizing.width}px`, "--sidebar-max": sidePanelOpen ? (studioOpen ? "328px" : "280px") : "calc(100vw - 320px)" } as CSSProperties}
       className={cn(
         "relative flex h-full shrink-0 border-r-[0.5px] border-edge bg-panel max-md:[--scroll-fade-surface:var(--color-app)]",
         rail ? "flex-row" : "flex-col",
         sizing.resizing && !sizing.snapping ? "transition-none" : "transition-[width] duration-200 motion-reduce:transition-none",
-        density === "icons" ? (rail ? (studioOpen ? "w-[316px]" : "w-[68px]") : "w-[80px]") : "w-[280px] md:w-[var(--sidebar-width)]",
+        density === "icons" ? (rail ? (studioOpen ? "w-[328px]" : "w-[68px]") : "w-[80px]") : "w-[280px] md:w-[var(--sidebar-width)]",
         "md:max-w-[var(--sidebar-max)]",
         // max-md: rather than an md: cancel: Tailwind v4 emits the native `translate`, and any value but `none` makes
         // this a containing block for its `fixed` descendants.
@@ -1222,19 +1238,21 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {rail ? (
         <>
           <SidebarStudioRail
-            lights={lights} phone={phone} framed={framed} collapseToIcons={collapseToIcons} inboxRunning={inboxRunning}
-            bots={railBots} groups={railGroups} selectedId={state.selectedId} activeView={state.activeView} botRow={botRow}
-            onToggleMode={toggleCollapsed} onSearch={railSearch} onSelectGroup={(groupId) => dispatch({ type: "select", id: groupId })}
+            lights={lights} phone={phone} framed={framed} topBar={topBar} searchOpen={searchOpen} createOpen={createHubOpen} collapseToIcons={collapseToIcons} inboxRunning={inboxRunning}
+            bots={railBots} groups={railGroups} selectedId={state.selectedId} activeView={inboxPage ? "inbox" : state.activeView} botRow={botRow}
+            onToggleMode={toggleCollapsed} onSearch={topBar ? openCommandPalette : railSearch} onCreate={openCreateModal} onSelectGroup={(groupId) => dispatch({ type: "select", id: groupId })}
             onRoomMenu={setRoomMenu} plusControl={plusControl} archived={archivedEntry} windowDragStyle={windowDragStyle} windowNoDragStyle={windowNoDragStyle}
           />
           {studioOpen && <SidebarStudioPane bot={selectedBot} group={selectedGroup} drafting={state.newChat?.botId === selectedBot?.id} pendingQueued={state.pendingQueued} instances={state.instances} />}
-          {!collapseToIcons && !phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars avatarsWidth={studioOpen ? 316 : 68} onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} style={windowNoDragStyle} />}
+          {!collapseToIcons && !phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars avatarsWidth={studioOpen ? 328 : 68} onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} style={windowNoDragStyle} />}
         </>
       ) : (
       <GlassScrollFrame className="flex-1" fade>
       <GlassBar edge="top" className="z-20">
       {simpleDesk ? (
-        <SidebarSimpleTopBar lights={lights} framed={framed} collapseToIcons={collapseToIcons} query={query} onQuery={setQuery} inputRef={searchInputRef} plusControl={plusControl} onToggleMode={toggleCollapsed} windowDragStyle={windowDragStyle} windowNoDragStyle={windowNoDragStyle} />
+        topBar
+          ? <SidebarSimpleNavTop searchOpen={searchOpen} createOpen={createHubOpen} onSearch={openCommandPalette} onCreate={openCreateModal} />
+          : <SidebarSimpleTopBar lights={lights} framed={framed} collapseToIcons={collapseToIcons} query={query} onQuery={setQuery} inputRef={searchInputRef} plusControl={plusControl} onToggleMode={toggleCollapsed} windowDragStyle={windowDragStyle} windowNoDragStyle={windowNoDragStyle} />
       ) : (
         <>
           <div
@@ -1580,6 +1598,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           }}
         />
       {newRoom && <NewRoomPanel onClose={() => setNewRoom(false)} />}
+      <SidebarCreateHub open={createHubOpen} onClose={() => setCreateHubOpen(false)} plusBot={plusBot} plusRoom={plusRoom} plusRoomBusy={plusRoomBusy} remoteClient={remoteClient} onNewBotTask={(botId) => dispatch({ type: "newTask", botId })} onNewRoomTask={(groupId) => dispatch({ type: "newGroupTask", groupId })} onNewBot={() => dispatch({ type: "newBot" })} onNewRoom={() => setNewRoom(true)} onNewTeam={() => setNewTeam(true)} onImport={() => setImportUrl("")} />
       {/* Portaled: below md the sidebar's translate makes it the containing block for fixed children. */}
       {newChatOpen && createPortal(
         <SidebarNewChatPanel

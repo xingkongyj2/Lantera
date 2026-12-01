@@ -13,7 +13,7 @@ import { attentionJumpAction, type AttentionThread } from "../SidebarBotActivity
 
 /** What a row's buttons do. An ask is answered through its copy's card here, which answers the card where it was asked,
  * as its buttons in the chat do; a line of news is done, or opened where it came from. */
-export function useInboxActions(view: InboxView | null) {
+export function useInboxActions(view: InboxView | null, { closeOnOpen = false }: { closeOnOpen?: boolean } = {}) {
   const store = useStoreRef(), dispatch = store.dispatch;
   const showThreads = useShowThreads();
   const phone = useMediaQuery(PHONE_LAYOUT);
@@ -27,16 +27,15 @@ export function useInboxActions(view: InboxView | null) {
   }, [view, dispatch]);
 
   const openInChat = useCallback((row: InboxRow) => {
-    const sidePanelReadsIt = !phone && currentInboxPanel().open;
+    const sidePanelReadsIt = !phone && !closeOnOpen && currentInboxPanel().open;
     if (!sidePanelReadsIt) readInboxRow(row);
     const target = row.origin ? { botId: row.origin.botId, threadId: row.origin.threadId, messageId: row.origin.messageId }
       : view?.threadId && view.botId ? { botId: view.botId, threadId: view.threadId, messageId: row.id } : null;
     if (!target) return;
-    if (phone || !openThreadBeside(dispatch, target.threadId, store.state())) openThread(dispatch, { botId: target.botId, threadId: target.threadId }, store.state(), showThreads);
+    if (phone || closeOnOpen || !openThreadBeside(dispatch, target.threadId, store.state())) openThread(dispatch, { botId: target.botId, threadId: target.threadId }, store.state(), showThreads);
     if (target.messageId) dispatch({ type: "focusMessage", threadId: target.threadId, messageId: target.messageId });
-    // The conversation is in the main window; on a phone the inbox is a sheet over it.
-    if (phone) closeInbox();
-  }, [view, store, dispatch, showThreads, phone]);
+    if (phone || closeOnOpen) closeInbox();
+  }, [view, store, dispatch, showThreads, phone, closeOnOpen]);
 
   const run = useCallback((row: InboxRow, action: QuickAction) => {
     if (action === "allow" || action === "deny") answer(row, { behavior: action });
@@ -50,12 +49,13 @@ export function useInboxActions(view: InboxView | null) {
 }
 
 /** A room thread listed in the Inbox opens with its room's feed where the room shows as one; anything else opens in the chat. */
-export function useInboxJump() {
+export function useInboxJump({ closeOnOpen = false }: { closeOnOpen?: boolean } = {}) {
   const store = useStoreRef(), dispatch = store.dispatch;
   const phone = useMediaQuery(PHONE_LAYOUT);
   return useCallback((entry: AttentionThread) => {
-    if (phone || !openThreadBeside(dispatch, entry.task.threadId, store.state())) dispatch(attentionJumpAction(entry));
-  }, [store, dispatch, phone]);
+    if (phone || closeOnOpen || !openThreadBeside(dispatch, entry.task.threadId, store.state())) dispatch(attentionJumpAction(entry));
+    if (closeOnOpen) closeInbox();
+  }, [store, dispatch, phone, closeOnOpen]);
 }
 
 /** The bot a line is from: its face leads the line's card and its colour is on the card's answer. None for a teammate's line. */

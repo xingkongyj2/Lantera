@@ -1,4 +1,4 @@
-import { Crown, Search, Users } from "lucide-react";
+import { Crown, Search, SquarePen, Users } from "lucide-react";
 import { memo, type CSSProperties, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
@@ -13,7 +13,7 @@ import { sidebarBotStatus } from "./SidebarBotActivity";
 import { SidebarPlaceStatus, SidebarSettingsButton, useSimplePlace } from "./SidebarFooter";
 import { SidebarInboxRow } from "./SidebarInboxRow";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
-import { SIMPLE_ROW_FOCUS, SidebarModeToggle } from "./SidebarSimpleTop";
+import { SIMPLE_ROW_FOCUS, SidebarModeToggle, shortcutPrefix } from "./SidebarSimpleTop";
 import { openBotChatCount } from "./sidebar-bot-chats";
 import { useBotUnread } from "./unread-notice";
 
@@ -153,6 +153,9 @@ export function SidebarStudioRail({
   lights,
   phone,
   framed,
+  topBar = false,
+  searchOpen = false,
+  createOpen = false,
   collapseToIcons,
   inboxRunning,
   bots,
@@ -162,6 +165,7 @@ export function SidebarStudioRail({
   botRow,
   onToggleMode,
   onSearch,
+  onCreate,
   onSelectGroup,
   onRoomMenu,
   plusControl,
@@ -172,6 +176,9 @@ export function SidebarStudioRail({
   lights: boolean;
   phone: boolean;
   framed: boolean;
+  topBar?: boolean;
+  searchOpen?: boolean;
+  createOpen?: boolean;
   collapseToIcons: boolean;
   inboxRunning: boolean;
   bots: Bot[];
@@ -181,6 +188,7 @@ export function SidebarStudioRail({
   botRow: (bot: Bot) => BotRowProps;
   onToggleMode: () => void;
   onSearch: () => void;
+  onCreate?: () => void;
   onSelectGroup: (groupId: string) => void;
   onRoomMenu: (menu: { groupId: string; x: number; y: number }) => void;
   plusControl: ReactNode;
@@ -188,29 +196,63 @@ export function SidebarStudioRail({
   windowDragStyle?: CSSProperties;
   windowNoDragStyle?: CSSProperties;
 }) {
+  const mod = shortcutPrefix();
   return (
     <div data-sidebar-rail="" className="flex h-full w-[68px] shrink-0 flex-col items-center">
       <div
         data-sidebar-top-row="rail"
-        className={cn("flex w-full shrink-0 flex-col items-center gap-1 px-2 pb-2", lights ? "pt-10" : "pt-3.5")}
-        style={windowDragStyle}
+        className={cn(
+          "flex w-full shrink-0 flex-col items-center px-2",
+          topBar ? "pb-1 pt-0.5" : cn("gap-1 pb-2", lights ? "pt-10" : "pt-3.5"),
+        )}
+        style={topBar ? undefined : windowDragStyle}
       >
-        {!phone && !framed && <ChromeRailToggle advanced={false} icons style={windowNoDragStyle} />}
-        <div data-sidebar-rail-top className="flex flex-col items-center gap-1" style={windowNoDragStyle}>
-          {!collapseToIcons && <SidebarModeToggle split rail onToggle={onToggleMode} />}
-          <SidebarInboxRow icons={false} large={false} rail running={inboxRunning} />
+        {!topBar && !phone && !framed && <ChromeRailToggle advanced={false} icons style={windowNoDragStyle} />}
+        <div
+          data-sidebar-rail-top
+          className={cn("flex flex-col items-center", topBar ? "gap-0.5" : "gap-1")}
+          style={topBar ? undefined : windowNoDragStyle}
+        >
+          {!topBar && !collapseToIcons && <SidebarModeToggle split rail onToggle={onToggleMode} />}
           <button
             type="button"
+            data-sidebar-search-item=""
+            aria-haspopup={topBar ? "dialog" : undefined}
+            aria-expanded={topBar ? searchOpen : undefined}
             onClick={onSearch}
             aria-label={t("sidebar.searchAria")}
-            title={t("sidebar.searchAria")}
-            className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors duration-[120ms] hover:bg-ink/[0.06] hover:text-ink", SIMPLE_ROW_FOCUS)}
+            title={topBar ? `${t("sidebar.search")} (${mod}K)` : t("sidebar.searchAria")}
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-xl transition-[background-color,box-shadow,color] duration-150",
+              SIMPLE_ROW_FOCUS,
+              topBar && searchOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
+            )}
           >
-            <Search size={17} aria-hidden="true" />
+            <Search size={17} strokeWidth={2} aria-hidden="true" />
           </button>
+          {topBar && onCreate && (
+            <button
+              type="button"
+              data-sidebar-new-item=""
+              aria-haspopup="dialog"
+              aria-expanded={createOpen}
+              onClick={onCreate}
+              aria-label={t("sidebar.newAction")}
+              title={`${t("sidebar.newAction")} (${mod}N)`}
+              className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-xl transition-[background-color,box-shadow,color] duration-150",
+                SIMPLE_ROW_FOCUS,
+                createOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
+              )}
+            >
+              <SquarePen size={17} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+          <SidebarInboxRow icons={false} large={false} rail running={inboxRunning} />
         </div>
       </div>
-      <div className="mt-1 min-h-0 w-full flex-1 overflow-y-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {topBar && <SidebarRailSeparator />}
+      <div className={cn("min-h-0 w-full flex-1 overflow-y-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", !topBar && "mt-1")}>
         <div className="flex flex-col items-center gap-1">
           {bots.map((bot) => (
             <SidebarRailBotItem key={bot.id} {...botRow(bot)} />
@@ -230,9 +272,11 @@ export function SidebarStudioRail({
           )}
         </div>
       </div>
-      <div data-sidebar-rail-plus="" className="relative flex shrink-0 justify-center py-1.5" style={windowNoDragStyle}>
-        {plusControl}
-      </div>
+      {!topBar && (
+        <div data-sidebar-rail-plus="" className="relative flex shrink-0 justify-center py-1.5" style={windowNoDragStyle}>
+          {plusControl}
+        </div>
+      )}
       <SimpleRailFooter archived={archived} />
     </div>
   );

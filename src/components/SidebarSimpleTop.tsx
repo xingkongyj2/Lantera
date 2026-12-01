@@ -1,4 +1,4 @@
-import { Search, X } from "lucide-react";
+import { Search, SquarePen, X } from "lucide-react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 
 import { cn } from "@/lib/cn";
@@ -17,6 +17,65 @@ export const SIMPLE_TOP_TOGGLE = `${SIMPLE_TOP} ${ELEVATED_CONTROL} ${ELEVATED_T
 
 /** Quiet borderless toolbar button used in Simple sidebar top row and rail. */
 export const SIDEBAR_GHOST_BUTTON = `flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors duration-[120ms] hover:bg-ink/[0.06] hover:text-ink active:bg-ink/[0.08] ${SIMPLE_TOP_FOCUS}`;
+
+/** Top-level Simple sidebar menu row: transparent at rest, soft tint on hover, white float card only when active. */
+export const SIDEBAR_NAV_ROW = `flex h-9 w-full min-w-0 items-center gap-2.5 rounded-xl px-3 text-left text-[13.5px] font-medium leading-5 text-ink/85 transition-[background-color,box-shadow,color] duration-150 ${SIMPLE_ROW_FOCUS}`;
+
+const NAV_KBD = "ms-auto shrink-0 rounded-md border border-ink/[0.08] px-1.5 font-sans text-[11px] font-normal leading-5 text-ink-tertiary";
+
+export function shortcutPrefix(): string {
+  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
+}
+
+export function SidebarSimpleNavTop({
+  searchOpen = false,
+  createOpen = false,
+  onSearch,
+  onCreate,
+}: {
+  searchOpen?: boolean;
+  createOpen?: boolean;
+  onSearch: () => void;
+  onCreate: () => void;
+}) {
+  const mod = shortcutPrefix();
+  return (
+    <div data-sidebar-nav-top="" className="flex flex-col gap-0.5 px-3 pb-0.5 pt-0.5">
+      <button
+        type="button"
+        data-sidebar-search-item=""
+        aria-haspopup="dialog"
+        aria-expanded={searchOpen}
+        onClick={onSearch}
+        aria-label={t("sidebar.searchAria")}
+        title={`${t("sidebar.search")} (${mod}K)`}
+        className={cn(SIDEBAR_NAV_ROW, searchOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "hover:bg-ink/[0.045]")}
+      >
+        <span className="flex size-5 shrink-0 items-center justify-center text-ink-secondary">
+          <Search size={17} strokeWidth={2} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{t("sidebar.search")}</span>
+        <kbd className={NAV_KBD}>{mod}K</kbd>
+      </button>
+      <button
+        type="button"
+        data-sidebar-new-item=""
+        aria-haspopup="dialog"
+        aria-expanded={createOpen}
+        onClick={onCreate}
+        aria-label={t("sidebar.newAction")}
+        title={`${t("sidebar.newAction")} (${mod}N)`}
+        className={cn(SIDEBAR_NAV_ROW, createOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "hover:bg-ink/[0.045]")}
+      >
+        <span className="flex size-5 shrink-0 items-center justify-center text-ink-secondary">
+          <SquarePen size={17} strokeWidth={2} aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{t("sidebar.newAction")}</span>
+        <kbd className={NAV_KBD}>{mod}N</kbd>
+      </button>
+    </div>
+  );
+}
 
 /** Search and New in the top corner of Simple's sidebar in a framed window: plain icons, each its own button. */
 export const SIMPLE_CORNER_BUTTON = `flex size-[26px] shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink aria-expanded:bg-ink/[0.06] aria-expanded:text-ink ${SIMPLE_TOP_FOCUS}`;

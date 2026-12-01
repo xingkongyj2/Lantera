@@ -1,7 +1,7 @@
 import { Inbox } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { closeInbox, openInbox, useInboxPanel, useInboxSupport, useInboxView } from "@/state/inbox";
+import { closeInbox, openInbox, readInboxLine, useInboxPanel, useInboxSupport, useInboxView } from "@/state/inbox";
 import { useStore } from "@/state/store";
 import { activityUnread, forYouCount } from "./inbox/inbox-view";
 import { inboxAttentionEntries, unreadConversations } from "./inbox/InboxActive";
@@ -17,15 +17,20 @@ export function SidebarInboxRow({ icons, large, compact = false, rail = false, r
   const support = useInboxSupport();
   const view = useInboxView();
   const { state } = useStore();
-  const { open } = useInboxPanel();
+  const { open, reading } = useInboxPanel();
   if (support === "no") return null;
   const count = forYouCount(view);
   const activity = count === 0 && (activityUnread(view) || unreadConversations(inboxAttentionEntries(state, view), view) > 0);
   const shown = count > 9 ? "9+" : String(count);
   const label = count > 0 ? t("inbox.row.count", { count }) : activity ? t("inbox.row.activity") : t("inbox.panel.title");
   const toggle = () => {
-    if (open) closeInbox();
-    else { openInbox(); onOpened?.(); }
+    if (open) {
+      if (reading) readInboxLine(null);
+      else closeInbox();
+    } else {
+      openInbox();
+      onOpened?.();
+    }
   };
   const dot = running && (
     <span
@@ -47,13 +52,14 @@ export function SidebarInboxRow({ icons, large, compact = false, rail = false, r
         aria-label={label}
         title={label}
         aria-pressed={open}
+        aria-current={open ? "page" : undefined}
         onClick={toggle}
         className={cn(
-          "relative flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors duration-[120ms] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
-          open ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink",
+          "relative flex size-9 shrink-0 items-center justify-center rounded-xl transition-[background-color,box-shadow,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+          open ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
         )}
       >
-        <Inbox size={17} aria-hidden="true" />
+        <Inbox size={17} strokeWidth={2} aria-hidden="true" />
         {(count > 0 || activity) && (
           <span
             aria-hidden="true"
@@ -78,6 +84,7 @@ export function SidebarInboxRow({ icons, large, compact = false, rail = false, r
         aria-label={label}
         title={label}
         aria-pressed={open}
+        aria-current={open ? "page" : undefined}
         onClick={toggle}
         className={cn(
           "relative mx-auto mb-1 flex size-[46px] shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
@@ -114,12 +121,12 @@ export function SidebarInboxRow({ icons, large, compact = false, rail = false, r
           aria-current={open ? "page" : undefined}
           onClick={toggle}
           className={cn(
-            "flex h-9 w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus",
+            "flex h-9 w-full min-w-0 items-center gap-2.5 rounded-xl px-3 text-left outline-none transition-[background-color,box-shadow,color] duration-150 focus-visible:ring-2 focus-visible:ring-focus",
             open ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink hover:bg-ink/[0.045]",
           )}
         >
           <span className="relative flex size-5 shrink-0 items-center justify-center text-ink-secondary">
-            <Inbox size={16} aria-hidden="true" />
+            <Inbox size={17} strokeWidth={2} aria-hidden="true" />
             {running && <span data-inbox-running="" aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full border border-panel bg-success" />}
           </span>
           <span className={cn("min-w-0 flex-1 truncate text-[13.5px] leading-5 text-ink", activity ? "font-semibold" : "font-medium")}>
@@ -149,6 +156,7 @@ export function SidebarInboxRow({ icons, large, compact = false, rail = false, r
         aria-label={label}
         title={label}
         aria-pressed={open}
+        aria-current={open ? "page" : undefined}
         onClick={toggle}
         className={cn("flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-raised/60 focus-visible:ring-2 focus-visible:ring-accent/60")}
       >

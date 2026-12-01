@@ -319,7 +319,7 @@ export const Transcript = memo(function Transcript({
   );
 });
 
-export function GroupView({ group, inForkPanel = false, bare = false }: { group: Group; inForkPanel?: boolean; /** Beside the room's feed: no header or bulletin of its own. */ bare?: boolean }) {
+export function GroupView({ group, inForkPanel = false, bare = false, topBar = false }: { group: Group; inForkPanel?: boolean; /** Beside the room's feed: no header or bulletin of its own. */ bare?: boolean; topBar?: boolean }) {
   const { state, dispatch } = useStore();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const composerDockRef = useRef<HTMLDivElement>(null);
@@ -461,8 +461,8 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
       )}
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
       {/* z-[25]: below the GroupCallOverlay (z-30). */}
-      <GlassBar edge="top" fade={!advancedMode && !remoteClient && !isEmptyStage} data-chathead-float={isEmptyStage ? "" : undefined} className="z-[25]">
-      {!bare && !isEmptyStage && <RoomHeader
+      <GlassBar edge="top" fade={!advancedMode && !remoteClient && !isEmptyStage && !(topBar && !inForkPanel)} data-chathead-float={isEmptyStage && !topBar ? "" : undefined} className="z-[25]">
+      {!bare && !isEmptyStage && !(topBar && !inForkPanel) && <RoomHeader
         group={group}
         members={members}
         simple={simpleHeader}

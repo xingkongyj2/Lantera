@@ -22,11 +22,12 @@ import { InboxRowItem } from "./InboxRow";
 import { useInboxActions, useInboxJump } from "./use-inbox-actions";
 import { useInboxHold } from "./use-inbox-hold";
 import { roundButtonCls } from "../bot-panel/rows";
+import { TuanziEmptyScene } from "../tuanzi";
 import { matchesThreadFilter, threadFilterOn, threadOwners, type ThreadFilter } from "./thread-filter";
 import { ThreadFilterBar } from "./ThreadFilterBar";
 
 
-export const InboxPanel = memo(function InboxPanel() {
+export const InboxPanel = memo(function InboxPanel({ fullPage = false }: { fullPage?: boolean } = {}) {
   const view = useInboxView();
   const dispatch = useStoreDispatch();
   useActiveLocale();
@@ -34,7 +35,7 @@ export const InboxPanel = memo(function InboxPanel() {
   const markingAll = useInboxMarkingAll();
   const phone = useMediaQuery(PHONE_LAYOUT);
   const simple = !useAdvancedMode();
-  const { run, openInChat } = useInboxActions(view), jump = useInboxJump();
+  const { run, openInChat } = useInboxActions(view, { closeOnOpen: fullPage }), jump = useInboxJump({ closeOnOpen: fullPage });
   const [now, setNow] = useState(() => Date.now());
   const [query, setQuery] = useState("");
   const [showDone, setShowDone] = useState(false);
@@ -104,6 +105,150 @@ export const InboxPanel = memo(function InboxPanel() {
   }, sameJson);
   const count = forYouCount(view);
   const openThread = useStoreSelector((state) => inboxOpenThread(state), sameJson);
+  const hasUnread = Boolean(view?.rows.some((row) => row.unread));
+  const hasThreads = pinnedRows.length > 0 || threads.owners.length > 0 || done.length > 0;
+
+  if (fullPage) {
+    return (
+      <main
+        aria-label={t("inbox.panel.title")}
+        data-inbox-panel="page"
+        data-look="inbox"
+        onKeyDown={onKeyDown}
+        className="flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app"
+      >
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {reading && view ? (
+            <div className="mx-auto flex min-h-0 w-full max-w-[780px] flex-1 flex-col px-4 py-3 sm:px-8">
+              <InboxReading view={view} row={reading} now={now} position={at >= 0 ? { index: at, count: rows.length } : null} onStep={step} closeOnOpen />
+            </div>
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="mx-auto flex min-h-full w-full max-w-[820px] flex-col px-6 pb-12 pt-7 sm:px-10">
+                <header className="flex shrink-0 items-center justify-between gap-4">
+                  <div data-inbox-tab-chip className="flex min-w-0 items-center gap-2.5">
+                    <h1 className="truncate text-[22px] font-semibold leading-7 tracking-[-0.02em] text-ink">
+                      {t("inbox.panel.title")}
+                    </h1>
+                    {count > 0 && (
+                      <span
+                        data-inbox-tab-count
+                        className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-ink px-1.5 text-[11px] font-semibold tabular-nums text-app"
+                      >
+                        {count}
+                      </span>
+                    )}
+                  </div>
+                  {hasUnread && (
+                    <button
+                      type="button"
+                      data-inbox-mark-all
+                      onClick={markAllInboxRead}
+                      disabled={markingAll}
+                      className="shrink-0 rounded-full bg-ink/[0.05] px-3 py-1.5 text-[12.5px] font-medium text-ink transition-colors hover:bg-ink/[0.09] disabled:opacity-50"
+                    >
+                      {t("inbox.markAllRead")}
+                    </button>
+                  )}
+                </header>
+
+                {listed.length > 0 && (
+                  <label className="mt-5 flex h-10 shrink-0 items-center gap-2.5 rounded-xl bg-ink/[0.045] px-3.5 text-ink-secondary transition-colors focus-within:bg-composer focus-within:shadow-(--shadow-float)">
+                    <Search size={15} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder={t("inbox.search")}
+                      aria-label={t("inbox.search")}
+                      className="min-w-0 flex-1 bg-transparent text-[13.5px] text-ink outline-none placeholder:text-ink-tertiary [&::-webkit-search-cancel-button]:hidden"
+                    />
+                  </label>
+                )}
+
+                {rows.length === 0 && !query.trim() && !hasThreads ? (
+                  <div data-inbox-empty className="my-auto flex flex-col items-center py-12 text-center">
+                    <TuanziEmptyScene kind="outputs" />
+                    <p className="mt-4 text-[16px] font-semibold text-ink">{t("inbox.empty")}</p>
+                    <p className="mt-1.5 max-w-[22rem] text-[13.5px] leading-5 text-ink-tertiary">{t("inbox.emptyHint")}</p>
+                  </div>
+                ) : (
+                  <div className="mt-6 flex flex-col gap-5">
+                    {!query.trim() && pinnedRows.length > 0 && (
+                      <div className="rounded-2xl bg-composer p-2 shadow-(--shadow-float) [&>section]:border-0">
+                        <PinnedThreads rows={pinnedRows} faces={faces} now={now} current={openThread} onOpen={jump} onUnpin={(row) => dispatch(attentionUnpinAction(row))} />
+                      </div>
+                    )}
+
+                    <div data-inbox-list className="rounded-2xl bg-composer p-2 shadow-(--shadow-float)">
+                      {rows.length === 0 ? (
+                        query.trim() && listed.length ? (
+                          <p className="px-4 py-10 text-center text-[13.5px] text-ink-secondary">{t("inbox.noMatch")}</p>
+                        ) : (
+                          <div data-inbox-empty className="flex flex-col items-center gap-4 px-5 py-6 text-center sm:flex-row sm:text-left">
+                            <div className="shrink-0">
+                              <TuanziEmptyScene kind="outputs" size="sm" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[15px] font-semibold text-ink">{t("inbox.empty")}</p>
+                              <p className="mt-1 text-[13px] leading-5 text-ink-tertiary">{t("inbox.emptyHint")}</p>
+                            </div>
+                          </div>
+                        )
+                      ) : (
+                        <InboxGroups groups={groups} now={now} current={held} onOpen={open} onAction={act} moreForYou={false} />
+                      )}
+                    </div>
+
+                    {!query.trim() && (threads.owners.length > 0 || done.length > 0) && (
+                      <div className="overflow-hidden rounded-2xl bg-composer p-2 shadow-(--shadow-float) [&>[data-inbox-thread-filter]]:border-t-0 [&>[data-inbox-thread-filter]]:px-2.5 [&>[data-inbox-thread-filter]]:pt-1">
+                        {threads.owners.length > 0 && <ThreadFilterBar owners={threads.owners} filter={filter} onChange={setFilter} />}
+                        {threadFilterOn(filter) && !threads.any && (
+                          <div data-inbox-filter-empty className="flex flex-col items-center gap-1.5 px-4 py-8 text-center">
+                            <p className="text-[13.5px] text-ink-secondary">{t("inbox.filter.noMatch")}</p>
+                            <button type="button" onClick={() => setFilter({})} className="text-[12.5px] font-medium text-accent hover:underline">
+                              {t("inbox.filter.clear")}
+                            </button>
+                          </div>
+                        )}
+                        <InboxActive view={view} current={openThread} exclude={pinnedThreads} faces={faces} filter={filter} closeOnOpen />
+                        <FinishedThreads rows={threads.finishedRows} faces={faces} now={now} current={openThread} onOpen={jump} />
+                        {done.length > 0 && (
+                          <section data-inbox-done className="border-t border-hairline/40 px-1.5 pb-1 pt-1.5 first:border-t-0">
+                            <button
+                              type="button"
+                              data-inbox-done-toggle
+                              aria-expanded={showDone}
+                              onClick={() => setShowDone(!showDone)}
+                              className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] text-ink-tertiary hover:bg-raised/70 hover:text-ink-secondary"
+                            >
+                              <Check size={13} aria-hidden="true" className="shrink-0" />
+                              <span className="font-medium">{t("common.done")}</span>
+                              <span className="tabular-nums">{done.length}</span>
+                            </button>
+                            {showDone && done.map((row) => <InboxRowItem key={row.id} row={row} now={now} onOpen={open} onAction={act} />)}
+                          </section>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          {marked && (
+            <p role="status" data-inbox-marked className="flex shrink-0 items-center justify-center gap-1.5 border-t border-hairline/40 px-3 py-2.5 text-[12.5px] text-ink-tertiary">
+              {t("inbox.markedRead")}<span aria-hidden="true">·</span>
+              <button type="button" data-inbox-undo onClick={undo} className="font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                {t("common.undo")}
+              </button>
+            </p>
+          )}
+        </div>
+      </main>
+    );
+  }
+
   const body = (
     <>
       <div className="flex h-[50px] shrink-0 items-start gap-2.5 px-[13px] pt-[13px]">

@@ -14,6 +14,9 @@ import { isWorking, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 import { filterTasks } from "./TaskPicker";
 import { botChatGroups, shortChatTime, useBotChatPreviews, type BotChatTask } from "./sidebar-bot-chats";
 
+const STUDIO_PANE_CARD =
+  "mb-2 me-2 flex h-[calc(100%-8px)] w-[252px] shrink-0 flex-col overflow-hidden rounded-[16px] bg-app shadow-[0_1px_3px_rgb(60_50_40_/_0.035),0_6px_20px_-4px_rgb(60_50_40_/_0.055)]";
+
 function BotStudioPane({
   bot,
   drafting,
@@ -191,9 +194,9 @@ function BotStudioPane({
   return (
     <div
       data-sidebar-studio-pane="bot"
-      className="flex h-full w-[248px] shrink-0 flex-col border-s border-ink/[0.045] bg-panel"
+      className={STUDIO_PANE_CARD}
     >
-      <div className="flex items-start justify-between gap-2 px-3.5 pb-2.5 pt-4">
+      <div className="flex items-start justify-between gap-2 px-3.5 pb-2.5 pt-3.5">
         <button
           type="button"
           onClick={() => dispatch({ type: "toggleSettings", open: true })}
@@ -216,7 +219,7 @@ function BotStudioPane({
       </div>
 
       <div className="px-3.5 pb-2.5">
-        <div className="flex h-[34px] items-center gap-2 rounded-[10px] bg-inset px-2.5 text-ink-secondary focus-within:ring-1 focus-within:ring-focus">
+        <div className="flex h-[34px] items-center gap-2 rounded-[11px] bg-ink/[0.045] px-2.5 text-ink-secondary transition-colors focus-within:bg-composer focus-within:ring-1 focus-within:ring-focus">
           <Search size={14} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
           <input
             value={filter}
@@ -293,9 +296,9 @@ function GroupStudioPane({ group }: { group: Group }) {
   return (
     <div
       data-sidebar-studio-pane="group"
-      className="flex h-full w-[248px] shrink-0 flex-col border-s border-ink/[0.045] bg-panel"
+      className={STUDIO_PANE_CARD}
     >
-      <div className="flex items-start justify-between gap-2 px-3.5 pb-2.5 pt-4">
+      <div className="flex items-start justify-between gap-2 px-3.5 pb-2.5 pt-3.5">
         <div className="min-w-0 flex-1">
           <div className="truncate text-[16px] font-semibold leading-6 text-ink">{group.name}</div>
           <div className="mt-0.5 truncate text-[11.5px] leading-4 text-ink-tertiary">
@@ -330,6 +333,8 @@ function GroupStudioPane({ group }: { group: Group }) {
               <button
                 key={task.threadId}
                 type="button"
+                data-studio-chat-row={task.threadId}
+                data-active={current ? "" : undefined}
                 onClick={() => {
                   if (!current) dispatch({ type: "switchGroupTask", groupId: group.id, threadId: task.threadId });
                 }}

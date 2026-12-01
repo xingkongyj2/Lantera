@@ -694,7 +694,7 @@ const MessagesList = memo(function MessagesList({
 
 const CHATHEAD_PILL = `flex min-w-0 items-center gap-2 rounded-full py-0.5 pl-1.5 text-ink ${ELEVATED_FLOAT}`;
 
-export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = false }: { bot: Bot; inForkPanel?: boolean }) {
+export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = false, topBar = false }: { bot: Bot; inForkPanel?: boolean; topBar?: boolean }) {
   const bot = useMemo(() => currentTaskBot(profile), [profile]);
   const state = useStoreSelector((s) => ({ computerStart: s.computerStarts[profile.id], mascotMotion: s.mascotMotion?.botId === profile.id ? s.mascotMotion : null, instances: s.instances, config: s.config, focusMessage: s.focusMessage, forkPanelOpen: s.forkPanel !== null, settingsOpen: s.settingsOpen, computerOpen: s.computerOpen, error: s.error, notice: s.notice }), sameFields), dispatch = useStoreDispatch(), store = useStoreRef();
   const showThreads = useShowThreads();
@@ -883,8 +883,8 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
       {!isHome && <ChatBackdrop />}
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
-      <GlassBar edge="top" fade={!remoteClient && !isHome} data-chathead-float={simpleHead ? "" : undefined} className="z-[25]">
-      <div
+      <GlassBar edge="top" fade={!remoteClient && !isHome && !(topBar && !inForkPanel)} data-chathead-float={simpleHead && !topBar ? "" : undefined} className="z-[25]">
+      {!(topBar && !inForkPanel) && <div
         {...headerDragProps} data-look="chat-header" data-chathead-tabs={headTabs ? (simpleHead ? "simple" : "advanced") : undefined}
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
@@ -1009,7 +1009,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           {!inForkPanel && (!simpleHead || phone) && <NewThreadHeaderButton botId={bot.id} />}{phoneMenu ? <ChatMoreMenu bot={bot} phoneHeader /> : (advanced || remoteClient) && <ChatHeaderMenu key={`menu:${bot.threadId}`} bot={bot} />}
         </div>
         </div>
-      </div>
+      </div>}
 
       {(advanced || remoteClient) && <BotActivityPicker bot={bot} />}
       {routineExecution && <div className="mx-5 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[12px] text-ink-secondary">
