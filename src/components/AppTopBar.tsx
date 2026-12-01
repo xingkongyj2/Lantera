@@ -94,20 +94,17 @@ export function AppTopBar({
     <header
       data-app-top-bar=""
       {...dragProps}
-      className={cn(
-        "flex shrink-0 select-none items-center bg-panel",
-        macInset ? "h-[54px]" : "h-11",
-      )}
+      className="flex h-[38px] shrink-0 select-none items-center bg-panel"
     >
       <div
         data-top-bar-left=""
         style={{
-          width: macRailOnly ? "max(var(--app-sidebar-width, 68px), 116px)" : "var(--app-sidebar-width, 280px)",
+          width: macRailOnly ? "max(var(--app-sidebar-width, 68px), 112px)" : "var(--app-sidebar-width, 280px)",
           ...noDragStyle,
         }}
         className={cn(
           "flex h-full shrink-0 items-center transition-[width] duration-200 motion-reduce:transition-none",
-          macRailOnly ? "justify-start pl-[78px] pr-2" : "justify-center px-3",
+          macRailOnly ? "justify-start pl-[76px] pr-2" : "justify-center px-3",
           split ? "gap-0.5" : "gap-1.5",
         )}
       >
@@ -147,10 +144,10 @@ export function AppTopBar({
               onClick={() => dispatch({ type: "toggleSettings", open: !settingsOpen, botId: bot.id })}
               title={t("chat.openProfile")}
               aria-label={t("chat.openProfileAria", { name: bot.name })}
-              className="flex min-w-0 max-w-full items-center gap-2 rounded-full px-2.5 py-1 text-ink transition-colors hover:bg-ink/[0.05] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+              className="flex min-w-0 max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-ink transition-colors hover:bg-ink/[0.05] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
             >
-              <BotAvatar bot={bot} size={22} animated={false} />
-              <span dir="auto" className="shrink-0 truncate text-[13.5px] font-medium leading-5 text-ink">
+              <BotAvatar bot={bot} size={20} animated={false} />
+              <span dir="auto" className="shrink-0 truncate text-[13px] font-medium leading-5 text-ink">
                 {bot.name}
               </span>
               {botThreadTitle && (
@@ -159,7 +156,7 @@ export function AppTopBar({
                   <span
                     data-top-bar-conversation=""
                     dir="auto"
-                    className="min-w-0 max-w-[260px] truncate text-[13px] font-normal leading-5 text-ink-secondary"
+                    className="min-w-0 max-w-[260px] truncate text-[12.5px] font-normal leading-5 text-ink-secondary"
                   >
                     {botThreadTitle}
                   </span>
@@ -172,10 +169,10 @@ export function AppTopBar({
               data-top-bar-title=""
               onClick={() => (roomPanelOpen ? closeRoomPanel() : openRoomPanel(group.id))}
               title={group.name}
-              className="flex min-w-0 max-w-full items-center gap-2 rounded-full px-2.5 py-1 text-ink transition-colors hover:bg-ink/[0.05] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
+              className="flex min-w-0 max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-ink transition-colors hover:bg-ink/[0.05] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
             >
-              <Users size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-              <span dir="auto" className="shrink-0 truncate text-[13.5px] font-medium leading-5 text-ink">
+              <Users size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
+              <span dir="auto" className="shrink-0 truncate text-[13px] font-medium leading-5 text-ink">
                 {group.name}
               </span>
               {groupThreadTitle && (
@@ -184,7 +181,7 @@ export function AppTopBar({
                   <span
                     data-top-bar-conversation=""
                     dir="auto"
-                    className="min-w-0 max-w-[260px] truncate text-[13px] font-normal leading-5 text-ink-secondary"
+                    className="min-w-0 max-w-[260px] truncate text-[12.5px] font-normal leading-5 text-ink-secondary"
                   >
                     {groupThreadTitle}
                   </span>

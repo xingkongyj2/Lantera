@@ -110,7 +110,7 @@ export { ArchivedBotRow, ArchivedBotsPanel, archivedDeleteAllCopy, botConfirmCop
 import { roomDeleteCopy } from "./room-delete-copy"; export { roomDeleteCopy };
 
 /** The centre of macOS's traffic lights (14px tall) when inset into the sidebar header at (16, 20). */
-export const MAC_TRAFFIC_LIGHT_CENTER_Y = 27;
+export const MAC_TRAFFIC_LIGHT_CENTER_Y = 19;
 
 const SECTION_LABEL_KEYS: Record<string, LocaleKey> = {
   [PINNED_SECTION_ID]: "sidebar.section.pinned",
