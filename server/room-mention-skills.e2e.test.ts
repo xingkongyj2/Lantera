@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
+import { launchVerificationServer, runControlOmb } from "../scripts/control-lantera.ts";
 
 const skill = (name: string) => `---\nname: ${name}\ndescription: Cuts a video the way this person does.\n---\n\n# ${name}\n\nTrim, then caption.\n`;
 

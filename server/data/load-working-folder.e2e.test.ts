@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { launchVerificationServer, runControlOmb } from "../../scripts/control-omb.ts";
+import { launchVerificationServer, runControlOmb } from "../../scripts/control-lantera.ts";
 import type { DataPage, DataSheet } from "../../shared/data-surface.ts";
 
 const key = "data-working-folder-fixture";

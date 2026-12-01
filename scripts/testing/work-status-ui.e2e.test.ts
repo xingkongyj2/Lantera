@@ -18,13 +18,13 @@ import { SPOTLIGHTS } from "../../src/lib/first-conversation.ts";
 import { TOUR_STEPS } from "../../src/lib/guided-tour.ts";
 import { NOTICES } from "../../src/lib/notices.ts";
 import { launchCloudSendFixture, type CloudSendFixture, type CloudTeamFixture } from "./cloud-send-fixture.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-omb-ui.ts";
+import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-lantera-ui.ts";
 import { mountPreview, REPO_ROOT } from "./preview-fixture.ts";
 
 const enabled = process.env.OMB_UI_E2E === "1";
 if (!enabled) console.info("skipping the work status UI e2e: set OMB_UI_E2E=1");
 
-const SHOTS = process.env.OMB_WORK_STATUS_SHOTS || join(REPO_ROOT, ".omb-scratch", "work-status");
+const SHOTS = process.env.OMB_WORK_STATUS_SHOTS || join(REPO_ROOT, ".lantera-scratch", "work-status");
 const WIDE = ["1440", "900"] as const, NARROW = ["900", "800"] as const;
 const OLIVE = { email: "olive@acme.test", role: "owner" as const };
 const MIRA = { email: "mira@acme.test", role: "member" as const };

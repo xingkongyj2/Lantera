@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, expect, it } from "vitest";
 
-import { launchVerificationServer, runControlOmb, type VerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, runControlOmb, type VerificationServer } from "../scripts/control-lantera.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 const STALLED = "error: no activity for 20 minutes — the turn was stopped";

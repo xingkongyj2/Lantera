@@ -17,9 +17,9 @@ import { sandboxDisabled } from "../server/browser/chrome/host-setup.ts";
 import { launchChrome } from "../server/browser/chrome/launch.ts";
 
 const USAGE = `usage:
-  node --experimental-strip-types scripts/omb-browser.ts bot-tests --chrome PATH [--screen 1512x982@2:30] [--host desktop|server|container] [--out DIR] [--label NAME]
-  node --experimental-strip-types scripts/omb-browser.ts snapshot URL --chrome PATH
-  node --experimental-strip-types scripts/omb-browser.ts calibrate --chrome PATH
+  node --experimental-strip-types scripts/lantera-browser.ts bot-tests --chrome PATH [--screen 1512x982@2:30] [--host desktop|server|container] [--out DIR] [--label NAME]
+  node --experimental-strip-types scripts/lantera-browser.ts snapshot URL --chrome PATH
+  node --experimental-strip-types scripts/lantera-browser.ts calibrate --chrome PATH
 The Chrome path may also come from OMB_CHROME_PATH. OMB_BROWSER_SANDBOX=0 is an operator's explicit opt-out of Chrome's sandbox.`;
 
 interface Site {
@@ -224,7 +224,7 @@ async function main(argv: string[]): Promise<number> {
   }
   const host: HostKind = values.host === "server" || values.host === "container" ? values.host : "desktop";
   if (command === "bot-tests") {
-    const ok = await botTests(chrome, { host, screen: parseScreen(values.screen), out: values.out ?? join(process.cwd(), ".omb-scratch", "bot-tests"), label: values.label ?? "omb-cdp" });
+    const ok = await botTests(chrome, { host, screen: parseScreen(values.screen), out: values.out ?? join(process.cwd(), ".lantera-scratch", "bot-tests"), label: values.label ?? "omb-cdp" });
     return ok ? 0 : 1;
   }
   if (command === "snapshot" && url) {

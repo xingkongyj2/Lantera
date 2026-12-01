@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
+import { launchVerificationServer, runControlOmb } from "../scripts/control-lantera.ts";
 import { request } from "../scripts/mcp-server.ts";
 import { HANDOFF_TICK_MS } from "./handoff-ticks.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";

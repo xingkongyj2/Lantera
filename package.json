@@ -1,5 +1,6 @@
 {
-  "name": "openmausbot",
+  "name": "lantera",
+  "productName": "Lantera",
   "private": true,
   "version": "0.1.184",
   "description": "A local-first chat app for running a team of AI agents.",
@@ -13,7 +14,7 @@
     "email": "46266943+milind-soni@users.noreply.github.com"
   },
   "license": "Apache-2.0",
-  "desktopName": "com.openmausbot.app.desktop",
+  "desktopName": "com.lantera.app.desktop",
   "type": "module",
   "main": "electron/boot.mjs",
   "engines": {
@@ -27,11 +28,12 @@
     "i18n:check": "node scripts/generate-locale.mjs --check",
     "dev": "vite",
     "companion": "node --experimental-strip-types companion/src/index.ts",
-    "omb": "node --experimental-strip-types server/openmausbot.ts",
-    "pair": "node --experimental-strip-types server/openmausbot.ts pair",
+    "omb": "node --experimental-strip-types server/lantera.ts",
+    "lantera": "node --experimental-strip-types server/lantera.ts",
+    "pair": "node --experimental-strip-types server/lantera.ts pair",
     "dev:server": "node --experimental-strip-types server/dev-server.ts",
     "mcp": "node --experimental-strip-types scripts/mcp-server.ts",
-    "control:omb": "node --experimental-strip-types scripts/control-omb.ts",
+    "control:lantera": "node --experimental-strip-types scripts/control-lantera.ts",
     "shots": "node --experimental-strip-types scripts/shots.ts",
     "dev:desktop": "node scripts/prepare-cloudflared.mjs --current && electron .",
     "build": "tsc -b && tsc -p tsconfig.server.json && vite build",

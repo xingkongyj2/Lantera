@@ -111,8 +111,10 @@ export interface ThreadRefAddress {
   botId?: string;
 }
 
-const THREAD_URL_PREFIX = "openmausbot://thread/";
-const BOT_URL_PREFIX = "openmausbot://bot/";
+const THREAD_URL_PREFIX = "lantera://thread/";
+const BOT_URL_PREFIX = "lantera://bot/";
+const LEGACY_THREAD_URL_PREFIX = "openmausbot://thread/";
+const LEGACY_BOT_URL_PREFIX = "openmausbot://bot/";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ID_LIMIT = 256;
 
@@ -157,7 +159,8 @@ export function takeThreadLinkFromLocation(): string | null {
 
 export function parseThreadRefUrl(value: string): ThreadRefAddress | null {
   const raw = value.trim();
-  if (!raw.toLowerCase().startsWith(THREAD_URL_PREFIX)) return null;
+  const low = raw.toLowerCase();
+  if (!low.startsWith(THREAD_URL_PREFIX) && !low.startsWith(LEGACY_THREAD_URL_PREFIX)) return null;
   let url: URL;
   try {
     url = new URL(raw);
@@ -185,7 +188,8 @@ export function parseThreadRefUrl(value: string): ThreadRefAddress | null {
 
 export function parseBotRefUrl(value: string): { botId: string } | null {
   const raw = value.trim();
-  if (!raw.toLowerCase().startsWith(BOT_URL_PREFIX)) return null;
+  const low = raw.toLowerCase();
+  if (!low.startsWith(BOT_URL_PREFIX) && !low.startsWith(LEGACY_BOT_URL_PREFIX)) return null;
   let url: URL;
   try {
     url = new URL(raw);
@@ -208,7 +212,8 @@ export function parseBotRefUrl(value: string): { botId: string } | null {
 
 /** Even a link that fails strict parsing must never reach the shell as an external link. */
 export function looksLikeThreadRefUrl(value: string): boolean {
-  return value.trim().toLowerCase().startsWith(THREAD_URL_PREFIX);
+  const low = value.trim().toLowerCase();
+  return low.startsWith(THREAD_URL_PREFIX) || low.startsWith(LEGACY_THREAD_URL_PREFIX);
 }
 
 export function isThreadUuid(value: string): boolean {
@@ -375,7 +380,7 @@ export function threadTokenFromPaste(
 ): { token: string; ref: ResolvedThreadRef } | null {
   const trimmed = pasted.trim();
   if (!trimmed) return null;
-  const wrapped = /^\[((?:\\.|[^\\\]])*)\]\((openmausbot:\/\/thread\/[^()\s]*)\)$/.exec(trimmed);
+  const wrapped = /^\[((?:\\.|[^\\\]])*)\]\(((?:lantera|openmausbot):\/\/thread\/[^()\s]*)\)$/.exec(trimmed);
   const address = wrapped
     ? parseThreadRefUrl(wrapped[2])
     : parseThreadRefUrl(trimmed) ?? (isThreadUuid(trimmed) ? { threadId: trimmed } : null);

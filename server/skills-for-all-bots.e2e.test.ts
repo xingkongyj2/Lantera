@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
+import { launchVerificationServer, runControlOmb } from "../scripts/control-lantera.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 
 it("puts a skill on every bot of the person's with one tool call, and takes it off them all with one more", async () => {

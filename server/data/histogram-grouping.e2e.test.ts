@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { launchVerificationServer, runControlOmb } from "../../scripts/control-omb.ts";
+import { launchVerificationServer, runControlOmb } from "../../scripts/control-lantera.ts";
 import type { DataHistogram } from "../../shared/data-surface.ts";
 
 const key = "data-histogram-grouping-fixture";

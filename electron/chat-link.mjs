@@ -3,7 +3,7 @@
 // link (`?window=1`) is not the page's: it opens the app's own window (app-launches.mjs).
 import { parseAppLink } from "./app-link.mjs";
 
-const CHAT_LINK_PREFIXES = ["openmausbot://thread/", "openmausbot://bot/"];
+const CHAT_LINK_PREFIXES = ["lantera://thread/", "lantera://bot/", "openmausbot://thread/", "openmausbot://bot/"];
 const MAX_LINK_LENGTH = 1024;
 
 export function chatLinkFrom(value) {

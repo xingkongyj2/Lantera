@@ -33,8 +33,8 @@ const ENTRY_POINTS = [
   "index.ts",
   "message-search.worker.ts",
   "text-changes.worker.ts",
-  // the `openmausbot` command
-  "openmausbot.ts",
+  // the `lantera` command
+  "lantera.ts",
   "pair-cli.ts",
   "workspace-backup.worker.ts",
   // the stall watch's thread (perf/stall-watch.ts)
@@ -47,7 +47,7 @@ const ENTRY_POINTS = [
   "local-computer.ts",
   "local-computer-proxy.ts",
   // the hook helper Claude Code runs at PostToolUse/PreCompact/SessionStart/Stop
-  "hooks/omb-hook.ts",
+  "hooks/lantera-hook.ts",
   "container-mcp.ts",
   "vps-container-mcp.ts",
   "permission-proxy.ts",

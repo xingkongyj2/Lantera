@@ -4,7 +4,7 @@ import { openBot, StoreProvider, useStore } from "@/state/store";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useWelcomeViewer, WelcomeGate } from "@/components/onboarding/WelcomeGate";
-import { MausBotWelcome } from "@/components/MausBotWelcome";
+import { LanteraWelcome } from "@/components/LanteraWelcome";
 import { NewBotNameHost } from "@/components/NewBotName";
 import { noEnginesDue, spotlightsQuiet, type WelcomeViewer } from "@/lib/onboarding";
 import { FirstConversationTour } from "@/components/onboarding/FirstConversationTour";
@@ -51,6 +51,8 @@ import { EmptyChatShell } from "@/components/onboarding/EmptyChatShell";
 import { CommandPalette } from "@/components/CommandPalette";
 import { openCreateHub } from "@/components/CreateHubModal";
 import { t } from "@/lib/i18n";
+import { brandStatus, productName } from "@/lib/brand";
+import { useActiveLocale } from "@/lib/use-active-locale";
 import { botCycleStep, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import { useThreadCycleKeys } from "@/components/thread-cycle";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
@@ -166,6 +168,10 @@ function Shell() {
   useDesktopNotificationOpens(state, dispatch);
   usePresence(state, dispatch);
   usePageLanguage(effectiveLanguage(useLanguageChoice(), state.config?.language), true);
+  const activeLocaleTag = useActiveLocale();
+  useEffect(() => {
+    if (brandStatus().source === "default") document.title = productName();
+  }, [activeLocaleTag]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [localVmWorkspaceBotId, setLocalVmWorkspaceBotId] = useState<string | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -529,7 +535,7 @@ function Application() {
           <Shell />
         </ThreadRefsProvider>
         <WelcomeGate viewer={viewer} />
-        <MausBotWelcome viewer={viewer} />
+        <LanteraWelcome viewer={viewer} />
         <NewBotNameHost />
         <GuidedTour />
         <FirstConversationTour quiet={spotlightsQuiet(viewer)} />

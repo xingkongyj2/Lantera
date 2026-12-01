@@ -32,7 +32,7 @@ import {
 } from "../shared/share-folder.ts";
 import { admitSkillFiles, skillFileRefusalWords } from "../shared/skill-files.ts";
 import { writeFileAtomic } from "./atomic.ts";
-const productName = () => "OpenMausBot";
+const productName = () => "Lantera";
 import { createTeamPackageExport, TeamExportError, type ExportablePackageSkill, type TeamExportSkip } from "./package-export.ts";
 import type { Routine } from "./routines.ts";
 import { publicTemplate } from "./share-allow-list.ts";

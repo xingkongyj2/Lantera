@@ -106,18 +106,19 @@ export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFr
   };
   const atLogin = openAtLogin ? [{ id: "open-at-login", label: t("native.menu.openAtLogin"), type: "checkbox", checked: openAtLogin.checked, click: () => openAtLogin.onToggle(!openAtLogin.checked) }] : [];
   const roles = roleMenus(t, isMac);
+  const appName = t("native.appName");
   const appMenu = {
-    label: app.name,
+    label: appName || app.name,
     submenu: [
-      role(t, "about", "native.role.about", { app: app.name }),
+      role(t, "about", "native.role.about", { app: appName || app.name }),
       { label: t("native.menu.settings"), accelerator: "CmdOrCtrl+,", click: () => onOpenSettings() },
       ...atLogin,
       { type: "separator" },
-      role(t, "hide", "native.role.hide", { app: app.name }),
+      role(t, "hide", "native.role.hide", { app: appName || app.name }),
       role(t, "hideOthers", "native.role.hideOthers"),
       role(t, "unhide", "native.role.unhide"),
       { type: "separator" },
-      role(t, "quit", "native.role.quitApp", { app: app.name }),
+      role(t, "quit", "native.role.quitApp", { app: appName || app.name }),
     ],
   };
   const template = [

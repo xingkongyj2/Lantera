@@ -13,7 +13,7 @@ export type ToolHooks = Parameters<ToolCaller>[4];
 
 export interface ClientDeps {
   env: NodeJS.ProcessEnv;
-  /** control-omb: a verb that changes something never runs on a server it merely found. */
+  /** control-lantera: a verb that changes something never runs on a server it merely found. */
   requireExplicitForMutations?: boolean;
   callTool?: ToolCaller;
   request?: Requester;
@@ -94,17 +94,17 @@ export async function openClient(flags: Flags, deps: ClientDeps, mutating: boole
     baseUrl = `http://127.0.0.1:${port}`;
   } else {
     if (mutating && deps.requireExplicitForMutations) {
-      throw usageError("mutating commands require an explicit OpenMausBot instance", "start `control-omb launch`, then pass its URL with --url");
+      throw usageError("mutating commands require an explicit Lantera instance", "start `control-lantera launch`, then pass its URL with --url");
     }
     if (token) {
       throw usageError("a token needs a named server, so it is never sent while looking for one",
-        "pass --url (or --port), or set OPENMAUSBOT_URL or OMB_PORT");
+        "pass --url (or --port), or set LANTERA_URL or OPENMAUSBOT_URL or OMB_PORT");
     }
     try {
       baseUrl = await mcp.probeBaseUrls(DISCOVERY_PORTS.map((port) => `http://127.0.0.1:${port}`));
     } catch {
-      throw new HeadlessError(`no OpenMausBot server answered on 127.0.0.1 ports ${DISCOVERY_PORTS.join(", ")}`, EXIT.unreachable,
-        "start one with `openmausbot serve`, or name one with --url or OPENMAUSBOT_URL");
+      throw new HeadlessError(`no Lantera server answered on 127.0.0.1 ports ${DISCOVERY_PORTS.join(", ")}`, EXIT.unreachable,
+        "start one with `lantera serve`, or name one with --url or LANTERA_URL");
     }
   }
   // A saved sign-in goes only to the exact address it was made at: the current server, or a named one that is the same.
@@ -116,7 +116,7 @@ export async function openClient(flags: Flags, deps: ClientDeps, mutating: boole
     const live = await request("/.well-known/openmausbot/environment", {}, baseUrl).catch(() => null) as { environmentId?: unknown } | null;
     if (typeof live?.environmentId === "string" && live.environmentId !== signedIn.environmentId) {
       throw new HeadlessError(`the server at ${baseUrl} is not "${signedIn.label}", the one you signed in to`, EXIT.needsLogin,
-        "sign in to it with openmausbot login, or name another server with --url");
+        "sign in to it with lantera login, or name another server with --url");
     }
     token = savedToken;
     identity = { kind: "saved", name: signedIn.name, label: signedIn.label, scopes: signedIn.scopes, expiresAt: signedIn.expiresAt };
@@ -188,15 +188,15 @@ export async function explain(error: unknown, baseUrl?: string, context: Refusal
     return new HeadlessError(`not allowed: ${said.replace(/^forbidden: /, "")}`, unsigned ? EXIT.needsLogin : EXIT.notAllowed, signInHint(context));
   }
   if (status === 404 && /^no such (bot|channel|conversation|task|message)\b/i.test(message)) {
-    return new HeadlessError(message, EXIT.notFound, "openmausbot bots and openmausbot channels list the ids");
+    return new HeadlessError(message, EXIT.notFound, "lantera bots and lantera channels list the ids");
   }
-  if (status === 409) return new HeadlessError(message, EXIT.conflict, "it is busy: stop it first (openmausbot stop BOT), or try again when it finishes");
-  if (/cannot report a conversation's job/.test(message)) return new HeadlessError(message, EXIT.unreachable, "update OpenMausBot on the server");
+  if (status === 409) return new HeadlessError(message, EXIT.conflict, "it is busy: stop it first (lantera stop BOT), or try again when it finishes");
+  if (/cannot report a conversation's job/.test(message)) return new HeadlessError(message, EXIT.unreachable, "update Lantera on the server");
   const cause = (error as { cause?: { code?: unknown } })?.cause?.code;
   if ((error instanceof TypeError && /fetch failed/i.test(message)) || cause === "ECONNREFUSED" || cause === "ENOTFOUND"
     || (error instanceof Error && (error.name === "TimeoutError" || /timed out|aborted due to timeout/i.test(message)))) {
-    return new HeadlessError(`cannot reach OpenMausBot${baseUrl ? ` at ${baseUrl}` : ""}`, EXIT.unreachable,
-      "check the server is running and the address is right (openmausbot doctor)");
+    return new HeadlessError(`cannot reach Lantera${baseUrl ? ` at ${baseUrl}` : ""}`, EXIT.unreachable,
+      "check the server is running and the address is right (lantera doctor)");
   }
   if (error instanceof Error && error.name === "AbortError") return new HeadlessError("stopped", EXIT.interrupted);
   return new HeadlessError(message, EXIT.failed);
@@ -209,7 +209,7 @@ export async function readJob(client: HeadlessClient, threadId: string, query: R
     const status = (error as { status?: number }).status;
     const message = error instanceof Error ? error.message : String(error);
     if (status === 404 && !/no such conversation/.test(message)) {
-      throw new HeadlessError("this OpenMausBot server cannot report a conversation's job", EXIT.unreachable, "update OpenMausBot on the server");
+      throw new HeadlessError("this Lantera server cannot report a conversation's job", EXIT.unreachable, "update Lantera on the server");
     }
     throw error;
   }

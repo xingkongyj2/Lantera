@@ -22,7 +22,7 @@ import type { LocaleKey } from "@/locales";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { BulkSelectFilters, ThreadListFooter, deleteThreadsInBulk, retitleThreadsInBulk, useBulkSelect } from "./BulkSelectBar";
 import { SidebarThreadLabels, ThreadFoldChevron, useFillOnLabel } from "./SidebarThreadLabels";
-import { RoomMark, StackedMauses } from "./StackedMauses";
+import { RoomMark, StackedBotAvatars } from "./StackedBotAvatars";
 import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 import { nextRename } from "@/lib/rename";
 import { useDesktopCapabilities, windowFramed } from "./DesktopCapabilities";
@@ -79,7 +79,8 @@ import { MENU_ITEM, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
 import { ELEVATED_CONTROL } from "./elevated";
 export { TeamMenuItems };
 import { SidebarResizeHandle, useSidebarWidth } from "./SidebarResizeHandle";
-import { PHONE_TOP_BUTTON, SIDEBAR_GHOST_BUTTON, SIMPLE_ROW_FOCUS, SidebarSimpleNavTop, SidebarSimpleTopBar } from "./SidebarSimpleTop";
+import { PHONE_TOP_BUTTON, SIDEBAR_GHOST_BUTTON, SIMPLE_ROW_FOCUS, SidebarBrandHeader, SidebarSimpleNavTop, SidebarSimpleTopBar } from "./SidebarSimpleTop";
+import { useActiveLocale } from "@/lib/use-active-locale";
 import { isSidebarToggle } from "@/lib/keyboard-shortcuts";
 import { SidebarStudioRail } from "./SidebarSimpleRail";
 import { SidebarSimpleBotCard } from "./SidebarSimpleBotCard";
@@ -192,7 +193,7 @@ export const GroupListItem = memo(function GroupListItem({
       title={density === "icons" ? group.name : undefined}
       aria-label={density === "icons" ? group.name : undefined}
     >
-      {group.dm ? <StackedMauses members={members} density={railTile ? "comfortable" : density} large={railTile} /> : <RoomMark density={railTile ? "comfortable" : density} large={railTile} />}
+      {group.dm ? <StackedBotAvatars members={members} density={railTile ? "comfortable" : density} large={railTile} /> : <RoomMark density={railTile ? "comfortable" : density} large={railTile} />}
       <div className={cn("min-w-0 flex-1", density === "icons" && "hidden")}>
         <div className={cn("flex items-baseline justify-between gap-2", simpleRow && "pr-5")}>
           <span className="truncate text-[13.5px] font-medium leading-5 text-ink">{group.name}</span>
@@ -906,6 +907,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   onClose: () => void;
   collapseToIcons?: boolean; besidePanel?: boolean; topBar?: boolean; searchOpen?: boolean; inboxPage?: boolean;
 }) {
+  useActiveLocale();
   const state = useStoreSelector(sidebarState, sameFields), dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const remoteClient = window.ogb?.remoteClient?.active === true;
@@ -1269,7 +1271,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             ) : lights ? (
               <div aria-hidden="true" data-traffic-light-space className={density === "icons" ? "h-7 w-full" : "w-[72px] shrink-0 md:w-[calc(72px_-_var(--rail-beside,0px))]"} />
             ) : null}{!phone && !framed && <ChromeRailToggle advanced={advanced} icons={density === "icons"} style={windowNoDragStyle} />}
-            {density !== "icons" && <div data-sidebar-top-slot className="min-w-0 flex-1" />}
+            {density !== "icons" && <div data-sidebar-top-slot className="flex min-w-0 flex-1 items-center" style={windowNoDragStyle}><SidebarBrandHeader compact /></div>}
             <div
               data-sidebar-top-buttons
               className={cn("relative flex shrink-0 items-center", density === "icons" ? "flex-col gap-1" : simple ? "gap-1 pl-0.5" : "ml-0.5 gap-0.5")}

@@ -402,7 +402,7 @@ const appImage = exactlyOne(".AppImage");
 const deb = exactlyOne(".deb");
 const rpm = exactlyOne(".rpm");
 const unpacked = path.join(releaseDir, "linux-unpacked");
-const executable = path.join(unpacked, "openmausbot");
+const executable = path.join(unpacked, "lantera");
 const resources = path.join(unpacked, "resources");
 
 requireExecutable(appImage);
@@ -426,7 +426,7 @@ const fields = execFileSync(
   { encoding: "utf8" },
 );
 for (const expected of [
-  "Package: openmausbot",
+  "Package: lantera",
   "Architecture: amd64",
   "Maintainer: Milind Soni",
   "Section: utils",
@@ -437,7 +437,7 @@ for (const expected of [
 
 // The DEB and RPM install the same tree under /opt; check what each extracted.
 function verifySystemPackage(extracted, label, packageType) {
-  const appRoot = path.join(extracted, "opt", "OpenMausBot");
+  const appRoot = path.join(extracted, "opt", "Lantera");
   requireDirectoryMode(appRoot, 0o755);
   const packageResources = path.join(appRoot, "resources");
   // Routes the in-app updater to the package-manager hand-off.
@@ -457,7 +457,7 @@ function verifySystemPackage(extracted, label, packageType) {
     "usr",
     "share",
     "applications",
-    "com.openmausbot.app.desktop",
+    "com.lantera.app.desktop",
   );
   const scalableIcon = path.join(
     extracted,
@@ -467,16 +467,16 @@ function verifySystemPackage(extracted, label, packageType) {
     "hicolor",
     "scalable",
     "apps",
-    "openmausbot.svg",
+    "lantera.svg",
   );
   requireFile(desktopFile);
   requireFile(scalableIcon);
   const desktop = readFileSync(desktopFile, "utf8");
   for (const expected of [
-    "Name=OpenMausBot",
-    "Exec=/opt/OpenMausBot/openmausbot %U",
-    "Icon=openmausbot",
-    "StartupWMClass=com.openmausbot.app",
+    "Name=Lantera",
+    "Exec=/opt/Lantera/lantera %U",
+    "Icon=lantera",
+    "StartupWMClass=com.lantera.app",
     "Categories=Utility;",
   ]) {
     if (!desktop.includes(expected)) fail(`${label} desktop entry is missing ${JSON.stringify(expected)}`);
@@ -498,7 +498,7 @@ const rpmFields = execFileSync(
   { encoding: "utf8" },
 );
 for (const expected of [
-  "Name: openmausbot",
+  "Name: lantera",
   "Arch: x86_64",
   `Version: ${JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version}`,
 ]) {
@@ -513,7 +513,7 @@ const rpmScripts = new Map(
 );
 for (const [scriptlet, line] of [
   ["postinstall", "repair_chromium_sandbox \"$APP_ROOT/chrome-sandbox\""],
-  ["postuninstall", "profile=$APPARMOR_DIR/openmausbot-browser"],
+  ["postuninstall", "profile=$APPARMOR_DIR/lantera-browser"],
 ]) {
   if (!rpmScripts.get(scriptlet)?.includes(line)) {
     fail(`RPM ${scriptlet} scriptlet does not run the Linux package hook`);

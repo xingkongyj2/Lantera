@@ -8,7 +8,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-omb.ts";
+import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-lantera.ts";
 import { b64u, ed25519RawPublicKey, mintRelayToken } from "../../companion/src/e2e/credentials.ts";
 import { startFakeRelay, type FakeRelay } from "../../companion/test/e2e/fake-relay.ts";
 import { waitFor } from "../../companion/test/e2e/wait.ts";

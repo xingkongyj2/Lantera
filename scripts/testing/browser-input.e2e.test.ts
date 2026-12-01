@@ -12,8 +12,8 @@ import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest"
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import type { PreviewStreamInput } from "../../src/lib/browser-stream-client.ts";
 import { liveAction } from "../../src/lib/browser-live-action.ts";
-import { launchVerificationServer, runControlOmb, type VerificationServer } from "../control-omb.ts";
-import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { launchVerificationServer, runControlOmb, type VerificationServer } from "../control-lantera.ts";
+import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-lantera-ui.ts";
 
 const forced = process.env.OMB_UI_E2E === "1";
 const enabled = forced || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));

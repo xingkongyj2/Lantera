@@ -7,7 +7,7 @@
 //   node --experimental-strip-types scripts/verify-live-reply.ts [--engines claude,codex,acp,cline,copilot]
 //     [--cases short,long,...] [--skip-room] [--out DIR] [--cadence 4:30]
 //
-// Needs the pinned test browser (OMB_AGENT_BROWSER_PATH / AGENT_BROWSER_EXECUTABLE_PATH, as control-omb ui launch).
+// Needs the pinned test browser (OMB_AGENT_BROWSER_PATH / AGENT_BROWSER_EXECUTABLE_PATH, as control-lantera ui launch).
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { caseTokens, LIVE_REPLY_CASES, liveReplyScripts, type LiveReplyCase } from "../server/testing/live-reply-cases.ts";
-import { runControlOmbUi } from "./testing/control-omb-ui.ts";
+import { runControlOmbUi } from "./testing/control-lantera-ui.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 /** The instance each engine's fixture adds, and the model Pepper is moved to. */
@@ -73,7 +73,7 @@ const api = async (handle: Handle, method: string, path: string, body?: unknown)
 /** Starts a fixture and resolves with its handle once it has printed it. */
 function launch(engine: string): Promise<{ child: ChildProcess; handle: Handle }> {
   const flag = ENGINES[engine]!.flag;
-  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-omb.ts"), "ui", "launch", ...(flag ? ["--engine", flag] : [])], {
+  const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts", "control-lantera.ts"), "ui", "launch", ...(flag ? ["--engine", flag] : [])], {
     cwd: ROOT, env: { ...process.env, FAKE_STREAM_SCRIPT: scripts, FAKE_STREAM_CADENCE: values.cadence }, stdio: ["ignore", "pipe", "pipe"],
   });
   return new Promise((resolve, reject) => {

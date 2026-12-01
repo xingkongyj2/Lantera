@@ -14,12 +14,12 @@ import { cloudHomeConfiguration, cloudPairingSignature } from "../../server/clou
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { freePortBlock } from "../../server/testing/ports.ts";
 import { launchRestartableServer, type RestartableServer } from "../../server/testing/restartable-server.ts";
-import { runControlOmb } from "../control-omb.ts";
-import { agentBrowser, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-omb-ui.ts";
+import { runControlOmb } from "../control-lantera.ts";
+import { agentBrowser, ensureUiBrowser, sessionEnv, type UiHandle } from "./control-lantera-ui.ts";
 import { mountPreview } from "./preview-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const SHOTS = process.env.OMB_AUTOMATIONS_JOURNEY_SHOTS || join(ROOT, ".omb-scratch", "automations-journey");
+const SHOTS = process.env.OMB_AUTOMATIONS_JOURNEY_SHOTS || join(ROOT, ".lantera-scratch", "automations-journey");
 const SHORT_TMP = process.platform === "win32" ? tmpdir() : "/tmp";
 const enabled = process.env.OMB_UI_E2E === "1";
 

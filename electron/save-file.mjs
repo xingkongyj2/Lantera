@@ -52,11 +52,20 @@ function isSameFile(left, right) {
 // Paths come from model-rendered markdown, so they are untrusted.
 async function resolveSource(rawPath, { home, fsp, platform }) {
   const target = normalizeSourcePath(rawPath);
-  const root = await canonicalPath(
-    path.join(home, ".openmausbot"),
-    fsp,
-    "Only files created by your bots can be saved",
-  );
+  let root;
+  try {
+    root = await canonicalPath(
+      path.join(home, ".lantera"),
+      fsp,
+      "Only files created by your bots can be saved",
+    );
+  } catch {
+    root = await canonicalPath(
+      path.join(home, ".openmausbot"),
+      fsp,
+      "Only files created by your bots can be saved",
+    );
+  }
   const filePath = await canonicalPath(target, fsp, "That file no longer exists");
   assertInside(root, filePath);
 

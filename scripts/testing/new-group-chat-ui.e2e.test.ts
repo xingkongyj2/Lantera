@@ -7,8 +7,8 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
-import { launchVerificationServer } from "../control-omb.ts";
-import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { launchVerificationServer } from "../control-lantera.ts";
+import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-lantera-ui.ts";
 import type { HeadlessPage } from "./headless-chrome.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
 

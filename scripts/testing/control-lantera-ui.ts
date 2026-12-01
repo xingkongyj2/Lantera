@@ -1,6 +1,6 @@
-// `control-omb ui`: drives the real renderer headlessly against the fake-engine
+// `control-lantera ui`: drives the real renderer headlessly against the fake-engine
 // fixture through the agent-browser binary the harness pins. It touches
-// control-omb.ts's bindings only inside functions, so the import cycle is
+// control-lantera.ts's bindings only inside functions, so the import cycle is
 // harmless whichever loads first.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -14,7 +14,7 @@ import {
   parse,
   runControlOmb,
   type VerificationServer,
-} from "../control-omb.ts";
+} from "../control-lantera.ts";
 import {
   closeBrowserSession,
   ensureChrome,
@@ -26,7 +26,7 @@ import { credentialStoreFlags } from "../../server/browser/egress/gate.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /** Gitignored, persistent: the binary and its Chrome download once per checkout. */
-export const UI_TOOLS_DIR = join(ROOT, ".omb-scratch", "verify-tools");
+export const UI_TOOLS_DIR = join(ROOT, ".lantera-scratch", "verify-tools");
 /** Verbs that change the fixture or the page; they take the explicit handle, never discovery. */
 export const UI_MUTATING = new Set(["click", "type", "press", "flag", "eval"]);
 export const ENABLE_ADVANCED_UI = `(() => {
@@ -38,7 +38,7 @@ export const ENABLE_ADVANCED_UI = `(() => {
 export const OPEN_SIDEBAR_TOOLS = "(() => { document.querySelector('[data-tour=tools] button[aria-expanded=false]')?.click(); return true; })()";
 
 const ENTRIES = {
-  threads: { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Isolated OpenMaus Chat" },
+  threads: { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Isolated Lantera Chat" },
   dictation: { entry: "/scripts/testing/dictation-preview.tsx", route: "/__dictation.html", title: "Isolated dictation verification" },
   settings: { entry: "/src/testing/bot-settings.tsx", route: "/__bot-settings.html", title: "Isolated Bot Settings" },
 } as const satisfies Record<string, Parameters<typeof mountPreview>[1]>;
@@ -322,7 +322,7 @@ export async function runControlOmbUi(args: string[]): Promise<unknown> {
   const [verb = "help", ...rest] = args;
   if (verb === "help" || verb === "--help" || verb === "-h") return HELP_UI;
   if (verb === "launch") {
-    throw new ControlOmbError("ui launch is available only from the executable CLI", "run `node --experimental-strip-types scripts/control-omb.ts ui launch`");
+    throw new ControlOmbError("ui launch is available only from the executable CLI", "run `node --experimental-strip-types scripts/control-lantera.ts ui launch`");
   }
   const command = `ui ${verb}`;
   const ui = { ui: { type: "string" } } as const;
@@ -400,7 +400,7 @@ export async function runControlOmbUi(args: string[]): Promise<unknown> {
     return waitSettle(handle, timeout);
   }
 
-  throw new ControlOmbError(`unknown ui command ${JSON.stringify(verb)}`, "run control-omb ui help");
+  throw new ControlOmbError(`unknown ui command ${JSON.stringify(verb)}`, "run control-lantera ui help");
 }
 
 function parkUntilSignalOrExit(child: ChildProcess, stopRequested: () => boolean): Promise<"signal" | "exit"> {

@@ -1,11 +1,44 @@
 import { Search, SquarePen, X } from "lucide-react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 
+import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useActiveLocale } from "@/lib/use-active-locale";
 import { ChromeRailToggle } from "./ChromeRailToggle";
 import { ELEVATED_CONTROL, ELEVATED_HOVER, ELEVATED_TINT } from "./elevated";
 import { SidebarModeIcon } from "./SidePanelIcon";
+
+export function SidebarBrandHeader({ compact = false }: { compact?: boolean }) {
+  useActiveLocale();
+  const name = productName();
+  return (
+    <div
+      data-sidebar-brand=""
+      className={cn(
+        "flex min-w-0 items-center gap-2.5",
+        compact ? "px-1.5" : "px-3 pb-2.5 pt-1",
+      )}
+    >
+      <img
+        src="/app-icon.svg"
+        alt=""
+        width={compact ? 20 : 24}
+        height={compact ? 20 : 24}
+        className={cn("shrink-0", compact ? "size-5 rounded-[6px]" : "size-6 rounded-[7px]")}
+      />
+      <span
+        data-sidebar-brand-title=""
+        className={cn(
+          "min-w-0 truncate font-semibold tracking-[-0.025em] text-ink",
+          compact ? "text-[17px] leading-6" : "text-[22px] leading-7",
+        )}
+      >
+        {name}
+      </span>
+    </div>
+  );
+}
 
 /** Keyboard focus on a Simple row or tile: the focus ring drawn inside its edge. */
 export const SIMPLE_ROW_FOCUS = "focus-visible:outline-2 focus-visible:-outline-offset-2! focus-visible:outline-focus";
@@ -38,9 +71,11 @@ export function SidebarSimpleNavTop({
   onSearch: () => void;
   onCreate: () => void;
 }) {
+  useActiveLocale();
   const mod = shortcutPrefix();
   return (
     <div data-sidebar-nav-top="" className="flex flex-col gap-0.5 px-3 pb-0.5 pt-0.5">
+      <SidebarBrandHeader />
       <button
         type="button"
         data-sidebar-search-item=""
@@ -86,6 +121,7 @@ export const PHONE_TOP_BUTTON = "flex size-10 shrink-0 items-center justify-cent
 export const SIMPLE_RAIL_BUTTON = "flex size-9 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-raised/60 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 export function SidebarSearchToggle({ open, onToggle, corner = false, ref }: { open: boolean; onToggle: () => void; corner?: boolean; ref?: Ref<HTMLButtonElement> }) {
+  useActiveLocale();
   return (
     <button
       ref={ref}
@@ -103,6 +139,7 @@ export function SidebarSearchToggle({ open, onToggle, corner = false, ref }: { o
 }
 
 export function SidebarModeToggle({ split, onToggle, rail = false }: { split: boolean; onToggle: () => void; rail?: boolean }) {
+  useActiveLocale();
   const label = t(split ? "sidebar.expandToList" : "sidebar.collapseToRail");
   return (
     <button
@@ -132,6 +169,7 @@ export function SidebarSimpleSearchBar({
   onQuery: (query: string) => void;
   inputRef?: Ref<HTMLInputElement>;
 }) {
+  useActiveLocale();
   return (
     <div
       data-sidebar-search-bar=""
@@ -201,9 +239,12 @@ export function SidebarSimpleTopBar({
           )}
         </div>
       )}
+      <div className={cn("px-3", lights ? "pt-0.5" : "pt-3")} style={windowNoDragStyle}>
+        <SidebarBrandHeader />
+      </div>
       <div
         data-sidebar-top-buttons
-        className={cn("relative flex items-center gap-1 px-3 pb-2", lights ? "pt-0.5" : "pt-3.5")}
+        className="relative flex items-center gap-1 px-3 pb-2 pt-0.5"
         style={windowNoDragStyle}
       >
         {!lights && !framed && <ChromeRailToggle advanced={false} icons={false} style={windowNoDragStyle} />}
@@ -216,6 +257,7 @@ export function SidebarSimpleTopBar({
 }
 
 export function SidebarSearchPill({ query, onQuery, onClose }: { query: string; onQuery: (query: string) => void; onClose: () => void }) {
+  useActiveLocale();
   return (
     <div data-sidebar-search-pill className="px-3 pb-2 pt-0.5">
       <div className={cn("flex h-[34px] items-center gap-2 rounded-full pl-3 pr-1.5 text-ink-secondary focus-within:ring-focus", ELEVATED_CONTROL)}>

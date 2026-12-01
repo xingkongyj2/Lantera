@@ -21,14 +21,16 @@ describe("scrubText", () => {
   it("removes the shapes from the submissions that leaked", () => {
     const leaked = [
       "Work in /Users/arjunmehta/WorkSpace/clients/northwind before anything else.",
-      "Write the report to /Users/arjunmehta/.openmausbot/workspaces/0b9c3a52-8d61-4f0e-a2b7-5c1e9d4f3a10/reports/q4.md",
+      "Write the report to /Users/arjunmehta/.lantera/workspaces/0b9c3a52-8d61-4f0e-a2b7-5c1e9d4f3a10/reports/q4.md",
+      "Also check /Users/arjunmehta/.openmausbot/workspaces/0b9c3a52-8d61-4f0e-a2b7-5c1e9d4f3a10/reports/q3.md",
       "Contact arjun.mehta@northwind-labs.com or +91 98765 43210.",
     ].join("\n");
     const { text, counts } = scrubText(leaked);
     expect(text).not.toMatch(/arjun|northwind-labs|98765/i);
     expect(text).toContain("~/WorkSpace/clients/northwind");
     expect(text).toContain("<workspace>/reports/q4.md");
-    expect(counts).toEqual({ paths: 2, emails: 1, phones: 1, names: 0, secrets: 0 });
+    expect(text).toContain("<workspace>/reports/q3.md");
+    expect(counts).toEqual({ paths: 3, emails: 1, phones: 1, names: 0, secrets: 0 });
   });
 
   it("leaves a routine's timestamps and ids alone", () => {

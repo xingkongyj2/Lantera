@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
-import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, type VerificationServer } from "../scripts/control-lantera.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 
 type Task = { threadId: string; activity?: string; busy?: boolean };

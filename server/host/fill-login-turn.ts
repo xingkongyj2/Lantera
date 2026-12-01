@@ -36,7 +36,7 @@ export interface FillLoginTurnDeps {
   turnActive?(turn: Turn): boolean;
 }
 
-const onlyInBrowser = () => "Saved logins are filled only in your own browser, the one your browser tools drive, where OpenMausBot checks the page's site before it types a password";
+const onlyInBrowser = () => "Saved logins are filled only in your own browser, the one your browser tools drive, where Lantera checks the page's site before it types a password";
 
 export function createFillLoginTurn(deps: FillLoginTurnDeps) {
   // Security: on a screen the server cannot prove which site a focused box belongs to, so a secret is never typed there.
@@ -59,7 +59,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
       return { ok: false, text: `${onlyInBrowser()}${notHere}, and this run cannot move to your browser. ${signIn} For runs like this to sign in by themselves, the person can choose Browser under where this bot works.` };
     }
     const chrome = deps.myChrome(current) ? ", which is the person's own Chrome (My Chrome), signed in as them" : "";
-    return { ok: false, text: `${onlyInBrowser()}${notHere}. OpenMausBot is moving this conversation to your own browser${chrome}. End this turn now without using the screen tools: the request continues there with your browser tools. Open the site's sign-in page in that browser, then call fill_login.` };
+    return { ok: false, text: `${onlyInBrowser()}${notHere}. Lantera is moving this conversation to your own browser${chrome}. End this turn now without using the screen tools: the request continues there with your browser tools. Open the site's sign-in page in that browser, then call fill_login.` };
   }
 
   async function fillLoginForTurn(bot: BotRecord, capability: Turn, rawUsername: unknown, rawSubmit: unknown, rawEmail?: unknown): Promise<Answer> {

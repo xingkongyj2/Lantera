@@ -2,16 +2,16 @@
 // Windows shortcut. Every one names the app's id, which is how the installer recognises a launcher as its own.
 import { launcherLink, launcherBundleId, validAppId, validBundleId, windowsAppUserModelId, HOST_BUNDLE_ID } from "./names.mjs";
 
-export const MAC_ID_KEY = "OpenMausBotLocalApp";
-export const LINUX_ID_KEY = "X-OpenMausBot-LocalApp";
+export const MAC_ID_KEY = "LanteraLocalApp";
+export const LINUX_ID_KEY = "X-Lantera-LocalApp";
 export const MAC_EXECUTABLE = "launcher";
 export const MAC_ICON = "AppIcon";
 
 const xml = (value) => String(value).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[c]);
 
 /**
- * LSUIElement is true: the launcher is a shell script that hands the link to MausBot and exits at once, so it never
- * shows a Dock tile or menu bar of its own; the window that opens is MausBot's and sits under MausBot's Dock tile.
+ * LSUIElement is true: the launcher is a shell script that hands the link to Lantera and exits at once, so it never
+ * shows a Dock tile or menu bar of its own; the window that opens is Lantera's and sits under Lantera's Dock tile.
  */
 export function macInfoPlist({ id, name, hostBundleId = HOST_BUNDLE_ID, icon = true }) {
   if (!validAppId(id)) throw new Error("invalid app id");
@@ -44,14 +44,14 @@ export function macInfoPlist({ id, name, hostBundleId = HOST_BUNDLE_ID, icon = t
 
 /** The id a launcher's Info.plist names, or null. */
 export function macPlistAppId(text) {
-  const match = new RegExp(`<key>${MAC_ID_KEY}</key>\\s*<string>([A-Za-z0-9_-]+)</string>`).exec(String(text));
+  const match = new RegExp(`<key>(?:${MAC_ID_KEY}|OpenMausBotLocalApp)</key>\\s*<string>([A-Za-z0-9_-]+)</string>`).exec(String(text));
   return match ? match[1] : null;
 }
 
 const shellQuote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
 
 /**
- * `open -b` finds MausBot by bundle id wherever it is installed and starts it when it is not running, so the launcher
+ * `open -b` finds Lantera by bundle id wherever it is installed and starts it when it is not running, so the launcher
  * outlives updates and moves; plain `open` falls back to whichever app handles the link.
  */
 export function macLauncherScript({ id, hostBundleId = HOST_BUNDLE_ID }) {
@@ -82,11 +82,11 @@ export function desktopEntry({ id, name, executable, iconPath }) {
 }
 
 export function desktopEntryAppId(text) {
-  const match = new RegExp(`^${LINUX_ID_KEY}=([A-Za-z0-9_-]+)$`, "m").exec(String(text));
+  const match = new RegExp(`^(?:${LINUX_ID_KEY}|X-OpenMausBot-LocalApp)=([A-Za-z0-9_-]+)$`, "m").exec(String(text));
   return match ? match[1] : null;
 }
 
-/** Options for Electron's `shell.writeShortcutLink`: MausBot's own executable with the link as its one argument, which
+/** Options for Electron's `shell.writeShortcutLink`: Lantera's own executable with the link as its one argument, which
  * reaches the running app through `second-instance` or a new one through `process.argv`. */
 export function windowsShortcut({ id, name, executable, iconPath }) {
   if (typeof executable !== "string" || !executable) throw new Error("no executable");

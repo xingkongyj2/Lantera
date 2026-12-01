@@ -30,7 +30,7 @@ function onlyOn(shows: (ctx: SettingsContext) => boolean): string | undefined {
 }
 
 function fill(text: string): string {
-  return text.replaceAll("{app}", "MausBot").replaceAll("{place}", "This computer");
+  return text.replaceAll("{app}", "Lantera").replaceAll("{place}", "This computer");
 }
 
 export function buildSettingsPlaces(labels: Readonly<Record<string, string>>): SettingsPlace[] {

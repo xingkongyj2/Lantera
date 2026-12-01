@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { launchVerificationServer, type VerificationServer } from "../../scripts/control-omb.ts";
+import { launchVerificationServer, type VerificationServer } from "../../scripts/control-lantera.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { runHeadless, type HeadlessOptions } from "./main.ts";
 import type { HeadlessIo } from "./output.ts";

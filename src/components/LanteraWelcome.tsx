@@ -6,14 +6,14 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { DEFAULT_BOT_NAME, myDefaultBot, setWelcomingBot, useViewerEmail } from "@/lib/default-bot";
-import { landInSidebar } from "@/lib/mausbot-landing";
+import { landInSidebar } from "@/lib/lantera-landing";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { welcomeDue, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { useStore, type Bot } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { BotAvatar } from "./Avatar";
 import { useAvatarImage } from "./avatar-editing";
-import { MausBotCustomize } from "./MausBotCustomize";
+import { LanteraCustomize } from "./LanteraCustomize";
 import { usePrefersReducedMotion } from "./mascot-clock";
 
 const LOOK = ["name", "color", "mascotBody", "avatarUrl", "avatarCrop", "avatarZoom", "avatarFocusX", "avatarFocusY"] as const;
@@ -38,11 +38,11 @@ export function welcomePatch(bot: Bot, draft: WelcomeDraft, add: boolean): Parti
 }
 
 /** Once per person and place, never over the first-run welcome or its tour. */
-export function mausBotWelcomeDue(input: { bot: Pick<Bot, "welcomed" | "hidden"> | undefined; onboardingDue: boolean; welcomeOpen: boolean; tourOpen: boolean }): boolean {
+export function lanteraWelcomeDue(input: { bot: Pick<Bot, "welcomed" | "hidden"> | undefined; onboardingDue: boolean; welcomeOpen: boolean; tourOpen: boolean }): boolean {
   return Boolean(input.bot && !input.bot.welcomed && !input.bot.hidden && !input.onboardingDue && !input.welcomeOpen && !input.tourOpen);
 }
 
-export function useMausBotWelcomeDue(viewer: WelcomeViewer | null): { bot: Bot | undefined; due: boolean } {
+export function useLanteraWelcomeDue(viewer: WelcomeViewer | null): { bot: Bot | undefined; due: boolean } {
   const { state } = useStore();
   const bot = myDefaultBot(state.bots, useViewerEmail());
   // The app tour runs only when Settings starts it; one never taken does not hold this back.
@@ -51,14 +51,14 @@ export function useMausBotWelcomeDue(viewer: WelcomeViewer | null): { bot: Bot |
     remoteClient: window.ogb?.remoteClient?.active === true, legacyDone: false,
     hosted: viewer.hosted, canSave: viewer.canSave, cloudHome: viewer.cloudHome,
   });
-  const due = Boolean(state.config) && mausBotWelcomeDue({ bot, onboardingDue, welcomeOpen: state.welcomeOpen, tourOpen: touring })
+  const due = Boolean(state.config) && lanteraWelcomeDue({ bot, onboardingDue, welcomeOpen: state.welcomeOpen, tourOpen: touring })
     && !welcomeFinishedThisLaunch() && launchDialogShown() !== "notices";
   return { bot, due };
 }
 
-export function MausBotWelcome({ viewer }: { viewer: WelcomeViewer | null }) {
+export function LanteraWelcome({ viewer }: { viewer: WelcomeViewer | null }) {
   const { state } = useStore();
-  const { bot, due: ready } = useMausBotWelcomeDue(viewer);
+  const { bot, due: ready } = useLanteraWelcomeDue(viewer);
   const [shownFor, setShownFor] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
   const due = !closed && ready;
@@ -74,12 +74,12 @@ export function MausBotWelcome({ viewer }: { viewer: WelcomeViewer | null }) {
   }, [shownFor, closed]);
   const shown = shownFor && !closed ? state.bots.find((candidate) => candidate.id === shownFor) : undefined;
   if (!shown) return null;
-  return createPortal(<MausBotWelcomeCard bot={shown} onClose={() => setClosed(true)} />, document.body);
+  return createPortal(<LanteraWelcomeCard bot={shown} onClose={() => setClosed(true)} />, document.body);
 }
 
 const LINES = [[Sparkles, "mausbotWelcome.line.helper"], [BookOpen, "mausbotWelcome.line.knows"], [Wand2, "mausbotWelcome.line.setup"], [Crown, "mausbotWelcome.line.powers"]] as const;
 
-export function MausBotWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => void }) {
+export function LanteraWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => void }) {
   const { dispatch } = useStore();
   const lines = LINES;
   const advanced = useAdvancedMode();
@@ -190,7 +190,7 @@ export function MausBotWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
         >
           <div className="min-h-0 overflow-hidden">
             <div className="pt-4">
-              <MausBotCustomize preview={preview} name={draft.name} nameRef={nameRef} image={image} onName={(next) => edit({ name: next })} onPatch={edit} />
+              <LanteraCustomize preview={preview} name={draft.name} nameRef={nameRef} image={image} onName={(next) => edit({ name: next })} onPatch={edit} />
             </div>
           </div>
         </div>

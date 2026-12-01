@@ -9,7 +9,7 @@ import { createInterface } from "node:readline";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
+import { launchVerificationServer, type VerificationServer } from "../scripts/control-lantera.ts";
 
 const PC = { id: randomUUID(), secret: randomBytes(32).toString("hex") };
 let fixture: VerificationServer;

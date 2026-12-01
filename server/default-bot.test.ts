@@ -221,7 +221,7 @@ describe("MausBot, every person's helper", () => {
     expect(() => store.deleteBot(maus.id)).toThrow(new RegExp(`${DEFAULT_BOT_NAME} can't be deleted or archived`));
     expect(store.bot(maus.id)).toBeTruthy();
     expect(defaultBotPatchRefusal(maus, { hidden: true })).toMatch(new RegExp(`Show ${DEFAULT_BOT_NAME} in the sidebar`));
-    expect(defaultBotPatchRefusal(other, { sidebarHidden: true })).toMatch(/Only MausBot/);
+    expect(defaultBotPatchRefusal(other, { sidebarHidden: true })).toMatch(/Only the default helper bot/);
     expect(defaultBotPatchRefusal(maus, { sidebarHidden: "yes" })).toBe("sidebarHidden must be true or false");
     expect(defaultBotPatchRefusal(maus, { sidebarHidden: true })).toBeNull();
     store.patchBot(maus.id, { sidebarHidden: true });

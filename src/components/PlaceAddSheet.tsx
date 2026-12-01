@@ -15,7 +15,7 @@ import { SwatchRadios } from "./SwatchRadios";
 import { AddFormLendSwitch } from "./LendComputerSwitch";
 import { SETTINGS_INPUT } from "./SettingsPrimitives";
 
-const PAIR_COMMAND = "npx openmausbot pair";
+const PAIR_COMMAND = "npx lantera pair";
 const LOCAL_NAME_LIMIT = 80;
 const SWATCH_COLOR: Record<PlaceSwatch, PlaceColor | null> = {
   blue: "blue", green: "teal", amber: "orange", rose: "red", violet: "purple", slate: null,

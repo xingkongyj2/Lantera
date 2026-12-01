@@ -109,7 +109,7 @@ export async function statusVerb(ctx: VerbContext): Promise<VerbOutcome> {
       pausedKnown: held !== null, counts, bots: rows },
     exitCode: EXIT.done,
     human: [
-      `${environment.label ?? "MausBot"}${environment.version ? ` · MausBot ${environment.version}` : ""} · ${client.baseUrl} · ${who}`,
+      `${environment.label ?? "Lantera"}${environment.version ? ` · Lantera ${environment.version}` : ""} · ${client.baseUrl} · ${who}`,
       "",
       ...(rows.length
         ? table([["BOT", "STATE", "COMPUTER", "TEAM", "ID"], ...rows.map((row) => [row.name, row.state, row.computer, row.team ?? "—", shortId(row.id)])])
@@ -151,7 +151,7 @@ async function confirmPlan(ctx: VerbContext, client: HeadlessClient, plan: { doi
     return { result: { ok: true, dryRun: true, server: client.baseUrl, ...plan.result }, exitCode: EXIT.done, human: [`Would ${header.charAt(0).toLowerCase()}${header.slice(1)}`, ...plan.lines, "Nothing was changed (--dry-run)."] };
   }
   if (!client.explicit) {
-    throw usageError("this deletes or stops things, so name the server it is for", "sign in with openmausbot login, or pass --url or --port");
+    throw usageError("this deletes or stops things, so name the server it is for", "sign in with lantera login, or pass --url or --port");
   }
   if (ctx.flags.yes === true) return null;
   if (!ctx.interactive) throw usageError(`this would ${plan.doing.charAt(0).toLowerCase()}${plan.doing.slice(1)} on ${where}: add --yes to go ahead`, "or --dry-run to only see the list");
@@ -166,7 +166,7 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
 async function deleteBots(ctx: VerbContext, client: HeadlessClient, selection: Selection): Promise<VerbOutcome> {
   const kept = selection.bots.filter((bot) => bot.defaultBot);
   const targets = selection.bots.filter((bot) => !bot.defaultBot);
-  const keptLines = kept.map((bot) => `  (${bot.name} is kept: the MausBot bot is never deleted)`);
+  const keptLines = kept.map((bot) => `  (${bot.name} is kept: the default helper bot is never deleted)`);
   if (!targets.length) throw new HeadlessError(`${kept.map((bot) => bot.name).join(", ")} is never deleted`, EXIT.conflict, "it can be hidden in Settings → General instead");
   const stop = await confirmPlan(ctx, client, { doing: `Delete ${plural(targets.length, "bot")}`, note: "with their conversations and files", lines: [...targets.map(botLine), ...keptLines],
     result: { action: "delete", bots: targets.map((bot) => ({ id: bot.id, name: bot.name, team: bot.section ?? null })) } });

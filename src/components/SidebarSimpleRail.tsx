@@ -1,9 +1,11 @@
 import { Crown, Search, SquarePen, Users } from "lucide-react";
 import { memo, type CSSProperties, type ReactNode } from "react";
 
+import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { stateForBot } from "@/lib/mascot";
+import { useActiveLocale } from "@/lib/use-active-locale";
 import { openBotRow, type Bot, type Group } from "@/state/store";
 import { BotAvatar } from "./Avatar";
 import { ChromeRailToggle } from "./ChromeRailToggle";
@@ -197,6 +199,8 @@ export function SidebarStudioRail({
   windowNoDragStyle?: CSSProperties;
 }) {
   const mod = shortcutPrefix();
+  useActiveLocale();
+  const appTitle = productName();
   return (
     <div data-sidebar-rail="" className="flex h-full w-[68px] shrink-0 flex-col items-center">
       <div
@@ -213,6 +217,14 @@ export function SidebarStudioRail({
           className={cn("flex flex-col items-center", topBar ? "gap-0.5" : "gap-1")}
           style={topBar ? undefined : windowNoDragStyle}
         >
+          <div
+            data-sidebar-brand-mark=""
+            title={appTitle}
+            aria-label={appTitle}
+            className="flex size-9 shrink-0 items-center justify-center"
+          >
+            <img src="/app-icon.svg" alt="" width={24} height={24} className="size-6 rounded-[7px]" />
+          </div>
           {!topBar && !collapseToIcons && <SidebarModeToggle split rail onToggle={onToggleMode} />}
           <button
             type="button"

@@ -187,6 +187,17 @@ const windowStateFile = createWindowStateFile({
   log: (message) => slog(message),
 });
 
+function migrateLegacyUserData() {
+  try {
+    const target = app.getPath("userData");
+    const legacy = path.join(app.getPath("appData"), "OpenMausBot");
+    if (target !== legacy && !fs.existsSync(target) && fs.existsSync(legacy)) {
+      fs.renameSync(legacy, target);
+    }
+  } catch {}
+}
+migrateLegacyUserData();
+
 function applyUnreadBadge(win = mainWindow) {
   const count = normalizeUnreadCount(unreadCount);
   if (process.platform === "win32") {
@@ -205,12 +216,12 @@ function applyUnreadBadge(win = mainWindow) {
 const linuxSoftwareRendering = process.platform === "linux" && (linuxDisablesGpu() || app.commandLine.hasSwitch("disable-gpu"));
 if (linuxSoftwareRendering) app.disableHardwareAcceleration();
 if (process.platform === "linux") {
-  app.setDesktopName("com.openmausbot.app.desktop");
+  app.setDesktopName("com.lantera.app.desktop");
   disableWaylandColorManager(app.commandLine);
 }
 
 if (!app.requestSingleInstanceLock()) {
-  console.log("[desktop] OpenMausBot is already running — focusing that window");
+  console.log("[desktop] Lantera is already running — focusing that window");
   process.exit(0);
 }
 
@@ -342,7 +353,12 @@ const serverSupervisor = createServerSupervisor({
 });
 
 function desktopDataDir() {
-  return process.env.OMB_DATA_DIR || path.join(app.getPath("home"), ".openmausbot");
+  return process.env.LANTERA_DATA_DIR || process.env.OMB_DATA_DIR || path.join(app.getPath("home"), ".lantera");
+}
+
+function legacyDesktopDataDirs() {
+  const home = app.getPath("home");
+  return [path.join(home, ".openmausbot"), path.join(home, ".opengrokbot")];
 }
 
 async function stopUtilityServer(proc, timeoutMs = UTILITY_SERVER_STOP_TIMEOUT_MS) {
@@ -1131,7 +1147,7 @@ function navigateMainWindow(url) {
 
 function acquireDataDirLeaseFor(dir) {
   return dir === desktopDataDir()
-    ? acquireDataDirLease(dir, { t: nativeT, legacyDataDir: path.join(app.getPath("home"), ".opengrokbot") })
+    ? acquireDataDirLease(dir, { t: nativeT, legacyDataDir: legacyDesktopDataDirs() })
     : acquireDataDirLease(dir, { t: nativeT });
 }
 
@@ -1250,7 +1266,7 @@ function createLocalEnvironment(name, dataDir) {
       ? name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")
       : "";
     if (typeof name !== "string" || !name.trim()) return { ok: false, error: "name", state };
-    candidateDir = path.join(os.homedir(), `.openmausbot-${slug && slug !== "clean" && slug !== "profiles" ? slug : randomUUID().slice(0, 8)}`);
+    candidateDir = path.join(os.homedir(), `.lantera-${slug && slug !== "clean" && slug !== "profiles" ? slug : randomUUID().slice(0, 8)}`);
   } else {
     candidateDir = typeof dataDir === "string" ? dataDir.trim() : "";
     if (
@@ -1368,7 +1384,7 @@ async function forgetEnvironment(id, purge = false, confirmed = false) {
     const resolvedCanon = canonical(resolved);
     const rootCanon = canonical(root);
     if (runningDataDir && canonical(runningDataDir) === resolvedCanon) return { ok: false, error: "active" };
-    if (path.basename(resolved).startsWith(".openmausbot") && resolvedCanon !== rootCanon && !resolvedCanon.startsWith(rootCanon + path.sep)) {
+    if ((path.basename(resolved).startsWith(".lantera") || path.basename(resolved).startsWith(".openmausbot")) && resolvedCanon !== rootCanon && !resolvedCanon.startsWith(rootCanon + path.sep)) {
       try {
         await fs.promises.rm(resolved, { recursive: true, force: true });
       } catch (error) {
@@ -2406,7 +2422,7 @@ app.whenReady().then(async () => {
       launchRecord.begin("lease");
       desktopDataDirLease = acquireDataDirLease(bootDataDir, {
         t: nativeT,
-        legacyDataDir: path.join(app.getPath("home"), ".opengrokbot"),
+        legacyDataDir: legacyDesktopDataDirs(),
       });
       runningDataDir = bootDataDir;
       launchRecord.end("lease");
@@ -2544,7 +2560,7 @@ app.whenReady().then(async () => {
       try {
         desktopDataDirLease = acquireDataDirLease(desktopDataDir(), {
           t: nativeT,
-          legacyDataDir: path.join(app.getPath("home"), ".opengrokbot"),
+          legacyDataDir: legacyDesktopDataDirs(),
         });
         runningDataDir = desktopDataDir();
       } catch (error) {

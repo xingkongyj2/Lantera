@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
-import { runControlOmb } from "../control-omb.ts";
-import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-omb-ui.ts";
+import { runControlOmb } from "../control-lantera.ts";
+import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-lantera-ui.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
@@ -26,7 +26,7 @@ describe("full backup Settings in the real renderer", () => {
   (enabled ? it : it.skip)("uses passwords, a file preview and explicit replacement without leaking secrets", async () => {
     let stdout = "";
     let stderr = "";
-    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-omb.ts"), "ui", "launch"], {
+    child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "scripts/control-lantera.ts"), "ui", "launch"], {
       cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"],
     });
     child.stdout!.on("data", (chunk: Buffer) => { stdout += String(chunk); });
@@ -105,7 +105,7 @@ describe("full backup Settings in the real renderer", () => {
     await click("Learn more");
     expect(await snapshot()).toContain("Saved account credentials and connections are not included");
     expect(await snapshot()).toContain("not automatically redacted");
-    await ui("screenshot", "--out", join(ROOT, ".omb-scratch", "verify-evidence", "workspace-backup-settings.png"));
+    await ui("screenshot", "--out", join(ROOT, ".lantera-scratch", "verify-evidence", "workspace-backup-settings.png"));
     await expect.poll(() => evaluate("document.querySelector('[data-backup-export]')?.disabled")).toBe(false);
     await click("Export…");
     await expect.poll(snapshot).toContain('dialog "Export full backup"');
@@ -113,7 +113,7 @@ describe("full backup Settings in the real renderer", () => {
     await type("Confirm backup password", "fixture password 123");
     await ui("press", "--keys", "Enter");
     await expect.poll(snapshot).toContain("Creating encrypted backup");
-    await ui("screenshot", "--out", join(ROOT, ".omb-scratch", "verify-evidence", "workspace-backup-exporting.png"));
+    await ui("screenshot", "--out", join(ROOT, ".lantera-scratch", "verify-evidence", "workspace-backup-exporting.png"));
     await evaluate("window.backupFixture.exportReady = true");
     await expect.poll(() => evaluate("window.backupFixture.download"), { timeout: 10_000 }).toEqual({ href: "/api/workspace-backup/download/download-stage", filename: "fixture.ombbackup" });
     expect(await evaluate("window.backupFixture.calls.find(call => call.path === window.backupFixture.exportPath && call.body).body.clientState['fixture-auth-token'] ?? null")).toBeNull();
@@ -141,7 +141,7 @@ describe("full backup Settings in the real renderer", () => {
     expect(await replaceDisabled()).toBe(true);
     await type("Type REPLACE to confirm", "REPLACE");
     expect(await replaceDisabled()).toBe(false);
-    const evidence = join(ROOT, ".omb-scratch", "verify-evidence", "workspace-backup-preview.png");
+    const evidence = join(ROOT, ".lantera-scratch", "verify-evidence", "workspace-backup-preview.png");
     await ui("screenshot", "--out", evidence);
     await click("Replace installation");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("and reopen it to finish");

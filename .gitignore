@@ -15,7 +15,7 @@ electron/resources/OpenMausBot Speech.app
 # stale helper from the removed Teach a skill recorder
 electron/resources/OpenMausBot Recorder.app
 release
-.omb-scratch
+.lantera-scratch
 /shots/
 .wrangler/
 .dev.vars

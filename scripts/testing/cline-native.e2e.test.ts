@@ -66,7 +66,7 @@ const cli = process.env.OMB_CLINE_NATIVE_PATH;
     expect(requests[0].tools?.some((name) => name.includes("read_notes"))).toBe(true);
     expect(JSON.parse(readFileSync(callFile, "utf8"))).toMatchObject({ name: "read_notes", arguments: {} });
     expect(readFileSync(path, "utf8")).toBe(before);
-    const evidence = join(process.cwd(), ".omb-scratch", "verify-evidence");
+    const evidence = join(process.cwd(), ".lantera-scratch", "verify-evidence");
     mkdirSync(evidence, { recursive: true });
     writeFileSync(join(evidence, "cline-native.json"), JSON.stringify({ platform: process.platform, snapshot: await instance.snapshot(), requests }, null, 2));
     recorder.stop();
@@ -134,7 +134,7 @@ const cli = process.env.OMB_CLINE_NATIVE_PATH;
       if (mode === "full") expect(readFileSync(marker, "utf8")).toBe("fixture");
     }
     expect(permissions).toEqual(["ask", "full", "ask"]);
-    const evidence = join(process.cwd(), ".omb-scratch", "verify-evidence");
+    const evidence = join(process.cwd(), ".lantera-scratch", "verify-evidence");
     mkdirSync(evidence, { recursive: true });
     writeFileSync(join(evidence, "cline-native-permissions.json"), JSON.stringify({ platform: process.platform,
       version: (await instance.snapshot()).version, permissions, executed: [false, true, false] }, null, 2));

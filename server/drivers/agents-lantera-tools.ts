@@ -1,5 +1,5 @@
 // MausBot's notification tools: read the unread notifications, then mark finished work read. The catalog shows them
-// only to a MausBot; the internal route (server/routes/mausbot-notifications.ts) refuses every other bot regardless.
+// only to a MausBot; the internal route (server/routes/lantera-notifications.ts) refuses every other bot regardless.
 // The guidance lives in their results, so the descriptions that ride every MausBot turn stay short.
 import type { ToolCallContext, ToolCallResult } from "./agents-call.ts";
 import type { Json } from "./agents-client.ts";

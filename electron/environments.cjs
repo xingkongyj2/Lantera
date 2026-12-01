@@ -33,7 +33,7 @@ function workspaceWindowTitle(state, companion, t = englishText.t) {
   if (companion) return t("native.title.connected", { server: companion.serverName, host: new URL(companion.endpoint).host });
   const active = activeEnvironment(state);
   if (active && active.kind !== "local") return t("native.title.hosted", { name: active.name, host: new URL(active.origin).host });
-  return "OpenMausBot";
+  return t("native.appName");
 }
 
 /** Switching is a main-process action; a remote page must not navigate itself onto the local bridge. */

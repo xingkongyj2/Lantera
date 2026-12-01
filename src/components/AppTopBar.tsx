@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { sayFrameDrawn } from "@/lib/chrome-rail";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useActiveLocale } from "@/lib/use-active-locale";
 import { effectivePlace } from "@/lib/place";
 import { closeRoomPanel, openRoomPanel } from "@/lib/room-panel";
 import { setSidebarDensity, useSidebarDensity } from "@/lib/sidebar-preferences";
@@ -53,6 +54,7 @@ export function AppTopBar({
   roomPanelOpen: boolean;
   notifications?: boolean;
 }) {
+  useActiveLocale();
   const dispatch = useStoreDispatch();
   const computerOpen = useStoreSelector((s) => s.computerOpen);
   const settingsOpen = useStoreSelector((s) => s.settingsOpen);

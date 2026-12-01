@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 const podman = process.env.OMB_VERIFY_PODMAN;
 const machine = process.env.OMB_VERIFY_MACHINE;
 if (!podman || !machine) throw new Error("Set OMB_VERIFY_PODMAN and OMB_VERIFY_MACHINE to an explicit test engine");
-const output = resolve(process.env.OMB_VERIFY_OUTPUT || ".omb-scratch/firefox");
+const output = resolve(process.env.OMB_VERIFY_OUTPUT || ".lantera-scratch/firefox");
 mkdirSync(output, { recursive: true });
 // Keep Podman's connection/config lookup intact while isolating app imports.
 const engineEnv = { ...process.env };

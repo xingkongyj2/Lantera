@@ -39,8 +39,8 @@ describe("the lock-down policy of a Chrome on a private display", () => {
       "--tmpfs", "/etc/chromium/policies", "--ro-bind", dir, "/etc/chromium/policies/managed",
       "--",
     ]);
-    expect(JSON.parse(readFileSync(join(dir, "openmausbot.json"), "utf8"))).toEqual(desktopPolicy());
-    if (process.platform !== "win32") expect(statSync(join(dir, "openmausbot.json")).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(readFileSync(join(dir, "lantera.json"), "utf8"))).toEqual(desktopPolicy());
+    if (process.platform !== "win32") expect(statSync(join(dir, "lantera.json")).mode & 0o777).toBe(0o600);
     expect(policyWrap("/usr/bin/bwrap", dir, [], () => false).args).not.toContain("/etc/chromium/policies/managed");
   });
 });

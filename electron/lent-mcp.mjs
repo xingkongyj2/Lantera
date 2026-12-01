@@ -153,7 +153,7 @@ function stdioClient(server, { environment, home }) {
     let message; try { message = JSON.parse(line); } catch { return; }
     if (!record(message)) return;
     // A server's own request (roots, sampling) is one this client does not offer.
-    if (typeof message.method === "string" && Object.hasOwn(message, "id")) return void write({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Not offered by OpenMausBot" } });
+    if (typeof message.method === "string" && Object.hasOwn(message, "id")) return void write({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Not offered by Lantera" } });
     const waiting = pending.get(message.id);
     if (!waiting) return;
     pending.delete(message.id); bytes = 0;

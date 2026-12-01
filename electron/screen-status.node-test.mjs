@@ -76,7 +76,7 @@ test("the icon's menu says plainly what the Clouds can't use, why, and offers th
   indicator.update({ clouds: ["My Cloud"], screen: notRunning });
   const [line, why, fix] = trays[0].menu;
   assert.deepEqual([line.label, line.enabled, why.label, why.enabled, fix.label], ["My Cloud can use this PC, but not its apps and screen", false, "Screen control isn't running on this PC", false, "Start screen control"]);
-  assert.equal(trays[0].tip, "OpenMausBot: My Cloud can use this PC, but not its apps and screen. Screen control isn't running on this PC");
+  assert.equal(trays[0].tip, "Lantera: My Cloud can use this PC, but not its apps and screen. Screen control isn't running on this PC");
   fix.click();
   assert.equal(started, 1, "one click starts screen control");
   indicator.update({ clouds: ["My Cloud"], screen: { ready: true, lent: true, reason: null, fix: null } });
@@ -98,16 +98,16 @@ test("screen words follow the app language, including the device and the prompt'
   const stopped = { ready: false, reason: "not-running", fix: "start" };
   const indicator = () => indicatorText({ clouds: ["My Cloud"], using: [], paused: false, screen: stopped }, "computer", text.t);
   assert.equal(indicator().line, "My Cloud can use this computer, but not its apps and screen");
-  text.set("pt-br");
+  text.set("zh");
   assert.deepEqual(indicator(), {
-    line: "My Cloud com acesso a este computador, mas não aos apps e à tela dele", title: "", screen: "O controle de tela não está rodando neste computador",
+    line: "My Cloud 可以使用这台电脑，但不能使用它的应用和屏幕", title: "", screen: "这台电脑上的屏幕控制没有运行",
   });
-  assert.equal(screenFixLabel(stopped, text.t), "Iniciar o controle de tela");
-  assert.equal(screenFixLabel({ ready: false, reason: "permissions", fix: "allow" }, text.t), "Permitir o controle de tela…");
+  assert.equal(screenFixLabel(stopped, text.t), "启动屏幕控制");
+  assert.equal(screenFixLabel({ ready: false, reason: "permissions", fix: "allow" }, text.t), "允许屏幕控制…");
   assert.deepEqual(askPromptWords({ bot: "Scout", need: "terminal", reason: "terminal-off" }, { cloud: "My Cloud", device: "computer", t: text.t }), {
-    message: "Scout em My Cloud quer executar comandos neste computador",
-    detail: "A execução de comandos não está ligada neste computador.",
-    buttons: ["Ligar", "Agora não"],
+    message: "My Cloud 上的 Scout 想要在这台电脑上运行命令",
+    detail: "这台电脑没有打开运行命令。",
+    buttons: ["开启", "以后再说"],
   });
 });
 
@@ -134,7 +134,7 @@ test("the menu never says a Cloud can use this computer before that Cloud accept
   indicator.update({ clouds: ["My Cloud", "Debian Server"], waiting: ["Debian Server"], screen: ready });
   assert.deepEqual(trays[0].menu.filter(item => item.label).map(item => item.label),
     ["My Cloud can use this Mac", "Waiting for Debian Server to accept this Mac", "Pause", "Let Clouds run commands on this Mac", "See activity"]);
-  assert.equal(trays[0].tip, "OpenMausBot: My Cloud can use this Mac. Waiting for Debian Server to accept this Mac");
+  assert.equal(trays[0].tip, "Lantera: My Cloud can use this Mac. Waiting for Debian Server to accept this Mac");
   indicator.update({ clouds: ["My Cloud", "Debian Server"], waiting: [], screen: ready });
   assert.equal(trays[0].menu[0].label, "My Cloud and Debian Server can use this Mac", "accepted: the waiting line goes away");
 });

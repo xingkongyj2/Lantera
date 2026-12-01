@@ -15,12 +15,16 @@ export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow,
     win.focus();
     return true;
   };
-  const label = () => lent || tray.setContextMenu(Menu.buildFromTemplate([
-    { label: t("native.tray.open"), click: show },
-    { type: "separator" },
-    { label: t("native.tray.quit"), click: onQuit },
-  ]));
-  tray.setToolTip("OpenMausBot");
+  const label = () => {
+    if (lent) return;
+    tray.setToolTip(t("native.appName"));
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: t("native.tray.open"), click: show },
+      { type: "separator" },
+      { label: t("native.tray.quit"), click: onQuit },
+    ]));
+  };
+  tray.setToolTip(t("native.appName"));
   label();
   tray.on("click", show);
   tray.on("double-click", show);
@@ -49,7 +53,7 @@ export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow,
           if (returned) return;
           returned = true; lent = false;
           if (tray.isDestroyed()) return;
-          tray.setToolTip("OpenMausBot");
+          tray.setToolTip(t("native.appName"));
           label();
         },
       };

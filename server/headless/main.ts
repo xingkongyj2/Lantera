@@ -34,33 +34,33 @@ openmausbot doctor --data [--fix] [--data-dir DIR]
   --fix applies the repairs that cannot lose data, only while no server uses the folder; whatever a repair changes is
   copied to DIR/doctor-backups/<time>/ first. Anything else is reported with what to do.
   Exit 0 fine (after --fix: fine now), 8 a problem is left.`,
-  login: `openmausbot login [SERVER] [--scope chat] [--name NAME]
-  Sign this terminal in, once. On this computer MausBot shows a card with a short code: check it matches the one printed
-  here and press Allow. For a Cloud or a server elsewhere (openmausbot login https://maus.example.com) your browser opens
+  login: `lantera login [SERVER] [--scope chat] [--name NAME]
+  Sign this terminal in, once. On this computer Lantera shows a card with a short code: check it matches the one printed
+  here and press Allow. For a server elsewhere (lantera login https://lantera.example.com) your browser opens
   the same card. The sign-in lasts 30 days and renews while you use it; it is kept in the macOS Keychain (elsewhere in a
   file only you can read) and never printed. --scope chat signs in for chat only. Every command then uses this server.
   Inside a bot's own shell it refuses: there the command acts as that bot.`,
-  logout: "openmausbot logout [NAME]\n  Sign out of the current server (or NAME): its session ends there and is removed here.",
-  whoami: "openmausbot whoami\n  Which server the commands go to, and who you are to it.",
-  use: "openmausbot use NAME\n  Send every command to another saved server (openmausbot servers lists them).",
-  servers: "openmausbot servers\n  The servers you signed in to; * marks the one commands go to.",
-  status: `openmausbot status
+  logout: "lantera logout [NAME]\n  Sign out of the current server (or NAME): its session ends there and is removed here.",
+  whoami: "lantera whoami\n  Which server the commands go to, and who you are to it.",
+  use: "lantera use NAME\n  Send every command to another saved server (lantera servers lists them).",
+  servers: "lantera servers\n  The servers you signed in to; * marks the one commands go to.",
+  status: `lantera status
   Every bot at a glance: working, waiting on you, waiting on teammates, paused, failed or idle, with its computer and team.`,
-  bots: `openmausbot bots [list]                    your bots and what each is doing
-openmausbot bots get BOT
-openmausbot bots delete (BOT… | --team NAME | --all) [--dry-run] [--yes]
-openmausbot bots pause | resume (BOT… | --team NAME | --all) [--dry-run]
-openmausbot bots stop (BOT… | --team NAME | --all) [--dry-run] [--yes]
+  bots: `lantera bots [list]                    your bots and what each is doing
+lantera bots get BOT
+lantera bots delete (BOT… | --team NAME | --all) [--dry-run] [--yes]
+lantera bots pause | resume (BOT… | --team NAME | --all) [--dry-run]
+lantera bots stop (BOT… | --team NAME | --all) [--dry-run] [--yes]
   delete prints the bots it would delete and asks first; --yes skips the question (a script must pass it),
   --dry-run only prints the list. Pausing stops their work and lasts across restarts until resume; --team pauses
   the team itself, so bots added to it later are paused too. stop stops their work now and pauses nothing.`,
-  "bots list": "openmausbot bots list\n  Your bots and what each is doing (the same as openmausbot bots).",
-  "bots get": "openmausbot bots get BOT\n  One bot: its team, state, computer, model, approvals and conversations.",
-  "bots delete": "openmausbot bots delete (BOT… | --team NAME | --all) [--dry-run] [--yes]\n  Delete bots with their conversations. It prints the list and asks first; MausBot itself and a busy bot are refused.",
-  "bots pause": "openmausbot bots pause (BOT… | --team NAME | --all) [--dry-run]\n  Pause bots: their work stops and nothing new starts, across restarts, until bots resume.",
-  "bots resume": "openmausbot bots resume (BOT… | --team NAME | --all) [--dry-run]\n  Resume paused bots.",
-  "bots stop": "openmausbot bots stop (BOT… | --team NAME | --all) [--dry-run] [--yes]\n  The same as openmausbot stop.",
-  stop: `openmausbot stop (BOT… | --team NAME | --all) [--dry-run] [--yes]
+  "bots list": "lantera bots list\n  Your bots and what each is doing (the same as lantera bots).",
+  "bots get": "lantera bots get BOT\n  One bot: its team, state, computer, model, approvals and conversations.",
+  "bots delete": "lantera bots delete (BOT… | --team NAME | --all) [--dry-run] [--yes]\n  Delete bots with their conversations. It prints the list and asks first; the default helper bot and a busy bot are refused.",
+  "bots pause": "lantera bots pause (BOT… | --team NAME | --all) [--dry-run]\n  Pause bots: their work stops and nothing new starts, across restarts, until bots resume.",
+  "bots resume": "lantera bots resume (BOT… | --team NAME | --all) [--dry-run]\n  Resume paused bots.",
+  "bots stop": "lantera bots stop (BOT… | --team NAME | --all) [--dry-run] [--yes]\n  The same as lantera stop.",
+  stop: `lantera stop (BOT… | --team NAME | --all) [--dry-run] [--yes]
   Stop the work these bots are doing now: every conversation, routine run and hand-off. Nothing is paused, so a new
   message or routine starts them again. --all prints the bots working now and asks first.`,
   threads: `openmausbot threads list BOT
@@ -152,7 +152,7 @@ export interface HeadlessOptions {
   io?: HeadlessIo;
   callTool?: ClientDeps["callTool"];
   request?: ClientDeps["request"];
-  /** control-omb: never change something on a server it merely found. */
+  /** control-lantera: never change something on a server it merely found. */
   requireExplicitForMutations?: boolean;
   defaultWaitMs?: number;
   signal?: AbortSignal;
@@ -189,7 +189,7 @@ async function execute(argv: readonly string[], options: HeadlessOptions, io: He
   }
   const env = options.env ?? process.env;
   const botShell = inBotShell(env);
-  // control-omb drives fixtures only: a saved sign-in would point it at the person's own workspace.
+  // control-lantera drives fixtures only: a saved sign-in would point it at the person's own workspace.
   const saved = botShell || options.requireExplicitForMutations ? null : new SavedServers({ env, ...(options.platform ? { platform: options.platform } : {}), ...(options.security ? { security: options.security } : {}) });
   let client: HeadlessClient | undefined;
   let opening: Promise<HeadlessClient> | undefined;

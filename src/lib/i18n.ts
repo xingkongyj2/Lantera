@@ -1,4 +1,4 @@
-import { productName } from "@/lib/brand";
+import { productName, setBrandLocale } from "@/lib/brand";
 import { en, loadLocalePack, localeChoices, localePacks, locales, type LocaleKey, type LocalePack } from "@/locales";
 
 export function resolveLocale(tag: string | undefined, available: ReadonlySet<string>): string {
@@ -34,17 +34,23 @@ export async function loadLocale(tag: string | undefined): Promise<string> {
   return asked === switches ? show(resolveLocale(tag, new Set(Object.keys(locales)))) : active;
 }
 
+const DEFAULT_BRAND_TITLES = new Set(["", "Lantera", "兰台", "MausBot", "OpenMausBot"]);
+
 function show(resolved: string): string {
   const changed = resolved !== active || (locales[resolved] ?? en) !== activePack;
   activePack = locales[resolved] ?? en;
   active = resolved;
-  if (changed) for (const listener of localeListeners) listener();
+  setBrandLocale(resolved);
   // Screen readers choose pronunciation from <html lang>, and index.html ships "en".
   const root = typeof document === "undefined" ? undefined : document?.documentElement;
   if (root) {
     root.lang = documentLanguage(resolved);
     root.dir = RTL_LANGUAGES.has(root.lang.split("-")[0]!) ? "rtl" : "ltr";
   }
+  if (typeof document !== "undefined" && DEFAULT_BRAND_TITLES.has(document.title)) {
+    document.title = productName();
+  }
+  if (changed) for (const listener of localeListeners) listener();
   return resolved;
 }
 
