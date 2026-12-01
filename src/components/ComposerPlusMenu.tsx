@@ -113,12 +113,13 @@ export function ApprovalChip({ choice, quiet = false }: { choice: ApprovalChoice
   );
 }
 
-export function ComposerPlusMenu({ onAttach, goal, teach, approval, extraItems = [], circle = false, quiet = false }: {
+export function ComposerPlusMenu({ onAttach, goal, teach, approval, extraItems = [], circle = false, quiet = false, large = false }: {
   onAttach: () => void;
   teach?: () => void;
   extraItems?: SidebarMenuItem[];
   circle?: boolean;
   quiet?: boolean;
+  large?: boolean;
   goal?: { on: boolean; onToggle: () => void; solo?: boolean };
   approval?: { name: string; choice: ApprovalChoice };
 }) {
@@ -158,8 +159,16 @@ export function ComposerPlusMenu({ onAttach, goal, teach, approval, extraItems =
       <Plus size={22} aria-hidden="true" />
     </span>
   ) : (
-    <span data-composer-plus className={cn("flex items-center justify-center transition-colors", SIMPLE_CONTROL, open && "bg-ink/[0.09] text-ink")}>
-      <Plus size={16} aria-hidden="true" />
+    <span
+      data-composer-plus
+      className={cn(
+        "flex items-center justify-center transition-colors",
+        SIMPLE_CONTROL,
+        large && "size-8",
+        open && "bg-ink/[0.09] text-ink",
+      )}
+    >
+      <Plus size={large ? 17 : 16} aria-hidden="true" />
     </span>
   );
   if (!circle && items.length === 1) {

@@ -22,8 +22,9 @@ export function slotColors(color: Bot["color"] | undefined, room: boolean): { fi
   return { fill: tone.fill, ink: tone.ink, button: { className: BOT_BUTTON, style: botButtonStyle(own) } };
 }
 
-export function composerPlaceholder({ simple, approval, attaching, listening, replying, busy, canSteer, queued, busyName, sendLabel, group, members, jevOn, goal, botName, setupHint, startsThread = false }: {
+export function composerPlaceholder({ simple, home = false, approval, attaching, listening, replying, busy, canSteer, queued, busyName, sendLabel, group, members, jevOn, goal, botName, setupHint, startsThread = false }: {
   simple: boolean;
+  home?: boolean;
   approval: boolean;
   attaching: boolean;
   listening: boolean;
@@ -50,6 +51,7 @@ export function composerPlaceholder({ simple, approval, attaching, listening, re
   if (simple) {
     if (!busy && goal) return group ? t("composer.placeholder.goal", { name: group.name }) : t("composer.placeholder.goalSolo", { name: botName });
     if (!busy && !group && setupHint) return setupHint;
+    if (home && group && !group.dm) return t("composer.placeholder.homeGroup");
     if (group && !group.dm && effectiveDefaultResponder(group, members).kind === "mentions") {
       return t("composer.placeholder.group", { name: group.name, hint: t("composer.hint.mentions") });
     }

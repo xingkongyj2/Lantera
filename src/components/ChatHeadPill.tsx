@@ -46,9 +46,12 @@ export function ChatHeadPill({ bot, avatar, privacy, onToggle, switcher = false 
   const privacyLabel = privacyLabelOf(privacy);
   const PrivacyIcon = privacy ? PRIVACY_ICONS[privacy.kind] : Users;
   const title = bot.tasks?.find((task) => task.threadId === bot.threadId)?.title;
-  // Simple mode calls an untitled conversation what it is, never a "thread".
-  const conversation = !awayFromMainThread(bot, false) ? (privacy?.kind === "shared" ? t("task.sharedChat") : null)
-    : !title || title === UNTITLED ? t("task.untitledChat") : localizedTaskTitle(title);
+  const hasNamedTitle = Boolean(title && title !== UNTITLED);
+  const conversation = hasNamedTitle
+    ? localizedTaskTitle(title!)
+    : !awayFromMainThread(bot, false)
+      ? (privacy?.kind === "shared" ? t("task.sharedChat") : null)
+      : t("task.untitledChat");
   const label = t("chat.openProfileAria", { name: bot.name });
   const tabs = useMemo(() => (switcher ? threadTabs(bot) : []), [switcher, bot.id, bot.threadId, bot.switchingTo, bot.mainThreadId, bot.tasks, bot.busy]);
   if (showsTabs(tabs)) {
@@ -67,17 +70,17 @@ export function ChatHeadPill({ bot, avatar, privacy, onToggle, switcher = false 
       data-tour="bot-pill"
       onClick={onToggle}
       title={t("chat.openBotPanel")}
-      aria-label={conversation ? `${label}, ${conversation}` : label}
+      aria-label={label}
       aria-expanded={open}
       aria-controls={open ? BOT_PANEL_ID : undefined}
-      className={cn("group flex min-w-0 max-w-full items-center gap-2 rounded-full py-[5.5px] pl-[5.5px] pr-[13.5px] text-ink", ELEVATED_FLOAT, ELEVATED_HOVER)}
+      className={cn("group flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full py-1 pl-1.5 pr-3.5 text-ink", ELEVATED_FLOAT, ELEVATED_HOVER)}
     >
-      <BotAvatar bot={bot} size={28} {...avatar} />
-      <span dir="auto" className="min-w-0 truncate text-[14px] font-medium leading-5">{bot.name}</span>
+      <BotAvatar bot={bot} size={24} {...avatar} />
+      <span dir="auto" className="min-w-0 shrink-0 truncate text-[13.5px] font-semibold leading-5">{bot.name}</span>
       {conversation && (
         <>
-          <ChevronRight size={12} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
-          <span data-chathead-conversation dir="auto" className="min-w-0 max-w-[180px] truncate text-[14px] font-medium leading-5 text-ink-secondary">{conversation}</span>
+          <span aria-hidden="true" className="shrink-0 text-[13px] text-hairline">/</span>
+          <span data-chathead-conversation dir="auto" className="min-w-0 max-w-[200px] truncate text-[13px] font-normal leading-5 text-ink-secondary">{conversation}</span>
         </>
       )}
       {privacyLabel && (

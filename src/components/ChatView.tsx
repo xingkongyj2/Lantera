@@ -3,7 +3,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { ThreadLinkContext } from "@/components/ThreadLinkMenu";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { AlertTriangle, ChevronRight, Monitor, RefreshCw, Square, Webhook } from "lucide-react";
+import { AlertTriangle, ChevronRight, RefreshCw, Square, Webhook } from "lucide-react";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { ChatBusyContext, CopyButton, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "@/components/MessageActions";
 import { ReactAction, ReactionChips } from "@/components/Reactions";
@@ -79,7 +79,7 @@ import { CompactionChip, DigestChip } from "./DigestChip";
 import { RenameTitle } from "./RenameTitle"; import { ChatHeadRole, chiefOfStaffBadge } from "./BotRole";
 import { BotActivityPicker } from "./TaskPicker"; import { ChatHeadPill } from "./ChatHeadPill"; import { useStoreRef } from "@/state/store-ref"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { sameDrawnBots } from "@/lib/drawn-bots"; import { ChatActivityControls, chatActivityMessages, useChatActivity } from "./ChatActivity";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated"; import { NewThreadHeaderButton } from "./NewThreadHeaderButton"; import { HeaderThreadTabs, useThreadTabsShown } from "./HeaderThreadTabs";
-import { ModelPicker } from "./ModelPicker"; import { useFailedTurnFix } from "./FailedTurnFix";
+import { SidePanelIcon } from "./SidePanelIcon"; import { useFailedTurnFix } from "./FailedTurnFix";
 import { ChatHeaderMenu, ChatMoreMenu } from "./ChatMoreMenu";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
 import { CitationSelectionToolbar, SentCitations } from "./CitationUI";
@@ -105,6 +105,7 @@ import { useUnreadDivider } from "@/hooks/use-unread-divider"; import { useTabsF
 import { NewMessagesDivider } from "./NewMessagesDivider";
 import { unreadMessageIds } from "@/lib/unread-divider"; import { UnreadContextOverlay } from "./UnreadContextOverlay";
 import { appendDraftAttachments, useReplyDraft } from "@/lib/drafts";
+import { ChatHomeStage } from "./ChatHomeStage";
 import { botLineText, localDay, transcriptLookups, type TranscriptLookups } from "@/lib/transcript-derivations"; import { DaySeparator } from "./DaySeparator";
 import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citations";
 import { EmptyChat } from "./ChatEmptyState";
@@ -348,37 +349,45 @@ const Bubble = memo(function Bubble({
   const togglePin = () =>
     dispatch({ type: "updateTask", botId, threadId, patch: { pinnedMessageId: pinned ? "" : message.id } });
   const botActions = !user && (
-    <MessageActions side="bot" forceOpen={viewRaw} menu={simple ? [...replyAndCopy(() => onReply(message), text), ...botMenu, ...forkAction] : [...botMenu, ...forkAction]} contextItems={simple ? undefined : replyAndCopy(() => onReply(message), text)}>
+    <MessageActions side="bot" className="self-center pb-0" forceOpen={viewRaw} menu={simple ? [...replyAndCopy(() => onReply(message), text), ...botMenu, ...forkAction] : [...botMenu, ...forkAction]} contextItems={simple ? undefined : replyAndCopy(() => onReply(message), text)}>
       {!simple && <ReplyAction onReply={() => onReply(message)} />}
       {canReact && !peer && <ReactAction threadId={threadId} message={message} />}
       {!simple && text && <CopyButton text={text} className={messageActionClass} />}
       {text && viewRaw && <RawToggleAction active onToggle={() => setViewRaw(false)} className={messageActionClass} />}
     </MessageActions>
   );
+  const userActions = user && (
+    <MessageActions
+      side="user" className="self-center pb-0" contextItems={simple ? undefined : replyAndCopy(() => onReply(message), visibleText)}
+      menu={[
+        ...(simple ? replyAndCopy(() => onReply(message), visibleText) : []),
+        ...userMessageMenu({
+          messageId: message.id,
+          onEdit: !speaker && message.kind === "text" && !webhookView && !hasAttachments && !message.id.startsWith("optimistic-")
+            ? () => onStartEdit(message.id) : undefined,
+          pin: remoteClient ? undefined : { pinned, onToggle: togglePin },
+        }),
+        ...forkAction,
+      ]}
+    >
+      {!simple && <ReplyAction onReply={() => onReply(message)} />}
+      {!simple && Boolean(visibleText.trim()) && <CopyButton text={visibleText} className={messageActionClass} />}
+    </MessageActions>
+  );
+  const stackedBelow = Boolean(simple && join?.below);
+  const hasBelow = Boolean(
+    message.reactions?.length ||
+    (peer && expanded && peerLong) ||
+    (earlierRound !== undefined && expanded) ||
+    forked ||
+    forks.length > 1,
+  );
 
   return (
-    <div {...{ [MESSAGE_ROW]: "" }} data-look={user ? "message-user" : "message-bot"} className={cn("group flex w-full flex-col", user ? "animate-msg-in items-end" : "items-start", simple && join?.above && SIMPLE_STACKED)}>
+    <div {...{ [MESSAGE_ROW]: "" }} data-look={user ? "message-user" : "message-bot"} className={cn("group relative flex w-full flex-col", user ? "animate-msg-in items-end" : "items-start", simple && join?.above && SIMPLE_STACKED)}>
       {peer && <PeerLabel peer={peer} bots={bots} />}
       {speaker && <div className="mb-0.5 px-1 text-right text-[13px] [overflow-wrap:anywhere] font-semibold text-ink-secondary">{speaker}</div>}
-      <div className={cn("flex w-full items-center gap-1.5", user ? "justify-end" : "justify-start")}>
-        {user && (
-          <MessageActions
-            side="user" contextItems={simple ? undefined : replyAndCopy(() => onReply(message), visibleText)}
-            menu={[
-              ...(simple ? replyAndCopy(() => onReply(message), visibleText) : []),
-              ...userMessageMenu({
-                messageId: message.id,
-                onEdit: !speaker && message.kind === "text" && !webhookView && !hasAttachments && !message.id.startsWith("optimistic-")
-                  ? () => onStartEdit(message.id) : undefined,
-                pin: remoteClient ? undefined : { pinned, onToggle: togglePin },
-              }),
-              ...forkAction,
-            ]}
-          >
-            {!simple && <ReplyAction onReply={() => onReply(message)} />}
-            {!simple && Boolean(visibleText.trim()) && <CopyButton text={visibleText} className={messageActionClass} />}
-          </MessageActions>
-        )}
+      <div className={cn("flex w-full items-center", user ? "justify-end" : "justify-start")}>
         <div
           data-chat-bubble={simple ? "simple" : ""} data-look={user ? "user-bubble" : "bot-bubble"}
           className={cn(
@@ -472,7 +481,7 @@ const Bubble = memo(function Bubble({
                 <ConversationalReply simple={simple} join={join} segments={reply.segments} firstNew={reply.firstNew} citation={{ messageId: message.id, botId, threadId }}
                   renderSegment={(segment) => <ChatMarkdown text={segment} mentionPeers={mentionPeers} mentionPerson={mentionPerson} message={{ threadId, messageId: message.id }} delivered={group?.delivered} originals={group?.originals} />} />
               ) : tabled && blocks ? (
-                <ReplyBlocks blocks={blocks} join={join} tray={botActions} citation={{ messageId: message.id, ownerType: "bot", ownerId: botId, threadId }}
+                <ReplyBlocks blocks={blocks} join={join} citation={{ messageId: message.id, ownerType: "bot", ownerId: botId, threadId }}
                   render={(block) => <ChatMarkdown text={block} mentionPeers={mentionPeers} mentionPerson={mentionPerson} message={{ threadId, messageId: message.id }} delivered={group?.delivered} originals={group?.originals} />} />
               ) : viewRaw && text ? (
                 <div data-citation-source={message.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}><RawMarkdownView text={text} /></div>
@@ -483,13 +492,22 @@ const Bubble = memo(function Bubble({
             </MessageBoundary>
           )}
         </div>
-        {!tabled && botActions}
-        <span
-          className={cn(
-            "self-end pb-1 text-[12px] font-medium leading-4 tabular-nums whitespace-nowrap text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100",
-            user ? "order-first mr-2" : "ml-2",
-          )}
-        >
+      </div>
+      <div
+        data-message-meta
+        className={cn(
+          "flex items-center gap-1.5",
+          user ? "flex-row-reverse justify-start" : "justify-start",
+          stackedBelow
+            ? cn(
+                "pointer-events-none absolute -bottom-1 z-20 translate-y-1/2 rounded-full bg-panel/95 px-1.5 py-0.5 shadow-sm ring-1 ring-ink/[0.08] opacity-0 transition-opacity has-[[data-shown=true]]:pointer-events-auto has-[[data-shown=true]]:opacity-100",
+                user ? "end-1" : "start-1",
+              )
+            : cn("mt-0.5 h-7", !hasBelow && (simple ? "-mb-2.5" : "-mb-2")),
+        )}
+      >
+        {user ? userActions : botActions}
+        <span className="text-[12px] font-medium leading-4 tabular-nums whitespace-nowrap text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100">
           {formatTime(message.at)}
         </span>
       </div>
@@ -844,13 +862,28 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   const routineExecution = routineRun && (routineRun.resultsThreadId ?? routineRun.sourceThreadId) !== bot.threadId ? routineRun : undefined;
   const resultsThreadId = routineExecution?.resultsThreadId ?? routineExecution?.sourceThreadId;
   const canOpenResults = useStoreSelector((s) => Boolean(resultsThreadId) && [...s.bots, ...s.groups].some((owner) => owner.threadId === resultsThreadId || owner.tasks?.some((task) => task.threadId === resultsThreadId)));
+  const isHome = simpleHead && !inForkPanel && windowedMessages.length === 0 && !bot.busy;
+  const composerElement = (
+    <Composer
+      key={bot.threadId}
+      bot={profile}
+      home={isHome}
+      replyTo={replyTo}
+      onClearReply={clearReply}
+      onConsumeReply={consumeReply}
+      onRestoreReply={restoreReply}
+      onEditLast={lastTypedMessage && !lastTypedMessageHasAttachments && !bot.busy && !lastTypedMessage.id.startsWith("optimistic-")
+        ? () => setEditingId(lastTypedMessage.id)
+        : undefined}
+    />
+  );
 
   return (
     <ThreadLinkContext value={threadLink}>
     <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
-      <ChatBackdrop />
+      {!isHome && <ChatBackdrop />}
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
-      <GlassBar edge="top" fade={!remoteClient} data-chathead-float={simpleHead ? "" : undefined} className="z-[25]">
+      <GlassBar edge="top" fade={!remoteClient && !isHome} data-chathead-float={simpleHead ? "" : undefined} className="z-[25]">
       <div
         {...headerDragProps} data-look="chat-header" data-chathead-tabs={headTabs ? (simpleHead ? "simple" : "advanced") : undefined}
         className={cn(
@@ -861,14 +894,14 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
       >
         <div data-chathead-row className={cn("flex items-center justify-between", phone ? "gap-2" : "@max-[30rem]/chathead:flex-wrap @max-[30rem]/chathead:gap-y-1 @min-[30rem]/chathead:grid @min-[30rem]/chathead:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)]")}>{advanced && !inForkPanel && <ChatActivityControls key={bot.threadId} activity={activity} botId={bot.id} style={headerNoDragStyle} />}
         <div data-chathead-identity className={cn("flex min-w-0 items-center gap-2", phone ? "flex-1" : "@max-[30rem]/chathead:basis-full @min-[30rem]/chathead:col-start-2 @min-[30rem]/chathead:justify-self-center", simpleHead && phone && "justify-center")} style={headerNoDragStyle}>{headTabs && <HeaderThreadTabs bot={bot} />}
-          {simpleHead ? (
+          {simpleHead ? (!isHome && (
             <ChatHeadPill
-              bot={bot} switcher={!inForkPanel}
+              bot={bot} switcher={false}
               avatar={{ state: stateForBot({ ...bot, messages }), motion: headerMotion, motionKey: mascotMotion?.nonce ?? 0, animated: headerAnimated }}
               privacy={null}
               onToggle={() => dispatch({ type: "toggleSettings", open: !state.settingsOpen })}
             />
-          ) : advanced ? (
+          )) : advanced ? (
             <div data-chathead-pill className={cn(CHATHEAD_PILL, "pr-1")}>
               <button
                 type="button"
@@ -953,7 +986,6 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           )}
           <ThreadContextWarning bot={bot} messages={messages} />
           {phone && <UsageAlert engine={bot.modelSelection?.instanceId} />}
-          {!phone && !advanced && <ModelPicker key={bot.threadId} bot={bot} threadId={bot.threadId} folded={state.settingsOpen || state.computerOpen} />}
           {!phoneMenu && <WatchScreenButton botId={bot.id} messages={messages} liveTools={liveTools} place={place} />}
           <PinnedMessagesMenu
             pins={pinnedPreview(messages, bot.pinnedMessageId, bot.name)}
@@ -963,17 +995,18 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           />
           {!phoneMenu && <button
             data-tour="computer"
+            aria-pressed={state.computerOpen}
             onClick={(event) => { if (!state.computerOpen) rememberComputerPanelOpen({ botId: bot.id, opener: event.currentTarget, tabs: event.detail === 0 }); dispatch({ type: "toggleComputer" }); }}
             className={cn(
               "relative",
               "flex size-9 items-center justify-center rounded-full", ELEVATED_FLOAT, ELEVATED_HOVER,
-              state.computerOpen ? "text-accent" : "text-ink-secondary hover:text-ink",
+              state.computerOpen ? "text-ink" : "text-ink-secondary hover:text-ink",
             )}
             title={t("chat.computer")} aria-label={busy && place === "browser" ? `${t("chat.computer")}, ${t("place.live")}` : t("chat.computer")}
           >
-            <Monitor size={16} />{busy && place === "browser" && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 animate-pulse rounded-full bg-success" data-testid="computer-button-live" />}
+            <SidePanelIcon size={18} open={state.computerOpen} />{busy && place === "browser" && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 animate-pulse rounded-full bg-success" data-testid="computer-button-live" />}
           </button>}
-          {!inForkPanel && <NewThreadHeaderButton botId={bot.id} />}{phoneMenu ? <ChatMoreMenu bot={bot} phoneHeader /> : (advanced || remoteClient) && <ChatHeaderMenu key={`menu:${bot.threadId}`} bot={bot} />}
+          {!inForkPanel && (!simpleHead || phone) && <NewThreadHeaderButton botId={bot.id} />}{phoneMenu ? <ChatMoreMenu bot={bot} phoneHeader /> : (advanced || remoteClient) && <ChatHeaderMenu key={`menu:${bot.threadId}`} bot={bot} />}
         </div>
         </div>
       </div>
@@ -993,124 +1026,125 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
 
       </GlassBar>
 
-      <div
-        ref={scrollRef}
-        className="glass-scroller h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]" data-top-fade={simpleHead && !headTabs ? "" : undefined}
-        // Simple mode's composer sits on plain canvas, so a row scrolled into view stops clear of it.
-        style={advanced ? undefined : { scrollPaddingBottom: composerDock.pad }}
-        {...scrollHandlers}
-      >
-        <div
-          ref={transcriptRef}
-          // Simple mode spaces groups 16px apart, Advanced 12px.
-          data-simple-rows={advanced ? undefined : ""}
-          className="glass-scroller-content chat-column relative flex w-full flex-col gap-3 data-[simple-rows]:gap-4"
-          style={{ paddingBottom: composerDock.pad }}
-          role="log"
-          // off: a polite log re-reads every tick and chip while the bot works; TranscriptAnnouncer speaks once when
-          // done.
-          aria-live="off"
-          aria-label={t("chat.conversationWith", { name: bot.name })}
-        >
-          {olderPending ? (
-            <div className="flex items-center justify-center gap-2 py-3 text-xs text-ink-tertiary">
-              <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-              <span>{t("chat.loadingEarlier")}</span>
-            </div>
-          ) : hiddenCount > 0 || bot.hasMore ? (
-            <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
-          ) : null}
-          {windowedMessages.length === 0 && !bot.busy && <EmptyChat bot={bot} />}
-          <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><ChatBusyContext value={busy}><PagePaneContext value={pagePane}>
-            <MessagesList
-              messages={windowedMessages} drawFrom={drawFrom}
-              transcript={messages}
-              pinnedSignInIds={pinnedSignInIds}
-              lookups={lookups}
-              place={place}
-              pinnedMessageId={bot.pinnedMessageId}
-              today={localDay(Date.now())}
-              editingId={editingId}
-              lastBotTextId={lastBotTextId}
-              emergingId={popping}
-              canRetryLast={!bot.busy && Boolean(lastUserMessage)}
-              engine={state.instances.find((i) => i.instanceId === bot.modelSelection.instanceId)}
-              unreadDividerId={unreadDivider.messageId}
-              unreadDividerFading={unreadDivider.fading}
-              onStartEdit={startEdit}
-              onCancelEdit={cancelEdit}
-              onSubmitEdit={submitEdit}
-              onRegenerate={regenerate}
-              onReply={selectReply}
-            />
-          </PagePaneContext></ChatBusyContext></LiveToolsContext></ChatRowsContext.Provider>
-          {stopNoticeDue(messages, stoppedAt, busy) && <CancelledTurnRow name={PERSON_STOPPED_TURN_NAME} />}
-          {laterCount > 0 && (
-            <div className="flex justify-center">
-              <button
-                onClick={showLater}
-                className="ui-pill"
-              >
-                {t("chat.showLater", { count: laterCount })}
-              </button>
-            </div>
-          )}
-          {computerStarting && (
-            <div className="flex justify-start">
-              <div className="ui-pill">
-                <WorkingDots size={3.5} />
-                {computerStarting}
-              </div>
-            </div>
-          )}
-          <TurnPresence
-            avatar={
-              <BotAvatar
-                bot={bot}
-                state={toolInFlight ? "working" : "thinking"}
-                size={advanced ? 36 : 28}
-                forward={false}
-                lookAround={1}
-                trackPointer={false}
+      {isHome ? (
+        <ChatHomeStage
+          bot={bot}
+          composer={composerElement}
+          onOpenProfile={() => dispatch({ type: "toggleSettings", open: !state.settingsOpen, botId: bot.id })}
+        />
+      ) : (
+        <>
+          <div
+            ref={scrollRef}
+            className="glass-scroller h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]" data-top-fade={simpleHead && !headTabs ? "" : undefined}
+            // Simple mode's composer sits on plain canvas, so a row scrolled into view stops clear of it.
+            style={advanced ? undefined : { scrollPaddingBottom: composerDock.pad }}
+            {...scrollHandlers}
+          >
+            <div
+              ref={transcriptRef}
+              // Simple mode spaces groups 16px apart, Advanced 12px.
+              data-simple-rows={advanced ? undefined : ""}
+              className="glass-scroller-content chat-column relative flex w-full flex-col gap-3 data-[simple-rows]:gap-4"
+              style={{ paddingBottom: composerDock.pad }}
+              role="log"
+              // off: a polite log re-reads every tick and chip while the bot works; TranscriptAnnouncer speaks once when
+              // done.
+              aria-live="off"
+              aria-label={t("chat.conversationWith", { name: bot.name })}
+            >
+              {olderPending ? (
+                <div className="flex items-center justify-center gap-2 py-3 text-xs text-ink-tertiary">
+                  <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+                  <span>{t("chat.loadingEarlier")}</span>
+                </div>
+              ) : hiddenCount > 0 || bot.hasMore ? (
+                <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
+              ) : null}
+              {windowedMessages.length === 0 && !bot.busy && <EmptyChat bot={bot} />}
+              <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><ChatBusyContext value={busy}><PagePaneContext value={pagePane}>
+                <MessagesList
+                  messages={windowedMessages} drawFrom={drawFrom}
+                  transcript={messages}
+                  pinnedSignInIds={pinnedSignInIds}
+                  lookups={lookups}
+                  place={place}
+                  pinnedMessageId={bot.pinnedMessageId}
+                  today={localDay(Date.now())}
+                  editingId={editingId}
+                  lastBotTextId={lastBotTextId}
+                  emergingId={popping}
+                  canRetryLast={!bot.busy && Boolean(lastUserMessage)}
+                  engine={state.instances.find((i) => i.instanceId === bot.modelSelection.instanceId)}
+                  unreadDividerId={unreadDivider.messageId}
+                  unreadDividerFading={unreadDivider.fading}
+                  onStartEdit={startEdit}
+                  onCancelEdit={cancelEdit}
+                  onSubmitEdit={submitEdit}
+                  onRegenerate={regenerate}
+                  onReply={selectReply}
+                />
+              </PagePaneContext></ChatBusyContext></LiveToolsContext></ChatRowsContext.Provider>
+              {stopNoticeDue(messages, stoppedAt, busy) && <CancelledTurnRow name={PERSON_STOPPED_TURN_NAME} />}
+              {laterCount > 0 && (
+                <div className="flex justify-center">
+                  <button
+                    onClick={showLater}
+                    className="ui-pill"
+                  >
+                    {t("chat.showLater", { count: laterCount })}
+                  </button>
+                </div>
+              )}
+              {computerStarting && (
+                <div className="flex justify-start">
+                  <div className="ui-pill">
+                    <WorkingDots size={3.5} />
+                    {computerStarting}
+                  </div>
+                </div>
+              )}
+              <TurnPresence
+                avatar={
+                  <BotAvatar
+                    bot={bot}
+                    state={toolInFlight ? "working" : "thinking"}
+                    size={advanced ? 36 : 28}
+                    forward={false}
+                    lookAround={1}
+                    trackPointer={false}
+                  />
+                }
+                simple={!advanced}
+                className={cn(!advanced && presenceUnderBubble && SIMPLE_STACKED)}
+                label={teammatesWorking ? t("chat.teammatesWorking") : undefined}
+                visible={presenceVisible} threadId={bot.threadId}
+                {...now}
+                phrases={teammatesWorking ? undefined : now.phrases}
+                seed={`${bot.id}:${bot.threadId ?? ""}:${busySince ?? ""}`}
+                answering={popping !== null}
+                since={busySince}
               />
-            }
-            simple={!advanced}
-            className={cn(!advanced && presenceUnderBubble && SIMPLE_STACKED)}
-            label={teammatesWorking ? t("chat.teammatesWorking") : undefined}
-            visible={presenceVisible} threadId={bot.threadId}
-            {...now}
-            phrases={teammatesWorking ? undefined : now.phrases}
-            seed={`${bot.id}:${bot.threadId ?? ""}:${busySince ?? ""}`}
-            answering={popping !== null}
-            since={busySince}
-          />
-        </div>
-      </div>
+            </div>
+          </div>
+
+          <div ref={setPagePane} data-page-pane-slot className="contents" style={{ "--page-pane-bottom": `${composerDock.box}px` } as CSSProperties} />
+
+          <div ref={composerDockRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] chat-column-dock">
+            {skillBurger && <SkillBurgerSlot botId={bot.id} threadId={bot.threadId} busy={Boolean(bot.busy)} canWrite={mayWrite} messages={messages} liveTools={liveTools} transcriptKey={transcriptKey} />}
+            {showJumpToLatest && <div className="relative"><JumpToLatestButton onClick={jumpToLatest} className="pointer-events-auto bottom-2" /></div>}
+            <BotExchangeLine />
+            {composerElement}
+            <CitationSelectionToolbar
+              key={`${bot.id}:${bot.threadId}`}
+              viewportRef={scrollRef}
+              onAdd={(citation) => appendDraftAttachments(`bot:${citation.source.ownerId}:${citation.source.threadId}`, [citation])}
+            />
+          </div>
+        </>
+      )}
 
       <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />
-      <div ref={setPagePane} data-page-pane-slot className="contents" style={{ "--page-pane-bottom": `${composerDock.box}px` } as CSSProperties} />
-
-      <div ref={composerDockRef} className="pointer-events-none absolute inset-x-0 bottom-0 z-[2] chat-column-dock">
-      {skillBurger && <SkillBurgerSlot botId={bot.id} threadId={bot.threadId} busy={Boolean(bot.busy)} canWrite={mayWrite} messages={messages} liveTools={liveTools} transcriptKey={transcriptKey} />}
-      {showJumpToLatest && <div className="relative"><JumpToLatestButton onClick={jumpToLatest} className="pointer-events-auto bottom-2" /></div>}
-      <BotExchangeLine />
-      <Composer
-        key={bot.threadId}
-        bot={profile}
-        replyTo={replyTo}
-        onClearReply={clearReply}
-        onConsumeReply={consumeReply}
-        onRestoreReply={restoreReply}
-        onEditLast={lastTypedMessage && !lastTypedMessageHasAttachments && !bot.busy && !lastTypedMessage.id.startsWith("optimistic-")
-          ? () => setEditingId(lastTypedMessage.id)
-          : undefined}
-      />
-      <CitationSelectionToolbar
-        key={`${bot.id}:${bot.threadId}`}
-        viewportRef={scrollRef}
-        onAdd={(citation) => appendDraftAttachments(`bot:${citation.source.ownerId}:${citation.source.threadId}`, [citation])}
-      />
-      </div>
       </GlassScrollFrame>
 
     </main>

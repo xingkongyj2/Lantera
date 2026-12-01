@@ -129,16 +129,16 @@ describe("drawing a widget", () => {
     expect(button("Fix #719 first")!.className).toContain("ring-composer-ring");
   });
 
-  it("sizes the card by its root: sm 360, md 440, otherwise 600", () => {
+  it("sizes the card by its root: sm 360, md 440, otherwise the chat prose column", () => {
     const sized = (size?: string) => {
       mount(row({ type: "Card", id: "n1", ...(size ? { size } : {}), children: [] }));
       return find('[data-widget="w1"]')!.className;
     };
     expect(sized("sm")).toContain("max-w-[360px]");
     expect(sized("md")).toContain("max-w-[440px]");
-    expect(sized("lg")).toContain("max-w-[600px]");
-    expect(sized("full")).toContain("max-w-[600px]");
-    expect(sized()).toContain("max-w-[600px]");
+    expect(sized("lg")).toContain("max-w-[min(100%,var(--chat-prose-max))]");
+    expect(sized("full")).toContain("max-w-[min(100%,var(--chat-prose-max))]");
+    expect(sized()).toContain("max-w-[min(100%,var(--chat-prose-max))]");
   });
 
   it("draws the children of a type it does not know, and nothing for one with none, and never throws", () => {

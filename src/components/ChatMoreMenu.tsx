@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bug, Copy, Cpu, Download, Gauge, ListChecks, MessagesSquare, Monitor, MoreHorizontal, RotateCcw, Search, Share, SquarePen, Star, UserRound } from "lucide-react";
+import { Bug, Copy, Cpu, Download, Gauge, ListChecks, MessagesSquare, MoreHorizontal, RotateCcw, Search, Share, SquarePen, Star, UserRound } from "lucide-react";
 import { currentTaskBot, openBotThread, visibleMessages, type Bot } from "@/state/store";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -19,6 +19,7 @@ import { ELEVATED_CONTROL, ELEVATED_HOVER, ELEVATED_OPEN } from "./elevated";
 import { ShortcutHint } from "./ShortcutHint";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { MainThreadMark } from "./SidebarRowMarkers";
+import { SidePanelIcon } from "./SidePanelIcon";
 import { isArchived, mainThreadFirst, orderedThreadList, threadRowActions } from "./SidebarThreadRow";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { UsageBars } from "./EngineUsage";
@@ -69,7 +70,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
     {
       key: "computer",
       label: t("chat.computer"),
-      icon: <Monitor size={16} />,
+      icon: <SidePanelIcon size={16} open={state.computerOpen} />,
       active: state.computerOpen,
       onSelect: () => dispatch({ type: "toggleComputer" }),
     },

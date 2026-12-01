@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { cn } from "@/lib/cn";
-import { introChips, introStaged, stageIntro, useWelcomingBot } from "@/lib/default-bot";
+import { DEFAULT_BOT_NAME, introChips, introStaged, stageIntro, useWelcomingBot } from "@/lib/default-bot";
 import { activeLocale, t } from "@/lib/i18n";
 import { detectSetupWithin, localSetupImport, setupImportApi } from "@/lib/setup-import";
 import { api, useStore, type Bot, type InstanceInfo, type Message } from "@/state/store";
@@ -108,7 +108,7 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
   const hidden = welcoming === botId;
   const bot = state.bots.find((candidate) => candidate.id === botId);
   const person = greetingName(state.config?.profile?.name) || undefined;
-  const lines = introLines({ name: bot?.name ?? "MausBot", chief: Boolean(bot?.chiefOfStaff), person });
+  const lines = introLines({ name: bot?.name ?? DEFAULT_BOT_NAME, chief: Boolean(bot?.chiefOfStaff), person });
   const look = useLookAround(!answered);
   const ai = thinksWith(bot, state.instances);
 

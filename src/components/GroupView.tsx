@@ -64,7 +64,9 @@ import { useTranscriptViewport } from "@/hooks/use-transcript-viewport"; import 
 import { useUnreadDivider } from "@/hooks/use-unread-divider";
 import { unreadMessageIds } from "@/lib/unread-divider";
 import { NewMessagesDivider } from "./NewMessagesDivider";
-import { appendDraftAttachments, useReplyDraft } from "@/lib/drafts";
+import { appendComposerDraft, appendDraftAttachments, useReplyDraft } from "@/lib/drafts";
+import { openRoomPanel, simpleRoomHeader } from "@/lib/room-panel";
+import { GroupEmptyStage } from "./GroupEmptyStage";
 import { latestFailure, latestReply, type TranscriptSnapshot } from "@/lib/transcript-announcer";
 import { pendingApprovals } from "./PendingApproval";
 import { DataResultChip } from "./DataResultChip"; import { TemplateChatCard } from "./TemplateCard"; import { RoomRichRow } from "./RichMessageRow";
@@ -78,7 +80,6 @@ import { RoomWorkingFolder } from "./RoomWorkingFolder";
 import { RoomBulletin } from "./RoomBulletin";
 import { RoomHeader } from "./RoomHeader";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
-import { simpleRoomHeader } from "@/lib/room-panel";
 
 export const RoomToolChip = memo(function RoomToolChip({ message, roomId, threadId, live = false }: { message: Message; roomId?: string; threadId?: string; live?: boolean; /** Drawn again in a new language. */ locale?: string }) {
   const bots = useStoreSelector((s) => s.bots), instances = useStoreSelector((s) => s.instances), dispatch = useStoreDispatch(), store = useStoreRef();
@@ -434,16 +435,34 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
   useEffect(() => setFolderOpen(false), [group.id]);
   useEffect(() => setMembersOpen(false), [group.id]);
 
+  const isEmptyStage = simpleHeader && !bare && !inForkPanel && group.messages.length === 0 && !threadWorking;
+  const mentionBot = useCallback((member: Bot) => {
+    appendComposerDraft(`group:${group.id}:${group.threadId}`, `@${member.name} `);
+    requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('main[data-look="chat"] textarea')?.focus());
+  }, [group.id, group.threadId]);
+  const composerElement = (
+    <Composer
+      key={group.threadId}
+      group={group}
+      members={members}
+      home={isEmptyStage}
+      replyTo={replyTo}
+      onClearReply={clearReply}
+      onConsumeReply={consumeReply}
+      onRestoreReply={restoreReply}
+    />
+  );
+
   return (
     <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
-      <ChatBackdrop />
+      {!isEmptyStage && <ChatBackdrop />}
       {membersOpen && !remoteClient && !group.dm && (
         <ManageMembersPanel group={group} onClose={closeMembers} triggerRef={membersTriggerRef} />
       )}
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
       {/* z-[25]: below the GroupCallOverlay (z-30). */}
-      <GlassBar edge="top" fade={!advancedMode && !remoteClient} className="z-[25]">
-      {!bare && <RoomHeader
+      <GlassBar edge="top" fade={!advancedMode && !remoteClient && !isEmptyStage} data-chathead-float={isEmptyStage ? "" : undefined} className="z-[25]">
+      {!bare && !isEmptyStage && <RoomHeader
         group={group}
         members={members}
         simple={simpleHeader}
@@ -460,7 +479,7 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
       <ChatNotice notice={state.notice} />
       <RoomContextWarnings group={group} members={members} />{!remoteClient && !bare && !simpleHeader && <RoomChiefAbsent group={group} />}
 
-      {!bare && !group.dm && !remoteClient && state.config && group.defaultResponder.kind === "auto" && !jevRoomRoutingOn(state.config) && (
+      {!bare && !isEmptyStage && !group.dm && !remoteClient && state.config && group.defaultResponder.kind === "auto" && !jevRoomRoutingOn(state.config) && (
         <div className="w-full px-5">
           <p data-testid="room-jev-off" className="mb-1 px-2 text-[12px] text-ink-secondary">
             {t("room.responder.jevOffHint", { name: defaultResponderName(group, members) ?? t("room.responder.leadFallback") })}{" "}
@@ -490,131 +509,137 @@ export function GroupView({ group, inForkPanel = false, bare = false }: { group:
 
       </GlassBar>
 
-      <div
-        ref={scrollRef}
-        className="glass-scroller h-full overflow-x-hidden overflow-y-auto px-4 [overflow-anchor:none]"
-        {...scrollHandlers}
-      >
-        <div
-          ref={transcriptRef}
-          className="glass-scroller-content chat-column relative flex w-full flex-col gap-3"
-          style={{ paddingBottom: composerDock.pad }}
-          role="log"
-          aria-live="off"
-          aria-label={t("room.aria", { name: group.name })}
-        >
-          {group.messages.length === 0 && (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center">
-              <div className="flex -space-x-2">
-                {members.slice(0, 3).map((b) => (
-                  <BotAvatar
-                    key={b.id}
-                    bot={b}
-                    state="happy"
-                    size={44}
-                    motion="none"
-                    motionKey={0}
-                    animated={false}
-                  />
-                ))}
-              </div>
-              <div className="text-[17px] font-semibold text-ink">{group.name}</div>
-              <div className="max-w-[380px] text-[14px] text-ink-secondary">
-                {groupResponseHint(group, members, { jevOn: jevRoomRoutingOn(state.config) })}
-              </div>
-            </div>
-          )}
-          {olderPending ? (
-            <div className="flex items-center justify-center gap-2 py-3 text-xs text-ink-secondary">
-              <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
-              <span>{t("chat.loadingEarlier")}</span>
-            </div>
-          ) : hiddenCount > 0 || group.hasMore ? (
-            <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
-          ) : null}
-          <Transcript
-            group={group}
-            members={members}
-            locale={activeLocale()}
-            messages={windowedMessages}
-            transcript={group.messages}
-            pinnedSignInIds={pinnedSignInIds}
-            emergingId={popping?.id}
-            unreadDividerId={unreadDivider.messageId}
-            unreadDividerFading={unreadDivider.fading}
-            onReply={selectReply}
-          />
-          {laterCount > 0 && (
-            <div className="flex justify-center">
-              <button
-                onClick={showLater}
-                className="rounded-full border border-hairline/40 bg-panel px-3 py-1 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
-              >
-                {t("chat.showLater", { count: laterCount })}
-              </button>
-            </div>
-          )}
-          {(speaker || presenceVisible) && (
-            <TurnPresence
-              avatar={
-                <BotAvatar
-                  bot={presenceSpeaker ?? { color: "green" }}
-                  state={toolInFlight && !awaited ? "working" : "thinking"}
-                  size={36}
-                  forward={false}
-                  lookAround={1}
-                  trackPointer={false}
+      {isEmptyStage ? (
+        <GroupEmptyStage
+          group={group}
+          members={members}
+          remoteClient={remoteClient}
+          composer={composerElement}
+          onOpenMembers={() => setMembersOpen(true)}
+          onOpenSettings={(anchor) => openRoomPanel(group.id, anchor)}
+          onMentionBot={mentionBot}
+        />
+      ) : (
+        <>
+          <div
+            ref={scrollRef}
+            className="glass-scroller h-full overflow-x-hidden overflow-y-auto px-4 [overflow-anchor:none]"
+            {...scrollHandlers}
+          >
+            <div
+              ref={transcriptRef}
+              className="glass-scroller-content chat-column relative flex w-full flex-col gap-3"
+              style={{ paddingBottom: composerDock.pad }}
+              role="log"
+              aria-live="off"
+              aria-label={t("room.aria", { name: group.name })}
+            >
+              {group.messages.length === 0 && (
+                <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center">
+                  <div className="flex -space-x-2">
+                    {members.slice(0, 3).map((b) => (
+                      <BotAvatar
+                        key={b.id}
+                        bot={b}
+                        state="happy"
+                        size={44}
+                        motion="none"
+                        motionKey={0}
+                        animated={false}
+                      />
+                    ))}
+                  </div>
+                  <div className="text-[17px] font-semibold text-ink">{group.name}</div>
+                  <div className="max-w-[380px] text-[14px] text-ink-secondary">
+                    {groupResponseHint(group, members, { jevOn: jevRoomRoutingOn(state.config) })}
+                  </div>
+                </div>
+              )}
+              {olderPending ? (
+                <div className="flex items-center justify-center gap-2 py-3 text-xs text-ink-secondary">
+                  <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
+                  <span>{t("chat.loadingEarlier")}</span>
+                </div>
+              ) : hiddenCount > 0 || group.hasMore ? (
+                <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
+              ) : null}
+              <Transcript
+                group={group}
+                members={members}
+                locale={activeLocale()}
+                messages={windowedMessages}
+                transcript={group.messages}
+                pinnedSignInIds={pinnedSignInIds}
+                emergingId={popping?.id}
+                unreadDividerId={unreadDivider.messageId}
+                unreadDividerFading={unreadDivider.fading}
+                onReply={selectReply}
+              />
+              {laterCount > 0 && (
+                <div className="flex justify-center">
+                  <button
+                    onClick={showLater}
+                    className="rounded-full border border-hairline/40 bg-panel px-3 py-1 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
+                  >
+                    {t("chat.showLater", { count: laterCount })}
+                  </button>
+                </div>
+              )}
+              {(speaker || presenceVisible) && (
+                <TurnPresence
+                  avatar={
+                    <BotAvatar
+                      bot={presenceSpeaker ?? { color: "green" }}
+                      state={toolInFlight && !awaited ? "working" : "thinking"}
+                      size={36}
+                      forward={false}
+                      lookAround={1}
+                      trackPointer={false}
+                    />
+                  }
+                  visible={presenceVisible} threadId={group.threadId}
+                  phrases={activity?.phrases}
+                  phase={activity?.phase}
+                  size={activity?.size} hover={activity?.hover} quiet={live.status && "quiet" in live.status ? live.status.quiet : undefined}
+                  seed={`${group.id}:${group.turnStartedAt ?? ""}:${speaker?.id ?? ""}`}
+                  answering={popping !== null}
+                  since={speaker ? group.turnStartedAt ?? null : null}
                 />
-              }
-              visible={presenceVisible} threadId={group.threadId}
-              phrases={activity?.phrases}
-              phase={activity?.phase}
-              size={activity?.size} hover={activity?.hover} quiet={live.status && "quiet" in live.status ? live.status.quiet : undefined}
-              seed={`${group.id}:${group.turnStartedAt ?? ""}:${speaker?.id ?? ""}`}
-              answering={popping !== null}
-              since={speaker ? group.turnStartedAt ?? null : null}
-            />
-          )}
-          <RoomQueueList group={group} members={members} />
-          {threadSpeaker && !group.dm && members.length > 1 && !group.holds?.[threadSpeaker.id] && (
-            <div className="flex justify-start pl-12">
-              <button
-                type="button"
-                data-testid="room-stop-member"
-                onClick={() => dispatch({ type: "setGroupHold", groupId: group.id, botId: threadSpeaker.id, held: true })}
-                title={t("room.holds.stopTitle", { name: threadSpeaker.name })}
-                className="ui-pill"
-              >
-                <Square size={11} aria-hidden="true" />
-                <span>{t("room.holds.stop", { name: threadSpeaker.name })}</span>
-              </button>
+              )}
+              <RoomQueueList group={group} members={members} />
+              {threadSpeaker && !group.dm && members.length > 1 && !group.holds?.[threadSpeaker.id] && (
+                <div className="flex justify-start pl-12">
+                  <button
+                    type="button"
+                    data-testid="room-stop-member"
+                    onClick={() => dispatch({ type: "setGroupHold", groupId: group.id, botId: threadSpeaker.id, held: true })}
+                    title={t("room.holds.stopTitle", { name: threadSpeaker.name })}
+                    className="ui-pill"
+                  >
+                    <Square size={11} aria-hidden="true" />
+                    <span>{t("room.holds.stop", { name: threadSpeaker.name })}</span>
+                  </button>
+                </div>
+              )}
             </div>
+          </div>
+
+          {showJumpToLatest && (
+            <JumpToLatestButton onClick={jumpToLatest} style={{ bottom: composerDock.height }} />
           )}
-        </div>
-      </div>
 
-      <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />
-
-      {showJumpToLatest && (
-        <JumpToLatestButton onClick={jumpToLatest} style={{ bottom: composerDock.height }} />
+          <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2] chat-column-dock">
+            {composerElement}
+            <CitationSelectionToolbar
+              key={`${group.id}:${group.threadId}`}
+              viewportRef={scrollRef}
+              onAdd={(citation) => appendDraftAttachments(`group:${citation.source.ownerId}:${citation.source.threadId}`, [citation])}
+            />
+          </div>
+        </>
       )}
 
-      <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2] chat-column-dock">
-      <Composer
-        key={group.threadId}
-        group={group}
-        members={members}
-        replyTo={replyTo}
-        onClearReply={clearReply}
-        onConsumeReply={consumeReply}
-        onRestoreReply={restoreReply}
-      />
-      <CitationSelectionToolbar
-        key={`${group.id}:${group.threadId}`}
-        viewportRef={scrollRef}
-        onAdd={(citation) => appendDraftAttachments(`group:${citation.source.ownerId}:${citation.source.threadId}`, [citation])}
-      />
-      </div>
+      <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />
       </GlassScrollFrame>
     </main>
   );

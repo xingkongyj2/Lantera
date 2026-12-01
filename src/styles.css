@@ -220,9 +220,9 @@
 /* Tokens that no utility generates — declared outside `@theme` so Tailwind
    can't tree-shake them away, and so a skin can redefine them freely. */
 :root {
-  --chat-bubble-max: 33.5rem;
-  --chat-bubble-pct: 85%;
-  --chat-card-pct: 88%;
+  --chat-bubble-max: 39.5rem;
+  --chat-bubble-pct: 100%;
+  --chat-card-pct: 100%;
   --chat-prose-max: 39.5rem;
   /* .chat-column: fills a narrow pane, then stops at this width and centers, so wider windows only grow the gutters. */
   --chat-column-max: 39.5rem;
@@ -233,16 +233,16 @@
   --tracking-ui: 0;
 }
 :root[data-chat-width="wide"] {
-  --chat-bubble-max: 64rem;
-  --chat-bubble-pct: 92%;
-  --chat-card-pct: 94%;
-  --chat-prose-max: 64rem;
+  --chat-bubble-max: 80rem;
+  --chat-bubble-pct: 100%;
+  --chat-card-pct: 100%;
+  --chat-prose-max: 80rem;
   --chat-column-max: 80rem;
 }
 :root[data-chat-width="full"] {
   --chat-bubble-max: 100%;
-  --chat-bubble-pct: 96%;
-  --chat-card-pct: 96%;
+  --chat-bubble-pct: 100%;
+  --chat-card-pct: 100%;
   --chat-prose-max: 100%;
   --chat-column-max: 100%;
 }
@@ -2497,6 +2497,30 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
       0 1px 3px rgb(60 50 40 / 0.05),
       0 3px 10px -2px rgb(60 50 40 / 0.045);
   }
+  [data-sidebar] [data-sidebar-focused-card] {
+    background-color: #ffffff;
+    --tw-ring-color: transparent;
+    box-shadow:
+      0 1px 3px rgb(60 50 40 / 0.055),
+      0 6px 18px -4px rgb(60 50 40 / 0.065);
+  }
+  [data-sidebar] [data-sidebar-focused-card] :is([data-sidebar-bot-row], [data-sidebar-group-row])[aria-current="page"] {
+    background-color: transparent;
+    box-shadow: none;
+  }
+  [data-sidebar] [data-sidebar-manager]:not([aria-current="page"]) {
+    background-color: transparent;
+  }
+  [data-sidebar] [data-sidebar-manager]:not([aria-current="page"]):hover {
+    background-color: rgb(0 0 0 / 0.035);
+    box-shadow: none;
+  }
+  [data-sidebar] [data-sidebar-studio-pane] :is([data-studio-chat-row][data-active], [data-studio-chat-draft]) {
+    background-color: #ffffff;
+    box-shadow:
+      0 1px 3px rgb(60 50 40 / 0.05),
+      0 4px 12px -2px rgb(60 50 40 / 0.05);
+  }
   [data-sidebar] [data-sidebar-tile][aria-current="page"] {
     --tile: #ffffff;
     box-shadow:
@@ -2509,7 +2533,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   [data-sidebar] :is([data-sidebar-bot-row], [data-sidebar-group-row]):not([aria-current="page"]):hover {
     background-color: rgb(0 0 0 / 0.035);
   }
-  [data-sidebar] :is([data-sidebar-top-buttons] button, [data-sidebar-rail-top] button, [data-sidebar-search-pill] > div) {
+  [data-sidebar] [data-sidebar-search-pill] > div {
     border-color: transparent;
     --tw-ring-color: transparent;
     background-color: #ffffff;
@@ -2517,11 +2541,24 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
       0 1px 3px rgb(60 50 40 / 0.05),
       0 2px 8px -2px rgb(60 50 40 / 0.04);
   }
-  [data-sidebar] :is([data-sidebar-top-buttons] button, [data-sidebar-rail-top] button):hover {
+  [data-sidebar] [data-sidebar-search-bar] {
+    border-color: transparent;
+    --tw-ring-color: transparent;
+    background-color: rgb(24 22 20 / 0.045);
+    box-shadow: none;
+  }
+  [data-sidebar] [data-sidebar-search-bar]:hover {
+    background-color: rgb(24 22 20 / 0.065);
+  }
+  [data-sidebar] [data-sidebar-search-bar]:focus-within {
     background-color: #ffffff;
     box-shadow:
-      0 2px 5px rgb(60 50 40 / 0.075),
-      0 4px 12px -2px rgb(60 50 40 / 0.065);
+      0 1px 3px rgb(60 50 40 / 0.05),
+      0 3px 10px -2px rgb(60 50 40 / 0.05);
+  }
+  [data-sidebar] [data-sidebar-search-bar] button {
+    background-color: transparent;
+    box-shadow: none;
   }
   [data-sidebar] [data-sidebar-footer-dock] {
     background-color: #ffffff;
@@ -2529,6 +2566,23 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     box-shadow:
       0 1px 3px rgb(60 50 40 / 0.05),
       0 4px 14px -3px rgb(60 50 40 / 0.055);
+  }
+
+  /* Home & Workspace empty composer: luminous frosted porcelain floating over the living canvas */
+  :is([data-home-stage], [data-group-empty-stage]) .composer-shell {
+    background-color: rgb(255 255 255 / 0.88);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    box-shadow:
+      0 1px 3px rgb(60 50 40 / 0.04),
+      0 14px 36px -8px rgb(60 50 40 / 0.11);
+  }
+  :is([data-home-stage], [data-group-empty-stage]) .composer-shell:hover,
+  :is([data-home-stage], [data-group-empty-stage]) .composer-shell:focus-within {
+    background-color: #ffffff;
+    box-shadow:
+      0 2px 6px rgb(60 50 40 / 0.055),
+      0 18px 42px -8px rgb(60 50 40 / 0.13);
   }
 
   /* Composer card: pure white surface lifted purely by soft ambient shadow */
@@ -2681,6 +2735,228 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
 @media (min-width: 768px) {
   :root[data-skin="midnight"] aside[data-sidebar] {
     background-color: transparent;
+  }
+}
+
+/* Living kinetic wallpapers for solo Bot empty chats and Workspace empty chats. */
+:is([data-home-stage], [data-group-empty-stage]) [data-composer-backdrop] {
+  display: none;
+}
+:is([data-home-composer], [data-group-empty-composer]) > div {
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+.home-composer-shell {
+  background-color: rgb(255 255 255 / 0.9);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 2px 8px rgb(45 38 30 / 0.045),
+    0 14px 36px -12px rgb(45 38 30 / 0.12),
+    inset 0 0 0 0.5px rgb(18 18 20 / 0.07);
+}
+.home-composer-shell:focus-within {
+  background-color: rgb(255 255 255 / 0.98);
+  box-shadow:
+    0 3px 10px rgb(45 38 30 / 0.06),
+    0 18px 42px -12px rgb(45 38 30 / 0.15),
+    inset 0 0 0 1px rgb(18 18 20 / 0.14);
+}
+
+@property --home-primary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #6b7282;
+}
+@property --home-secondary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #5686f2;
+}
+
+[data-home-stage] {
+  transition: --home-primary 560ms ease, --home-secondary 560ms ease;
+}
+
+@keyframes home-silk-a {
+  0%, 100% { transform: translate3d(-6%, -2%, 0) scale(1); }
+  50% { transform: translate3d(7%, 3%, 0) scale(1.06); }
+}
+@keyframes home-silk-b {
+  0%, 100% { transform: translate3d(7%, 3%, 0) scale(1.03); }
+  50% { transform: translate3d(-6%, -3%, 0) scale(0.96); }
+}
+@keyframes home-drift-a {
+  0%, 100% { transform: translate3d(0%, 0%, 0) scale(1); }
+  33% { transform: translate3d(-7%, 9%, 0) scale(1.1); }
+  66% { transform: translate3d(5%, -5%, 0) scale(0.95); }
+}
+@keyframes home-drift-b {
+  0%, 100% { transform: translate3d(0%, 0%, 0) scale(1); }
+  38% { transform: translate3d(9%, -8%, 0) scale(1.12); }
+  72% { transform: translate3d(-4%, 6%, 0) scale(0.94); }
+}
+@keyframes home-drift-c {
+  0%, 100% { transform: translate3d(0%, 0%, 0) scale(1); }
+  50% { transform: translate3d(-8%, -7%, 0) scale(1.15); }
+}
+
+.home-silk-backdrop {
+  -webkit-mask-image: radial-gradient(ellipse 70% 64% at 50% 45%, #000 12%, rgb(0 0 0 / 0.55) 56%, transparent 88%);
+  mask-image: radial-gradient(ellipse 70% 64% at 50% 45%, #000 12%, rgb(0 0 0 / 0.55) 56%, transparent 88%);
+}
+.home-silk-glow {
+  position: absolute;
+  left: 50%;
+  border-radius: 9999px;
+  will-change: transform;
+}
+.home-silk-primary {
+  top: 43%;
+  width: min(580px, 86vw);
+  height: 290px;
+  margin-left: calc(min(580px, 86vw) * -0.55);
+  margin-top: -155px;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--home-primary) 38%, transparent) 0%,
+    color-mix(in srgb, var(--home-primary) 14%, transparent) 48%,
+    transparent 76%
+  );
+  filter: blur(56px);
+  animation: home-silk-a 18s ease-in-out infinite;
+}
+.home-silk-secondary {
+  top: 47%;
+  width: min(540px, 82vw);
+  height: 270px;
+  margin-left: calc(min(540px, 82vw) * -0.4);
+  margin-top: -125px;
+  background: radial-gradient(
+    ellipse at center,
+    color-mix(in srgb, var(--home-secondary) 34%, transparent) 0%,
+    color-mix(in srgb, var(--home-secondary) 12%, transparent) 50%,
+    transparent 76%
+  );
+  filter: blur(60px);
+  animation: home-silk-b 22s ease-in-out infinite;
+}
+.home-avatar-orb {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.94),
+    0 2px 8px rgb(60 50 40 / 0.05),
+    0 14px 36px -12px color-mix(in srgb, var(--home-primary) 34%, rgb(60 50 40 / 0.12));
+}
+.home-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(78px);
+  will-change: transform;
+}
+.home-wallpaper-grain {
+  opacity: 0.026;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Workspace empty stage: cooler studio mist + soft geometric dot shimmer, distinct from solo Bot stage. */
+.group-wallpaper-mesh {
+  background-color: var(--color-app);
+  background-image:
+    radial-gradient(64% 52% at 22% 14%, rgb(208 228 244 / 0.46) 0%, transparent 72%),
+    radial-gradient(60% 52% at 84% 86%, rgb(216 236 226 / 0.44) 0%, transparent 74%),
+    radial-gradient(50% 44% at 50% 40%, rgb(255 255 253 / 0.85) 0%, transparent 76%);
+}
+.group-orb-a {
+  left: -8%;
+  top: -12%;
+  width: min(54vw, 540px);
+  height: min(54vw, 540px);
+  background: radial-gradient(circle, rgb(172 208 242 / 0.46) 0%, transparent 72%);
+  animation: home-drift-b 24s ease-in-out infinite;
+}
+.group-orb-b {
+  right: -10%;
+  bottom: -14%;
+  width: min(56vw, 560px);
+  height: min(56vw, 560px);
+  background: radial-gradient(circle, rgb(176 226 208 / 0.44) 0%, transparent 72%);
+  animation: home-drift-a 21s ease-in-out infinite;
+}
+.group-orb-c {
+  right: 18%;
+  top: 8%;
+  width: min(40vw, 400px);
+  height: min(40vw, 400px);
+  background: radial-gradient(circle, rgb(224 214 245 / 0.38) 0%, transparent 72%);
+  animation: home-drift-c 18s ease-in-out infinite;
+}
+.group-dot-field {
+  background-image: radial-gradient(circle, rgb(11 11 12 / 0.085) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: radial-gradient(ellipse 68% 62% at 50% 44%, #000 0%, transparent 78%);
+  mask-image: radial-gradient(ellipse 68% 62% at 50% 44%, #000 0%, transparent 78%);
+}
+
+:root[data-skin="midnight"] .home-silk-primary {
+  opacity: 0.72;
+}
+:root[data-skin="midnight"] .home-silk-secondary {
+  opacity: 0.68;
+}
+:root[data-skin="midnight"] .home-avatar-orb {
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.09),
+    0 2px 10px rgb(0 0 0 / 0.34),
+    0 16px 40px -12px color-mix(in srgb, var(--home-primary, #82b4ff) 34%, transparent);
+}
+:root[data-skin="midnight"] .home-wallpaper-grain {
+  opacity: 0.038;
+  mix-blend-mode: soft-light;
+}
+:root[data-skin="midnight"] .group-wallpaper-mesh {
+  background-color: var(--color-app);
+  background-image:
+    radial-gradient(60% 52% at 22% 14%, rgb(52 98 156 / 0.28) 0%, transparent 72%),
+    radial-gradient(58% 52% at 84% 86%, rgb(42 122 106 / 0.24) 0%, transparent 74%);
+}
+:root[data-skin="midnight"] .group-orb-a {
+  background: radial-gradient(circle, rgb(58 112 184 / 0.34) 0%, transparent 72%);
+}
+:root[data-skin="midnight"] .group-orb-b {
+  background: radial-gradient(circle, rgb(46 136 114 / 0.28) 0%, transparent 72%);
+}
+:root[data-skin="midnight"] .group-orb-c {
+  background: radial-gradient(circle, rgb(104 86 172 / 0.26) 0%, transparent 72%);
+}
+:root[data-skin="midnight"] .group-dot-field {
+  background-image: radial-gradient(circle, rgb(255 255 255 / 0.11) 1px, transparent 1px);
+}
+:root[data-skin="midnight"] :is([data-home-stage], [data-group-empty-stage]) .composer-shell,
+:root[data-skin="midnight"] .home-composer-shell {
+  background-color: rgb(30 31 35 / 0.86);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 2px 10px rgb(0 0 0 / 0.3),
+    0 14px 36px -12px rgb(0 0 0 / 0.48),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.085);
+}
+:root[data-skin="midnight"] .home-composer-shell:focus-within {
+  background-color: rgb(34 35 40 / 0.94);
+  box-shadow:
+    0 4px 12px rgb(0 0 0 / 0.36),
+    0 18px 42px -12px rgb(0 0 0 / 0.56),
+    inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-home-stage] {
+    transition: none !important;
+  }
+  .home-silk-glow,
+  .home-orb {
+    animation: none !important;
   }
 }
 

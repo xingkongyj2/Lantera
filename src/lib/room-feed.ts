@@ -1,4 +1,5 @@
 import { roomFeedEnabled } from "@/lib/feature-flags";
+import { readAdvancedMode } from "@/lib/interface-mode";
 import { SIDEBAR_INLINE } from "@/lib/use-media-query";
 import { api, type Action, type AppState, type Group } from "@/state/store";
 
@@ -42,6 +43,7 @@ export function takeFeedComposerWanted(groupId: string): boolean {
  * first when it is not, with the cursor in that composer. Null: nothing more to do. */
 export function feedThreadAction(action: Action, state: Pick<AppState, "config" | "groups">): Action | null {
   if (action.type !== "switchGroupTask" && action.type !== "newGroupTask") return action;
+  if (!readAdvancedMode()) return action;
   if (!roomFeedShows(state.config, state.groups.find((group) => group.id === action.groupId))) return action;
   if (action.type === "switchGroupTask") return openFeedThread(action.groupId, action.threadId);
   if (focusFeedComposer(action.groupId)) return null;

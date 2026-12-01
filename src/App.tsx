@@ -69,7 +69,7 @@ import { ChatNotice } from "@/components/ChatErrorBanner";
 import { TuanziLoader } from "@/components/tuanzi";
 import { loadingLine } from "@/lib/app-loading";
 import { useAiSwitchKeeper } from "@/lib/ai-switch";
-import { useChiefStepOpen } from "@/lib/default-bot";
+import { DEFAULT_BOT_NAME, myDefaultBot, useChiefStepOpen, useViewerEmail } from "@/lib/default-bot";
 import { useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
 import { WebPanelPage } from "@/components/WebPanelPage";
@@ -126,6 +126,38 @@ function Shell() {
     replaceUrl(rest);
     dispatch(phonePairingSettingsAction());
   }, [dispatch]);
+  const advanced = useAdvancedMode();
+  const chiefStep = useChiefStepOpen();
+  const viewerEmail = useViewerEmail();
+  const homeLandedRef = useRef(false);
+  const legacyChiefRenamedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!state.hydrated || remoteClient) return;
+    if (state.bots.some((candidate) => candidate.name.trim() === DEFAULT_BOT_NAME)) return;
+    const legacy =
+      myDefaultBot(state.bots, viewerEmail) ??
+      state.bots.find((candidate) => !candidate.hidden && candidate.chiefOfStaff);
+    if (!legacy || legacy.name !== "MausBot" || legacyChiefRenamedRef.current.has(legacy.id)) return;
+    legacyChiefRenamedRef.current.add(legacy.id);
+    dispatch({
+      type: "updateBot",
+      botId: legacy.id,
+      patch: {
+        name: DEFAULT_BOT_NAME,
+        ...(legacy.sidebarHidden ? { sidebarHidden: true } : {}),
+      },
+    });
+  }, [state.hydrated, state.bots, remoteClient, viewerEmail, dispatch]);
+  useEffect(() => {
+    if (homeLandedRef.current || !state.hydrated) return;
+    homeLandedRef.current = true;
+    if (advanced || remoteClient || chiefStep || state.activeView !== "chat" || state.newChat) return;
+    const manager =
+      myDefaultBot(state.bots, viewerEmail) ??
+      state.bots.find((candidate) => !candidate.hidden && candidate.chiefOfStaff) ??
+      state.bots.find((candidate) => !candidate.hidden);
+    if (manager) dispatch({ type: "newTask", botId: manager.id });
+  }, [state.hydrated, state.activeView, state.newChat, state.bots, advanced, remoteClient, chiefStep, viewerEmail, dispatch]);
   useConnectLink(dispatch);
   useExternalChatLinks(state, dispatch);
   useDesktopNotificationOpens(state, dispatch);
@@ -138,7 +170,6 @@ function Shell() {
   const calendarOriginRef = useRef<"chat" | "team-map" | "web-panel">("chat");
   const loading = loadingLine({ connected: state.connected, hydrated: state.hydrated === true, developer: import.meta.env.DEV });
   const group = state.groups.find((g) => g.id === state.selectedId);
-  const chiefStep = useChiefStepOpen();
   const bot = group || chiefStep ? undefined : (state.bots.find((b) => b.id === state.selectedId) ?? state.bots[0]);
   const chatBot = useMemo(() => bot && newChatBot(bot, state.newChat), [bot, state.newChat]);
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction, back: drawerBack, backSteps: drawerBackSteps } = useBotListDrawer({
@@ -151,7 +182,7 @@ function Shell() {
   });
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
   const notificationFeed = useNotificationFeed() && !remoteClient;
-  const advanced = useAdvancedMode(), skillBurger = useFeature("skillBurger"), roomFeed = useRoomFeed(group);
+  const skillBurger = useFeature("skillBurger"), roomFeed = useRoomFeed(group) && advanced;
   const feedThreadFull = useFeedThreadFull(group && roomFeed && sidebarInline && state.forkPanel?.kind === "group" && state.forkPanel.ownerId === group.id ? state.forkPanel.threadId : null);
   const roomPanelOpen = useRoomPanelShown({ group, state, simple: !advanced && !remoteClient });
   const sidePanels: OpenSidePanels = {

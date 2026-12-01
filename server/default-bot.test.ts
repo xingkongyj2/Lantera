@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { chiefLevel, readTeamRolesWith } from "./chief-level.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
+import { DEFAULT_BOT_NAME } from "../shared/default-bot.ts";
 import { defaultBotPatchRefusal, ensureDefaultBot } from "./default-bot.ts";
 import * as mdb from "./message-db.ts";
 import { Store, type BotRecord } from "./store.ts";
@@ -40,7 +41,7 @@ describe("MausBot, every person's helper", () => {
     boot(again);
     expect(again.bots).toHaveLength(1);
     const maus = placeMausBots(again)[0]!;
-    expect(maus).toMatchObject({ name: "MausBot", color: "chrome", chiefOfStaff: true, defaultBot: {} });
+    expect(maus).toMatchObject({ name: DEFAULT_BOT_NAME, color: "chrome", chiefOfStaff: true, defaultBot: {} });
     expect(intros(again, maus)).toHaveLength(1);
   });
 
@@ -61,7 +62,7 @@ describe("MausBot, every person's helper", () => {
     store.createBot({ name: "Writer", title: "Writer", soul: "Write." });
     const before = structuredClone(store.bot(chief.id));
     const maus = boot(store)!;
-    expect(maus).toMatchObject({ name: "MausBot", color: "chrome", defaultBot: {} });
+    expect(maus).toMatchObject({ name: DEFAULT_BOT_NAME, color: "chrome", defaultBot: {} });
     expect(maus.chiefOfStaff).toBeFalsy();
     expect(chiefLevel(maus)).toBe(true);
     expect(store.bot(chief.id)).toEqual(before);
@@ -106,7 +107,7 @@ describe("MausBot, every person's helper", () => {
     const maus = boot(store)!;
     expect(store.bot(maus.id)?.chiefOfStaff).toBe(true);
     expect(briefChief(store)?.id).toBe(maus.id);
-    expect(intros(store, maus)[0]?.text).toContain("Hey! I'm MausBot. I'm new here. I'm here to be your Chief of Staff. I can manage your other bots.");
+    expect(intros(store, maus)[0]?.text).toContain(`Hey! I'm ${DEFAULT_BOT_NAME}. I'm new here. I'm here to be your Chief of Staff. I can manage your other bots.`);
   });
 
   it("makes an adopted MausBot the Chief when its place has none left", () => {
@@ -217,9 +218,9 @@ describe("MausBot, every person's helper", () => {
     const store = new Store(selection);
     const maus = boot(store)!;
     const other = store.createBot({ name: "Writer" });
-    expect(() => store.deleteBot(maus.id)).toThrow(/MausBot can't be deleted or archived/);
+    expect(() => store.deleteBot(maus.id)).toThrow(new RegExp(`${DEFAULT_BOT_NAME} can't be deleted or archived`));
     expect(store.bot(maus.id)).toBeTruthy();
-    expect(defaultBotPatchRefusal(maus, { hidden: true })).toMatch(/Show MausBot in the sidebar/);
+    expect(defaultBotPatchRefusal(maus, { hidden: true })).toMatch(new RegExp(`Show ${DEFAULT_BOT_NAME} in the sidebar`));
     expect(defaultBotPatchRefusal(other, { sidebarHidden: true })).toMatch(/Only MausBot/);
     expect(defaultBotPatchRefusal(maus, { sidebarHidden: "yes" })).toBe("sidebarHidden must be true or false");
     expect(defaultBotPatchRefusal(maus, { sidebarHidden: true })).toBeNull();
@@ -270,7 +271,7 @@ describe("MausBot, every person's helper", () => {
     const ada = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "Ada@Example.com", team: "Acme" })!;
     const bea = ensureDefaultBot(store, { dataDir: DATA_DIR, person: "bea@example.com", team: "Acme" })!;
     expect(ensureDefaultBot(store, { dataDir: DATA_DIR, person: "ada@example.com", team: "Acme" })?.id).toBe(ada.id);
-    expect(ada).toMatchObject({ name: "MausBot", defaultBot: { person: "ada@example.com" }, visibility: { people: ["ada@example.com"] } });
+    expect(ada).toMatchObject({ name: DEFAULT_BOT_NAME, defaultBot: { person: "ada@example.com" }, visibility: { people: ["ada@example.com"] } });
     expect(bea).toMatchObject({ defaultBot: { person: "bea@example.com" }, visibility: { people: ["bea@example.com"] } });
     expect(ada.chiefOfStaff).toBeFalsy();
     expect(intros(store, ada)[0]?.text).toContain("On Acme, I'm here for you and look after your own bots.");
@@ -290,5 +291,13 @@ describe("MausBot, every person's helper", () => {
     expect([chiefLevel(member), chiefLevel(admin)]).toEqual([false, true]);
     expect(tools(member)).not.toContain("create_bot");
     expect(tools(admin)).toContain("create_bot");
+  });
+
+  it("migrates an untouched legacy MausBot default bot to 天枢 without unhiding it", () => {
+    const store = new Store(selection);
+    const legacy = store.createBot({ name: "MausBot", color: "chrome" });
+    store.patchBot(legacy.id, { defaultBot: {}, sidebarHidden: true });
+    const migrated = boot(store)!;
+    expect(migrated).toMatchObject({ id: legacy.id, name: DEFAULT_BOT_NAME, sidebarHidden: true });
   });
 });

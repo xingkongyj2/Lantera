@@ -6,6 +6,8 @@ import type { Message } from "@/state/store";
 import { exchangeEnded, exchangesOf, type BotExchangeEntry, type JobRead } from "./bot-exchanges";
 import { t } from "./i18n";
 
+const isBlankNewChat = (threadId: string) => threadId.startsWith("new-chat-");
+
 /** The server holds a read at most this long (`JOB_WAIT_MAX_MS`). */
 const HOLD_MS = 25_000;
 const RETRY_MS = [2_000, 5_000, 15_000];
@@ -39,7 +41,7 @@ export function useBotExchanges(threadId: string | undefined, since: number | un
   }, [threadId]);
 
   useEffect(() => {
-    if (!threadId) return;
+    if (!threadId || isBlankNewChat(threadId)) return;
     const abort = new AbortController();
     const base = `/api/threads/${encodeURIComponent(threadId)}/job${since === undefined ? "" : `?since=${since}`}`;
     const join = since === undefined ? "?" : "&";
@@ -78,7 +80,7 @@ export function useEarlierExchange(threadId: string | undefined, id: string | un
   const [found, setFound] = useState<{ id: string; entry: BotExchangeEntry } | null>(null);
   const teammate = t("chat.botExchange.teammate");
   useEffect(() => {
-    if (!threadId || !id || since === undefined || covered) return;
+    if (!threadId || isBlankNewChat(threadId) || !id || since === undefined || covered) return;
     const abort = new AbortController();
     api<JobRead>(`/api/threads/${encodeURIComponent(threadId)}/job?since=${since}`, { signal: abort.signal, background: true }).then((job) => {
       const entry = Array.isArray(job?.nodes) ? exchangesOf(job, teammate).find((candidate) => candidate.id === id) : undefined;

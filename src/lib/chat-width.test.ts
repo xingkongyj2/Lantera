@@ -27,11 +27,11 @@ describe("chat width", () => {
     expect(readChatWidth()).toBe("standard");
   });
 
-  it("sizes the standard width like SheetMate: a 632px column and bubbles of min(85%, 536px)", () => {
+  it("sizes the standard width like SheetMate: a 632px column with full-width message text", () => {
     const body = css.match(/:root\s*\{\s*(--chat-bubble-max[^}]*)\}/)?.[1] ?? "";
-    expect(body).toMatch(/--chat-bubble-max:\s*33\.5rem/);
-    expect(body).toMatch(/--chat-bubble-pct:\s*85%/);
-    expect(body).toMatch(/--chat-card-pct:\s*88%/);
+    expect(body).toMatch(/--chat-bubble-max:\s*39\.5rem/);
+    expect(body).toMatch(/--chat-bubble-pct:\s*100%/);
+    expect(body).toMatch(/--chat-card-pct:\s*100%/);
     expect(body).toMatch(/--chat-prose-max:\s*39\.5rem/);
     expect(body).toMatch(/--chat-column-max:\s*39\.5rem/);
   });
