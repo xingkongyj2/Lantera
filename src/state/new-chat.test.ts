@@ -358,4 +358,26 @@ describe("a new conversation opens blank and is made by its first send", () => {
     expect(made).toHaveBeenCalledExactlyOnceWith("made");
     expect(sends[0]).toMatchObject({ threadId: "made", text: "Hello" });
   });
+
+  it("openSignIn leaves the blank chat and opens the requested task thread", async () => {
+    flushSync(() => dispatch({ type: "botPatched", bot: { id: "bot", tasks: [{ threadId: "a", title: "a", createdAt: 1 }, { threadId: "b", title: "b", createdAt: 2 }] } as Bot }));
+    openBlank();
+    expect(state.newChat?.botId).toBe("bot");
+
+    flushSync(() => dispatch({
+      type: "openSignIn",
+      botId: "bot",
+      messageId: "m-signin",
+      url: "https://mail.qq.com",
+      site: "mail.qq.com",
+      place: "browser",
+      expand: true,
+      threadId: "b",
+    }));
+
+    expect(state.newChat).toBeNull();
+    expect(state.computerOpen).toBe(true);
+    expect(state.signInFocus).toMatchObject({ botId: "bot", threadId: "b", expand: true, consumed: false });
+    await vi.waitFor(() => expect(pepper().threadId).toBe("b"));
+  });
 });

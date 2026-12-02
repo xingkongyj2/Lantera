@@ -7,6 +7,8 @@ import { t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
 import { usePageVisible } from "@/lib/page-visible";
 import { browserStreamAccess, createPreviewFramePainter, createPreviewStreamClient } from "@/lib/browser-stream-client";
+import { createLiveStreamClient } from "@/lib/browser-stream-v1";
+import { useInboxPanel } from "@/state/inbox";
 import { api } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
 
@@ -29,33 +31,61 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
   still?: string | null;
 }) {
   const visible = usePageVisible();
-  const streams = useStoreSelector((state) => state.config?.browserEngine?.engine === "chrome");
+  const inboxOpen = useInboxPanel().open;
+  const browserEngine = useStoreSelector((state) => state.config?.browserEngine);
+  const featuresBrowser = useStoreSelector((state) => state.config?.features?.browser === true);
+  const streams = browserEngine?.engine === "chrome";
+  const liveV1 = !streams && browserEngine?.kind !== "unavailable" && (browserEngine?.kind === "engine" || browserEngine?.engine === "agent-browser" || (!browserEngine && featuresBrowser));
   const canvas = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<PreviewPhase>(still ? "frame" : "connecting");
   const [frame, setFrame] = useState<string | null>(still ?? null);
-  const live = still === undefined && place === "browser" && streams;
+  const live = still === undefined && place === "browser" && (streams || liveV1);
   // The Browser panel open on this bot has its own stream: the card keeps its last picture rather than open a second.
-  const panelOpen = useStoreSelector((state) => state.computerOpen && state.selectedId === botId);
+  const panelOpen = useStoreSelector((state) => !inboxOpen && state.computerOpen && state.selectedId === botId);
   const streaming = live && visible && !panelOpen;
 
   useEffect(() => {
     if (!streaming || !canvas.current) return;
     const painter = createPreviewFramePainter(canvas.current, () => setPhase("live"));
-    const client = createPreviewStreamClient(
-      { access: browserStreamAccess(botId, window.location, {}), maxWidth: 1120, maxHeight: 700, interactive: false },
-      { onFrame: (jpeg) => painter.paint(jpeg), onViewport: () => undefined, onConnectedChange: () => undefined, onUnauthorized: () => setPhase((now) => (now === "live" ? now : "none")) },
-    );
-    return () => { client.stop(); painter.stop(); };
-  }, [streaming, botId, threadId]);
+    const events = {
+      onFrame: (jpeg: ArrayBuffer) => painter.paint(jpeg),
+      onViewport: () => undefined,
+      onConnectedChange: () => undefined,
+      onUnauthorized: () => setPhase((now) => (now === "live" ? now : "none")),
+      onGone: () => setPhase((now) => (now === "live" ? now : "none")),
+      onMessage: (message: Readonly<Record<string, unknown>>) => {
+        if (message.type === "asleep") setPhase((now) => (now === "live" ? now : "none"));
+      },
+    };
+    const client = streams
+      ? createPreviewStreamClient(
+          { access: browserStreamAccess(botId, window.location, {}), maxWidth: 1120, maxHeight: 700, interactive: false },
+          events,
+        )
+      : createLiveStreamClient(
+          botId,
+          events,
+          (body, viewerId) => api(`/api/bots/${encodeURIComponent(botId)}/browser/action`, {
+            method: "POST",
+            body: JSON.stringify({ ...body, viewerId }),
+            timeoutMs: 120_000,
+          }),
+          { viewer: "" },
+          {},
+          null,
+        );
+    const settle = setTimeout(() => setPhase((now) => (now === "connecting" ? "none" : now)), 12_000);
+    return () => { clearTimeout(settle); client.stop(); painter.stop(); };
+  }, [streaming, streams, botId, threadId]);
 
   const seen = useStoreSelector((state) => {
     const row = state.bots.find((bot) => bot.id === botId)?.messages.findLast((one) => one.kind === "screen" && one.png);
     return row?.png ? `data:${row.mime ?? "image/png"};base64,${row.png}` : null;
   });
   useEffect(() => {
-    if (live || still !== undefined || !seen) return;
+    if (still !== undefined || !seen) return;
     setFrame((now) => now ?? seen);
-    setPhase((now) => (now === "connecting" || now === "none" ? "frame" : now));
+    if (!live) setPhase((now) => (now === "connecting" || now === "none" ? "frame" : now));
   }, [live, still, seen]);
   useEffect(() => {
     if (live || still !== undefined || place !== "cloud") return;
@@ -70,13 +100,14 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
   }, [live, still, place, botId, threadId]);
 
   useEffect(() => {
-    if (live || still !== undefined) return;
+    if (still !== undefined) return;
     const surface = place === "browser" ? "browser" : "computer";
     const stop = listenLiveFrames({ screens: true, onFrame: (next) => {
       if (next.kind !== "screen" || next.botId !== botId || next.threadId !== threadId || (next.surface && next.surface !== surface)) return;
       setFrame(`data:${next.mime ?? "image/png"};base64,${next.png}`);
-      setPhase("frame");
+      setPhase((now) => (now === "live" ? now : "frame"));
     } });
+    if (live) return () => { stop(); };
     const settle = setTimeout(() => setPhase((now) => (now === "connecting" ? "none" : now)), 8_000);
     return () => { stop(); clearTimeout(settle); };
   }, [live, still, place, botId, threadId]);
@@ -90,13 +121,13 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
       data-preview-phase={phase}
       className="group relative block aspect-[16/10] w-full overflow-hidden bg-black text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:cursor-wait"
     >
+      {frame && phase !== "live" && <img src={frame} alt="" className="absolute inset-0 h-full w-full object-contain" />}
       {live && <canvas ref={canvas} aria-hidden="true" className={cn("absolute inset-0 h-full w-full object-contain", phase !== "live" && "opacity-0")} />}
-      {!live && frame && <img src={frame} alt="" className="absolute inset-0 h-full w-full object-contain" />}
       {live && !streaming && phase !== "live" ? (
         <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[13px] text-white/70">
           <Monitor size={20} aria-hidden="true" />{t(panelOpen ? "handoff.inPanel" : "handoff.noPicture")}
         </span>
-      ) : (phase === "connecting" || phase === "none") && (
+      ) : (phase === "connecting" || phase === "none") && !frame && (
         <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[13px] text-white/70">
           {phase === "connecting"
             ? <><Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin" />{t("handoff.connecting")}</>

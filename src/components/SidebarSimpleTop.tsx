@@ -1,5 +1,5 @@
 import { Search, SquarePlus, X } from "lucide-react";
-import { useId, type CSSProperties, type ReactNode, type Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 
 import { brandStatus, productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
@@ -10,38 +10,19 @@ import { ELEVATED_CONTROL, ELEVATED_HOVER, ELEVATED_TINT } from "./elevated";
 import { SidebarModeIcon } from "./SidePanelIcon";
 
 export function LanteraMark({ className }: { className?: string }) {
-  const maskId = useId();
   return (
     <svg
       data-sidebar-brand-icon=""
       viewBox="0 0 24 24"
       aria-hidden="true"
       fill="none"
+      stroke="currentColor"
       className={cn("shrink-0 text-ink", className)}
     >
-      <defs>
-        <mask id={maskId}>
-          <rect width="24" height="24" fill="#ffffff" />
-          <path
-            d="M 2.5 18.8 C 7.5 14.8 13.8 10.8 21.4 5.4"
-            fill="none"
-            stroke="#000000"
-            strokeWidth={3.2}
-            strokeLinecap="round"
-          />
-        </mask>
-      </defs>
-      <circle cx="11.2" cy="12.6" r="8.2" fill="currentColor" mask={`url(#${maskId})`} />
-      <path
-        d="M 4.4 20 C 9.2 16.4 14.6 12.4 20.8 6.4"
-        stroke="currentColor"
-        strokeWidth={1.6}
-        strokeLinecap="round"
-      />
-      <path
-        d="M 18.4 2.4 L 19.15 4.45 L 21.2 5.2 L 19.15 5.95 L 18.4 8 L 17.65 5.95 L 15.6 5.2 L 17.65 4.45 Z"
-        fill="currentColor"
-      />
+      <circle cx="12" cy="12" r="9.2" strokeWidth={2.05} />
+      <circle cx="12.75" cy="11.25" r="5.8" strokeWidth={1.75} strokeOpacity={0.78} />
+      <circle cx="13.5" cy="10.5" r="2.9" strokeWidth={1.45} strokeOpacity={0.58} />
+      <circle cx="14.1" cy="9.9" r="1.1" fill="currentColor" stroke="none" />
     </svg>
   );
 }

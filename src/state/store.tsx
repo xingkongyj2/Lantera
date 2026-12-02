@@ -2499,6 +2499,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
           break;
         }
+        case "openSignIn": {
+          const targetBot = store.getState().bots.find((candidate) => candidate.id === action.botId);
+          if (action.threadId && targetBot && targetBot.threadId !== action.threadId && targetBot.tasks?.some((task) => task.threadId === action.threadId)) {
+            wrapped({ type: "switchTask", botId: action.botId, threadId: action.threadId });
+          }
+          break;
+        }
         case "createGroup":
           api(`/api/groups`, {
             method: "POST",

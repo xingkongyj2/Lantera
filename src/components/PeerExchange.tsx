@@ -3,6 +3,7 @@ import { createContext, use, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight, MessagesSquare, X } from "lucide-react";
 import { BotAvatar } from "./Avatar";
+import { SenderAvatarButton } from "./SenderAvatar";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { formatTime } from "@/lib/clock-time";
 import { normalizeState } from "@/lib/mascot";
@@ -134,15 +135,15 @@ export function PeerLabel({ peer, bots }: { peer: PeerLine; bots: readonly Bot[]
   const how = t(PEER_HOW[peer.delivery]);
   return (
     <div className="mb-1 flex items-center gap-1.5 pl-0.5" data-testid="peer-label">
-      <BotAvatar
-        bot={author ?? { name: peer.name, color: "blue" }}
-        state={normalizeState(author?.mascotExpression) ?? "happy"}
-        size={20}
-        motion="none"
-        motionKey={0}
-        animated={false}
+      <SenderAvatarButton
+        size={28}
+        target={{ kind: "bot", bot: author, botId: author?.id ?? peer.botId, name: peer.name, color: author?.color ?? "blue" }}
+        trailing={
+          <span className={cn("text-[13px] font-semibold", author ? "bot-identity" : "text-ink-secondary")} data-bot-color={author?.color}>
+            {peer.name}
+          </span>
+        }
       />
-      <span className={cn("text-[13px] font-semibold", author ? "bot-identity" : "text-ink-secondary")} data-bot-color={author?.color}>{peer.name}</span>
       <span className="text-[12px] text-ink-tertiary">· {how}</span>
     </div>
   );

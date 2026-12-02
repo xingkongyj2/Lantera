@@ -96,6 +96,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const resume = useRef<LiveResume & { key: string }>({ key: "", viewer: "" });
   const keepNow = useRef(false);
   const signInHandled = useRef(0);
+  const signInExpanded = useRef(0);
   const signInWoken = useRef(0);
   const pageHandled = useRef(0);
   const signInPage = useRef<string | null>(null);
@@ -230,6 +231,12 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
     if (!pageNow.current || pageNow.current === "about:blank") interact({ type: "navigate", url });
   };
   latest.current = { openSignInPage, takeControl };
+  useEffect(() => {
+    if (!signIn?.expand || signInExpanded.current === signIn.nonce) return;
+    signInExpanded.current = signIn.nonce;
+    setMaximized(true);
+    setTakeTries(TAKE_TRIES);
+  }, [signIn]);
   // Woken once per request: a browser that cannot start answers "asleep" again, and Wake stays for the person.
   useEffect(() => {
     if (!signIn || !connected || signInHandled.current === signIn.nonce) return;
@@ -242,7 +249,6 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
     }
     signInHandled.current = signIn.nonce;
     signInPage.current = signIn.url || null;
-    if (signIn.expand) { setMaximized(true); setTakeTries(TAKE_TRIES); }
     latest.current.takeControl();
     latest.current.openSignInPage();
   }, [signIn, connected, asleep]);

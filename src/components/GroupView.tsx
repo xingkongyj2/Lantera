@@ -600,7 +600,7 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
                     <BotAvatar
                       bot={presenceSpeaker ?? { color: "green" }}
                       state={toolInFlight && !awaited ? "working" : "thinking"}
-                      size={36}
+                      size={advancedMode ? 36 : 28}
                       forward={false}
                       lookAround={1}
                       trackPointer={false}

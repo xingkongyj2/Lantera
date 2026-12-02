@@ -394,9 +394,15 @@ function Shell() {
 
   const navKey = `${state.activeView}:${state.selectedId ?? ""}:${state.newChat?.botId ?? ""}:${bot?.threadId ?? ""}:${group?.threadId ?? ""}`;
   const inboxNavKeyRef = useRef<string | null>(null);
+  const unconsumedSignIn = Boolean(state.signInFocus && !state.signInFocus.consumed);
   useEffect(() => {
     if (!inboxFullPage) {
       inboxNavKeyRef.current = null;
+      return;
+    }
+    if (unconsumedSignIn) {
+      inboxNavKeyRef.current = null;
+      closeInbox();
       return;
     }
     if (inboxNavKeyRef.current === null) {
@@ -407,7 +413,7 @@ function Shell() {
       inboxNavKeyRef.current = null;
       closeInbox();
     }
-  }, [inboxFullPage, navKey]);
+  }, [inboxFullPage, navKey, unconsumedSignIn]);
 
   useNavigationHistoryTracker({
     state,

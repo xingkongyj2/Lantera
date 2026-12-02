@@ -1,9 +1,9 @@
 import { Fragment, memo } from "react";
 
-import { BotAvatar } from "./Avatar";
+import { SenderAvatarButton } from "./SenderAvatar";
 import { cn } from "@/lib/cn";
 import { sameDrawnBots } from "@/lib/drawn-bots";
-import { MAUS_COLOR_NAMES, normalizeState, type MausColor } from "@/lib/mascot";
+import { MAUS_COLOR_NAMES, type MausColor } from "@/lib/mascot";
 import type { RoomAddressee } from "@/lib/room-addressees";
 import type { Bot } from "@/state/store";
 
@@ -42,16 +42,12 @@ function sameLabel(a: ClusterLabelProps, b: ClusterLabelProps): boolean {
 export const ClusterLabel = memo(function ClusterLabel({ bot, name, color, to = [] }: ClusterLabelProps) {
   return (
     <div className="mt-2 -mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1">
-      <BotAvatar
-        bot={bot ?? { name, color: color as Bot["color"] }}
-        state={normalizeState(bot?.mascotExpression) ?? "happy"}
-        size={20}
-        motion="none"
-        motionKey={0}
-        animated={false}
+      <SenderAvatarButton
+        size={28}
         readable={isPaletteColor(color)}
+        target={{ kind: "bot", bot, botId: bot?.id, name, color: color as Bot["color"] }}
+        trailing={<Name name={name} color={color} />}
       />
-      <Name name={name} color={color} />
       {to.length > 0 && (
         <>
           <span className="inline-block text-[13px] text-ink-tertiary rtl:-scale-x-100">→</span>

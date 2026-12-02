@@ -3,23 +3,43 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const streams = vi.hoisted(() => ({ started: 0, stopped: 0 }));
+const streams = vi.hoisted(() => ({ started: 0, stopped: 0, v1Started: 0, v1Stopped: 0, paint: null as (() => void) | null }));
 vi.mock("@/lib/browser-stream-client", async (original) => ({
   ...await original<typeof import("@/lib/browser-stream-client")>(),
   createPreviewStreamClient: () => { streams.started += 1; return { send: () => true, stop: () => { streams.stopped += 1; } }; },
-  createPreviewFramePainter: () => ({ paint: () => undefined, stop: () => undefined }),
+  createPreviewFramePainter: (_canvas: HTMLCanvasElement, onPainted?: () => void) => ({
+    paint: () => { onPainted?.(); },
+    stop: () => undefined,
+  }),
+}));
+vi.mock("@/lib/browser-stream-v1", async (original) => ({
+  ...await original<typeof import("@/lib/browser-stream-v1")>(),
+  createLiveStreamClient: (_botId: string, events: { onFrame: (jpeg: ArrayBuffer) => void }) => {
+    streams.v1Started += 1;
+    streams.paint = () => events.onFrame(new ArrayBuffer(8));
+    return {
+      send: () => true,
+      stop: () => { streams.v1Stopped += 1; },
+      transport: {} as never,
+    };
+  },
 }));
 
+import { closeInbox, openInbox, setInboxView } from "@/state/inbox";
+import { setLocale, t } from "@/lib/i18n";
 import { initialState, StoreContext, type AppState, type Bot } from "@/state/store";
 import { HandoffPreview } from "./HandoffPreview";
 
 let container: HTMLDivElement, root: Root;
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  streams.started = 0; streams.stopped = 0;
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ botId: null, threadId: null, rows: [], anchor: null }), {
+    status: 200, headers: { "content-type": "application/json" },
+  })));
+  streams.started = 0; streams.stopped = 0; streams.v1Started = 0; streams.v1Stopped = 0; streams.paint = null;
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); setLocale("en"); closeInbox(); setInboxView(null); container.remove(); vi.unstubAllGlobals(); });
 
 const bot = { id: "scout", name: "Scout", threadId: "t1", messages: [], tasks: [] } as unknown as Bot;
 async function show(state: Partial<AppState>) {
@@ -43,4 +63,25 @@ it("opens no second stream while the Browser panel shows this bot, and stops its
   await show({ computerOpen: true, selectedId: "scout" });
   expect(streams.stopped).toBe(1);
   expect(container.querySelector("canvas")).not.toBeNull();
+});
+
+it("streams live frames on agent-browser and keeps previewing when Inbox hides the right panel", async () => {
+  openInbox();
+  await show({ computerOpen: true, selectedId: "scout", config: { browserEngine: { kind: "engine", engine: "agent-browser" } } as AppState["config"] });
+  expect(streams.v1Started).toBe(1);
+  expect(streams.started).toBe(0);
+  await act(async () => streams.paint?.());
+  expect(container.querySelector('[data-preview-phase="live"]')).not.toBeNull();
+});
+
+it("renders Chinese handoff preview and action copy under zh locale", async () => {
+  setLocale("zh");
+  await show({ computerOpen: true, selectedId: "scout" });
+  expect(container.textContent).toContain("已在「浏览器」面板中显示");
+  expect(container.textContent).toContain("接管控制");
+  expect(t("handoff.title.signIn")).toBe("需要登录");
+  expect(t("handoff.noPicture")).toBe("暂无画面");
+  expect(t("handoff.done")).toBe("我已完成");
+  expect(t("handoff.skip")).toBe("跳过");
+  expect(t("handoff.addNote")).toBe("添加备注");
 });

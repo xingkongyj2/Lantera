@@ -12282,5 +12282,21 @@
   "inbox.workbench.bySource": "Sources",
   "inbox.workbench.allSources": "All",
   "inbox.workbench.showAllFinished": "Show all {count}",
-  "inbox.workbench.showLess": "Show fewer"
+  "inbox.workbench.showLess": "Show fewer",
+  "sender.openDetailsAria": "View {name}'s details",
+  "sender.status.working": "Working",
+  "sender.status.idle": "Idle",
+  "sender.status.unavailable": "Archived or removed",
+  "sender.field.model": "Model",
+  "sender.field.folder": "Working folder",
+  "sender.field.instructions": "Instructions",
+  "sender.field.email": "Email",
+  "sender.field.about": "About",
+  "sender.youBadge": "You",
+  "sender.memberBadge": "Member",
+  "sender.noBioHint": "No profile details yet. Update your name, photo, or bio in Settings.",
+  "sender.noBotBioHint": "This member is no longer active; only its historical sender info is shown.",
+  "sender.action.chat": "Open chat",
+  "sender.action.botSettings": "Profile & settings",
+  "sender.action.editProfile": "Edit profile"
 }

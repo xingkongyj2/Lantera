@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Inbox, Square, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Inbox, Users } from "lucide-react";
 import { useEffect } from "react";
 
 import { sayFrameDrawn } from "@/lib/chrome-rail";
@@ -105,11 +105,26 @@ export function AppTopBar({
   const win = capabilities.windowChrome === "win-caption";
   const { dragProps, noDragStyle } = captionChrome(capabilities.windowChrome);
   const studioOpen = split && !collapseToIcons && !inboxOpen && activeView === "chat" && Boolean(bot || group);
-  const macRailOnly = macInset && split && !studioOpen;
+  const railOnly = split && !studioOpen;
+  const macRailOnly = macInset && railOnly;
 
   const toggleSidebarMode = () => {
     setSidebarDensity(split ? "comfortable" : "icons");
   };
+
+  const sidebarModeButton = !collapseToIcons && (
+    <button
+      type="button"
+      data-sidebar-mode-toggle={split ? "split" : "single"}
+      onClick={toggleSidebarMode}
+      aria-label={t(split ? "sidebar.expandToList" : "sidebar.collapseToRail")}
+      title={t(split ? "sidebar.expandToList" : "sidebar.collapseToRail")}
+      aria-pressed={split}
+      className={TOP_BAR_ICON_BUTTON}
+    >
+      <SidebarModeIcon size={16} split={split} />
+    </button>
+  );
 
   const currentTask = bot?.tasks?.find((task) => task.threadId === bot.threadId);
   const place = bot ? effectivePlace(bot, currentTask) : "off";
@@ -132,42 +147,41 @@ export function AppTopBar({
       <div
         data-top-bar-left=""
         style={{
-          width: macRailOnly ? "max(var(--app-sidebar-width, 68px), 112px)" : "var(--app-sidebar-width, 280px)",
+          width: macRailOnly
+            ? "max(var(--app-sidebar-width, 68px), 68px)"
+            : railOnly
+              ? "var(--app-sidebar-width, 68px)"
+              : "var(--app-sidebar-width, 280px)",
           ...noDragStyle,
         }}
         className={cn(
           "flex h-full shrink-0 items-center transition-[width] duration-200 motion-reduce:transition-none",
-          macRailOnly ? "justify-start pl-[76px] pr-2" : "justify-center px-3",
+          railOnly ? "justify-center px-1" : "justify-center px-3",
           split ? "gap-0.5" : "gap-1.5",
         )}
       >
-        <ChromeRailToggle bar={TOP_BAR_ICON_BUTTON} />
-        {(!split || studioOpen) && <NavHistoryButtons />}
-        {!collapseToIcons && (
-          <button
-            type="button"
-            data-sidebar-mode-toggle={split ? "split" : "single"}
-            onClick={toggleSidebarMode}
-            aria-label={t(split ? "sidebar.expandToList" : "sidebar.collapseToRail")}
-            title={t(split ? "sidebar.expandToList" : "sidebar.collapseToRail")}
-            aria-pressed={split}
-            className={TOP_BAR_ICON_BUTTON}
-          >
-            <SidebarModeIcon size={16} split={split} />
-          </button>
+        {!railOnly && (
+          <>
+            <ChromeRailToggle bar={TOP_BAR_ICON_BUTTON} />
+            <NavHistoryButtons />
+            {sidebarModeButton}
+          </>
         )}
       </div>
 
       <div
         data-top-bar-right=""
         className={cn(
-          "grid h-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-center gap-2 pl-2",
+          "grid h-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-center gap-2",
+          railOnly ? "pl-1" : "pl-2",
           win ? "pr-[140px]" : "pr-3",
         )}
       >
-        {split && !studioOpen && (
-          <div className="col-start-1 flex items-center justify-self-start" style={noDragStyle}>
+        {railOnly && (
+          <div className="col-start-1 flex items-center gap-1 justify-self-start" style={noDragStyle}>
+            <ChromeRailToggle bar={TOP_BAR_ICON_BUTTON} />
             <NavHistoryButtons />
+            {sidebarModeButton}
           </div>
         )}
         <div className="col-start-2 flex min-w-0 max-w-full items-center justify-self-center" style={noDragStyle}>
@@ -236,17 +250,6 @@ export function AppTopBar({
 
         <div className="col-start-3 flex shrink-0 items-center gap-1 justify-self-end" style={noDragStyle}>
           {notifications && <NotificationBell bar={TOP_BAR_ICON_BUTTON} />}
-          {!inboxOpen && activeView === "chat" && bot && (botBusy || bot.waitingForTeammates) && (
-            <button
-              type="button"
-              onClick={() => dispatch({ type: "interrupt", botId: bot.id, threadId: bot.threadId })}
-              title={t("chat.stopTurn")}
-              aria-label={t("chat.stopTurn")}
-              className={TOP_BAR_ICON_BUTTON}
-            >
-              <Square size={11} className="fill-current" aria-hidden="true" />
-            </button>
-          )}
           {!inboxOpen && activeView === "chat" && bot && (
             <button
               type="button"
