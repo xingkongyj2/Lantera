@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chatNotice } from "../chat-notices.ts";
 import { codexActionFailure } from "./codex-action-notice.ts";
-import { piModelId } from "./pi-model-id.ts";
 import { RuntimeNoticeError, runtimeErrorText } from "./runtime-notice-error.ts";
 import { acpRuntimeFailure } from "./acp/failure-words.ts";
 import { engineFailure } from "./engine-errors.ts";
@@ -10,23 +9,23 @@ import { describeQuiet, quietNoticeText, quietVerdict } from "./acp/quiet-status
 describe("runtime notice provenance", () => {
   it("retains engine classifications and app-owned codes at the ACP runtime boundary", () => {
     const message = "maximum 128 tools";
-    expect(acpRuntimeFailure(new Error(message), "Grok")).toEqual(engineFailure("Grok", message));
-    const error = new RuntimeNoticeError("Pi did not confirm the selected model", "chat.notice.piModelNotConfirmed");
-    expect(acpRuntimeFailure(error, "Pi")).toEqual({ message: error.message, text: error.text });
-    const account = { message: "Account refused", text: { key: "chat.notice.copilotAccountRefused" } };
-    expect(acpRuntimeFailure(new Error(message), "Grok", account)).toEqual(account);
-    expect(acpRuntimeFailure(new Error("Provider's own words"), "Grok", { text: account.text })).toEqual({ message: "Provider's own words", text: account.text });
-    expect(acpRuntimeFailure(new Error(message), "Grok", {})).toEqual(engineFailure("Grok", message));
-    const limited = quietVerdict({ name: "Custom ACP", next: { kind: "provider-error", message: "HTTP 429" }, logged: { signal: { kind: "provider-error", message: "HTTP 429" }, at: 0 }, now: 600_000, quietMs: 600_000, noSignsSince: null, stuckAfterMs: 600_000 }).stop!;
-    expect(acpRuntimeFailure(limited, "Custom ACP")).toEqual({ ...engineFailure("Custom ACP", limited.message), text: runtimeErrorText(limited) });
+    expect(acpRuntimeFailure(new Error(message), "Kimi")).toEqual(engineFailure("Kimi", message));
+    const error = new RuntimeNoticeError("Kimi is limited until reset", "chat.notice.acpQuietUsageLimit");
+    expect(acpRuntimeFailure(error, "Kimi")).toEqual({ message: error.message, text: error.text });
+    const account = { message: "Account refused", text: { key: "chat.notice.codexModelUnavailable" } };
+    expect(acpRuntimeFailure(new Error(message), "Kimi", account)).toEqual(account);
+    expect(acpRuntimeFailure(new Error("Provider's own words"), "Kimi", { text: account.text })).toEqual({ message: "Provider's own words", text: account.text });
+    expect(acpRuntimeFailure(new Error(message), "Kimi", {})).toEqual(engineFailure("Kimi", message));
+    const limited = quietVerdict({ name: "Qwen", next: { kind: "provider-error", message: "HTTP 429" }, logged: { signal: { kind: "provider-error", message: "HTTP 429" }, at: 0 }, now: 600_000, quietMs: 600_000, noSignsSince: null, stuckAfterMs: 600_000 }).stop!;
+    expect(acpRuntimeFailure(limited, "Qwen")).toEqual({ ...engineFailure("Qwen", limited.message), text: runtimeErrorText(limited) });
   });
 
   it("keeps only an app-owned error's code and redacts its params centrally", () => {
     const secret = `sk-ant-${"Ab1c".repeat(9)}`;
-    const error = new RuntimeNoticeError("Pi did not confirm the selected model", "chat.notice.piModelNotConfirmed", { detail: secret });
+    const error = new RuntimeNoticeError("Kimi is limited until reset", "chat.notice.acpQuietUsageLimit", { detail: secret });
     expect(error).toBeInstanceOf(Error);
-    expect(error.message).toBe("Pi did not confirm the selected model");
-    expect(runtimeErrorText(error)?.key).toBe("chat.notice.piModelNotConfirmed");
+    expect(error.message).toBe("Kimi is limited until reset");
+    expect(runtimeErrorText(error)?.key).toBe("chat.notice.acpQuietUsageLimit");
     expect(JSON.stringify(runtimeErrorText(error))).not.toContain(secret);
     expect(runtimeErrorText(new Error(error.message))).toBeUndefined();
     expect(runtimeErrorText({ text: error.text })).toBeUndefined();
@@ -60,13 +59,5 @@ describe("runtime notice provenance", () => {
     const stuck = quietVerdict({ name: "Custom ACP", next: { kind: "no-signs" }, logged: null, now: 600_000, quietMs: 600_000, noSignsSince: 0, stuckAfterMs: 100_000 });
     expect(stuck.stop).toMatchObject({ acpPromptStall: true });
     expect(runtimeErrorText(stuck.stop)?.key).toBe("chat.notice.acpQuietStuck");
-  });
-
-  it.each([null, undefined, {}, { provider: "x" }, { id: "y" }, { provider: 1, id: "y" }, { provider: "", id: "y" }])("does not confirm a partial Pi model: %j", (model) => {
-    expect(piModelId(model)).toBeNull();
-  });
-
-  it("keeps Pi's confirmed provider and model id verbatim", () => {
-    expect(piModelId({ provider: "FixtureProvider", id: "CaseSensitiveModel", name: "Fixture" })).toBe("FixtureProvider/CaseSensitiveModel");
   });
 });

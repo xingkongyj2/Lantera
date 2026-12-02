@@ -31,7 +31,11 @@ export function roomThreadAttention(group: RoomThreads & Pick<Group, "unread">, 
   bots: readonly Pick<Bot, "id" | "activity">[]): { waiting: boolean; unread: boolean | undefined } {
   const speakerId = roomThreadSpeakerId(group, task.threadId);
   const speakerWaits = Boolean(speakerId) && bots.find((bot) => bot.id === speakerId)?.activity === "waiting-on-you";
-  return { waiting: speakerWaits || task.activity === "waiting-on-you", unread: task.unread ?? (task.threadId === group.threadId && group.unread) };
+  const tracksPerThreadUnread = (group.tasks ?? []).some((candidate) => candidate.unread !== undefined);
+  return {
+    waiting: speakerWaits || task.activity === "waiting-on-you",
+    unread: task.unread ?? (!tracksPerThreadUnread && task.threadId === group.threadId && group.unread),
+  };
 }
 
 export function roomSpeakerIds(group: RoomThreads): string[] {

@@ -70,17 +70,17 @@ describe("conversational replies", () => {
     expect(document.querySelector("[data-quick-model]")?.textContent).toBe("Quick reply with Claude Haiku 4.5");
   });
 
-  it("shows history bubbles at once, each part its own Simple bubble stacked close under the last", async () => {
+  it("shows history segments at once, stacked close under the last without white card boxes", async () => {
     await draw(profile({ replyStyle: "conversational" }));
     const bubbles = [...document.querySelectorAll<HTMLElement>("[data-reply-segment]")];
     expect(bubbles).toHaveLength(3);
     expect(bubbles.every((el) => !el.classList.contains("reply-bubble-in"))).toBe(true);
-    for (const el of bubbles) expect([...el.classList]).toEqual(expect.arrayContaining(["bg-card", "rounded-[18px]", "px-3", "text-[15px]", "leading-[22px]", "min-w-9"]));
-    // Each bubble in the run keeps a 6px tail at its bottom start corner; the top corners stay round.
     for (const el of bubbles) {
+      expect([...el.classList]).toEqual(expect.arrayContaining(["text-[15px]", "leading-[22px]", "min-w-9", "text-ink"]));
+      expect([...el.classList]).not.toContain("bg-card");
+      expect([...el.classList]).not.toContain("bubble-finish");
       expect([...el.classList]).toContain("rounded-es-[6px]");
       expect([...el.classList]).not.toContain("rounded-ss-[6px]");
-      expect([...el.classList]).toContain("bubble-finish");
     }
     expect(document.querySelector("[data-conversational-reply]")!.classList).toContain("gap-1");
   });
@@ -104,22 +104,24 @@ describe("conversational replies", () => {
     expect([...document.querySelectorAll("[data-md]")].map((el) => el.textContent)).toContain(reply);
   });
 
-  it("keeps a reply's Reply and Copy in its … menu in Simple mode, beside the reaction button", async () => {
+  it("keeps a reply's Reply and Copy in its … menu in Simple mode, without a reaction button", async () => {
     await draw(profile({}));
     const row = document.querySelector("[data-mid='m2']")!;
     expect(row.querySelector('[aria-label="Reply to message"]')).toBeNull();
     expect(row.querySelector('[aria-label="Copy message"]')).toBeNull();
+    expect(row.querySelector('[aria-label="Add reaction"]')).toBeNull();
     const more = row.querySelector<HTMLButtonElement>('button[aria-label="Message actions"]')!;
     flushSync(() => more.click());
     const items = [...document.querySelectorAll('[role="menu"][aria-label="Message actions"] [role="menuitem"]')].map((item) => item.textContent);
     expect(items.slice(0, 2)).toEqual(["Reply", "Copy message"]);
   });
 
-  it("puts a formatted reply in the bot's bubble in Simple mode, and on the open page in Advanced", async () => {
+  it("renders a formatted reply without a white card box in both Simple and Advanced modes", async () => {
     const bubbleOf = () => document.querySelector("[data-mid='m2'] [data-chat-bubble]")!;
     await draw(profile({}));
     expect(bubbleOf().getAttribute("data-chat-bubble")).toBe("simple");
-    expect([...bubbleOf().classList]).toEqual(expect.arrayContaining(["bg-card", "rounded-[18px]"]));
+    expect([...bubbleOf().classList]).not.toContain("bg-card");
+    expect([...bubbleOf().classList]).not.toContain("bubble-finish");
     setAdvancedMode(true);
     try {
       await draw(profile({}));

@@ -1,9 +1,10 @@
-import { Inbox, Square, Users } from "lucide-react";
+import { ArrowLeft, ArrowRight, Inbox, Square, Users } from "lucide-react";
 import { useEffect } from "react";
 
 import { sayFrameDrawn } from "@/lib/chrome-rail";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useNavigationHistoryControls } from "@/lib/navigation-history";
 import { useActiveLocale } from "@/lib/use-active-locale";
 import { effectivePlace } from "@/lib/place";
 import { closeRoomPanel, openRoomPanel } from "@/lib/room-panel";
@@ -20,7 +21,37 @@ import { NotificationBell } from "./NotificationsPanel";
 import { SidePanelIcon, SidebarModeIcon } from "./SidePanelIcon";
 
 const TOP_BAR_ICON_BUTTON =
-  "flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors duration-[120ms] hover:bg-ink/[0.06] hover:text-ink active:bg-ink/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
+  "flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors duration-[120ms] hover:bg-ink/[0.06] hover:text-ink active:bg-ink/[0.08] disabled:pointer-events-none disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
+
+function NavHistoryButtons() {
+  const { canGoBack, canGoForward, goBack, goForward } = useNavigationHistoryControls();
+  return (
+    <div role="group" aria-label={t("browser.panel.navigation")} className="flex shrink-0 items-center gap-0.5">
+      <button
+        type="button"
+        data-nav-back=""
+        disabled={!canGoBack}
+        onClick={goBack}
+        aria-label={t("browser.panel.back")}
+        title={t("browser.panel.back")}
+        className={TOP_BAR_ICON_BUTTON}
+      >
+        <ArrowLeft size={15} aria-hidden="true" className="rtl:-scale-x-100" />
+      </button>
+      <button
+        type="button"
+        data-nav-forward=""
+        disabled={!canGoForward}
+        onClick={goForward}
+        aria-label={t("browser.panel.forward")}
+        title={t("browser.panel.forward")}
+        className={TOP_BAR_ICON_BUTTON}
+      >
+        <ArrowRight size={15} aria-hidden="true" className="rtl:-scale-x-100" />
+      </button>
+    </div>
+  );
+}
 
 const UNTITLED_TASK = "New thread";
 
@@ -111,6 +142,7 @@ export function AppTopBar({
         )}
       >
         <ChromeRailToggle bar={TOP_BAR_ICON_BUTTON} />
+        {(!split || studioOpen) && <NavHistoryButtons />}
         {!collapseToIcons && (
           <button
             type="button"
@@ -133,6 +165,11 @@ export function AppTopBar({
           win ? "pr-[140px]" : "pr-3",
         )}
       >
+        {split && !studioOpen && (
+          <div className="col-start-1 flex items-center justify-self-start" style={noDragStyle}>
+            <NavHistoryButtons />
+          </div>
+        )}
         <div className="col-start-2 flex min-w-0 max-w-full items-center justify-self-center" style={noDragStyle}>
           {inboxOpen ? (
             <span data-top-bar-title="" className="flex min-w-0 items-center gap-2 px-2 text-[13.5px] font-medium leading-5 text-ink">

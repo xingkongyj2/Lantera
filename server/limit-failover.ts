@@ -11,7 +11,7 @@ import type { InstanceConfig } from "./contracts.ts";
 import { hostTimeZone } from "./turn-clock.ts";
 
 /** An engine instance with one of these keys bills each use instead of drawing on a subscription's limit. */
-const PAY_PER_USE_KEYS = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "CODEX_API_KEY", "XAI_API_KEY"];
+const PAY_PER_USE_KEYS = ["CODEX_API_KEY", "OPENAI_API_KEY", "OMB_DEEPSEEK_API_KEY", "OMB_QWEN_API_KEY", "OPENAI_COMPAT_API_KEY"];
 
 type Engine = { instanceId: string; driverKind: string };
 

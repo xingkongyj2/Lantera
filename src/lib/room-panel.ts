@@ -39,14 +39,17 @@ export function useRoomPanel(): string | null {
 /** Whether the shell draws the open room's panel. Another room, another view, a bot panel or a mode change closes it. */
 export function useRoomPanelShown({ group, state, simple }: {
   group: Pick<Group, "id"> | undefined;
-  state: Pick<AppState, "selectedId" | "activeView" | "settingsOpen">;
+  state: Pick<AppState, "selectedId" | "activeView" | "settingsOpen"> &
+    Partial<Pick<AppState, "computerOpen" | "inspectorOpen" | "activityOpen" | "forkPanel">>;
   simple: boolean;
 }): boolean {
   const open = useRoomPanel();
   useEffect(() => closeRoomPanel(), [state.selectedId, state.activeView, simple]);
   useEffect(() => {
-    if (state.settingsOpen) closeRoomPanel();
-  }, [state.settingsOpen]);
+    if (state.settingsOpen || state.computerOpen || state.inspectorOpen || state.activityOpen || Boolean(state.forkPanel)) {
+      closeRoomPanel();
+    }
+  }, [state.settingsOpen, state.computerOpen, state.inspectorOpen, state.activityOpen, state.forkPanel]);
   return simple && state.activeView === "chat" && group !== undefined && open === group.id;
 }
 

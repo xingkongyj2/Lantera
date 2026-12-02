@@ -6,13 +6,13 @@ import { t } from "@/lib/i18n";
 import { nextRename } from "@/lib/rename";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { currentTaskBot, openBotThread, type AppState, type Bot, type Group } from "@/state/store";
-import { useStoreDispatch } from "@/state/store-select";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { lastLine } from "./sidebar-preview";
 import { SidebarChatItemActions } from "./SidebarChatItemActions";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
 import { isWorking, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 import { filterTasks } from "./TaskPicker";
-import { botChatGroups, shortChatTime, useBotChatPreviews, type BotChatTask } from "./sidebar-bot-chats";
+import { botChatGroups, groupChatGroups, shortChatTime, useBotChatPreviews, type BotChatTask } from "./sidebar-bot-chats";
 
 const STUDIO_PANE_CARD =
   "mb-2 me-2 flex h-[calc(100%-8px)] w-[252px] shrink-0 flex-col overflow-hidden rounded-[16px] bg-app shadow-[0_1px_3px_rgb(60_50_40_/_0.035),0_6px_20px_-4px_rgb(60_50_40_/_0.055)]";
@@ -250,16 +250,6 @@ function BotStudioPane({
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
         <div role="list" aria-label={t("task.namedList", { name: bot.name })} className="flex flex-col gap-1">
-          {drafting && !needle && (
-            <div
-              data-studio-chat-draft=""
-              data-active=""
-              className="flex w-full flex-col gap-1 rounded-[13px] bg-composer px-3 py-2.5 text-left shadow-(--shadow-float)"
-            >
-              <span className="truncate text-[13px] font-semibold leading-[18px] text-ink">{t("task.newShort")}</span>
-              <span className="truncate text-[11.5px] leading-4 text-ink-tertiary">{t("chat.emptyPrompt")}</span>
-            </div>
-          )}
           {shown.map(renderCard)}
           {needle && shown.length === 0 && (
             <p className="px-2 py-4 text-center text-[12px] text-ink-tertiary">
@@ -287,10 +277,9 @@ function BotStudioPane({
 
 function GroupStudioPane({ group }: { group: Group }) {
   const dispatch = useStoreDispatch();
+  const bots = useStoreSelector((s) => s.bots);
   const now = useRelativeNow();
-  const tasks = group.tasks?.length
-    ? group.tasks
-    : [{ threadId: group.threadId, title: group.name, createdAt: 0 }];
+  const tasks = useMemo(() => groupChatGroups(group, bots).open, [group, bots]);
   const subtitle = `${t("sidebar.workspace.membersCount", { count: group.memberIds.length })} · ${t("sidebar.chatCount", { count: tasks.length })}`;
 
   return (

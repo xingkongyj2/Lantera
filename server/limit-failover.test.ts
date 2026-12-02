@@ -5,34 +5,35 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { failoverLine, LimitFailovers, limitBackupAllowed, type LimitFailover } from "./limit-failover.ts";
 
-const claude = { instanceId: "claude", driverKind: "claudeAgent" };
+const kimi = { instanceId: "kimi", driverKind: "kimiAgent" };
+const codex = { instanceId: "codex", driverKind: "codex" };
 const NOW = Date.parse("2026-10-19T10:00:00Z");
 const HOUR = 3_600_000;
 
 describe("limitBackupAllowed", () => {
   it("never rotates to another sign-in of the same subscription engine", () => {
-    expect(limitBackupAllowed(claude, claude)).toBe(false);
-    expect(limitBackupAllowed(claude, { instanceId: "claude-work", driverKind: "claudeAgent" }, {})).toBe(false);
-    expect(limitBackupAllowed({ instanceId: "codex", driverKind: "codex" }, { instanceId: "codex-2", driverKind: "codex" })).toBe(false);
+    expect(limitBackupAllowed(kimi, kimi)).toBe(false);
+    expect(limitBackupAllowed(kimi, { instanceId: "kimi-work", driverKind: "kimiAgent" }, {})).toBe(false);
+    expect(limitBackupAllowed(codex, { instanceId: "codex-2", driverKind: "codex" })).toBe(false);
   });
 
   it("allows another engine, or the same engine on a pay-per-use key", () => {
-    expect(limitBackupAllowed(claude, { instanceId: "codex", driverKind: "codex" })).toBe(true);
-    expect(limitBackupAllowed(claude, { instanceId: "claude-api", driverKind: "claudeAgent" }, { environment: { ANTHROPIC_API_KEY: "sk-test" } })).toBe(true);
-    expect(limitBackupAllowed(claude, { instanceId: "claude-api", driverKind: "claudeAgent" }, { access: "api" })).toBe(true);
-    expect(limitBackupAllowed(claude, { instanceId: "claude-api", driverKind: "claudeAgent" }, { environment: { ANTHROPIC_API_KEY: " " } })).toBe(false);
+    expect(limitBackupAllowed(kimi, codex)).toBe(true);
+    expect(limitBackupAllowed(codex, { instanceId: "codex-api", driverKind: "codex" }, { environment: { CODEX_API_KEY: "sk-test" } })).toBe(true);
+    expect(limitBackupAllowed(kimi, { instanceId: "kimi-api", driverKind: "kimiAgent" }, { access: "api" })).toBe(true);
+    expect(limitBackupAllowed(codex, { instanceId: "codex-api", driverKind: "codex" }, { environment: { CODEX_API_KEY: " " } })).toBe(false);
   });
 });
 
 it("says in one plain line who took over and when the limit resets", () => {
-  expect(failoverLine("Claude", "Codex", undefined)).toBe("Claude hit its limit, so Codex took over.");
-  expect(failoverLine("Claude", "Codex", NOW + HOUR)).toMatch(/^Claude hit its limit \(resets .+\), so Codex took over\.$/);
+  expect(failoverLine("Kimi", "Codex", undefined)).toBe("Kimi hit its limit, so Codex took over.");
+  expect(failoverLine("Kimi", "Codex", NOW + HOUR)).toMatch(/^Kimi hit its limit \(resets .+\), so Codex took over\.$/);
 });
 
 describe("LimitFailovers", () => {
   const dirs: string[] = [];
   afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
-  const from = { instanceId: "claude", model: "claude-sonnet-5" };
+  const from = { instanceId: "kimi", model: "kimi-k2" };
   const to = { instanceId: "codex", model: "gpt-fake-default" };
   function fixture(options: { blocked?: number | null; current?: typeof from | null; allowed?: boolean; signedOut?: () => boolean } = {}) {
     const dir = mkdtempSync(join(tmpdir(), "omb-limit-failovers-"));
@@ -45,7 +46,7 @@ describe("LimitFailovers", () => {
       file: join(dir, "limit-failovers.json"), now: () => now,
       blockedUntil: () => state.blocked, threadModel: () => state.current, signedOut: options.signedOut,
       switchBack: (failover: LimitFailover) => { if (options.allowed === false) return false; switched.push(failover); state.current = failover.from; return true; },
-      note: (_threadId: string, line: string) => notes.push(line), engineName: (engine: string) => engine === "claude" ? "Claude" : engine,
+      note: (_threadId: string, line: string) => notes.push(line), engineName: (engine: string) => engine === "kimi" ? "Kimi" : engine,
     };
     const failovers = new LimitFailovers(deps);
     return { failovers, deps, notes, switched, state, at: (next: number) => { now = next; } };
@@ -58,7 +59,7 @@ describe("LimitFailovers", () => {
     f.at(NOW + HOUR + 1);
     expect(f.failovers.restore("scout", "t")).toBe(true);
     expect(f.switched).toEqual([expect.objectContaining({ from, to })]);
-    expect(f.notes).toEqual(["Claude's limit has reset, so this conversation is back on Claude."]);
+    expect(f.notes).toEqual(["Kimi's limit has reset, so this conversation is back on Kimi."]);
     expect(f.failovers.restore("scout", "t")).toBe(false);
     expect(f.notes).toHaveLength(1);
   });
@@ -102,12 +103,12 @@ describe("LimitFailovers", () => {
     expect(f.failovers.restore("scout", "t")).toBe(false);
     out = false;
     expect(f.failovers.restore("scout", "t")).toBe(true);
-    expect(f.notes).toEqual(["Claude is signed in again, so this conversation is back on Claude."]);
+    expect(f.notes).toEqual(["Kimi is signed in again, so this conversation is back on Kimi."]);
     expect(new LimitFailovers(f.deps).list()).toEqual([]);
   });
 
   it("forgets a thread someone moved to another model, and remembers across a restart", () => {
-    const moved = fixture({ current: { instanceId: "opencode", model: "x" } });
+    const moved = fixture({ current: { instanceId: "qwen", model: "x" } });
     moved.failovers.record({ botId: "scout", threadId: "t", from, to, resetsAt: NOW, at: NOW });
     moved.at(NOW + HOUR);
     expect(moved.failovers.restore("scout", "t")).toBe(false);
@@ -118,9 +119,9 @@ describe("LimitFailovers", () => {
   });
 
   it("a second failover still goes back to the engine the conversation started on", () => {
-    const f = fixture({ current: { instanceId: "grok", model: "grok-5" } });
+    const f = fixture({ current: { instanceId: "deepseek", model: "deepseek-v4-pro" } });
     f.failovers.record({ botId: "scout", threadId: "t", from, to, resetsAt: NOW + HOUR, at: NOW });
-    f.failovers.record({ botId: "scout", threadId: "t", from: to, to: { instanceId: "grok", model: "grok-5" }, resetsAt: NOW + 2 * HOUR, at: NOW });
-    expect(f.failovers.list()).toEqual([expect.objectContaining({ from, to: { instanceId: "grok", model: "grok-5" } })]);
+    f.failovers.record({ botId: "scout", threadId: "t", from: to, to: { instanceId: "deepseek", model: "deepseek-v4-pro" }, resetsAt: NOW + 2 * HOUR, at: NOW });
+    expect(f.failovers.list()).toEqual([expect.objectContaining({ from, to: { instanceId: "deepseek", model: "deepseek-v4-pro" } })]);
   });
 });

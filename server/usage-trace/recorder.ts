@@ -84,10 +84,9 @@ const STALE_MS = 30 * 60_000;
 /** An expected start that never came (a refused dispatch, a held room member) must not adopt a later turn. */
 const EXPECT_TTL_MS = 60_000;
 
-/** Claude reports each model call; Codex a thread's running total; the OpenAI-style chat engines a turn's running total. */
-const PER_CALL = new Set(["claude"]);
+const PER_CALL = new Set<string>();
 const THREAD_TOTALS = new Set(["codex"]);
-const TURN_TOTALS = new Set(["grok", "groq", "greenference", "modelgo", "cerebras", "mistral", "minimax", "meta", "openai-compat"]);
+const TURN_TOTALS = new Set(["openai-compat"]);
 const MAX_LINKS = 5_000;
 const ENDED_GRACE_MS = 120_000;
 const RECEIPT_SLACK_MS = 3_000;

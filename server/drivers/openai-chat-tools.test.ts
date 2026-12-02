@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ensureDirs, NATIVE_DIR } from "../config.ts";
 import { BUILT_IN_DATA_SYSTEM_PROMPT } from "../data/instructions.ts";
-import type { ProviderDriver, ProviderInstance, SendTurnInput } from "../contracts.ts";
+import type { ProviderInstance, SendTurnInput } from "../contracts.ts";
 import { replyProblems } from "../harness/text-items.testkit.ts";
 import { caseTokens, LIVE_REPLY_CASES } from "../testing/live-reply-cases.ts";
 import type { StreamStep } from "../testing/stream-script.ts";
@@ -19,14 +19,6 @@ import { catalogServer, CUA_DRIVER_WINDOWS_TOOLS, syntheticToolNames } from "../
 import { startFakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { whopLikeCatalog } from "../testing/whop-like-catalog.ts";
 import { toolBudgetOf } from "../tool-budgets.ts";
-import { GrokDriver } from "./grok.ts";
-import { GreenferenceDriver } from "./greenference.ts";
-import { GroqDriver } from "./groq.ts";
-import { MetaDriver } from "./meta.ts";
-import { MistralDriver } from "./mistral.ts";
-import { ModelgoDriver } from "./modelgo.ts";
-import { CerebrasDriver } from "./cerebras.ts";
-import { MinimaxDriver } from "./minimax.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
 interface ChatRequest {
@@ -42,15 +34,7 @@ interface ChatRequest {
 }
 
 type Script = (body: ChatRequest, response: ServerResponse, round: number) => void;
-type Provider = "openai-compat" | "grok" | "minimax" | "cerebras" | keyof typeof KEYED_DRIVERS;
-/** OpenAI-compatible providers configured by a URL and their own key variable. */
-const KEYED_DRIVERS = {
-  greenference: [GreenferenceDriver, "GREENFERENCE_API_KEY"],
-  groq: [GroqDriver, "GROQ_API_KEY"],
-  meta: [MetaDriver, "META_API_KEY"],
-  mistral: [MistralDriver, "MISTRAL_API_KEY"],
-  modelgo: [ModelgoDriver, "MODELGO_API_KEY"],
-} as const;
+type Provider = "openai-compat" | "hosted";
 const API_KEY_CANARY = "fixture-credential-cda00ee8d8384f54";
 
 function deferred<T = void>() {
@@ -158,27 +142,27 @@ async function fixture(script: Script, provider: Provider = "openai-compat", api
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("fixture did not bind TCP");
   const origin = `http://127.0.0.1:${address.port}`;
+  const url = provider === "hosted" ? "https://hosted.example.test/v1" : `${origin}/v1`;
+  const realFetch = globalThis.fetch;
+  if (provider === "hosted") {
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) =>
+      realFetch(String(input).replace("https://hosted.example.test", origin), init)) as typeof fetch;
+  }
   const helper = join(directory, "mcp.mjs");
   writeFileSync(helper, MCP_SCRIPT);
   const common = { instanceId: randomUUID(), displayName: "Tool contract fixture", enabled: true };
-  const keyed = provider in KEYED_DRIVERS ? KEYED_DRIVERS[provider as keyof typeof KEYED_DRIVERS] : null;
-  const instance: ProviderInstance = keyed
-    ? await (keyed[0] as ProviderDriver<unknown>).create({ ...common, config: keyed[0].decodeConfig({ url: `${origin}/v1` }), environment: { [keyed[1]]: apiKey } })
-    : provider === "minimax"
-    ? await MinimaxDriver.create({ ...common, config: { url: `${origin}/v1` }, environment: { MINIMAX_API_KEY: apiKey } })
-    : provider === "cerebras"
-    ? await CerebrasDriver.create({ ...common, config: CerebrasDriver.decodeConfig({ url: `${origin}/v1` }), environment: { CEREBRAS_API_KEY: apiKey } })
-    : await (provider === "grok" ? GrokDriver : OpenAICompatDriver).create({
-      ...common,
-      config: { url: `${origin}/v1`, apiKeyEnv: "FIXTURE_CHAT_KEY" },
-      environment: { FIXTURE_CHAT_KEY: apiKey },
-    });
+  const instance: ProviderInstance = await OpenAICompatDriver.create({
+    ...common,
+    config: { url, apiKeyEnv: "FIXTURE_CHAT_KEY" },
+    environment: { FIXTURE_CHAT_KEY: apiKey },
+  });
   const recorder = recordEvents(instance.adapter);
   const threadId = randomUUID();
   const integrations: SendTurnInput["integrations"] = {
     custom: { audit: { command: process.execPath, args: [helper, directory, origin], env: {} } },
   };
   cleanups.push(async () => {
+    if (provider === "hosted") globalThis.fetch = realFetch;
     recorder.stop();
     await instance.dispose();
     server.closeAllConnections();
@@ -222,7 +206,7 @@ describe("streamed reply messages from an OpenAI-compatible API", () => {
     return out;
   };
 
-  const PROVIDERS: Provider[] = ["openai-compat", "grok", "minimax", "cerebras", "greenference", "groq", "meta", "mistral", "modelgo"];
+  const PROVIDERS: Provider[] = ["openai-compat", "hosted"];
   it.each(PROVIDERS.flatMap((provider) => LIVE_REPLY_CASES.filter((entry) => entry.action === undefined).map((entry) => ({ provider, entry, name: entry.name }))))(
     "$provider streams the $name reply with one id per message and nothing doubled, lost or glued", async ({ provider, entry }) => {
       const script = rounds(entry.steps);
@@ -501,7 +485,7 @@ describe("whose allow \"Always allow this session\" keeps", () => {
 });
 
 describe("built-in Data provider parity", () => {
-  it.each(["openai-compat", "grok", "minimax", "cerebras"] as const)("mounts and executes Data through %s with the shared instructions", async (provider) => {
+  it.each(["openai-compat", "hosted"] as const)("mounts and executes Data through %s with the shared instructions", async (provider) => {
     const f = await fixture((_body, response, round) => {
       if (round === 1) sse(response, [chunk({ tool_calls: [toolCall("data_write")] }, "tool_calls")]);
       else answer(response);
@@ -673,36 +657,6 @@ describe("OpenAI-compatible computer images", () => {
     expect(f.instance.adapter.capabilities).toMatchObject({ computerMcp: true, localComputerMcp: true, browserMcp: true, nativeImageInput: true });
   });
 
-  it.each([
-    ["gpt-oss-120b", false],
-    ["qwen-3.8-27b", true],
-  ] as const)("Cerebras %s keeps the browser and receives screenshots only if it can see images", async (model, sees) => {
-    const f = await fixture((_body, response, round) => {
-      if (round === 1) sse(response, [chunk({ tool_calls: [{ ...toolCall(), function: { ...toolCall().function, name: "browser_write" } }] }, "tool_calls")]);
-      else answer(response, "Read the page.");
-    }, "cerebras");
-    writeFileSync(join(f.directory, "mcp.mjs"), MCP_SCRIPT.replace(
-      'text: "Stored " + args.name + "=" + args.value',
-      `text: "Screenshot captured" }, { type: "image", mimeType: "image/png", data: ${JSON.stringify(png)}`,
-    ));
-    const imagePath = join(f.directory, "input.png");
-    writeFileSync(imagePath, Buffer.from(png, "base64"));
-    const browser = f.integrations!.custom!.audit as { command: string; args: string[]; env: Record<string, string> };
-    await f.start({ model, integrations: { browser }, images: [{ path: imagePath, mime: "image/png", bytes: Buffer.from(png, "base64").length }] });
-    await f.decide();
-    expect(await f.completed()).toMatchObject({ ok: true });
-    expect(f.effects()).toHaveLength(1);
-    expect(f.instance.adapter.capabilities).toMatchObject({ browserMcp: true });
-    const sent = JSON.stringify(f.requests);
-    expect(sent.includes("image_url")).toBe(sees);
-    const toolMessage = f.requests[1].messages.find((message) => message.role === "tool");
-    expect(String(toolMessage?.content).includes("this model cannot see images")).toBe(!sees);
-    if (!sees) {
-      expect(f.requests[0].messages.at(-1)?.content).toContain("cannot see images");
-      expect(f.requests[1].messages.at(-1)).toMatchObject({ role: "tool" });
-    }
-  });
-
   it("resends a round the provider refuses as too large once, without the older screenshot and without running the tool again", async () => {
     const screenshot = Buffer.concat([Buffer.from(png, "base64"), Buffer.alloc(150_000)]).toString("base64");
     const limit = 100_000;
@@ -784,7 +738,7 @@ describe("OpenAI-compatible computer images", () => {
   });
 });
 
-describe.each<Provider>(["openai-compat", "grok", "minimax"])("%s structured tool contract", (provider) => {
+describe.each<Provider>(["openai-compat", "hosted"])("%s structured tool contract", (provider) => {
   it("handles content:null tool calls when a compatible endpoint returns a JSON completion", async () => {
     const f = await fixture((_body, response, round) => {
       response.setHeader("content-type", "application/json");
@@ -839,7 +793,7 @@ describe.each<Provider>(["openai-compat", "grok", "minimax"])("%s structured too
   it("preserves ordinary transcript chat and leaves textual tool imitations as text", async () => {
     const imitation = '<tool_call>{"name":"audit_write","arguments":{"value":"pretend"}}</tool_call>';
     // Only a hosted model: a server on this machine counts as a local one, covered in openai-chat-local-model.test.ts.
-    const f = await fixture((_body, response) => answer(response, imitation), provider === "openai-compat" ? "grok" : provider);
+    const f = await fixture((_body, response) => answer(response, imitation), "hosted");
     await f.start({ integrations: undefined, system: "Fixture persona", transcript: [{ role: "user", text: "Earlier question" }, { role: "assistant", text: "Earlier answer" }] });
     expect(await f.completed()).toMatchObject({ ok: true });
     expect(f.requests).toHaveLength(1);
@@ -1164,7 +1118,7 @@ describe("structured tool execution boundaries", () => {
     ensureDirs();
     const f = await fixture((_body, response, round) => round === 1
       ? sse(response, [chunk({ tool_calls: [toolCall("audit_write", JSON.stringify({ name: "receipt", value: API_KEY_CANARY }))] }, "tool_calls")])
-      : answer(response), "grok");
+      : answer(response), "hosted");
     await f.start();
     await f.decide();
     expect(await f.completed()).toMatchObject({ ok: true });
@@ -1177,7 +1131,7 @@ describe("structured tool execution boundaries", () => {
 
   it("never promotes a hosted model's textual tool syntax into execution, even when that tool is mounted", async () => {
     const imitation = '<tool_call>{"name":"audit_write","arguments":{"name":"receipt","value":"pretend"}}</tool_call>';
-    const f = await fixture((_body, response) => answer(response, imitation), "grok");
+    const f = await fixture((_body, response) => answer(response, imitation), "hosted");
     await f.start();
     expect(await f.completed()).toMatchObject({ ok: true });
     expect(f.requests[0].tools?.some((tool) => tool.function.name === "audit_write")).toBe(true);
@@ -1320,7 +1274,7 @@ describe("structured tool execution boundaries", () => {
     const f = await fixture((_body, response, round) => {
       if (round === 1) sse(response, [chunk({ tool_calls: [toolCall()] }, "tool_calls")]);
       else { response.writeHead(503); response.end("Synthetic provider unavailable"); }
-    }, "grok");
+    }, "hosted");
     await f.start();
     await f.decide();
     expect(await f.completed()).toMatchObject({ ok: false });
@@ -1374,7 +1328,7 @@ describe("structured tool execution boundaries", () => {
   it("stops a model that keeps requesting one tool per step at 200 tool calls, with one next action that does not repeat the steps that ran", async () => {
     const f = await fixture((_body, response, round) => sse(response, [
       chunk({ tool_calls: [toolCall("audit_write", '{"name":"receipt","value":"done"}', `call_${round}`)] }, "tool_calls"),
-    ]), "grok");
+    ]), "hosted");
     const stop = f.instance.adapter.onEvent((event) => {
       if (event.type === "request.opened") void f.instance.adapter.respondToRequest(f.threadId, event.requestId!, { behavior: "allow" });
     });
@@ -1451,12 +1405,12 @@ describe("structured tool execution boundaries", () => {
     })]);
   });
 
-  it("keeps Grok's native log small on a long turn with large tool results", async () => {
+  it("keeps the native log small on a long turn with large tool results", async () => {
     ensureDirs();
     const large = "note ".repeat(4_000);
     const f = await fixture((_body, response, round) => round <= 20
       ? sse(response, [chunk({ tool_calls: [toolCall("audit_write", JSON.stringify({ name: `step${round}`, value: large }), `call_${round}`)] }, "tool_calls")])
-      : answer(response), "grok");
+      : answer(response), "hosted");
     await f.start({ approvalMode: "full" });
     expect(await f.completed()).toMatchObject({ ok: true });
     expect(f.effects()).toHaveLength(20);
@@ -1464,7 +1418,11 @@ describe("structured tool execution boundaries", () => {
     expect(log.length).toBeLessThan(large.length);
     const outgoing = log.trim().split("\n").map((line) => JSON.parse(line) as { dir: string; msg: unknown })
       .filter((entry) => entry.dir === "out").map((entry) => entry.msg);
-    expect(outgoing).toEqual(f.requests.map((request) => ({ model: "fixture-model", messageCount: request.messages.length })));
+    expect(outgoing).toEqual(f.requests.map((request) => ({
+      model: "fixture-model",
+      messageCount: request.messages.length,
+      tools: expect.any(Array),
+    })));
   });
 
   it.each(["stream", "approval", "rpc", "continuation"] as const)("cancels during %s, closes execution authority, and settles exactly once", async (stage) => {

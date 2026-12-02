@@ -3,14 +3,11 @@ import { z } from "zod";
 import { credentialIsConfigured, CREDENTIAL_TARGETS, PROVIDER_CREDENTIAL_TARGETS, type CredentialConfig, type CredentialTargetId } from "../../shared/credential-request.ts";
 import { WINDOW_PREFS, type WindowPrefId } from "../../shared/app-settings.ts";
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "../bot-thread-limits.ts";
-import { isClaudeBedrock } from "../claude-bedrock.ts";
-import { isClaudeEndpoint } from "../claude-endpoints.ts";
-import { isCodexEndpoint } from "../codex-endpoints.ts";
-import { MAX_MCP_CALL_TIMEOUT_MINUTES, MAX_ROOM_TURN_TIMEOUT_MINUTES, mcpCallTimeoutMinutes, MIN_MCP_CALL_TIMEOUT_MINUTES, MIN_ROOM_TURN_TIMEOUT_MINUTES, persistableInstanceConfigs, roomTurnTimeoutMinutes, type AppConfig } from "../config.ts";
+import { persistableInstanceConfigs, roomTurnTimeoutMinutes, MAX_MCP_CALL_TIMEOUT_MINUTES, MAX_ROOM_TURN_TIMEOUT_MINUTES, mcpCallTimeoutMinutes, MIN_MCP_CALL_TIMEOUT_MINUTES, MIN_ROOM_TURN_TIMEOUT_MINUTES, type AppConfig } from "../config.ts";
 import type { InstanceConfig } from "../contracts.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
-import { endpointDisplayUrl, isAddedEndpoint, localServerAlreadyAdded } from "../openai-compat-endpoints.ts";
+import { endpointDisplayUrl, isAddedEndpoint } from "../openai-compat-endpoints.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { callRoute, type RouteReply } from "../routes/call-route.ts";
 import type { RouteHandler } from "../routes/table.ts";
@@ -90,7 +87,7 @@ export interface RegistryDeps {
   /** The engines Settings → AI lists; never a key. */
   engines(): Array<{ instanceId: string; name: string; working: boolean }>;
   /** POST /api/instances/<path> and DELETE /api/instances/<id>, as Settings does; a refusal comes back as its text. */
-  addEngine(path: "openai-compat" | "claude-bedrock", body: Record<string, unknown>): Promise<string | null>;
+  addEngine(path: "openai-compat", body: Record<string, unknown>): Promise<string | null>;
   removeEngine(instanceId: string): Promise<string | null>;
 }
 
@@ -120,29 +117,24 @@ export const withoutKeys = <T extends z.ZodType>(schema: T, except: readonly str
   .pipe(schema as unknown as z.ZodType<z.output<T>, Record<string, unknown>>);
 
 const PROVIDER_KEY_SECTION = {
-  openaiApiKey: "openai", anthropicApiKey: "anthropic", openrouterApiKey: "openrouter", mistralApiKey: "mistral", cerebrasApiKey: "cerebras",
-  groqApiKey: "groq", greenferenceApiKey: "greenference", modelgoApiKey: "modelgo", metaApiKey: "meta", deepseekApiKey: "deepseek",
+  deepseekApiKey: "deepseek",
+  qwenApiKey: "qwenApi",
 } as const satisfies Record<(typeof PROVIDER_CREDENTIAL_TARGETS)[number], keyof CredentialConfig>;
 type ProviderKeyId = keyof typeof PROVIDER_KEY_SECTION;
-/** A local server takes no key; Settings sends the same stand-in for one. */
-const LOCAL_SERVER = { ollama: { name: "Ollama", key: "ollama" }, lmstudio: { name: "LM Studio", key: "lm-studio" } } as const;
 
 const engineName = z.string().trim().min(1).max(80);
 const engineUrl = z.string().trim().min(1).max(512);
 /** Security: a key never passes through the bot. An engine that needs one names a key the person saved through the
  * secure card (`keyFrom`), and the server reads it at the moment the owner taps Change. */
 const engineChange = withoutKeys(z.discriminatedUnion("kind", [
-    z.object({ kind: z.enum(["ollama", "lmstudio"]), name: engineName.optional(), url: engineUrl }).strict(),
     z.object({ kind: z.literal("openai-compat"), name: engineName, url: engineUrl, keyFrom: z.enum(PROVIDER_CREDENTIAL_TARGETS), models: z.array(z.string().trim().min(1).max(200)).max(64).optional() }).strict(),
-    z.object({ kind: z.literal("bedrock"), name: engineName, awsProfile: z.string().trim().min(1).max(128), awsRegion: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(160) }).strict(),
     z.object({ kind: z.literal("remove"), instanceId: z.string().regex(/^[\w.-]{1,120}$/) }).strict(),
   ]), ["keyFrom"]);
 type EngineChange = z.infer<typeof engineChange>;
 /** What Undo of an added engine writes: remove any engine a bot may remove that is not in this list. */
 type EngineKeep = { kind: "keep"; instanceIds: string[] };
 /** The engines a bot may remove: added without a sign-in. Accounts and the built-in engines stay with the owner. */
-const removableKind = (instanceId: string, entry: InstanceConfig | undefined) => isAddedEndpoint(instanceId, entry) ? "OpenAI-compatible server"
-  : isClaudeBedrock(entry) ? "Claude on Amazon Bedrock" : isClaudeEndpoint(entry) ? "Claude endpoint" : isCodexEndpoint(entry) ? "Codex endpoint" : null;
+const removableKind = (instanceId: string, entry: InstanceConfig | undefined) => isAddedEndpoint(instanceId, entry) ? "OpenAI-compatible server" : null;
 
 export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
   const cfg = deps.cfg;
@@ -247,13 +239,21 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
     value: url, allowed: "an http(s) address, or empty to clear", current: () => current() ?? "", write: config(patch),
   });
   const providers: SettingEntry[] = [
-    provider("providers.anthropic.url", "Anthropic address", ["anthropic", "claude"], () => cfg().anthropic?.url, (text) => ({ anthropic: { ...cfg().anthropic, url: text } })),
-    provider("providers.xai.url", "xAI address", ["xai", "grok"], () => cfg().xai?.url, (text) => ({ xai: { ...cfg().xai, url: text } })),
-    provider("providers.groq.url", "Groq address", ["groq"], () => cfg().groq?.url, (text) => ({ groq: { ...cfg().groq, url: text } })),
-    provider("providers.meta.url", "Meta address", ["meta", "llama"], () => cfg().meta?.url, (text) => ({ meta: { ...cfg().meta, url: text } })),
-    provider("providers.openaiCompat.url", "OpenAI-compatible address", ["openai compatible", "custom provider", "ollama", "lm studio", "openrouter"], () => cfg().openaiCompat?.url, (text) => ({ openaiCompat: { ...cfg().openaiCompat, url: text } })),
+    provider("providers.deepseek.url", "DeepSeek address", ["deepseek"], () => cfg().deepseek?.url, (text) => ({ deepseek: { ...cfg().deepseek, url: text } })),
     writable({
-      id: "providers.openaiCompat.model", label: "OpenAI-compatible model", help: "The model name sent to the OpenAI-compatible provider.", where: "keys",
+      id: "providers.deepseek.model", label: "DeepSeek model", help: "The model name sent to DeepSeek.", where: "providers",
+      synonyms: ["deepseek", "model name"], value: z.string().trim().max(200), allowed: "a model name, or empty to clear",
+      current: () => cfg().deepseek?.model ?? "", write: config((model: string) => ({ deepseek: { ...cfg().deepseek, model } })),
+    }),
+    provider("providers.qwenApi.url", "Qwen API address", ["qwen", "dashscope"], () => cfg().qwenApi?.url, (text) => ({ qwenApi: { ...cfg().qwenApi, url: text } })),
+    writable({
+      id: "providers.qwenApi.model", label: "Qwen API model", help: "The model name sent to Qwen API.", where: "providers",
+      synonyms: ["qwen", "dashscope", "model name"], value: z.string().trim().max(200), allowed: "a model name, or empty to clear",
+      current: () => cfg().qwenApi?.model ?? "", write: config((model: string) => ({ qwenApi: { ...cfg().qwenApi, model } })),
+    }),
+    provider("providers.openaiCompat.url", "Custom API address", ["openai compatible", "custom provider"], () => cfg().openaiCompat?.url, (text) => ({ openaiCompat: { ...cfg().openaiCompat, url: text } })),
+    writable({
+      id: "providers.openaiCompat.model", label: "Custom API model", help: "The model name sent to the custom OpenAI-compatible provider.", where: "providers",
       synonyms: ["openai compatible", "custom provider", "model name"], value: z.string().trim().max(200), allowed: "a model name, or empty to clear",
       current: () => cfg().openaiCompat?.model ?? "", write: config((model: string) => ({ openaiCompat: { ...cfg().openaiCompat, model } })),
     }),
@@ -278,23 +278,14 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
   }).join("; ");
   const engines = writable({
     id: "engines", label: "AI engines", help: "The AI engines bots run on. get lists each one's id; set adds one, with Undo. Removing one deletes its setup and key, so only the person does that, in Settings.", where: "providers",
-    synonyms: ["engine", "engines", "ai engine", "add engine", "remove engine", "provider", "providers", "ollama", "lm studio", "lmstudio", "bedrock", "endpoint", "local model"],
+    synonyms: ["engine", "engines", "ai engine", "add engine", "remove engine", "provider", "providers", "endpoint"],
     value: engineChange,
-    allowed: '{"kind":"ollama" or "lmstudio","url"} for a local server; {"kind":"openai-compat","name","url","keyFrom":"<a keys.* id, e.g. openrouterApiKey>","models"?:[...]}; '
-      + '{"kind":"bedrock","name","awsProfile","awsRegion","model"}. Sign-in accounts (Claude, ChatGPT, Antigravity) are signed in by the user: show_card ai-sign-in puts that sign-in in the chat',
+    allowed: '{"kind":"openai-compat","name","url","keyFrom":"<a keys.* id>","models"?:[...]}. Sign-in accounts are signed in by the user: show_card ai-sign-in puts that sign-in in the chat',
     current: (): EngineKeep => ({ kind: "keep", instanceIds: deps.engines().map((engine) => engine.instanceId) }), read: listEngines,
     describe: (change: EngineChange) => {
       if (change.kind === "remove") return { refusal: personOnly("Removing an AI engine", "providers") };
-      if (change.kind === "ollama" || change.kind === "lmstudio") {
-        const duplicate = localServerAlreadyAdded(instances(), change.url);
-        if (duplicate) return { refusal: duplicate };
-      }
-      if (change.kind === "openai-compat") {
-        if (!savedKey(change.keyFrom)) return { refusal: keyMissing(change.keyFrom) };
-        return { change: `Add the engine "${change.name}" (OpenAI-compatible) at ${change.url}, sending it your saved ${CREDENTIAL_TARGETS[change.keyFrom].label}` };
-      }
-      if (change.kind === "bedrock") return { change: `Add the engine "${change.name}" (Claude on Amazon Bedrock), AWS profile ${change.awsProfile} in ${change.awsRegion}, model ${change.model}` };
-      return { change: `Add the engine "${change.name ?? LOCAL_SERVER[change.kind].name}" (${LOCAL_SERVER[change.kind].name} on ${change.url})` };
+      if (!savedKey(change.keyFrom)) return { refusal: keyMissing(change.keyFrom) };
+      return { change: `Add the engine "${change.name}" (OpenAI-compatible) at ${change.url}, sending it your saved ${CREDENTIAL_TARGETS[change.keyFrom].label}` };
     },
     write: async (change: EngineChange | EngineKeep) => {
       if (change.kind === "keep") {
@@ -306,13 +297,8 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
         return null;
       }
       if (change.kind === "remove") return personOnly("Removing an AI engine", "providers");
-      if (change.kind === "bedrock") return deps.addEngine("claude-bedrock", { displayName: change.name, awsProfile: change.awsProfile, awsRegion: change.awsRegion, model: change.model });
-      if (change.kind === "openai-compat") {
-        const key = savedKey(change.keyFrom);
-        return key ? deps.addEngine("openai-compat", { displayName: change.name, url: change.url, key, ...(change.models ? { models: change.models } : {}) }) : keyMissing(change.keyFrom);
-      }
-      const local = LOCAL_SERVER[change.kind];
-      return deps.addEngine("openai-compat", { displayName: change.name ?? local.name, url: change.url, key: local.key, catalog: change.kind });
+      const key = savedKey(change.keyFrom);
+      return key ? deps.addEngine("openai-compat", { displayName: change.name, url: change.url, key, ...(change.models ? { models: change.models } : {}) }) : keyMissing(change.keyFrom);
     },
   });
 

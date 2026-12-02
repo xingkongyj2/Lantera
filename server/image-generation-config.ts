@@ -16,6 +16,8 @@ export const imageGenConfigSchema = z.object({
   complexity: z.enum(IMAGE_COMPLEXITIES).optional(),
   provider: z.enum(["openai", "xai", "custom"]).optional(),
   key: z.string().optional(),
+  xaiKey: z.string().optional(),
+  openrouterKey: z.string().optional(),
   geminiKey: z.string().optional(),
   customApiKey: z.string().optional(),
   customUrl: z.string().trim().max(2048).transform((value, ctx) => {
@@ -36,15 +38,20 @@ export const imageGenPatchSchema = imageGenConfigSchema.extend({ primary: savedI
     return !provider || patch.primary ? next : { ...next, primary: { provider } };
   });
 
-export type ImageGenCredentialPatch = Pick<ImageGenerationConfig, "key" | "customApiKey" | "geminiKey">;
+export type ImageGenCredentialPatch = Pick<ImageGenerationConfig, "key" | "customApiKey" | "geminiKey"> & { xaiKey?: string; openrouterKey?: string };
 
-const keyed = z.object({ key: z.string().optional() }).catch({});
-const imageKeysOnly = z.object({ key: z.string().optional(), geminiKey: z.string().optional(), customApiKey: z.string().optional() }).catch({});
+const imageKeysOnly = z.object({
+  key: z.string().optional(),
+  xaiKey: z.string().optional(),
+  openrouterKey: z.string().optional(),
+  geminiKey: z.string().optional(),
+  customApiKey: z.string().optional(),
+}).catch({});
 
 /** Every key `imageProviderKey` reads (importing it here would loop back through config.ts). */
 function storedImageKeys(disk: Record<string, unknown>): string[] {
   const image = imageKeysOnly.parse(disk.imageGen ?? {});
-  return [image.key, image.geminiKey, image.customApiKey, keyed.parse(disk.xai ?? {}).key, keyed.parse(disk.openrouter ?? {}).key]
+  return [image.key, image.xaiKey, image.openrouterKey, image.geminiKey, image.customApiKey]
     .map((key) => key?.trim() ?? "").filter(Boolean);
 }
 

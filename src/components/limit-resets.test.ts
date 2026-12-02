@@ -42,8 +42,8 @@ const RESET = new Date(2026, 9, 19, 15, 40, 0).getTime();
 const MONDAY = new Date(2026, 9, 26, 9, 0, 0).getTime();
 const HOVER_MS = 300;
 const HOUR = 3_600_000;
-const claude = (used: number, blocked = false): EngineLimit => ({ engine: "claude", name: "Claude", driver: "claude", window: "5-hour", usedPercent: used, resetsAt: RESET, blocked });
-const bot = { id: "scout", name: "Scout", hidden: false, threadId: "t-main", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, tasks: [] } as unknown as Bot;
+const claude = (used: number, blocked = false): EngineLimit => ({ engine: "codex", name: "Codex", driver: "codex", window: "5-hour", usedPercent: used, resetsAt: RESET, blocked });
+const bot = { id: "scout", name: "Scout", hidden: false, threadId: "t-main", modelSelection: { instanceId: "codex", model: "gpt-5.4" }, tasks: [] } as unknown as Bot;
 const routine = (id: string, nextRunAt: number, extra: Partial<Routine> = {}): Routine => ({
   id, name: id, prompt: "Finish the report.", target: "bot", botId: "scout", runOn: "maus", enabled: true,
   schedule: { type: "daily", time: "11:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }, durationMinutes: 30, nextRunAt, createdAt: 0, updatedAt: 0, ...extra,

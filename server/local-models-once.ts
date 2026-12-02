@@ -9,7 +9,7 @@ import { pickedName } from "./drivers/ollama-context.ts";
 import { OpenAICompatDriver } from "./drivers/openai-compat.ts";
 
 /** The engines whose lists carry local models only as a second route to them. */
-const ROUTED_THROUGH = new Set(["claudeAgent", "codex"]);
+const ROUTED_THROUGH = new Set(["codex"]);
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 
 /** A server on this computer, by port: 127.0.0.1, localhost and ::1 are one place, and /v1 or not is one server. */

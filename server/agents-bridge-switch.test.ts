@@ -23,7 +23,6 @@ import {
   applyAgentsBridge,
   bridgedAgents,
   bridgedToolTitle,
-  claudeManagedPolicyFiles,
   engineBridgeRefusal,
   turnEngine,
   type BridgeEngine,
@@ -506,24 +505,17 @@ describe("which engines a turn is bridged on", () => {
 
     it("reads none of this for another engine", () => {
       const cwd = inFolder("settings.json", { permissions: { deny: ["mcp__agents__vm_exec"] } }).cwd;
-      for (const driverKind of ["openai-compat", "mistral"]) expect(agentsToolBridgeEnv(ON, bot, { driverKind, cwd }), driverKind).toEqual(on);
+      for (const driverKind of ["openai-compat", "kimiAgent"]) expect(agentsToolBridgeEnv(ON, bot, { driverKind, cwd }), driverKind).toEqual(on);
     });
-  });
-
-  it("knows where a machine's managed Claude policy lives, on each platform", () => {
-    expect(claudeManagedPolicyFiles("darwin")).toEqual(["/Library/Application Support/ClaudeCode/managed-settings.json"]);
-    expect(claudeManagedPolicyFiles("linux")).toEqual(["/etc/claude-code/managed-settings.json"]);
-    expect(claudeManagedPolicyFiles("win32")).toEqual(["C:\\Program Files\\ClaudeCode\\managed-settings.json", "C:\\ProgramData\\ClaudeCode\\managed-settings.json"]);
-    expect(claudeManagedPolicyFiles("freebsd")).toEqual(claudeManagedPolicyFiles("linux"));
   });
 
   it("describes a turn's engine from what the harness holds: the instance, its config, its last snapshot and the turn's folder", () => {
-    const configs = { claude: { driver: "claudeAgent", config: { disallowedTools: ["Bash"] }, environment: { OMB_CLAUDE_INHERIT_USER_CONFIG: "0" } } };
-    expect(turnEngine({ instanceId: "claude", driverKind: "claudeAgent" }, configs, { version: "2.1.232 (Claude Code)" }, "/work/site")).toEqual({
-      driverKind: "claudeAgent", instanceId: "claude", config: { disallowedTools: ["Bash"] }, environment: { OMB_CLAUDE_INHERIT_USER_CONFIG: "0" }, version: "2.1.232 (Claude Code)", cwd: "/work/site",
+    const configs = { codex: { driver: "codex", config: { sandbox: "workspace-write" }, environment: { CODEX_HOME: "/custom" } } };
+    expect(turnEngine({ instanceId: "codex", driverKind: "codex" }, configs, { version: "0.156.0" }, "/work/site")).toEqual({
+      driverKind: "codex", instanceId: "codex", config: { sandbox: "workspace-write" }, environment: { CODEX_HOME: "/custom" }, version: "0.156.0", cwd: "/work/site",
     });
     // nothing configured, never described, no folder of its own
-    expect(turnEngine({ instanceId: "pi", driverKind: "piAgent" }, {}, undefined, undefined)).toEqual({ driverKind: "piAgent", instanceId: "pi" });
+    expect(turnEngine({ instanceId: "kimi", driverKind: "kimiAgent" }, {}, undefined, undefined)).toEqual({ driverKind: "kimiAgent", instanceId: "kimi" });
   });
 });
 

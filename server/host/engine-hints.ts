@@ -57,10 +57,6 @@ export function engineHint(engine: EngineHintInput): EngineHint {
   if (engine.managed) return { why: snapshot?.authenticated === false ? "not signed in" : "can't run now", connect: "the company that manages it fixes this: ask its admin" };
   if (snapshot?.installing) return { why: "being installed now", connect: "nothing to do: it is ready in a few minutes" };
   if (snapshot?.notEngineCli) return { why: "its program path runs another program", connect: `reset the path in ${providers}` };
-  if (snapshot?.ollama) {
-    const why = snapshot.ollama.state === "no-models" ? "its Ollama has no models yet" : "its Ollama server is not answering";
-    return { why, connect: `start Ollama and pull a model, or change its address in ${providers}` };
-  }
   // The driver's own reason it can't sign in here wins (a ChatGPT plan on a Cloud says what to use instead).
   if (snapshot?.authenticationUnavailableReason) return { why: "can't be signed in here", connect: clip(snapshot.authenticationUnavailableReason) };
   const installed = snapshot?.state === "available" || Boolean(snapshot?.version);

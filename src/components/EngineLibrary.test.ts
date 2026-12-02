@@ -3,35 +3,34 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { InstanceInfo } from "@/state/store";
 import { EngineCard, EngineSections, engineReady } from "./EngineLibrary";
-import { CursorMark, HermesMark, InstanceProviderMark } from "./ProviderIcons";
+import { CodexMark, InstanceProviderMark, KimiMark } from "./ProviderIcons";
 
 const instance = (overrides: Partial<InstanceInfo> = {}): InstanceInfo => ({
-  instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude",
+  instanceId: "codex", driverKind: "codex", displayName: "Codex",
   snapshot: { state: "available", authenticated: true },
   models: { default: "test", options: [] }, ...overrides,
 });
 
 describe("engine library", () => {
   it("keeps monochrome provider logos legible in light and dark skins", () => {
-    for (const Mark of [CursorMark, HermesMark]) {
+    for (const Mark of [CodexMark, KimiMark]) {
       const html = renderToStaticMarkup(createElement(Mark));
       expect(html).not.toContain("#F5F5F5");
       expect(html).toContain("ink");
     }
   });
-  it("draws Cursor's cube mark for the Cursor engine, not a pointer arrow", () => {
-    const html = renderToStaticMarkup(createElement(InstanceProviderMark, { instance: instance({ driverKind: "cursorAgent" }) }));
-    expect(html).toContain('viewBox="0 0 466.73 532.09"');
-    expect(html).toContain("fill-[var(--color-ink)]");
+  it("draws Kimi's mark for the Kimi engine", () => {
+    const html = renderToStaticMarkup(createElement(InstanceProviderMark, { instance: instance({ driverKind: "kimiAgent" }) }));
+    expect(html).toContain("#1783FF");
     expect(html).not.toContain("M4 2.2");
   });
   it("uses an instance icon without changing the driver's default mark", () => {
-    const preset = renderToStaticMarkup(createElement(InstanceProviderMark, { instance: instance({ icon: { kind: "preset", preset: "azure" } }) }));
+    const preset = renderToStaticMarkup(createElement(InstanceProviderMark, { instance: instance({ icon: { kind: "preset", preset: "deepseek" } }) }));
     const custom = renderToStaticMarkup(createElement(InstanceProviderMark, { instance: instance({ icon: { kind: "custom", dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" } }) }));
     const fallback = renderToStaticMarkup(createElement(InstanceProviderMark, { instance: instance() }));
-    expect(preset).toContain("#0089D6");
+    expect(preset).toContain("#5786FE");
     expect(custom).toContain("data:image/png;base64,iVBORw0KGgo");
-    expect(fallback).toContain("viewBox=\"0 0 256 257\"");
+    expect(fallback).toContain("viewBox=\"0 0 256 260\"");
   });
   it("preserves readiness semantics without mistaking installation for sign-in", () => {
     expect(engineReady(instance())).toBe(true);
@@ -41,17 +40,9 @@ describe("engine library", () => {
     expect(engineReady(instance({ access: "custom", snapshot: { state: "unavailable", authenticated: true } }))).toBe(false);
   });
 
-  it("keeps an installed Cline engine in setup until its provider is configured", () => {
-    const cline = instance({ driverKind: "clineAgent", displayName: "Cline", snapshot: { state: "available", authenticated: false } });
-    expect(engineReady(cline)).toBe(false);
-    expect(engineReady({ ...cline, snapshot: { state: "available" } })).toBe(false);
-    expect(renderToStaticMarkup(createElement(EngineCard, { instance: cline, children: null }))).toContain("Sign-in required");
-    expect(engineReady({ ...cline, snapshot: { state: "available", authenticated: true } })).toBe(true);
-  });
-
   it("uses an accessible disclosure and keeps controls mounted while collapsed", () => {
     const html = renderToStaticMarkup(createElement(EngineCard, { instance: instance(), children: createElement("input", { "aria-label": "Path draft" }) }));
-    expect(html).toContain('<details data-engine-card="claude"');
+    expect(html).toContain('<details data-engine-card="codex"');
     expect(html).toContain("<summary");
     expect(html).toContain('aria-label="Path draft"');
     expect(html).toContain("focus-visible:ring-2");
@@ -68,8 +59,8 @@ describe("engine library", () => {
 
   it("does not present executable names as versions", () => {
     const render = (version: string) => renderToStaticMarkup(createElement(EngineCard, { instance: instance({ snapshot: { state: "available", version } }), children: null }));
-    expect(render("claude")).not.toContain("vclaude");
-    expect(render("Claude Code 2.1.8")).toContain("v2.1.8");
+    expect(render("codex")).not.toContain("vcodex");
+    expect(render("Codex 2.1.8")).toContain("v2.1.8");
   });
 
   it("keeps cards under the same keyed parent when a refreshed status regroups them", () => {
@@ -79,7 +70,7 @@ describe("engine library", () => {
     const signedOut = EngineSections({ instances: [instance({ snapshot: { state: "available", authenticated: false } }), other], renderEngine });
     for (const tree of [ready, signedOut]) {
       expect(tree.type).toBe("div");
-      const card = tree.props.children[0].find((node: { key: string }) => node.key === "claude");
+      const card = tree.props.children[0].find((node: { key: string }) => node.key === "codex");
       expect(card.type).toBe("div");
       expect(card.props.children.type).toBe(EngineCard);
       const html = renderToStaticMarkup(tree);

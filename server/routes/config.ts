@@ -17,7 +17,6 @@ import {
   isValidSshAlias,
   loadConfig,
   localVmMode,
-  mergeOpenCodeProviderKeys,
   saveConfig,
   syncCredentialEnv,
   vpsSshAlias,
@@ -31,6 +30,7 @@ import type { ProviderRegistry } from "../harness/registry.ts";
 import { forgetKey } from "../key-rejections.ts";
 import type { ComputerIdleTimer } from "../computer-idle.ts";
 import { isPhoneKeyPatch, PROVIDER_KEY_KINDS } from "../provider-key-check.ts";
+import { normalizeAndValidateApiUrl } from "../api-connection-test.ts";
 import type { SharedComputerControl } from "../shared-computer-control.ts";
 import type { SharedComputers } from "../shared-computers.ts";
 import { parseSkillMd } from "../skills.ts";
@@ -143,6 +143,14 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         patch.automaticRecovery.backup = checked.selection;
       }
       if (!Object.keys(patch).length) return json(res, 400, { error: "nothing to save" });
+      for (const apiKey of ["deepseek", "qwenApi", "openaiCompat"] as const) {
+        const section = patch[apiKey];
+        if (section?.url !== undefined && section.url.trim() !== "") {
+          const check = normalizeAndValidateApiUrl(section.url);
+          if (!check.ok) return json(res, 400, { error: check.error });
+          patch[apiKey] = { ...section, url: check.url };
+        }
+      }
       if (patch.decider) {
         const planned = deciderSavePatch(patch.decider, cfg.decider, { included: deciderIncludedHere(), shared: deciderBorrowedKey(cfg) });
         if (!planned.ok) return json(res, 400, refusalBody(planned));
@@ -441,12 +449,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         const conflict = providerOperationConflict(provider);
         if (conflict) return json(res, 409, { error: conflict });
       }
-      // Only the named keys change; merged with no await before the save.
-      if (patch.opencodeGo?.providerKeys) {
-        const merged = mergeOpenCodeProviderKeys(cfg, patch.opencodeGo.providerKeys);
-        if (!merged.ok) return json(res, 400, { error: merged.error });
-        patch.opencodeGo = { ...patch.opencodeGo, providerKeys: merged.keys };
-      }
       const browserCleanupRequests: BrowserCleanupRequest[] = [];
       if (profileControlConflict()) return json(res, 409, { error: "Release browser control before deleting its profile." });
       try {
@@ -486,20 +488,10 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         if (externalSecretStorage) {
           // Supplied credentials are already in the OS-encrypted store: tombstone them so no older plaintext survives the merge.
           const persisted = structuredClone(patch);
-          if (persisted.openai?.key !== undefined) persisted.openai.key = "";
-          if (persisted.anthropic?.key !== undefined) persisted.anthropic.key = "";
-          if (persisted.openrouter?.key !== undefined) persisted.openrouter.key = "";
-          if (persisted.mistral?.key !== undefined) persisted.mistral.key = "";
-          if (persisted.cerebras?.key !== undefined) persisted.cerebras.key = "";
-          if (persisted.groq?.key !== undefined) persisted.groq.key = "";
-          if (persisted.greenference?.key !== undefined) persisted.greenference.key = "";
-          if (persisted.modelgo?.key !== undefined) persisted.modelgo.key = "";
-          if (persisted.meta?.key !== undefined) persisted.meta.key = "";
           if (persisted.deepseek?.key !== undefined) persisted.deepseek.key = "";
+          if (persisted.qwenApi?.key !== undefined) persisted.qwenApi.key = "";
           if (persisted.openaiCompat?.key !== undefined) persisted.openaiCompat.key = "";
-          if (persisted.xai?.key !== undefined) persisted.xai.key = "";
           if (persisted.box?.token !== undefined) persisted.box.token = "";
-          if (persisted.opencodeGo?.apiKey !== undefined) persisted.opencodeGo.apiKey = "";
           if (persisted.decider?.key !== undefined) persisted.decider.key = "";
           if (persisted.decider?.openrouterKey !== undefined) persisted.decider.openrouterKey = "";
           if (persisted.decider?.workersAiToken !== undefined) persisted.decider.workersAiToken = "";
@@ -507,6 +499,8 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           if (persisted.imageGen?.key !== undefined) persisted.imageGen.key = "";
           if (persisted.imageGen?.customApiKey !== undefined) persisted.imageGen.customApiKey = "";
           if (persisted.imageGen?.geminiKey !== undefined) persisted.imageGen.geminiKey = "";
+          if (persisted.imageGen?.xaiKey !== undefined) persisted.imageGen.xaiKey = "";
+          if (persisted.imageGen?.openrouterKey !== undefined) persisted.imageGen.openrouterKey = "";
           if (persisted.treg?.key !== undefined) persisted.treg.key = "";
           saveConfig(persisted);
           configWriteCommitted = true;

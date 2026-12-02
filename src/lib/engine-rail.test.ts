@@ -120,35 +120,35 @@ describe("configuredModelInstances", () => {
   });
 });
 
-describe("Claude in the picker when Claude Code is signed out or not found", () => {
-  const official = [{ id: "claude-opus-5-5", label: "Opus 5.5" }, { id: "claude-sonnet-5", label: "Sonnet 5" }];
-  const ollama = { id: "ollama:qwen3", label: "qwen3", custom: true, provider: "Ollama" };
-  const claude = (snapshot: InstanceInfo["snapshot"], options: InstanceInfo["models"]["options"] = official): InstanceInfo => ({
-    instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", access: "subscription", snapshot,
-    models: { default: "claude-opus-5-5", options },
+describe("Codex in the picker when Codex is signed out or not found", () => {
+  const official = [{ id: "gpt-5", label: "GPT-5" }, { id: "gpt-5-mini", label: "GPT-5 mini" }];
+  const custom = { id: "custom-model", label: "Custom", custom: true, provider: "Custom" };
+  const codex = (snapshot: InstanceInfo["snapshot"], options: InstanceInfo["models"]["options"] = official): InstanceInfo => ({
+    instanceId: "codex", driverKind: "codex", displayName: "Codex", access: "subscription", snapshot,
+    models: { default: "gpt-5", options },
   });
 
-  it("shows a signed-in Claude", () => {
-    expect(configuredModelInstances([claude({ state: "available", authenticated: true })])).toHaveLength(1);
+  it("shows a signed-in Codex", () => {
+    expect(configuredModelInstances([codex({ state: "available", authenticated: true })])).toHaveLength(1);
   });
 
-  it("keeps a signed-out Claude and its official models, whichever engine the bot is on", () => {
-    const signedOut = claude({ state: "available", authenticated: false });
-    for (const selected of [undefined, "codex", "claude"]) {
+  it("keeps a signed-out Codex and its official models, whichever engine the bot is on", () => {
+    const signedOut = codex({ state: "available", authenticated: false });
+    for (const selected of [undefined, "kimi", "codex"]) {
       expect(configuredModelInstances([signedOut], selected)).toEqual([signedOut]);
     }
   });
 
-  it("keeps local models found at startup next to the official ones for a signed-out Claude", () => {
-    const [kept] = configuredModelInstances([claude({ state: "available", authenticated: false }, [...official, ollama])]);
-    expect(kept.models.options).toEqual([...official, ollama]);
+  it("keeps extra models found at startup next to the official ones for a signed-out Codex", () => {
+    const [kept] = configuredModelInstances([codex({ state: "available", authenticated: false }, [...official, custom])]);
+    expect(kept.models.options).toEqual([...official, custom]);
   });
 
-  it("keeps a Claude whose CLI is not found only while the bot runs on it", () => {
-    const missing = claude({ state: "unavailable", reason: "`claude` CLI not found" });
-    expect(configuredModelInstances([missing], "claude")).toEqual([missing]);
+  it("keeps a Codex whose CLI is not found only while the bot runs on it", () => {
+    const missing = codex({ state: "unavailable", reason: "`codex` CLI not found" });
+    expect(configuredModelInstances([missing], "codex")).toEqual([missing]);
     expect(configuredModelInstances([missing])).toEqual([]);
-    expect(configuredModelInstances([missing], "codex")).toEqual([]);
+    expect(configuredModelInstances([missing], "kimi")).toEqual([]);
   });
 });
 
@@ -167,13 +167,12 @@ describe("modelsAwaitEngine", () => {
 });
 
 describe("signInFamily", () => {
-  it("groups official Claude sign-ins but keeps custom endpoints and Bedrock apart", () => {
-    expect(signInFamily({ driverKind: "claudeAgent" })).toBe("claude");
-    expect(signInFamily({ driverKind: "claudeAgent", access: "subscription" })).toBe("claude");
-    expect(signInFamily({ driverKind: "claudeAgent", access: "custom" })).toBeUndefined();
-    expect(signInFamily({ driverKind: "claudeAgent", access: "api" })).toBeUndefined();
-    expect(isClaudeAccount({ driverKind: "claudeAgent", access: "custom" })).toBe(false);
+  it("groups Codex subscription sign-ins while keeping API and non-Codex engines apart", () => {
     expect(signInFamily({ driverKind: "codex" })).toBe("openai");
+    expect(signInFamily({ driverKind: "codex", access: "subscription" })).toBe("openai");
+    expect(signInFamily({ driverKind: "codex", access: "api" })).toBeUndefined();
+    expect(signInFamily({ driverKind: "kimiAgent" })).toBeUndefined();
+    expect(isClaudeAccount({ driverKind: "codex" })).toBe(false);
   });
 });
 
@@ -187,16 +186,15 @@ describe("backupNote", () => {
   it("says another sign-in to the main subscription AI is used only while the main one is signed out", () => {
     expect(backupNote(main, engine("codex-sub1", "codex"))).toBe(
       "Another sign-in to the main AI: used only while the main one is signed out, never at its usage limit (provider terms).");
-    expect(backupNote(engine("claude", "claudeAgent"), engine("claude-2", "claudeAgent"))).toMatch(/^Another sign-in/);
     // A key the CLI stored itself is not pay-per-use to the server's limit rule, so the note still applies.
     expect(backupNote(main, engine("codex-stored-key", "codex", { snapshot: { state: "available", account: { method: "api-key" } } }))).toMatch(/^Another sign-in/);
   });
 
   it("keeps the same-account note and says nothing for other AIs or pay-per-use keys", () => {
     expect(backupNote(main, main)).toBe("Same account as the main AI: it shares the usage limit.");
-    expect(backupNote(main, engine("claude", "claudeAgent"))).toBeUndefined();
+    expect(backupNote(main, engine("kimi", "kimiAgent"))).toBeUndefined();
     expect(backupNote(main, engine("codex-key", "codex", { access: "api" }))).toBeUndefined();
-    expect(backupNote(engine("ollama", "openaiChat"), engine("ollama-2", "openaiChat"))).toBeUndefined();
+    expect(backupNote(engine("deepseek", "openai-compat"), engine("qwenApi", "openai-compat"))).toBeUndefined();
     expect(backupNote(undefined, engine("codex-sub1", "codex"))).toBeUndefined();
   });
 });

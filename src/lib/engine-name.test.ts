@@ -7,13 +7,13 @@ afterEach(() => setLocale("en"));
 
 describe("engineDisplayName", () => {
   it("translates only the server's own default names", () => {
-    setLocale("pt-br");
-    expect(engineDisplayName({ instanceId: "claudeApi", displayName: "Claude (API key)" })).toBe("Claude (chave de API)");
-    expect(engineDisplayName({ instanceId: "chatgpt", displayName: "ChatGPT plan" })).toBe("Plano do ChatGPT");
-    expect(engineDisplayName({ instanceId: "openaiCompat", displayName: "Other (OpenAI-compatible)" })).toBe("Outro (compatível com OpenAI)");
-    expect(engineDisplayName({ instanceId: "claudeApi", displayName: "Work key" })).toBe("Work key");
-    expect(engineDisplayName({ instanceId: "codex", displayName: "ChatGPT plan" })).toBe("ChatGPT plan");
+    setLocale("zh");
+    expect(engineDisplayName({ instanceId: "deepseek", displayName: "DeepSeek API" })).toBe("DeepSeek API");
+    expect(engineDisplayName({ instanceId: "qwenApi", displayName: "Qwen API" })).toBe("千问 API");
+    expect(engineDisplayName({ instanceId: "openaiCompat", displayName: "Custom API" })).toBe("自定义 API");
+    expect(engineDisplayName({ instanceId: "deepseek", displayName: "Work key" })).toBe("Work key");
+    expect(engineDisplayName({ instanceId: "codex", displayName: "Qwen API" })).toBe("Qwen API");
     setLocale("en");
-    expect(engineDisplayName({ instanceId: "claudeApi", displayName: "Claude (API key)" })).toBe("Claude (API key)");
+    expect(engineDisplayName({ instanceId: "qwenApi", displayName: "Qwen API" })).toBe("Qwen API");
   });
 });

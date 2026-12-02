@@ -1,6 +1,5 @@
 export const PROVIDER_ICON_PRESETS = [
-  "openai", "anthropic", "google", "azure", "aws", "xai", "deepseek",
-  "meta", "mistral", "qwen", "moonshot", "cohere", "openrouter", "ollama",
+  "openai", "google", "deepseek", "qwen", "moonshot", "custom",
 ] as const;
 
 export type ProviderIconPreset = typeof PROVIDER_ICON_PRESETS[number];
@@ -14,20 +13,12 @@ export const PROVIDER_ICON_MAX_DIMENSION = 1024;
 export const PROVIDER_ICON_MEDIA_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
 
 export const PROVIDER_ICON_LABELS: Record<ProviderIconPreset, string> = {
-  openai: "OpenAI",
-  anthropic: "Anthropic",
+  openai: "Codex",
   google: "Google Gemini",
-  azure: "Microsoft Azure",
-  aws: "Amazon Bedrock (AWS)",
-  xai: "xAI",
   deepseek: "DeepSeek",
-  meta: "Meta",
-  mistral: "Mistral AI",
   qwen: "Qwen",
-  moonshot: "Moonshot AI",
-  cohere: "Cohere",
-  openrouter: "OpenRouter",
-  ollama: "Ollama",
+  moonshot: "Kimi",
+  custom: "Custom",
 };
 
 function decodedBase64Bytes(value: string): number {

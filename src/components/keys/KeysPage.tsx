@@ -5,11 +5,9 @@ import { type ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { scrollParent, scrollWithin } from "@/lib/scroll-within";
 import { t } from "@/lib/i18n";
-import { BuiltInReplyWait, LmStudioServer, OtherOpenAiCompatServers } from "../OpenAiCompatServers";
-import { OllamaServer } from "../OllamaServer";
 import { KEY_CATALOG, KEY_SECTIONS, keyHidden, keyMatches, savedState, type KeyEntry, type KeyId, type KeySectionId } from "./key-catalog";
 import { finishKeyFocus, useKeyFocus, type KeyFocusRequest } from "./key-focus";
-import { AnthropicEveryClaudeBot, OpenAiCompatUrl, OpenCodeProviderKeys } from "./KeyPanels";
+import { OpenAiCompatUrl } from "./KeyPanels";
 import { VpsConnection } from "./VpsServersPanel";
 import { KEY_CONTENT, KEY_ROW, KeyRow, MaskedKey, RowHeading, type KeyStatus } from "./KeyRow";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -18,15 +16,11 @@ const CARD = "rounded-xl bg-card in-data-[settings-look=simple]:rounded-[12px] i
 const HIGHLIGHT_MS = 1600;
 
 const PANELS: Partial<Record<KeyId, (visible: boolean) => ReactNode>> = {
-  opencodeProviders: () => <OpenCodeProviderKeys />,
-  ollama: (visible) => <OllamaServer visible={visible} />,
-  lmStudio: () => <LmStudioServer heading={false} />,
   vps: () => <VpsConnection />,
 };
 
 const EXTRAS: Partial<Record<KeyId, () => ReactNode>> = {
-  anthropic: () => <AnthropicEveryClaudeBot />,
-  openaiCompat: () => <><OpenAiCompatUrl /><BuiltInReplyWait /><OtherOpenAiCompatServers /></>,
+  openaiCompat: () => <OpenAiCompatUrl />,
 };
 
 function connected(entry: KeyEntry, config: ConfigStatus | null | undefined): boolean {

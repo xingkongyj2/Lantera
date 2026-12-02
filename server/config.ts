@@ -11,14 +11,21 @@ import { writeFileAtomic } from "./atomic.ts";
 import { isValidSshAlias, normalizeVpsConfig, storedVpsServersSchema, vpsConfigSchema, vpsIdleConfigSchema, vpsServersSchema, type VpsConfig, type VpsServer } from "./vps-config.ts";
 import { configBackupRefusal, configSaveRefusal, readConfigFile, writeConfigBackup } from "./config-backup.ts";
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "./bot-thread-limits.ts";
-import { anthropicKeyEnv } from "./anthropic-key-env.ts";
 import { withoutComputerEngine } from "./computer-engine-removal.ts";
 import { newBotDefaultsSchema, type NewBotDefaults } from "./new-bot-defaults.ts";
 import { replaySettings } from "./replay-settings.ts";
 import { EFFORT_LEVELS, type EffortLevel } from "../shared/wire.ts";
 import { isModelVariant, type InstanceConfigMap, type McpServerSpec, type ModelSelection } from "./contracts.ts";
-import { API_KEY_FLEET, DEFAULT_FLEET, OPENAI_API_INSTANCE, OPENROUTER_API_INSTANCE, CLAUDE_API_INSTANCE, PRODUCT_FLEET_ADDITIONS } from "./instance-fleets.ts";
-export { CLAUDE_API_INSTANCE, OPENAI_API_INSTANCE, OPENROUTER_API_INSTANCE, XAI_API_INSTANCE } from "./instance-fleets.ts";
+import {
+  API_KEY_FLEET,
+  CUSTOM_API_INSTANCE,
+  DEEPSEEK_API_INSTANCE,
+  DEFAULT_FLEET,
+  PRODUCT_FLEET_ADDITIONS,
+  QWEN_API_INSTANCE,
+} from "./instance-fleets.ts";
+export { CUSTOM_API_INSTANCE, DEEPSEEK_API_INSTANCE, QWEN_API_INSTANCE } from "./instance-fleets.ts";
+import type { StructuredOutputMode, ThinkingProtocol } from "../shared/api-providers.ts";
 import { DEFAULT_WINDOW_MINUTES, MAX_WINDOW_MINUTES } from "./cache-keepwarm.ts";
 import { PROVIDER_ICON_PRESETS, providerIconError } from "../shared/provider-icon.ts";
 import { helperStoredShape, type HelperConfig } from "./side-jobs.ts";
@@ -292,30 +299,42 @@ const appConfigSchema = z.object({
     publicUrl: z.string().url().optional(),
     phone: z.enum(["ios", "android"]).optional(),
   }).optional(),
-  mistral: z.object({ key: secretText }).optional(),
-  cerebras: z.object({ key: secretText }).optional(), treg: z.object({ key: secretText }).optional(),
-  groq: z.object({ key: secretText, url: optionalText }).optional(),
-  greenference: z.object({ key: secretText }).optional(), modelgo: z.object({ key: secretText }).optional(),
-  meta: z.object({ key: secretText, url: optionalText }).optional(),
-  deepseek: z.object({ key: secretText }).optional(),
-  xai: z.object({ key: secretText, url: optionalText }).optional(),
-  /** Anthropic API key for Claude Code billed per token; `url` is for a proxy or test double. Never a login OAuth token. */
-  anthropic: z.object({ key: secretText, url: optionalText, everyClaudeBot: z.boolean().optional() }).optional(),
-  /** OpenAI API key for the `openai` instance only; Codex keeps its own login. */
-  openai: z.object({ key: secretText }).optional(),
-  /** OpenRouter key, for the `openrouter` instance only. */
-  openrouter: z.object({ key: secretText }).optional(),
+  treg: z.object({ key: secretText }).optional(),
+  deepseek: z.object({
+    key: secretText,
+    url: optionalText,
+    model: optionalText,
+    provider: optionalText,
+    enabled: z.boolean().optional(),
+    thinkingEnabled: z.boolean().optional(),
+    thinkingProtocol: z.enum(["auto", "deepseek", "qwen", "none"]).optional(),
+    structuredOutput: z.enum(["auto", "json_schema", "json_object", "prompt"]).optional(),
+  }).optional(),
+  qwenApi: z.object({
+    key: secretText,
+    url: optionalText,
+    model: optionalText,
+    provider: optionalText,
+    enabled: z.boolean().optional(),
+    thinkingEnabled: z.boolean().optional(),
+    thinkingProtocol: z.enum(["auto", "deepseek", "qwen", "none"]).optional(),
+    structuredOutput: z.enum(["auto", "json_schema", "json_object", "prompt"]).optional(),
+  }).optional(),
   /** Caps on a day's and a month's usage, for the server and for each bot; none by default (usage-caps.ts). */
   usageCaps: usageCapsSchema.optional(),
-  /** `model` seeds the default selection; `provider` pins an OpenRouter upstream (e.g. "fireworks"). */
-  openaiCompat: z
-    .object({ key: secretText, url: optionalText, model: optionalText, provider: optionalText })
-    .optional(),
+  openaiCompat: z.object({
+    key: secretText,
+    url: optionalText,
+    model: optionalText,
+    provider: optionalText,
+    enabled: z.boolean().optional(),
+    thinkingEnabled: z.boolean().optional(),
+    thinkingProtocol: z.enum(["auto", "deepseek", "qwen", "none"]).optional(),
+    structuredOutput: z.enum(["auto", "json_schema", "json_object", "prompt"]).optional(),
+  }).optional(),
   box: z.object({ token: secretText }).optional(),
   vps: vpsConfigSchema.optional(),
   vpsServers: vpsServersSchema.optional(),
-  /** OpenCode key, plus `providerKeys` for its other providers by the env name OpenCode reads; both write-only and only for its child. */
-  opencodeGo: z.object({ apiKey: secretText, providerKeys: z.record(z.string(), z.string()).optional() }).optional(),
   decider: deciderConfigSchema.optional(),
   /** Image provider credentials stay separate; choosing a router never reuses a cloud key. */
   imageGen: imageGenConfigSchema.optional(),
@@ -353,17 +372,21 @@ const appConfigSchema = z.object({
 const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
   vpsServers: storedVpsServersSchema,
   browserProfiles: storedBrowserProfilesSchema.optional(),
-  /** Loose like mcpServers: a bad provider key is dropped later, never the whole file. */
-  opencodeGo: z.object({
-    apiKey: secretText,
-    providerKeys: z.record(z.string(), z.unknown()).catch({})
-      .transform((keys) => Object.fromEntries(Object.entries(keys).filter((entry): entry is [string, string] => typeof entry[1] === "string")))
-      .optional(),
-  }).optional(),
 });
 const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, cliStartup: true, customDomain: true })
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional() }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
+
+export interface ApiProviderConfig {
+  key?: string;
+  url?: string;
+  model?: string;
+  provider?: string;
+  enabled?: boolean;
+  thinkingEnabled?: boolean;
+  thinkingProtocol?: ThinkingProtocol;
+  structuredOutput?: StructuredOutputMode;
+}
 
 export interface AppConfig extends HelperConfig {
   customDomain?: string;
@@ -382,30 +405,20 @@ export interface AppConfig extends HelperConfig {
   };
   mcpServers?: Record<string, unknown>;
   language?: string; computerName?: string;
-  xai?: { key?: string; url?: string };
-  mistral?: { key?: string };
-  cerebras?: { key?: string }; treg?: { key?: string };
-  groq?: { key?: string; url?: string };
-  greenference?: { key?: string }; modelgo?: { key?: string };
-  meta?: { key?: string; url?: string };
-  /** DeepSeek API key for the DeepSeek Harness engine (`dsh`). */
-  deepseek?: { key?: string };
-  /** `everyClaudeBot`: the key runs every Claude bot instead of its login; unset means true. */
-  anthropic?: { key?: string; url?: string; everyClaudeBot?: boolean };
-  openai?: { key?: string };
-  openrouter?: { key?: string };
+  treg?: { key?: string };
+  deepseek?: ApiProviderConfig;
+  qwenApi?: ApiProviderConfig;
   usageCaps?: UsageCapsConfig;
   decisions?: { retentionDays?: number };
   loopGuard?: LoopGuardConfig;
   safetyFloor?: { enabled?: boolean };
-  openaiCompat?: { key?: string; url?: string; model?: string; provider?: string };
+  openaiCompat?: ApiProviderConfig;
   /** Boat token (ascii.dev renamed Box to Boat); config key "box", env BOX_TOKEN. */
   box?: { token?: string };
   vps?: VpsConfig;
   vpsServers?: VpsServer[];
-  opencodeGo?: { apiKey?: string; providerKeys?: Record<string, string> };
   decider?: DeciderConfig;
-  imageGen?: ImageGenerationConfig;
+  imageGen?: ImageGenerationConfig & { xaiKey?: string; openrouterKey?: string };
   profile?: { name?: string; email?: string; aboutMe?: string; avatarUrl?: string }; everyBotRules?: string;
   rooms?: { turnTimeoutMinutes: number };
   mcp?: { callTimeoutMinutes?: number };
@@ -606,11 +619,8 @@ function fallbackEnv(entry: InstanceConfigMap[string]): string[] {
     ? entry.config as { apiKeyEnv?: unknown } : {};
   const named = typeof config.apiKeyEnv === "string" && config.apiKeyEnv ? config.apiKeyEnv : undefined;
   switch (entry.driver) {
-    case "mistral": return ["MISTRAL_API_KEY"];
-    case "cerebras": return ["CEREBRAS_API_KEY"];
-    case "grok": return [named ?? "XAI_API_KEY"];
     case "openai-compat":
-      return named && Object.values(API_KEY_FLEET).some((own) => (own.config as { apiKeyEnv?: string } | undefined)?.apiKeyEnv === named)
+      return named && named !== "OPENAI_COMPAT_API_KEY" && Object.values(API_KEY_FLEET).some((own) => (own.config as { apiKeyEnv?: string } | undefined)?.apiKeyEnv === named)
         ? [named]
         : [...new Set([named ?? "OPENAI_COMPAT_API_KEY", "OPENAI_COMPAT_API_KEY", "OPENAI_COMPAT_URL", "OPENAI_COMPAT_MODEL", "OPENAI_COMPAT_PROVIDER"])];
     default: return [];
@@ -663,19 +673,11 @@ export function loadConfig(): AppConfig {
     }
   }
   // Env wins over the file for every credential: the desktop shell injects them as env at spawn.
-  for (const [name, env] of [["mistral", "MISTRAL_API_KEY"], ["cerebras", "CEREBRAS_API_KEY"], ["groq", "OMB_GROQ_API_KEY"], ["meta", "OMB_META_API_KEY"],
-    ["deepseek", "OMB_DEEPSEEK_API_KEY"], ["greenference", "OMB_GREENFERENCE_API_KEY"], ["modelgo", "OMB_MODELGO_API_KEY"], ["xai", "XAI_API_KEY"]] as const) {
-    cfg[name] = { ...cfg[name], ...(process.env[env] !== undefined ? { key: process.env[env] } : {}) };
-  }
+  cfg.deepseek = { ...cfg.deepseek };
+  if (process.env.OMB_DEEPSEEK_API_KEY !== undefined) cfg.deepseek.key = process.env.OMB_DEEPSEEK_API_KEY;
+  cfg.qwenApi = { ...cfg.qwenApi };
+  if (process.env.OMB_QWEN_API_KEY !== undefined) cfg.qwenApi.key = process.env.OMB_QWEN_API_KEY;
   if (process.env.OMB_TREG_KEY !== undefined) cfg.treg = { ...cfg.treg, key: process.env.OMB_TREG_KEY };
-  // Never ANTHROPIC_API_KEY: an operator's stray variable must not move every Claude bot onto API billing.
-  cfg.anthropic = { ...cfg.anthropic };
-  if (process.env.OMB_ANTHROPIC_API_KEY !== undefined) cfg.anthropic.key = process.env.OMB_ANTHROPIC_API_KEY;
-  if (process.env.OMB_ANTHROPIC_API_URL !== undefined) cfg.anthropic.url = process.env.OMB_ANTHROPIC_API_URL;
-  cfg.openai = { ...cfg.openai };
-  if (process.env.OMB_OPENAI_API_KEY !== undefined) cfg.openai.key = process.env.OMB_OPENAI_API_KEY;
-  cfg.openrouter = { ...cfg.openrouter };
-  if (process.env.OMB_OPENROUTER_API_KEY !== undefined) cfg.openrouter.key = process.env.OMB_OPENROUTER_API_KEY;
   cfg.openaiCompat = { ...cfg.openaiCompat };
   if (process.env.OPENAI_COMPAT_API_KEY !== undefined) cfg.openaiCompat.key = process.env.OPENAI_COMPAT_API_KEY;
   if (process.env.OPENAI_COMPAT_URL !== undefined) cfg.openaiCompat.url = process.env.OPENAI_COMPAT_URL;
@@ -683,8 +685,6 @@ export function loadConfig(): AppConfig {
   if (process.env.OPENAI_COMPAT_PROVIDER !== undefined) cfg.openaiCompat.provider = process.env.OPENAI_COMPAT_PROVIDER;
   cfg.box = { ...cfg.box };
   if (process.env.BOX_TOKEN !== undefined) cfg.box.token = process.env.BOX_TOKEN;
-  cfg.opencodeGo = { ...cfg.opencodeGo };
-  if (process.env.OPENCODE_API_KEY !== undefined) cfg.opencodeGo.apiKey = process.env.OPENCODE_API_KEY;
   cfg.decider = { ...cfg.decider };
   if (process.env.OMB_JEV_API_KEY !== undefined) cfg.decider.key = process.env.OMB_JEV_API_KEY; if (process.env.OMB_CUSTOM_DECIDER_KEY !== undefined) cfg.decider.customKey = process.env.OMB_CUSTOM_DECIDER_KEY;
   if (process.env.OMB_OPENROUTER_DECIDER_KEY !== undefined) cfg.decider.openrouterKey = process.env.OMB_OPENROUTER_DECIDER_KEY; if (process.env.OMB_WORKERS_AI_TOKEN !== undefined) cfg.decider.workersAiToken = process.env.OMB_WORKERS_AI_TOKEN;
@@ -692,6 +692,8 @@ export function loadConfig(): AppConfig {
   if (process.env.OMB_OPENAI_IMAGE_KEY !== undefined) cfg.imageGen.key = process.env.OMB_OPENAI_IMAGE_KEY;
   if (process.env.OMB_CUSTOM_IMAGE_KEY !== undefined) cfg.imageGen.customApiKey = process.env.OMB_CUSTOM_IMAGE_KEY;
   if (process.env.OMB_GEMINI_IMAGE_KEY !== undefined) cfg.imageGen.geminiKey = process.env.OMB_GEMINI_IMAGE_KEY;
+  if (process.env.OMB_XAI_IMAGE_KEY !== undefined) cfg.imageGen.xaiKey = process.env.OMB_XAI_IMAGE_KEY;
+  if (process.env.OMB_OPENROUTER_IMAGE_KEY !== undefined) cfg.imageGen.openrouterKey = process.env.OMB_OPENROUTER_IMAGE_KEY;
   return cfg;
 }
 
@@ -710,24 +712,18 @@ export function cacheUntilConfigChanges<T>(derive: (config: AppConfig) => T): ()
 /** Keeps process.env in step with a saved credential ("" drops the var), because loadConfig() prefers env. */
 export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "newBots" | "imageGen">> & { imageGen?: ImageGenCredentialPatch }): void {
   const secrets: Array<[value: string | undefined, name: string]> = [
-    [patch.xai?.key, "XAI_API_KEY"],
-    [patch.mistral?.key, "MISTRAL_API_KEY"],
-    [patch.cerebras?.key, "CEREBRAS_API_KEY"], [patch.treg?.key, "OMB_TREG_KEY"],
-    [patch.groq?.key, "OMB_GROQ_API_KEY"],
-    [patch.greenference?.key, "OMB_GREENFERENCE_API_KEY"], [patch.modelgo?.key, "OMB_MODELGO_API_KEY"],
-    [patch.meta?.key, "OMB_META_API_KEY"],
+    [patch.treg?.key, "OMB_TREG_KEY"],
     [patch.deepseek?.key, "OMB_DEEPSEEK_API_KEY"],
-    [patch.anthropic?.key, "OMB_ANTHROPIC_API_KEY"],
+    [patch.qwenApi?.key, "OMB_QWEN_API_KEY"],
     [patch.openaiCompat?.key, "OPENAI_COMPAT_API_KEY"],
-    [patch.openai?.key, "OMB_OPENAI_API_KEY"],
-    [patch.openrouter?.key, "OMB_OPENROUTER_API_KEY"],
     [patch.box?.token, "BOX_TOKEN"],
-    [patch.opencodeGo?.apiKey, "OPENCODE_API_KEY"],
     [patch.decider?.key, "OMB_JEV_API_KEY"], [patch.decider?.customKey, "OMB_CUSTOM_DECIDER_KEY"],
     [patch.decider?.openrouterKey, "OMB_OPENROUTER_DECIDER_KEY"], [patch.decider?.workersAiToken, "OMB_WORKERS_AI_TOKEN"],
     [patch.imageGen?.key, "OMB_OPENAI_IMAGE_KEY"],
     [patch.imageGen?.customApiKey, "OMB_CUSTOM_IMAGE_KEY"],
     [patch.imageGen?.geminiKey, "OMB_GEMINI_IMAGE_KEY"],
+    [patch.imageGen?.xaiKey, "OMB_XAI_IMAGE_KEY"],
+    [patch.imageGen?.openrouterKey, "OMB_OPENROUTER_IMAGE_KEY"],
   ];
   for (const [value, name] of secrets) {
     if (value === undefined) continue;
@@ -736,7 +732,6 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
   }
   const settings: Array<[value: string | undefined, name: string]> = [
     [patch.openaiCompat?.url, "OPENAI_COMPAT_URL"],
-    [patch.anthropic?.url, "OMB_ANTHROPIC_API_URL"],
     [patch.openaiCompat?.model, "OPENAI_COMPAT_MODEL"],
     [patch.openaiCompat?.provider, "OPENAI_COMPAT_PROVIDER"],
   ];
@@ -747,54 +742,8 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
   }
 }
 
-import { WORKSPACE_CREDENTIAL_ENV, CONTROL_PLANE_ENV, CONTROL_PLANE_ENV_PREFIX, stripControlPlaneEnv, stripWorkspaceCredentialEnv, PROVIDER_CREDENTIAL_ENV, OPENCODE_PROVIDER_ENV, onWorkspaceServer } from "./credential-env.ts";
-export { WORKSPACE_CREDENTIAL_ENV, CONTROL_PLANE_ENV, CONTROL_PLANE_ENV_PREFIX, stripControlPlaneEnv, stripWorkspaceCredentialEnv, PROVIDER_CREDENTIAL_ENV, OPENCODE_PROVIDER_ENV };
-
-export const OPENCODE_PROVIDER_KEY_LIMIT = 20;
-const OPENCODE_PROVIDER_KEY_NAME = /^[A-Z][A-Z0-9_]{0,59}_(?:API_KEY|KEY|TOKEN)$/;
-const OPENCODE_PROVIDER_KEY_VALUE = /^[\x21-\x7e]{1,4096}$/;
-
-function openCodeProviderKeyNameRefusal(name: string): string | undefined {
-  if (!OPENCODE_PROVIDER_KEY_NAME.test(name)) {
-    return "Use the name the provider reads its key from: capitals, ending in _API_KEY, _KEY or _TOKEN, such as VENICE_API_KEY.";
-  }
-  if (name === "OPENCODE_API_KEY") return "Save the OpenCode key in the OpenCode API key box instead.";
-  const reserved = name.startsWith("OPENCODE_") || name.startsWith("OMB_")
-    || (WORKSPACE_CREDENTIAL_ENV as readonly string[]).includes(name)
-    || ((PROVIDER_CREDENTIAL_ENV as readonly string[]).includes(name) && !(OPENCODE_PROVIDER_ENV as readonly string[]).includes(name));
-  return reserved ? `Lantera keeps ${name} for itself, so OpenCode can't be given it here. Put this key in opencode.json instead.` : undefined;
-}
-
-export function openCodeProviderKeys(cfg: Pick<AppConfig, "opencodeGo">): Record<string, string> {
-  const saved = cfg.opencodeGo?.providerKeys ?? {};
-  const usable = Object.keys(saved).sort()
-    .filter((name) => !openCodeProviderKeyNameRefusal(name) && OPENCODE_PROVIDER_KEY_VALUE.test(saved[name] ?? ""))
-    .slice(0, OPENCODE_PROVIDER_KEY_LIMIT);
-  return Object.fromEntries(usable.map((name) => [name, saved[name]!]));
-}
-
-/** "" removes a key; every other saved key stays. */
-export function mergeOpenCodeProviderKeys(
-  cfg: Pick<AppConfig, "opencodeGo">,
-  change: Record<string, string>,
-): { ok: true; keys: Record<string, string> } | { ok: false; error: string } {
-  const keys = new Map(Object.entries(openCodeProviderKeys(cfg)));
-  for (const [name, raw] of Object.entries(change)) {
-    const value = raw.trim();
-    if (!value) {
-      keys.delete(name);
-      continue;
-    }
-    const refusal = openCodeProviderKeyNameRefusal(name);
-    if (refusal) return { ok: false, error: refusal };
-    if (!OPENCODE_PROVIDER_KEY_VALUE.test(value)) return { ok: false, error: "That doesn't look like a key. Paste only the key, with no spaces." };
-    keys.set(name, value);
-  }
-  if (keys.size > OPENCODE_PROVIDER_KEY_LIMIT) {
-    return { ok: false, error: `OpenCode can hold up to ${OPENCODE_PROVIDER_KEY_LIMIT} provider keys. Remove one you no longer use, then add this one.` };
-  }
-  return { ok: true, keys: Object.fromEntries([...keys].sort(([a], [b]) => (a < b ? -1 : 1))) };
-}
+import { WORKSPACE_CREDENTIAL_ENV, CONTROL_PLANE_ENV, CONTROL_PLANE_ENV_PREFIX, stripControlPlaneEnv, stripWorkspaceCredentialEnv, PROVIDER_CREDENTIAL_ENV, onWorkspaceServer } from "./credential-env.ts";
+export { WORKSPACE_CREDENTIAL_ENV, CONTROL_PLANE_ENV, CONTROL_PLANE_ENV_PREFIX, stripControlPlaneEnv, stripWorkspaceCredentialEnv, PROVIDER_CREDENTIAL_ENV };
 
 const configSaveListeners = new Set<(before: JsonObject, after: JsonObject) => void>();
 
@@ -822,7 +771,7 @@ export function saveConfig(
   const keepImageModels = keepKeysOutOfImageModels(disk, checkedPatch.imageGen);
   const storedProfiles = storedBrowserProfilesSchema.safeParse(disk.browserProfiles);
   if (storedProfiles.success) disk.browserProfiles = storedProfiles.data;
-  for (const key of ["xai", "anthropic", "mistral", "cerebras", "treg", "groq", "greenference", "modelgo", "meta", "deepseek", "openai", "openrouter", "openaiCompat", "box", "opencodeGo", "decider", "imageGen", "profile", "rooms", "mcp", "threads", "context", "memory", "localVm", "vpsIdle", "features", "decisions", "loopGuard", "onboarding", "browserEngine", "newBots", "safetyFloor"] as const) {
+  for (const key of ["treg", "deepseek", "qwenApi", "openaiCompat", "box", "decider", "imageGen", "profile", "rooms", "mcp", "threads", "context", "memory", "localVm", "vpsIdle", "features", "decisions", "loopGuard", "onboarding", "browserEngine", "newBots", "safetyFloor"] as const) {
     const section = checkedPatch[key];
     if (!section) continue;
     const current = jsonObjectSchema.safeParse(disk[key]);
@@ -903,18 +852,24 @@ export function saveConfig(
     }
     disk.instances = diskInstances;
   }
-  if (checkedPatch.openaiCompat?.url !== undefined && checkedPatch.instances?.openaiCompat === undefined) {
-    const instances = jsonObjectSchema.safeParse(disk.instances);
-    const entry = jsonObjectSchema.safeParse(instances.success ? instances.data.openaiCompat : undefined);
-    const config = jsonObjectSchema.safeParse(entry.success ? entry.data.config : undefined);
-    const environment = jsonObjectSchema.safeParse(entry.success ? entry.data.environment : undefined);
-    if (entry.success && entry.data.driver === "openai-compat" && config.success
-      && !config.data.key
-      && (!config.data.apiKeyEnv || config.data.apiKeyEnv === "OPENAI_COMPAT_API_KEY")
-      && !(environment.success && Object.hasOwn(environment.data, "OPENAI_COMPAT_API_KEY"))) {
-      const nextConfig = { ...config.data };
-      delete nextConfig.url;
-      (disk.instances as JsonObject).openaiCompat = { ...entry.data, config: nextConfig };
+  for (const [instanceId, [sectionKey, apiKeyEnv]] of [
+    [DEEPSEEK_API_INSTANCE, ["deepseek", "OMB_DEEPSEEK_API_KEY"]],
+    [QWEN_API_INSTANCE, ["qwenApi", "OMB_QWEN_API_KEY"]],
+    [CUSTOM_API_INSTANCE, ["openaiCompat", "OPENAI_COMPAT_API_KEY"]],
+  ] as const) {
+    if (checkedPatch[sectionKey]?.url !== undefined && checkedPatch.instances?.[instanceId] === undefined) {
+      const instances = jsonObjectSchema.safeParse(disk.instances);
+      const entry = jsonObjectSchema.safeParse(instances.success ? instances.data[instanceId] : undefined);
+      const config = jsonObjectSchema.safeParse(entry.success ? entry.data.config : undefined);
+      const environment = jsonObjectSchema.safeParse(entry.success ? entry.data.environment : undefined);
+      if (entry.success && entry.data.driver === "openai-compat" && config.success
+        && !config.data.key
+        && (!config.data.apiKeyEnv || config.data.apiKeyEnv === apiKeyEnv)
+        && !(environment.success && Object.hasOwn(environment.data, apiKeyEnv))) {
+        const nextConfig = { ...config.data };
+        delete nextConfig.url;
+        (disk.instances as JsonObject)[instanceId] = { ...entry.data, config: nextConfig };
+      }
     }
   }
   mkdirSync(DATA_DIR, { recursive: true });
@@ -975,23 +930,22 @@ interface InstanceCliUpdate {
   config: AppConfig;
 }
 
-/** Claude Code env that picks its endpoint and sign-in; an instance setting any owns its routing. */
-const CLAUDE_ROUTING_ENV = [
-  "ANTHROPIC_BASE_URL",
-  "ANTHROPIC_AUTH_TOKEN",
-  "ANTHROPIC_API_KEY",
-  "ANTHROPIC_CUSTOM_HEADERS",
-  "CLAUDE_CODE_USE_BEDROCK",
-  "CLAUDE_CODE_USE_VERTEX",
-  "CLAUDE_CODE_USE_FOUNDRY",
-] as const;
-
-/** The workspace Anthropic key must never reach a Claude instance with its own routing: it would go as x-api-key to that host. */
-export function claudeInstanceOwnsRouting(environment: Record<string, string> | undefined): boolean {
-  return CLAUDE_ROUTING_ENV.some((key) => typeof environment?.[key] === "string" && environment[key] !== "");
-}
-
 const sameUrl = (a: string, b: string) => a.trim().replace(/\/+$/u, "") === b.trim().replace(/\/+$/u, "");
+
+const REMOVED_DRIVERS = new Set([
+  "claudeAgent", "claudeApi", "grokAgent", "grok", "cursorAgent", "droidAgent", "copilotAgent",
+  "commandCodeAgent", "kiroAgent", "devinAgent", "opencodeGo", "hermesAgent", "clineAgent",
+  "piAgent", "ompAgent", "mistral", "mistralVibeAgent", "cerebras", "groq", "greenference",
+  "modelgo", "meta", "museCode", "minimax", "deepseekAgent", "geminiAgent", "customAcp",
+  "ollama", "lmStudio",
+]);
+const REMOVED_LEGACY_IDS = new Set(["openai", "openrouter", "chatgpt"]);
+
+const BUILTIN_API_INSTANCES = new Map<string, { section: "deepseek" | "qwenApi" | "openaiCompat"; env: string }>([
+  [DEEPSEEK_API_INSTANCE, { section: "deepseek", env: "OMB_DEEPSEEK_API_KEY" }],
+  [QWEN_API_INSTANCE, { section: "qwenApi", env: "OMB_QWEN_API_KEY" }],
+  [CUSTOM_API_INSTANCE, { section: "openaiCompat", env: "OPENAI_COMPAT_API_KEY" }],
+]);
 
 /** An instance with its own endpoint or credential never gets the workspace key, which would go to its host. */
 export function instanceOwnsRouting(
@@ -1007,30 +961,11 @@ export function instanceOwnsRouting(
     && !workspace.some((url) => url !== undefined && sameUrl(config.url as string, url));
   const compatKeyEnv = routingDefaults?.apiKeyEnv ?? "OPENAI_COMPAT_API_KEY";
   switch (entry.driver) {
-    case "claudeAgent":
-      return claudeInstanceOwnsRouting(entry.environment);
     case "openai-compat":
       return own(config.key) || own(entry.environment?.OPENAI_COMPAT_API_KEY)
         || own(entry.environment?.[compatKeyEnv])
         || (own(config.apiKeyEnv) && config.apiKeyEnv !== compatKeyEnv)
-        || ownUrl(routingDefaults?.url || cfg.openaiCompat?.url || process.env.OPENAI_COMPAT_URL || "https://openrouter.ai/api/v1");
-    case "mistral":
-      return own(entry.environment?.MISTRAL_API_KEY) || ownUrl("https://api.mistral.ai/v1");
-    case "cerebras":
-      return own(entry.environment?.CEREBRAS_API_KEY) || ownUrl("https://api.cerebras.ai/v1");
-    case "groq":
-      return own(entry.environment?.GROQ_API_KEY) || ownUrl("https://api.groq.com/openai/v1", cfg.groq?.url);
-    case "greenference":
-      return own(entry.environment?.GREENFERENCE_API_KEY) || ownUrl("https://llm.eu.greenference.com/v1");
-    case "modelgo": return own(entry.environment?.MODELGO_API_KEY) || ownUrl("https://api.modelgo.ai/v1");
-    case "meta":
-      return own(entry.environment?.META_API_KEY) || ownUrl("https://api.meta.ai/v1", cfg.meta?.url);
-    case "deepseekAgent": case "mistralVibeAgent":
-      // A second DeepSeek Harness or Vibe CLI account brings its own key; the workspace key fills only an instance without one.
-      return own(entry.environment?.[entry.driver === "deepseekAgent" ? "DEEPSEEK_API_KEY" : "MISTRAL_API_KEY"]);
-    case "grok":
-      return own(entry.environment?.XAI_API_KEY) || (own(config.apiKeyEnv) && config.apiKeyEnv !== "XAI_API_KEY")
-        || ownUrl("https://api.x.ai/v1", cfg.xai?.url);
+        || ownUrl(routingDefaults?.url, cfg.openaiCompat?.url, process.env.OPENAI_COMPAT_URL);
     default:
       return false;
   }
@@ -1039,52 +974,53 @@ export function instanceOwnsRouting(
 /** Each secret goes only to the driver that reads it; the Boat token reaches no engine. */
 function injectedEnvironment(cfg: AppConfig, instanceId: string, driver: string): Map<string, string> {
   const environment = new Map<string, string>();
-  if ((driver === "mistral" || driver === "mistralVibeAgent") && cfg.mistral?.key) environment.set("MISTRAL_API_KEY", cfg.mistral.key);
-  if (driver === "cerebras" && cfg.cerebras?.key) environment.set("CEREBRAS_API_KEY", cfg.cerebras.key);
-  if (driver === "groq" && cfg.groq?.key) environment.set("GROQ_API_KEY", cfg.groq.key);
-  if (driver === "greenference" && cfg.greenference?.key) environment.set("GREENFERENCE_API_KEY", cfg.greenference.key); if (driver === "modelgo" && cfg.modelgo?.key) environment.set("MODELGO_API_KEY", cfg.modelgo.key);
-  if (driver === "meta" && cfg.meta?.key) environment.set("META_API_KEY", cfg.meta.key);
-  if (driver === "deepseekAgent" && cfg.deepseek?.key) environment.set("DEEPSEEK_API_KEY", cfg.deepseek.key);
-  if (driver === "grok" && cfg.xai?.key) environment.set("XAI_API_KEY", cfg.xai.key);
-  if (driver === "claudeAgent") for (const [name, value] of Object.entries(anthropicKeyEnv(cfg.anthropic, instanceId === CLAUDE_API_INSTANCE))) environment.set(name, value);
-  if (driver === "openai-compat" && instanceId === OPENAI_API_INSTANCE) {
-    if (cfg.openai?.key) environment.set("OMB_OPENAI_API_KEY", cfg.openai.key);
-  } else if (driver === "openai-compat" && instanceId === OPENROUTER_API_INSTANCE) {
-    if (cfg.openrouter?.key) environment.set("OMB_OPENROUTER_API_KEY", cfg.openrouter.key);
-  } else {
-    if (driver === "openai-compat" && cfg.openaiCompat?.key)
-      environment.set("OPENAI_COMPAT_API_KEY", cfg.openaiCompat.key);
-    if (driver === "openai-compat" && cfg.openaiCompat?.url)
+  if (driver !== "openai-compat") return environment;
+  const builtIn = BUILTIN_API_INSTANCES.get(instanceId);
+  if (builtIn) {
+    const key = cfg[builtIn.section]?.key;
+    if (key) environment.set(builtIn.env, key);
+    if (builtIn.section === "openaiCompat" && cfg.openaiCompat?.url) {
       environment.set("OPENAI_COMPAT_URL", cfg.openaiCompat.url);
+    }
+    return environment;
   }
-  if (driver === "opencodeGo") {
-    for (const [name, key] of Object.entries(openCodeProviderKeys(cfg))) environment.set(name, key);
-    if (cfg.opencodeGo?.apiKey) environment.set("OPENCODE_API_KEY", cfg.opencodeGo.apiKey);
-  }
+  if (cfg.openaiCompat?.key) environment.set("OPENAI_COMPAT_API_KEY", cfg.openaiCompat.key);
+  if (cfg.openaiCompat?.url) environment.set("OPENAI_COMPAT_URL", cfg.openaiCompat.url);
   return environment;
 }
 
 export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
   const configured = cfg.instances && Object.keys(cfg.instances).length ? cfg.instances : null;
   const map: InstanceConfigMap = withoutComputerEngine(configured ? { ...configured } : { ...DEFAULT_FLEET });
-  if (
-    configured &&
-    (Object.hasOwn(configured, "claude") || Object.hasOwn(configured, "grok") || Object.hasOwn(configured, "codex"))
-  ) {
-    for (const [id, entry] of Object.entries(PRODUCT_FLEET_ADDITIONS)) {
-      if (!Object.hasOwn(map, id)) map[id] = { ...entry };
+  if (configured) {
+    const hadFleet = Object.hasOwn(configured, "claude") || Object.hasOwn(configured, "grok")
+      || Object.hasOwn(configured, "codex") || Object.hasOwn(configured, "kimi")
+      || Object.hasOwn(configured, "qwen") || Object.hasOwn(configured, "antigravity");
+    for (const [id, entry] of Object.entries(map)) {
+      const authMode = typeof entry.config === "object" && entry.config !== null && !Array.isArray(entry.config)
+        ? (entry.config as Record<string, unknown>).authMode
+        : undefined;
+      if (REMOVED_DRIVERS.has(entry.driver) || (hadFleet && REMOVED_LEGACY_IDS.has(id)) || id === "chatgpt" || id.startsWith("chatgpt-") || authMode === "chatgpt-plan") {
+        delete map[id];
+      }
+    }
+    if (hadFleet) {
+      for (const [id, entry] of Object.entries(PRODUCT_FLEET_ADDITIONS)) {
+        if (!Object.hasOwn(map, id)) map[id] = { ...entry };
+      }
     }
   }
-  // Re-applied on every load so the openai/openrouter instances never fall back to the shared key and URL.
   for (const [id, builtIn] of Object.entries(API_KEY_FLEET)) {
     const saved = map[id];
     if (!saved || saved.driver !== builtIn.driver) continue;
-    const savedConfig = typeof saved.config === "object" && saved.config !== null && !Array.isArray(saved.config) ? saved.config : {};
+    const savedConfig = typeof saved.config === "object" && saved.config !== null && !Array.isArray(saved.config)
+      ? { ...(saved.config as Record<string, unknown>) }
+      : {};
+    if (id !== CUSTOM_API_INSTANCE) {
+      if (savedConfig.url === "") delete savedConfig.url;
+      if (savedConfig.model === "") delete savedConfig.model;
+    }
     map[id] = { ...builtIn, ...saved, config: { ...(builtIn.config as object | undefined), ...savedConfig } };
-  }
-  if (map.chatgpt?.driver === "codex" && !(map.chatgpt.config as { cli?: unknown } | undefined)?.cli) {
-    const cli = (map.codex?.config as { cli?: unknown } | undefined)?.cli;
-    if (typeof cli === "string" && cli) map.chatgpt = { ...map.chatgpt, config: { ...map.chatgpt.config as object, cli } };
   }
   for (const [id, sourceEntry] of Object.entries(map)) {
     // Copy: writing into the caller's persisted entry would freeze the workspace URL into it.
@@ -1100,28 +1036,38 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
       for (const [key, value] of injectedEnvironment(cfg, id, entry.driver)) environment[key] = value;
     }
     entry.environment = environment;
-    if (entry.driver === "groq" && cfg.groq?.url && !ownsRouting) {
-      entry.config = { ...entry.config as object, url: cfg.groq.url };
-    }
-    if (entry.driver === "meta" && cfg.meta?.url && !ownsRouting) {
-      entry.config = { ...entry.config as object, url: cfg.meta.url };
-    }
-    if (entry.driver === "openai-compat" && cfg.openaiCompat && id !== OPENAI_API_INSTANCE && id !== OPENROUTER_API_INSTANCE) {
-      const defaults: Record<string, string> = {};
-      if (cfg.openaiCompat.url) defaults.url = cfg.openaiCompat.url;
-      if (cfg.openaiCompat.model) defaults.model = cfg.openaiCompat.model;
-      if (cfg.openaiCompat.provider) defaults.provider = cfg.openaiCompat.provider;
-      if (Object.keys(defaults).length) {
+    if (entry.driver === "openai-compat") {
+      const apiMeta = BUILTIN_API_INSTANCES.get(id);
+      const section = apiMeta ? cfg[apiMeta.section] : cfg.openaiCompat;
+      if (apiMeta && section?.enabled !== undefined) entry.enabled = section.enabled;
+      if (apiMeta) {
         const raw = entry.config;
         const current = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
         const merged = { ...current };
-        const workspaceServer = onWorkspaceServer(current.url, cfg.openaiCompat.url || process.env.OPENAI_COMPAT_URL);
-        for (const [k, v] of Object.entries(defaults).filter(([key]) => key === "url" || workspaceServer)) {
-          // An empty provider means "no upstream pin"; never fill it from the workspace.
-          if (k === "provider" && typeof merged[k] === "string") continue;
-          if (typeof merged[k] !== "string" || !(merged[k] as string).trim()) merged[k] = v;
-        }
+        if (section?.url) merged.url = section.url;
+        if (section?.model) merged.model = section.model;
+        if (section?.provider !== undefined) merged.provider = section.provider;
+        if (section?.thinkingEnabled !== undefined) merged.thinkingEnabled = section.thinkingEnabled;
+        if (section?.thinkingProtocol !== undefined) merged.thinkingProtocol = section.thinkingProtocol;
+        if (section?.structuredOutput !== undefined) merged.structuredOutput = section.structuredOutput;
         entry.config = merged;
+      } else if (cfg.openaiCompat) {
+        const defaults: Record<string, string> = {};
+        if (cfg.openaiCompat.url) defaults.url = cfg.openaiCompat.url;
+        if (cfg.openaiCompat.model) defaults.model = cfg.openaiCompat.model;
+        if (cfg.openaiCompat.provider) defaults.provider = cfg.openaiCompat.provider;
+        if (Object.keys(defaults).length) {
+          const raw = entry.config;
+          const current = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+          const merged = { ...current };
+          const workspaceServer = onWorkspaceServer(current.url, cfg.openaiCompat.url || process.env.OPENAI_COMPAT_URL);
+          for (const [k, v] of Object.entries(defaults).filter(([key]) => key === "url" || workspaceServer)) {
+            // An empty provider means "no upstream pin"; never fill it from the workspace.
+            if (k === "provider" && typeof merged[k] === "string") continue;
+            if (typeof merged[k] !== "string" || !(merged[k] as string).trim()) merged[k] = v;
+          }
+          entry.config = merged;
+        }
       }
     }
   }

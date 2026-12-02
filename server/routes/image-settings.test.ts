@@ -79,7 +79,7 @@ describe("previewing a bot avatar from Settings", () => {
 });
 
 describe("testing an image provider from Settings, without making an image", () => {
-  const openrouter = (model?: string): ImageCredentials => ({ openrouter: { key: "or-key" }, imageGen: { primary: { provider: "openrouter", ...(model ? { model } : {}) } } });
+  const openrouter = (model?: string): ImageCredentials => ({ imageGen: { openrouterKey: "or-key", primary: { provider: "openrouter", ...(model ? { model } : {}) } } });
   const answers = (routes: Record<string, () => Response>) => vi.fn<typeof fetch>(async (url) => {
     const found = Object.entries(routes).find(([prefix]) => String(url).startsWith(prefix));
     if (!found) throw new Error(`unexpected request to ${String(url)}`);

@@ -54,10 +54,11 @@ describe("every credential has one home on the keys page", () => {
   // A key saved from a bot's card lands exactly where its Settings row puts it: the same desktop slot, or the same config.
   it("covers every credential a bot can ask for in a chat, saved where Settings saves it", () => {
     const homes: Record<keyof typeof CREDENTIAL_TARGETS, KeyId> = {
-      xaiApiKey: "xai", boxToken: "box", opencodeGoApiKey: "opencodeGo",
-      openaiImageApiKey: "imageOpenai", onePasswordToken: "onePassword", openaiApiKey: "openai",
-      anthropicApiKey: "anthropic", openrouterApiKey: "openrouter", mistralApiKey: "mistral", cerebrasApiKey: "cerebras", groqApiKey: "groq",
-      greenferenceApiKey: "greenference", modelgoApiKey: "modelgo", metaApiKey: "meta", deepseekApiKey: "deepseek",
+      boxToken: "box",
+      openaiImageApiKey: "imageOpenai",
+      onePasswordToken: "onePassword",
+      deepseekApiKey: "deepseek",
+      qwenApiKey: "qwenApi",
     };
     expect(Object.keys(homes).sort()).toEqual(Object.keys(CREDENTIAL_TARGETS).sort());
     for (const [name, id] of Object.entries(homes) as Array<[keyof typeof CREDENTIAL_TARGETS, KeyId]>) {
@@ -74,7 +75,7 @@ describe("every credential has one home on the keys page", () => {
 
   it("names each section plainly and says what each row is for in one line", () => {
     expect(KEY_SECTIONS.map((section) => t(section.titleKey))).toEqual([
-      "AI providers", "Your own model servers", "Computers and browser", "Helpers and pictures",
+      "AI providers", "Computers and browser", "Helpers and pictures",
     ]);
     for (const entry of KEY_CATALOG) {
       const purpose = t(entry.purposeKey);
@@ -91,33 +92,31 @@ describe("searching the keys", () => {
 
   it("matches a provider's name, what the key is for, and its section's title", () => {
     expect(found("Computers and browser")).toEqual(["box", "vps", "onePassword"]);
-    expect(found("openai")).toEqual(expect.arrayContaining(["openai", "imageOpenai"]));
-    expect(found("gemini")).toEqual(["openaiCompat", "imageGemini"]);
+    expect(found("deepseek")).toEqual(["deepseek"]);
+    expect(found("gemini")).toEqual(["imageGemini"]);
     expect(found("no such key anywhere")).toEqual([]);
   });
 });
 
 describe("a key pasted into the wrong row", () => {
   it("names the provider the key belongs to", () => {
-    expect(looksLikeOtherKey(keyEntry("openai"), "sk-ant-api03-abcdefghijkl")?.id).toBe("anthropic");
-    expect(looksLikeOtherKey(keyEntry("box"), "sk-proj-abcdefghijkl")?.id).toBe("openai");
+    expect(looksLikeOtherKey(keyEntry("deepseek"), "boat_abcdefghijkl")?.id).toBe("box");
   });
 
   it("stays quiet for the row's own key and for keys with no telling shape", () => {
-    expect(looksLikeOtherKey(keyEntry("openai"), "sk-proj-abcdefghijkl")).toBeNull();
     expect(looksLikeOtherKey(keyEntry("imageOpenai"), "sk-proj-abcdefghijkl")).toBeNull();
     expect(looksLikeOtherKey(keyEntry("deepseek"), "sk-plain-legacy-shaped-key")).toBeNull();
-    expect(looksLikeOtherKey(keyEntry("mistral"), "a-key-with-no-prefix")).toBeNull();
-    expect(looksLikeOtherKey(keyEntry("openai"), "")).toBeNull();
+    expect(looksLikeOtherKey(keyEntry("qwenApi"), "a-key-with-no-prefix")).toBeNull();
+    expect(looksLikeOtherKey(keyEntry("deepseek"), "")).toBeNull();
   });
 });
 
 describe("engines that run on a key", () => {
   it("find the row that holds their key", () => {
-    expect(keyForInstance("claudeApi")).toBe("anthropic");
-    expect(keyForInstance("xaiApi")).toBe("xai");
     expect(keyForInstance("deepseek")).toBe("deepseek");
-    expect(keyForInstance("claude")).toBeUndefined();
+    expect(keyForInstance("qwenApi")).toBe("qwenApi");
+    expect(keyForInstance("openaiCompat")).toBe("openaiCompat");
+    expect(keyForInstance("codex")).toBeUndefined();
     expect(keyForInstance(undefined)).toBeUndefined();
   });
 });

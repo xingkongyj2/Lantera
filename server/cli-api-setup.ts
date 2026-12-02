@@ -1,9 +1,7 @@
 // Stateless onboarding probes: the caller owns consent for the metered call; credentials and replies are never logged.
 export const API_ENDPOINTS = [
-  { id: "openai", label: "OpenAI API", url: "https://api.openai.com/v1", keyUrl: "https://platform.openai.com/api-keys" },
-  { id: "openrouter", label: "OpenRouter", url: "https://openrouter.ai/api/v1", keyUrl: "https://openrouter.ai/settings/keys" },
-  { id: "groq", label: "Groq", url: "https://api.groq.com/openai/v1", keyUrl: "https://console.groq.com/keys" },
-  { id: "meta", label: "Meta Model API", url: "https://api.meta.ai/v1", keyUrl: "https://dev.meta.ai/" },
+  { id: "deepseek", label: "DeepSeek API", url: "https://api.deepseek.com", keyUrl: "https://platform.deepseek.com/api_keys" },
+  { id: "qwenApi", label: "Qwen API", url: "https://dashscope.aliyuncs.com/compatible-mode/v1", keyUrl: "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key" },
 ] as const;
 
 export function normalizeApiUrl(value: string): string {

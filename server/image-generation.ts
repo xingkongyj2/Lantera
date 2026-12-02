@@ -14,9 +14,7 @@ const imagesApiResponseSchema = z.object({
 });
 
 export interface ImageCredentials {
-  imageGen?: ImageGenerationConfig;
-  xai?: { key?: string };
-  openrouter?: { key?: string };
+  imageGen?: ImageGenerationConfig & { xaiKey?: string; openrouterKey?: string };
 }
 
 export interface ImageSlot {
@@ -95,7 +93,7 @@ const PROVIDERS: Record<ImageProvider, {
   xai: {
     name: "xAI",
     missing: "Add an xAI API key first",
-    key: (cfg) => cfg.xai?.key,
+    key: (cfg) => cfg.imageGen?.xaiKey,
     url: () => "https://api.x.ai/v1/images/generations",
     body: (request) => ({ response_format: "b64_json", aspect_ratio: request.aspect ?? "1:1" }),
   },
@@ -110,7 +108,7 @@ const PROVIDERS: Record<ImageProvider, {
   openrouter: {
     name: "OpenRouter",
     missing: "Add an OpenRouter API key first",
-    key: (cfg) => cfg.openrouter?.key,
+    key: (cfg) => cfg.imageGen?.openrouterKey,
     url: () => "https://openrouter.ai/api/v1/images",
     body: (request) => ({ aspect_ratio: request.aspect ?? "1:1" }),
   },

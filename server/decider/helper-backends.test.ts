@@ -45,7 +45,6 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("the order: own Jev, own Workers AI, Cloud's included relay, OpenRouter, off", () => {
   const all: AppConfig = {
-    openrouter: { key: SHARED },
     decider: { enabled: true, key: JEV_KEY, workersAiToken: CF_TOKEN, workersAiAccountId: ACCOUNT, openrouterKey: OR_KEY },
   };
   const without = (...fields: Array<"key" | "workersAiToken" | "openrouterKey">): AppConfig => ({

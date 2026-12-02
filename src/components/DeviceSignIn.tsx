@@ -34,12 +34,7 @@ export function signInInterrupted(source: unknown): boolean {
 }
 
 export function deviceSignInProvider(driverKind: string): DeviceSignInProvider {
-  switch (driverKind) {
-    case "grokAgent": return "grok";
-    case "kimiAgent": return "kimi";
-    case "cursorAgent": return "cursor";
-    default: return "codex";
-  }
+  return driverKind === "kimiAgent" ? "kimi" : "codex";
 }
 
 export const DEVICE_SIGN_IN_COPY: Record<DeviceSignInProvider, Record<"description" | "start" | "enterCode" | "open" | "security" | "connected" | "connectedAccount" | "failed" | "invalidChallenge", LocaleKey>> = {
@@ -54,17 +49,6 @@ export const DEVICE_SIGN_IN_COPY: Record<DeviceSignInProvider, Record<"descripti
     failed: "engineSetup.device.failed",
     invalidChallenge: "engineSetup.device.invalidChallenge",
   },
-  grok: {
-    description: "engineSetup.grok.description",
-    start: "engineSetup.grok.start",
-    enterCode: "engineSetup.grok.enterCode",
-    open: "engineSetup.grok.open",
-    security: "engineSetup.grok.security",
-    connected: "engineSetup.grok.connected",
-    connectedAccount: "engineSetup.grok.connectedAccount",
-    failed: "engineSetup.grok.failed",
-    invalidChallenge: "engineSetup.grok.invalidChallenge",
-  },
   kimi: {
     description: "engineSetup.kimi.description",
     start: "engineSetup.kimi.start",
@@ -75,18 +59,6 @@ export const DEVICE_SIGN_IN_COPY: Record<DeviceSignInProvider, Record<"descripti
     connectedAccount: "engineSetup.kimi.connectedAccount",
     failed: "engineSetup.kimi.failed",
     invalidChallenge: "engineSetup.kimi.invalidChallenge",
-  },
-  cursor: {
-    description: "engineSetup.cursor.description",
-    start: "engineSetup.cursor.start",
-    // Cursor prints no code: its link alone finishes the sign-in.
-    enterCode: "engineSetup.cursor.open",
-    open: "engineSetup.cursor.open",
-    security: "engineSetup.cursor.security",
-    connected: "engineSetup.cursor.connected",
-    connectedAccount: "engineSetup.cursor.connectedAccount",
-    failed: "engineSetup.cursor.failed",
-    invalidChallenge: "engineSetup.cursor.invalidChallenge",
   },
 };
 

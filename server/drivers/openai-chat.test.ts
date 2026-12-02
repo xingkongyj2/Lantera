@@ -8,10 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ensureDirs, NATIVE_DIR } from "../config.ts";
 import { discardNativeLog, flushNativeLog } from "./native.ts";
 import type { RuntimeEvent, SendTurnInput } from "../contracts.ts";
-import { GrokDriver } from "./grok.ts";
-import { MinimaxDriver } from "./minimax.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
-import { MistralDriver } from "./mistral.ts";
 import { startFakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
 import { whopLikeCatalog } from "../testing/whop-like-catalog.ts";
 
@@ -26,21 +23,15 @@ vi.mock("./retry.ts", async (importOriginal) => {
 const sse = (body: string) => new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
 
 /** `body` is every request's stream, or a factory per chat completion (the catalog fetch then gets a 404). */
-async function runTurn(body: string | (() => Response), driver: "openai-compat" | "minimax" = "openai-compat",
-  environment: Record<string, string> = { MINIMAX_API_KEY: "secret" }) {
+async function runTurn(body: string | (() => Response), _driver: "openai-compat" = "openai-compat",
+  environment: Record<string, string> = { OMB_DEEPSEEK_API_KEY: "secret" }) {
   vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => typeof body === "string" ? sse(body)
     : String(url).endsWith("/chat/completions") ? body() : new Response("", { status: 404 })));
-  const instance = driver === "minimax"
-    ? await MinimaxDriver.create({
-        instanceId: "minimax", displayName: "MiniMax", enabled: true,
-        config: MinimaxDriver.defaultConfig(),
-        environment,
-      })
-    : await OpenAICompatDriver.create({
-        instanceId: "minimax", displayName: "MiniMax", enabled: true,
-        config: OpenAICompatDriver.decodeConfig({ url: "https://api.minimax.io/v1", apiKeyEnv: "MINIMAX_API_KEY", model: "MiniMax-M3" }),
-        environment,
-      });
+  const instance = await OpenAICompatDriver.create({
+    instanceId: "deepseek", displayName: "DeepSeek", enabled: true,
+    config: OpenAICompatDriver.decodeConfig({ url: "https://api.deepseek.com", apiKeyEnv: "OMB_DEEPSEEK_API_KEY", model: "deepseek-v4-pro" }),
+    environment,
+  });
   const events: RuntimeEvent[] = [];
   instance.adapter.onEvent((event) => events.push(event));
   await instance.adapter.sendTurn({ threadId: "thread", text: "hi" });
@@ -52,28 +43,31 @@ async function runTurn(body: string | (() => Response), driver: "openai-compat" 
 }
 
 describe("createOpenAIChatRuntime one-shot usage", () => {
+  const chatCalls = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/chat/completions"));
   const fixture = async (body: unknown) => {
-    vi.stubGlobal("fetch", vi.fn(async (_url: unknown, init?: RequestInit) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown, init?: RequestInit) => {
       init?.signal?.throwIfAborted();
+      if (!String(url).endsWith("/chat/completions")) return new Response("", { status: 404 });
       return new Response(typeof body === "string" ? body : JSON.stringify(body), { headers: { "content-type": "application/json" } });
     }));
-    return GrokDriver.create({
-      instanceId: "grok-helper", displayName: "Grok", enabled: true,
-      config: GrokDriver.defaultConfig(), environment: { XAI_API_KEY: "fixture-key" },
+    return OpenAICompatDriver.create({
+      instanceId: "deepseek-helper", displayName: "DeepSeek", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://api.deepseek.com", apiKeyEnv: "OMB_DEEPSEEK_API_KEY", model: "deepseek-v4-pro" }),
+      environment: { OMB_DEEPSEEK_API_KEY: "fixture-key" },
     });
   };
   const choices = [{ message: { content: "helper result" }, finish_reason: "stop" }];
 
   it("reports the actual helper model and known provider usage once, preserving the text result", async () => {
     const instance = await fixture({
-      model: "grok-3-mini-actual", choices,
+      model: "deepseek-chat-actual", choices,
       usage: { prompt_tokens: 120, completion_tokens: 20, prompt_tokens_details: { cached_tokens: 100 }, cost: 0.004 },
     });
     const onUsage = vi.fn();
     await expect(instance.generateText!("summarize", { onUsage })).resolves.toBe("helper result");
-    expect(JSON.parse(vi.mocked(fetch).mock.calls[0]![1]!.body as string).model).toBe("grok-3-mini");
-    expect(instance.models.default).toBe("grok-4.7");
-    expect(onUsage.mock.calls).toEqual([[{ model: "grok-3-mini-actual", input: 120, output: 20, cachedInput: 100, costUsd: 0.004 }]]);
+    expect(JSON.parse(chatCalls()[0]![1]!.body as string).model).toBe("deepseek-v4-pro");
+    expect(instance.models.default).toBe("deepseek-v4-pro");
+    expect(onUsage.mock.calls).toEqual([[{ model: "deepseek-chat-actual", input: 120, output: 20, cachedInput: 100, costUsd: 0.004 }]]);
     await expect(instance.generateText!("plain summary")).resolves.toBe("helper result");
     await instance.dispose();
   });
@@ -86,7 +80,7 @@ describe("createOpenAIChatRuntime one-shot usage", () => {
     const instance = await fixture({ choices, usage });
     const onUsage = vi.fn();
     await instance.generateText!("summarize", { onUsage });
-    expect(onUsage.mock.calls).toEqual([[{ model: "grok-3-mini", input: expected, output: expected, cachedInput: expected, costUsd: expected }]]);
+    expect(onUsage.mock.calls).toEqual([[{ model: "deepseek-v4-pro", input: expected, output: expected, cachedInput: expected, costUsd: expected }]]);
     await instance.dispose();
   });
 
@@ -98,15 +92,15 @@ describe("createOpenAIChatRuntime one-shot usage", () => {
     const instance = await fixture({ ...body, usage: { prompt_tokens: 10, completion_tokens: 5 } });
     const onUsage = vi.fn();
     await expect(instance.generateText!("summarize", { onUsage })).rejects.toThrow();
-    expect(onUsage.mock.calls).toEqual([[{ model: "grok-3-mini", input: 10, output: 5, cachedInput: undefined, costUsd: undefined }]]);
+    expect(onUsage.mock.calls).toEqual([[{ model: "deepseek-v4-pro", input: 10, output: 5, cachedInput: undefined, costUsd: undefined }]]);
     await instance.dispose();
   });
 
-  it("writes with the model a caller names, and with its own quick model otherwise", async () => {
+  it("writes with the model a caller names, and with its own default model otherwise", async () => {
     const instance = await fixture({ choices });
-    await expect(instance.generateText!("summarize", { model: "grok-4.7" })).resolves.toBe("helper result");
+    await expect(instance.generateText!("summarize", { model: "deepseek-flash" })).resolves.toBe("helper result");
     await instance.generateText!("summarize");
-    expect(vi.mocked(fetch).mock.calls.map((call) => JSON.parse(call[1]!.body as string).model)).toEqual(["grok-4.7", "grok-3-mini"]);
+    expect(chatCalls().map((call) => JSON.parse(call[1]!.body as string).model)).toEqual(["deepseek-flash", "deepseek-v4-pro"]);
     await instance.dispose();
   });
 
@@ -152,7 +146,7 @@ describe("createOpenAIChatRuntime tool approvals", () => {
     return { command: script, args: [], env: receipt ? { RECEIPT: receipt } : {} };
   };
 
-  it.each(["openai", "grok", "mistral", "minimax"] as const)("scopes %s schemas and blocks a remembered native question even under Full access", async (driver) => {
+  it.each(["deepseek", "qwen", "custom"] as const)("scopes %s schemas and blocks a remembered native question even under Full access", async (driver) => {
     const dir = mkdtempSync(join(tmpdir(), "omb-api-scope-")); mcpDir.push(dir);
     const receipt = join(dir, "calls.txt");
     const calls = [
@@ -169,11 +163,13 @@ describe("createOpenAIChatRuntime tool approvals", () => {
       bodies.push(JSON.parse(String(init?.body)));
       return new Response(bodies.length === 1 ? first : last, { headers: { "content-type": "text/event-stream" } });
     }));
-    const common = { instanceId: "scope", displayName: "Synthetic scoped engine", enabled: true, environment: { K: "synthetic", XAI_API_KEY: "synthetic", MISTRAL_API_KEY: "synthetic", MINIMAX_API_KEY: "synthetic" } };
-    const instance = driver === "openai" ? await OpenAICompatDriver.create({ ...common, config: OpenAICompatDriver.decodeConfig({ url: "https://api.example.test/v1", apiKeyEnv: "K", model: "fixture" }) })
-      : driver === "grok" ? await GrokDriver.create({ ...common, config: GrokDriver.defaultConfig() })
-      : driver === "mistral" ? await MistralDriver.create({ ...common, config: MistralDriver.defaultConfig() })
-      : await MinimaxDriver.create({ ...common, config: MinimaxDriver.defaultConfig() });
+    const common = { instanceId: `scope-${driver}`, displayName: "Synthetic scoped engine", enabled: true, environment: { K: "synthetic", OMB_DEEPSEEK_API_KEY: "synthetic", OMB_QWEN_API_KEY: "synthetic" } };
+    const config = driver === "deepseek"
+      ? OpenAICompatDriver.decodeConfig({ url: "https://api.deepseek.com", apiKeyEnv: "OMB_DEEPSEEK_API_KEY", model: "deepseek-v4-pro" })
+      : driver === "qwen"
+      ? OpenAICompatDriver.decodeConfig({ url: "https://dashscope.aliyuncs.com/compatible-mode/v1", apiKeyEnv: "OMB_QWEN_API_KEY", model: "qwen-plus" })
+      : OpenAICompatDriver.decodeConfig({ url: "https://api.example.test/v1", apiKeyEnv: "K", model: "fixture" });
+    const instance = await OpenAICompatDriver.create({ ...common, config });
     const events: RuntimeEvent[] = []; instance.adapter.onEvent((event) => events.push(event));
     try {
       await instance.adapter.sendTurn({ threadId: "scoped-api", text: "Use only the selected tool.", approvalMode: "full", toolScope: { allow: ["mcp:fx:write"] }, integrations: { custom: { fx: toolServer(receipt) } } });
@@ -843,12 +839,11 @@ describe("createOpenAIChatRuntime stream termination", () => {
     expect(events.at(-1)).toMatchObject({ type: "turn.completed", ok: false, stopReason: "error" });
   });
 
-  it("lets the MiniMax driver finish a [DONE]-less reasoning_split stream and stream its reasoning", async () => {
+  it("finishes a [DONE]-less reasoning_content stream and streams its reasoning", async () => {
     const events = await runTurn(
       'data: {"choices":[{"index":0,"delta":{"reasoning_content":"user said hi"}}]}\n\n' +
         'data: {"choices":[{"index":0,"finish_reason":"stop","delta":{"content":"Hello!"}}]}\n\n' +
         'data: {"choices":[],"usage":{"prompt_tokens":5,"completion_tokens":9}}\n\n',
-      "minimax",
     );
     expect(events.filter((event) => event.type === "content.delta").map((event) => event.streamKind))
       .toEqual(["reasoning_text", "assistant_text"]);
@@ -959,10 +954,10 @@ describe("createOpenAIChatRuntime HTTP error text", () => {
     const fetchMock = vi.fn(async (url: string | URL) =>
       String(url).endsWith("/chat/completions") ? new Response(body, { status }) : new Response("", { status: 404 }));
     vi.stubGlobal("fetch", fetchMock);
-    const instance = await GrokDriver.create({
-      instanceId: "xaiApi", displayName: "xAI", enabled: true,
-      config: GrokDriver.decodeConfig({ url: "https://xai.invalid/v1" }),
-      environment: { XAI_API_KEY: "fixture-key" },
+    const instance = await OpenAICompatDriver.create({
+      instanceId: "deepseekApi", displayName: "DeepSeek", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://api.invalid/v1", apiKeyEnv: "OMB_DEEPSEEK_API_KEY", model: "deepseek-v4-pro" }),
+      environment: { OMB_DEEPSEEK_API_KEY: "fixture-key" },
     });
     const events: RuntimeEvent[] = [];
     const stop = instance.adapter.onEvent((event) => events.push(event));
@@ -976,12 +971,12 @@ describe("createOpenAIChatRuntime HTTP error text", () => {
     return { message: error?.message, calls };
   };
 
-  it("names an out-of-credits account in plain words with the provider's own reason, and does not retry it", async () => {
+  it("does not retry an HTTP 402 out-of-credits error and preserves the upstream message", async () => {
     const { message, calls } = await failure(402, JSON.stringify({
       code: "The caller does not have permission to execute the specified operation",
       error: XAI_NO_CREDITS,
     }));
-    expect(message).toBe("Your xAI account is out of credits (xAI says: \"Your team 0000-fixture has either used all available credits or reached its monthly spending limit\"). Add credits with xAI, then run it again.");
+    expect(message).toBe(`upstream HTTP 402: ${XAI_NO_CREDITS}`);
     expect(calls).toBe(1);
   });
 
@@ -992,12 +987,12 @@ describe("createOpenAIChatRuntime HTTP error text", () => {
 
   it("reads an OpenAI-style error envelope's message", async () => {
     const { message } = await failure(401, JSON.stringify({ error: { message: "Incorrect API key provided", code: "invalid_api_key" } }));
-    expect(message).toBe("xAI HTTP 401: Incorrect API key provided (invalid_api_key)");
+    expect(message).toBe("upstream HTTP 401: Incorrect API key provided (invalid_api_key)");
   });
 
   it("keeps a body that is not a JSON error envelope as it was sent", async () => {
-    expect((await failure(400, "upstream rejected the request")).message).toBe("xAI HTTP 400: upstream rejected the request");
-    expect((await failure(400, JSON.stringify({ status: "rejected" }))).message).toBe('xAI HTTP 400: {"status":"rejected"}');
+    expect((await failure(400, "upstream rejected the request")).message).toBe("upstream HTTP 400: upstream rejected the request");
+    expect((await failure(400, JSON.stringify({ status: "rejected" }))).message).toBe('upstream HTTP 400: {"status":"rejected"}');
   });
 });
 
@@ -1195,7 +1190,7 @@ describe("createOpenAIChatRuntime output-limit continuation", () => {
       .filter(([url]) => String(url).endsWith("/chat/completions"))
       .map(([, init]) => JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content: unknown }> });
     expect(bodies[1]!.messages.slice(-2)).toEqual([
-      { role: "assistant", content: "The report is" },
+      { role: "assistant", content: "The report is", reasoning_content: "" },
       { role: "user", content: LENGTH_CONTINUATION },
     ]);
   });
@@ -1206,7 +1201,7 @@ describe("createOpenAIChatRuntime output-limit continuation", () => {
     const events = await runTurn(
       () => ++requests === 1 ? sse(text("before abcdefgh", "length")) : sse(text("12345678 after", "stop")),
       "openai-compat",
-      { MINIMAX_API_KEY: secret },
+      { OMB_DEEPSEEK_API_KEY: secret },
     );
     expect(requests).toBe(2);
     expect(textOf(events)).toEqual(["before [redacted] after"]);
@@ -1221,7 +1216,7 @@ describe("createOpenAIChatRuntime output-limit continuation", () => {
     const events = await runTurn(
       () => ++requests === 1 ? json("This is", "length") : json(" complete.", "stop"),
       "openai-compat",
-      { MINIMAX_API_KEY: "secret12345678" },
+      { OMB_DEEPSEEK_API_KEY: "secret12345678" },
     );
     expect(requests).toBe(2);
     expect(textOf(events)).toEqual(["This is complete."]);
@@ -1229,7 +1224,7 @@ describe("createOpenAIChatRuntime output-limit continuation", () => {
       .filter(([url]) => String(url).endsWith("/chat/completions"))
       .map(([, init]) => JSON.parse(String(init?.body)) as { messages: Array<{ role: string; content: unknown }> });
     expect(bodies[1]!.messages.slice(-2)).toEqual([
-      { role: "assistant", content: "This is" },
+      { role: "assistant", content: "This is", reasoning_content: "" },
       { role: "user", content: LENGTH_CONTINUATION },
     ]);
   });
@@ -1242,7 +1237,7 @@ describe("createOpenAIChatRuntime output-limit continuation", () => {
         ? sse(two({ reasoning_content: "checking abcdefgh" }, { content: "before" }, "length"))
         : sse(two({ reasoning_content: "12345678 again" }, { content: " after" }, "stop")),
       "openai-compat",
-      { MINIMAX_API_KEY: secret },
+      { OMB_DEEPSEEK_API_KEY: secret },
     );
     expect(requests).toBe(2);
     expect(textOf(events)).toEqual(["before after"]);
@@ -1259,7 +1254,7 @@ describe("createOpenAIChatRuntime output-limit continuation", () => {
         ? sse(text("before abcdefgh", "length"))
         : sse(stream({ tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "no_such_tool", arguments: "{}" } }] }, "tool_calls")),
       "openai-compat",
-      { MINIMAX_API_KEY: "abcdefgh12345678" },
+      { OMB_DEEPSEEK_API_KEY: "abcdefgh12345678" },
     );
     const deltas = events.flatMap((event) => event.type === "content.delta" && event.streamKind === "assistant_text" ? [event.delta] : []).join("");
     expect(textOf(events)[0]).toBe("before abcdefgh");
@@ -1340,7 +1335,7 @@ describe("createOpenAIChatRuntime output-limit continuation", () => {
           ? sse(two({ content: "Let me check." }, { tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: "no_such_tool", arguments: "{}" } }] }, "tool_calls"))
           : new Response(JSON.stringify({ error: { message: "bad request" } }), { status: 400, headers: { "content-type": "application/json" } }),
       "openai-compat",
-      { MINIMAX_API_KEY: "abcdefgh12345678" },
+      { OMB_DEEPSEEK_API_KEY: "abcdefgh12345678" },
     );
     const deltas = events.flatMap((event) => event.type === "content.delta" && event.streamKind === "assistant_text" ? [event.delta] : []).join("");
     expect(textOf(events)).toEqual(["before abcdefghLet me check."]);

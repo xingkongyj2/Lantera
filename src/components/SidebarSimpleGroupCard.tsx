@@ -13,9 +13,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
 import { isArchived, threadRecency, useRelativeNow } from "./SidebarThreadRow";
-import { shortChatTime } from "./sidebar-bot-chats";
-
-const FOCUSED_VISIBLE = 6;
+import { groupChatGroups, selectGroupDefaultChat, shortChatTime } from "./sidebar-bot-chats";
 
 function WorkspaceAvatar({ members }: { members: readonly Bot[] }) {
   if (members.length === 0) {
@@ -34,11 +32,11 @@ function WorkspaceAvatar({ members }: { members: readonly Bot[] }) {
   }
   return (
     <span className="relative flex size-7 shrink-0 items-center justify-center">
-      <span className="absolute start-0 top-0.5">
-        <BotAvatar bot={members[0]!} state="idle" size={18} motion="none" motionKey={0} animated={false} />
+      <span className="absolute start-0 top-0">
+        <BotAvatar bot={members[0]!} state="idle" size={19} motion="none" motionKey={0} animated={false} />
       </span>
-      <span className="absolute bottom-0 end-0 rounded-full ring-[1.5px] ring-composer">
-        <BotAvatar bot={members[1]!} state="idle" size={18} motion="none" motionKey={0} animated={false} />
+      <span className="absolute bottom-0 end-0 drop-shadow-[0_1px_1.5px_rgb(0_0_0_/_0.14)]">
+        <BotAvatar bot={members[1]!} state="idle" size={19} motion="none" motionKey={0} animated={false} />
       </span>
     </span>
   );
@@ -143,7 +141,6 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
   const bots = useStoreSelector((s) => s.bots);
   const now = useRelativeNow();
   const [collapsedManually, setCollapsedManually] = useState(false);
-  const [showAllChats, setShowAllChats] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
   const [threadDraft, setThreadDraft] = useState("");
@@ -153,7 +150,6 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
     if (selected) {
       setCollapsedManually(false);
     } else {
-      setShowAllChats(false);
       setShowArchived(false);
       setRenamingThreadId(null);
     }
@@ -164,29 +160,20 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
     [group.memberIds, bots],
   );
 
-  const allTasks = useMemo<GroupTask[]>(
-    () => (group.tasks?.length ? group.tasks : [{ threadId: group.threadId, title: group.name, createdAt: group.createdAt ?? 0 }]),
-    [group.tasks, group.threadId, group.name, group.createdAt],
-  );
-
-  const sortedTasks = useMemo(() => {
-    const compare = (a: GroupTask, b: GroupTask) =>
-      Number(b.pinned === true) - Number(a.pinned === true) || threadRecency(b) - threadRecency(a);
-    const open = allTasks.filter((task) => !isArchived(task)).sort(compare);
-    const archived = allTasks.filter((task) => isArchived(task)).sort(compare);
-    return { open, archived };
-  }, [allTasks]);
-
+  const sortedTasks = useMemo(() => groupChatGroups(group, bots), [group, bots]);
+  const hasSubRows = sortedTasks.open.length > 0 || sortedTasks.archived.length > 0;
   const expanded = selected && !collapsedManually;
   const openCount = sortedTasks.open.length;
-  const workingAny = Boolean(group.busyBotId || group.working || allTasks.some((task) => roomThreadWorking(group, task.threadId)));
+  const workingAny = Boolean(
+    group.busyBotId || group.working || (group.tasks ?? []).some((task) => roomThreadWorking(group, task.threadId)),
+  );
 
   const selectGroup = () => {
     if (selected) {
-      setCollapsedManually((prev) => !prev);
+      if (hasSubRows) setCollapsedManually((prev) => !prev);
       return;
     }
-    dispatch({ type: "select", id: group.id });
+    selectGroupDefaultChat(dispatch, group, bots);
   };
 
   const openTask = (task: GroupTask) => {
@@ -289,7 +276,7 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
               <WorkspaceChatActions
                 groupId={group.id}
                 task={task}
-                canDelete={allTasks.length > 1 && !group.dm}
+                canDelete={(group.tasks?.length ?? 1) > 1 && !group.dm}
                 working={working}
                 onStartRename={() => startRename(task)}
               />
@@ -301,10 +288,9 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
   };
 
   if (expanded) {
-    const visibleOpen = showAllChats
-      ? sortedTasks.open
-      : sortedTasks.open.filter((task, index) => index < FOCUSED_VISIBLE || task.threadId === group.threadId);
-    const hiddenCount = sortedTasks.open.length - visibleOpen.length;
+    const isAnyListedCurrent = sortedTasks.open.some((task) => task.threadId === group.threadId)
+      || sortedTasks.archived.some((task) => task.threadId === group.threadId);
+    const headerSelfActive = hasSubRows && !isAnyListedCurrent;
 
     return (
       <div
@@ -313,16 +299,20 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
       >
         <div
           data-sidebar-group-row={group.id}
+          data-group-self-active={headerSelfActive ? "" : undefined}
           aria-current="page"
           onContextMenu={(event) => {
             event.preventDefault();
             onMenu({ groupId: group.id, x: event.clientX, y: event.clientY });
           }}
-          className="group flex h-9 w-full items-center gap-1 rounded-[10px] px-1.5 transition-colors hover:bg-ink/[0.03]"
+          className={cn(
+            "group flex h-9 w-full items-center gap-1 rounded-[10px] px-1.5 transition-colors",
+            headerSelfActive ? "bg-ink/[0.06]" : "hover:bg-ink/[0.03]",
+          )}
         >
           <button
             type="button"
-            aria-expanded="true"
+            aria-expanded={hasSubRows ? "true" : undefined}
             title={group.name}
             onClick={selectGroup}
             className={cn("flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-[8px] text-left", SIMPLE_ROW_FOCUS)}
@@ -366,44 +356,28 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
           </div>
         </div>
 
-        <div
-          role="list"
-          aria-label={t("task.namedList", { name: group.name })}
-          className="mt-1 flex flex-col gap-0.5 ps-2 pe-0.5 pb-0.5"
-        >
-          {visibleOpen.map(renderChatRow)}
-          {hiddenCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowAllChats(true)}
-              className="flex h-7 items-center rounded-lg px-2.5 text-left text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
-            >
-              {t("sidebar.showMoreChats", { count: hiddenCount })}
-            </button>
-          )}
-          {showAllChats && sortedTasks.open.length > FOCUSED_VISIBLE && (
-            <button
-              type="button"
-              onClick={() => setShowAllChats(false)}
-              className="flex h-7 items-center rounded-lg px-2.5 text-left text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
-            >
-              {t("sidebar.showFewerChats")}
-            </button>
-          )}
-          {sortedTasks.archived.length > 0 && (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowArchived((prev) => !prev)}
-                className="flex h-7 items-center gap-1 rounded-lg px-2.5 text-left text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
-              >
-                <ChevronRight size={11} className={cn("transition-transform", showArchived && "rotate-90")} aria-hidden="true" />
-                {t("task.archivedList", { count: sortedTasks.archived.length })}
-              </button>
-              {showArchived && sortedTasks.archived.map(renderChatRow)}
-            </>
-          )}
-        </div>
+        {hasSubRows && (
+          <div
+            role="list"
+            aria-label={t("task.namedList", { name: group.name })}
+            className="mt-1 flex flex-col gap-0.5 ps-2 pe-0.5 pb-0.5"
+          >
+            {sortedTasks.open.map(renderChatRow)}
+            {sortedTasks.archived.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowArchived((prev) => !prev)}
+                  className="flex h-7 items-center gap-1 rounded-lg px-2.5 text-left text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
+                >
+                  <ChevronRight size={11} className={cn("transition-transform", showArchived && "rotate-90")} aria-hidden="true" />
+                  {t("task.archivedList", { count: sortedTasks.archived.length })}
+                </button>
+                {showArchived && sortedTasks.archived.map(renderChatRow)}
+              </>
+            )}
+          </div>
+        )}
       </div>
     );
   }

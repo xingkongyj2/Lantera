@@ -50,7 +50,7 @@ function google(instanceId: string, displayName: string, snapshot: Partial<Insta
   } as InstanceInfo;
 }
 const other = (instanceId: string, displayName: string): InstanceInfo => ({
-  instanceId, driverKind: "opencodeGo", displayName, cliDefault: instanceId,
+  instanceId, driverKind: "kimiAgent", displayName, cliDefault: instanceId,
   snapshot: { state: "available", authenticated: true }, models: { default: "m", options: [] },
 } as InstanceInfo);
 

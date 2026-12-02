@@ -1,5 +1,5 @@
 import { Search, SquarePlus, X } from "lucide-react";
-import type { CSSProperties, ReactNode, Ref } from "react";
+import { useId, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import { brandStatus, productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
@@ -9,18 +9,57 @@ import { ChromeRailToggle } from "./ChromeRailToggle";
 import { ELEVATED_CONTROL, ELEVATED_HOVER, ELEVATED_TINT } from "./elevated";
 import { SidebarModeIcon } from "./SidePanelIcon";
 
+export function LanteraMark({ className }: { className?: string }) {
+  const maskId = useId();
+  return (
+    <svg
+      data-sidebar-brand-icon=""
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      className={cn("shrink-0 text-ink", className)}
+    >
+      <defs>
+        <mask id={maskId}>
+          <rect width="24" height="24" fill="#ffffff" />
+          <path
+            d="M 2.5 18.8 C 7.5 14.8 13.8 10.8 21.4 5.4"
+            fill="none"
+            stroke="#000000"
+            strokeWidth={3.2}
+            strokeLinecap="round"
+          />
+        </mask>
+      </defs>
+      <circle cx="11.2" cy="12.6" r="8.2" fill="currentColor" mask={`url(#${maskId})`} />
+      <path
+        d="M 4.4 20 C 9.2 16.4 14.6 12.4 20.8 6.4"
+        stroke="currentColor"
+        strokeWidth={1.6}
+        strokeLinecap="round"
+      />
+      <path
+        d="M 18.4 2.4 L 19.15 4.45 L 21.2 5.2 L 19.15 5.95 L 18.4 8 L 17.65 5.95 L 15.6 5.2 L 17.65 4.45 Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
 export function SidebarBrandHeader({ compact = false }: { compact?: boolean }) {
   const customBrand = brandStatus().source === "file";
   const name = productName("en");
   const svgHeight = compact ? "h-[15px]" : "h-[18px]";
+  const iconSize = compact ? "size-[18px]" : "size-[21px]";
   return (
     <div
       data-sidebar-brand=""
       className={cn(
         "flex w-full min-w-0 items-center justify-center",
-        compact ? "px-1.5" : "px-3 pb-1.5 pt-1",
+        compact ? "gap-1.5 px-1.5" : "gap-2 px-3 pb-1.5 pt-1",
       )}
     >
+      {!customBrand && <LanteraMark className={iconSize} />}
       {customBrand ? (
         <span
           data-sidebar-brand-title=""

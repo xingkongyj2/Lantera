@@ -87,6 +87,7 @@ import { SidebarStudioRail } from "./SidebarSimpleRail";
 import { SidebarSimpleBotCard } from "./SidebarSimpleBotCard";
 import { SidebarSimpleGroupCard } from "./SidebarSimpleGroupCard";
 import { SidebarStudioPane } from "./SidebarStudioPane";
+import { selectGroupDefaultChat } from "./sidebar-bot-chats";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useBotUnread } from "./unread-notice";
 import { attentionHasRunningWork, attentionJump, crossBotAttentionThreads, hasCrossBotRunningWork, runningRoutineRun, SidebarBotActivity, sidebarBotActivityTasks, sidebarBotStatus } from "./SidebarBotActivity";
@@ -1243,7 +1244,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           <SidebarStudioRail
             lights={lights} phone={phone} framed={framed} topBar={topBar} searchOpen={searchOpen} createOpen={createHubOpen} collapseToIcons={collapseToIcons} inboxRunning={inboxRunning}
             bots={railBots} groups={railGroups} selectedId={state.selectedId} activeView={inboxPage ? "inbox" : state.activeView} botRow={botRow}
-            onToggleMode={toggleCollapsed} onSearch={topBar ? openCommandPalette : railSearch} onCreate={openCreateModal} onSelectGroup={(groupId) => dispatch({ type: "select", id: groupId })}
+            onToggleMode={toggleCollapsed} onSearch={topBar ? openCommandPalette : railSearch} onCreate={openCreateModal} onSelectGroup={(groupId) => { const target = state.groups.find((candidate) => candidate.id === groupId); if (target) selectGroupDefaultChat(dispatch, target, state.bots); else dispatch({ type: "select", id: groupId }); }}
             onRoomMenu={setRoomMenu} plusControl={plusControl} archived={archivedEntry} windowDragStyle={windowDragStyle} windowNoDragStyle={windowNoDragStyle}
           />
           {studioOpen && <SidebarStudioPane bot={selectedBot} group={selectedGroup} drafting={state.newChat?.botId === selectedBot?.id} pendingQueued={state.pendingQueued} instances={state.instances} />}
@@ -1346,14 +1347,14 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {!collapseToIcons && !phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars={density === "icons"} avatarsWidth={80}
         onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} style={windowNoDragStyle} />}
 
-      <GlassScroller className={simpleDesk ? "px-3" : "px-2"}>
+      <GlassScroller className={simpleDesk ? "ps-3 pe-1 [scrollbar-gutter:stable]" : "ps-2 pe-1 [scrollbar-gutter:stable]"}>
         <div className={cn("flex flex-col", simpleDesk ? "gap-0.5 pb-2 pt-1.5" : advanced ? "gap-0.5" : "gap-1 pb-2 pt-2")}>
           {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
             <div className="px-3 py-6 text-center text-[13px] text-ink-secondary">{t("sidebar.noMatch", { query })}</div>
           )}
           {simpleDesk && managerBots.length > 0 && (
             <div data-sidebar-section-manager="" className="mb-1 flex flex-col gap-0.5 pt-2">
-              <div className="flex h-[30px] items-center px-2 pb-1.5 pt-2">
+              <div className="flex h-[30px] items-center ps-2 pe-2.5">
                 <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-ink-secondary">
                   {t("sidebar.section.manager")}
                 </span>
@@ -1418,7 +1419,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                 {density !== "icons" && !headless && (
                   <SidebarSectionHeader
                     name={headingName}
-                    line={simple} reserveMenu={simple && !remoteClient}
+                    line={simple}
                     onMenu={simple && !remoteClient && editable ? (button) => {
                       const rect = button.getBoundingClientRect();
                       openTeamMenu(editable, rect.right - 256, rect.bottom + 4, button);

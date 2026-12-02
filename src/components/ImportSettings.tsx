@@ -1,6 +1,6 @@
 // Settings → Import: everything that brings work in from elsewhere, in one place. "From your AI apps" brings the skills
 // and MCP servers another AI tool keeps on this computer.
-import { BookOpen, Check, Info, Loader2, Plug } from "lucide-react";
+import { BookOpen, Check, Info, Loader2, Plug, Terminal } from "lucide-react";
 import { useContext, useEffect, useState, type ReactNode } from "react";
 import { SettingRow, SettingsLook, SettingsRows, Switch } from "./SettingsPrimitives";
 
@@ -8,9 +8,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { importOutcome, localSetupImport, setupImportApi, skillsSummary, toolsSummary, type SetupImportClient } from "@/lib/setup-import";
 import { detectionCount, detectionSources, type SetupDetection, type SetupImportResult, type SetupSource } from "../../shared/setup-import";
-import { HermesMark } from "./HermesMark";
 import { OpenClawMark } from "./OpenClawMark";
-import { ClaudeMark, CodexMark, CursorMark, PresetProviderMark } from "./ProviderIcons";
+import { CodexMark, PresetProviderMark } from "./ProviderIcons";
 
 function SourceMarks({ sources }: { sources: readonly SetupSource[] }) {
   const marks = [...new Set(sources.map((source) => (source === "claudeDesktop" ? "claudeCode" : source)))];
@@ -19,11 +18,9 @@ function SourceMarks({ sources }: { sources: readonly SetupSource[] }) {
       {marks.map((source) => {
         switch (source) {
           case "codex": return <CodexMark key={source} size={12} />;
-          case "cursor": return <CursorMark key={source} size={12} />;
           case "gemini": return <PresetProviderMark key={source} preset="google" size={12} />;
-          case "hermes": return <HermesMark key={source} size={12} />;
           case "openclaw": return <OpenClawMark key={source} size={12} />;
-          default: return <ClaudeMark key={source} size={12} />;
+          default: return <Terminal key={source} size={12} className="text-ink-secondary" />;
         }
       })}
     </span>

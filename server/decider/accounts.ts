@@ -18,11 +18,9 @@ export interface HelperAccount {
   keySource?: "own" | "shared";
 }
 
-/** The engine's OpenRouter key, only while the decider's OpenRouter address is OpenRouter's own. */
-export function sharedOpenRouterKey(cfg: AppConfig): string | undefined {
-  const baseUrl = cfg.decider?.openrouterBaseUrl?.trim();
-  if (baseUrl && baseUrl !== OPENROUTER_DEFAULT_BASE_URL) return undefined;
-  return cfg.openrouter?.key?.trim() || undefined;
+/** The engine's OpenRouter key is not shared once AI providers only keep DeepSeek/Qwen/Custom. */
+export function sharedOpenRouterKey(_cfg: AppConfig): string | undefined {
+  return undefined;
 }
 
 /** The OpenRouter key the decider uses: its own, else the one under Settings → API keys. */

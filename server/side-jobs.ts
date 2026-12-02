@@ -6,7 +6,6 @@ import { z } from "zod";
 import { helperModelAllowed } from "../shared/wire.ts";
 import type { MemoryModelFailure, MemoryModelOutcome, MemoryModelRun, MemoryModelSelection, MemoryModelStatus } from "../shared/memory-model.ts";
 import { ChatCompletionError, ChatHttpError } from "./drivers/openai-chat-refusals.ts";
-import { openRouterModelUnavailable } from "./drivers/openrouter-free.ts";
 import { backgroundTextSlots, type JobSlots } from "./job-slots.ts";
 import type { ProviderAdapter, ProviderInstance, SmallModelFallback, TextGenerationOptions } from "./contracts.ts";
 import { refusesModel } from "./quick-model-fallback.ts";
@@ -145,7 +144,7 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
   /** The engine's fastest model by the quick-turn rule. Not for Claude: its one-off call already runs its own small model,
    * without thinking. */
   const quickModel = (bot: SideJobBot, own: SideJobInstance): { model?: string } => {
-    if (own.driverKind === "claudeAgent" || own.quickModelsUsable?.() === false) return {};
+    if (own.quickModelsUsable?.() === false) return {};
     const current = bot.modelSelection.instanceId === own.instanceId && bot.modelSelection.model ? bot.modelSelection.model : own.models.default;
     const model = fastModelFor(own.models, current, deps.smallModels.refused(own.instanceId));
     return model && (!deps.modelAllowed || deps.modelAllowed({ instanceId: own.instanceId, model })) ? { model } : {};
@@ -227,25 +226,8 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
         return answer;
       } catch (error) {
         options.signal?.throwIfAborted();
-        if (!openRouterModelUnavailable(error, selected.model)) {
-          report({ state: "failed", reason: memoryModelFailure(error) });
-          throw error;
-        }
-        let used: string | undefined;
-        try {
-          const answer = await booked("memory", bot, own, call, trigger, () => ({
-            checkModel: (model) => {
-              if (!stillSelected() || !model || model === selected.model || !allowed(model)) throw error;
-              used = model;
-            },
-            onUsage: (usage) => { used = usage.model; },
-          }))(prompt, options);
-          if (!options.signal?.aborted && used) report({ state: "fallback", used });
-          return answer;
-        } catch (fallbackError) {
-          if (!options.signal?.aborted) report({ state: "failed", reason: fallbackError === error ? "unavailable" : memoryModelFailure(fallbackError) });
-          throw fallbackError;
-        }
+        report({ state: "failed", reason: memoryModelFailure(error) });
+        throw error;
       }
     };
 

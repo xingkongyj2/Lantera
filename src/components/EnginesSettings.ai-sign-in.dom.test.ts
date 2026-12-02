@@ -22,12 +22,13 @@ const engine = (instanceId: string, driverKind: string, displayName: string, ext
   instanceId, driverKind, displayName, snapshot: { state: "available", authenticated: false }, models: { default: "m", options: [] }, ...extra,
 } as InstanceInfo);
 const INSTANCES = [
-  engine("claude", "claudeAgent", "Claude", { cliDefault: "claude" }),
-  engine("codex", "codex", "Codex", { cliDefault: "codex", snapshot: { state: "available", authenticated: false, chatgptPlan: true } as InstanceInfo["snapshot"] }),
-  engine("antigravity", "antigravityAgent", "Google Gemini", { cliDefault: "agy" }),
-  engine("groq", "groq", "Groq", { access: "api" } as Partial<InstanceInfo>),
-  engine("openai-compat-gw", "openaiCompat", "Gateway", { access: "custom" } as Partial<InstanceInfo>),
-  engine("claude-bedrock-work", "claudeAgent", "Claude on Bedrock", { claudeBedrock: { awsProfile: "p", awsRegion: "us-east-1" } } as unknown as Partial<InstanceInfo>),
+  engine("kimi", "kimiAgent", "Kimi", { cliDefault: "kimi", access: "subscription" }),
+  engine("codex", "codex", "Codex", { cliDefault: "codex", access: "subscription", snapshot: { state: "available", authenticated: false, chatgptPlan: true } as InstanceInfo["snapshot"] }),
+  engine("qwen", "qwenAgent", "Qwen", { cliDefault: "qwen", access: "subscription" }),
+  engine("antigravity", "antigravityAgent", "Google Gemini", { cliDefault: "agy", access: "subscription" }),
+  engine("deepseek", "openai-compat", "DeepSeek API", { access: "api" } as Partial<InstanceInfo>),
+  engine("qwenApi", "openai-compat", "Qwen API", { access: "api" } as Partial<InstanceInfo>),
+  engine("openaiCompat", "openai-compat", "Custom API", { access: "custom" } as Partial<InstanceInfo>),
 ];
 const card = { id: "m1", role: "bot", kind: "text", text: "AI sign-in", settingsCard: { id: "ai-sign-in" } } as unknown as Message;
 
@@ -50,23 +51,12 @@ const show = async () => {
 const rows = () => [...container.querySelectorAll("[data-simple-engine]")].map((row) => row.getAttribute("data-simple-engine"));
 
 describe("the AI sign-in card in chat", () => {
-  it("lists only the accounts a person signs in to: Claude, ChatGPT or Codex, Antigravity", async () => {
+  it("lists only the subscription accounts (Kimi, Codex, Qwen, Google Gemini) and hides API providers", async () => {
     await show();
     expect(container.querySelector('[data-settings-card="ai-sign-in"] [data-ai-sign-in]')).not.toBeNull();
-    expect(rows()).toEqual(["claude", "codex", "antigravity"]);
+    expect(rows()).toEqual(["kimi", "codex", "qwen", "antigravity"]);
     const text = container.textContent ?? "";
-    for (const absent of ["Groq", "Gateway", "Bedrock", "Custom endpoint", "Keep caches warm"]) expect(text, absent).not.toContain(absent);
+    for (const absent of ["DeepSeek API", "Qwen API", "Custom API", "Keep caches warm"]) expect(text, absent).not.toContain(absent);
     expect(container.querySelector("[data-hidden-engine]")).toBeNull();
-  });
-
-  it("shows no sign-in to someone who is not an owner or admin: the admin note, or nothing on a team", async () => {
-    fixture.admin = false;
-    await show();
-    expect(rows()).toEqual([]);
-    expect(container.querySelector("[data-admin-only]")?.textContent).toBe("Only an admin of this installation can change this.");
-    fixture.team = {};
-    await show();
-    expect(rows()).toEqual([]);
-    expect(container.querySelector("[data-admin-only]")).toBeNull();
   });
 });

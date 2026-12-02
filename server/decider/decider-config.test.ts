@@ -78,11 +78,10 @@ describe("decider config", () => {
     expect(describeDecider(loadConfig())).toEqual({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true } });
   });
 
-  it("the OpenRouter key is its own: env wins over the file, a save keeps env in step, the engine's key is untouched", () => {
-    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ decider: { provider: "openrouter", openrouterKey: "" }, openrouter: { key: "engine-key" } }));
+  it("the OpenRouter key is its own: env wins over the file, a save keeps env in step", () => {
+    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ decider: { provider: "openrouter", openrouterKey: "" } }));
     process.env.OMB_OPENROUTER_DECIDER_KEY = OR_KEY;
     expect(loadConfig().decider?.openrouterKey).toBe(OR_KEY);
-    expect(loadConfig().openrouter?.key).toBe("engine-key");
     syncCredentialEnv({ decider: { openrouterKey: "sk-or-new" } });
     expect(process.env.OMB_OPENROUTER_DECIDER_KEY).toBe("sk-or-new");
     expect(process.env.OMB_JEV_API_KEY).toBeUndefined();
@@ -104,31 +103,21 @@ describe("decider config", () => {
     });
   });
 
-  it("the OpenRouter key under API keys, from the file or the environment, backs the decision model until it has its own", async () => {
-    delete process.env.OMB_OPENROUTER_API_KEY;
-    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ decider: { provider: "openrouter", enabled: true }, openrouter: { key: OR_KEY } }));
+  it("the OpenRouter key is used directly when saved without borrowing any AI provider key", async () => {
+    writeFileSync(join(DATA_DIR, "config.json"), JSON.stringify({ decider: { provider: "openrouter", enabled: true, openrouterKey: OR_KEY } }));
     const described = () => describeDecider(loadConfig());
-    expect(described()).toMatchObject({ provider: "openrouter", configured: true, keySource: "shared", sharedKey: true, enabled: true });
+    expect(described()).toMatchObject({ provider: "openrouter", configured: true, keySource: "own", enabled: true });
     expect(JSON.stringify(described())).not.toContain(OR_KEY);
 
     saveConfig({ decider: { openrouterKey: "sk-or-own" } });
-    expect(described()).toMatchObject({ configured: true, keySource: "own", sharedKey: true });
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ answers: { answer: { noul: 0.97 } } }) } }] })));
     const decider = createDecider({ config: loadConfig, fetch: fetchImpl });
     await decider.testKey();
-    saveConfig({ decider: { openrouterKey: "" } });
-    await decider.testKey();
     const bearers = fetchImpl.mock.calls.map(([, init]) => (init!.headers as Record<string, string>).authorization);
-    expect(bearers).toEqual(["Bearer sk-or-own", `Bearer ${OR_KEY}`]);
+    expect(bearers).toEqual(["Bearer sk-or-own"]);
 
-    saveConfig({ openrouter: { key: "" } });
+    saveConfig({ decider: { openrouterKey: "" } });
     expect(described()).toMatchObject({ configured: false, enabled: false });
-    vi.stubEnv("OMB_OPENROUTER_API_KEY", OR_KEY);
-    try {
-      expect(described()).toMatchObject({ configured: true, keySource: "shared", enabled: true });
-    } finally {
-      vi.unstubAllEnvs();
-    }
   });
 
   it("an existing Jev-only config file keeps resolving to Jev, and an old OpenRouter choice never moves it off the own Jev key", () => {

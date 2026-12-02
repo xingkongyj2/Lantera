@@ -117,8 +117,7 @@ export interface TeamFile {
 }
 
 const ENGINE_KIND: Record<string, string> = {
-  claude: "claude", openai: "openai", openrouter: "openrouter", xai: "xai", groq: "groq", greenference: "greenference", modelgo: "modelgo", mistral: "mistral", cerebras: "cerebras",
-  openaiCompatible: "openai-compatible",
+  deepseek: "deepseek", qwenApi: "qwen-api", openaiCompatible: "openai-compatible",
 };
 
 export function everyTool(scope: { allow?: unknown; deny?: unknown } | null | undefined): boolean {

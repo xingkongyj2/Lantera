@@ -151,7 +151,7 @@ describe("whose key reads: own Workers AI, Cloud's relay, OpenRouter, nothing", 
 
   it("the OpenRouter fallback asks a chat model for strict JSON of exactly the fields, nullable", async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => json({ choices: [{ message: { content: JSON.stringify({ values: workersFixture.values }) } }] }));
-    const config: AppConfig = { openrouter: { key: OR_KEY }, decider: { enabled: true } };
+    const config: AppConfig = { decider: { enabled: true, openrouterKey: OR_KEY } };
     await expect(extractor(config, fetchImpl).extract("botExtract", FIELDS, INPUT)).resolves.toMatchObject({ ok: true, provider: "openrouter", values: workersFixture.values });
     const { body } = sent(fetchImpl);
     expect(body.model).toBe("google/gemini-2.5-flash");

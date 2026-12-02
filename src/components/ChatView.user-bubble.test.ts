@@ -77,10 +77,12 @@ it("marks a steered message as sent mid-turn without claiming the bot read it", 
   expect(html).not.toContain("It saw this before its next step");
 });
 
-it.each([["Simple", false], ["Advanced", true]] as const)("finishes the bot's bubble with the sheen and inset line in %s mode, and not the person's", (_mode, advanced) => {
+it.each([["Simple", false], ["Advanced", true]] as const)("draws the bot's reply text without a white card box in %s mode", (_mode, advanced) => {
   fixture.advanced = advanced;
   const html = renderToStaticMarkup(createElement(ChatView, { bot }));
   const classOf = (look: string) => html.match(new RegExp(`<div[^>]*data-look="${look}"[^>]*>`))?.[0].match(/class="([^"]*)"/)?.[1]?.split(" ") ?? [];
-  expect(classOf("bot-bubble")).toEqual(expect.arrayContaining(["bg-card", "bubble-finish"]));
+  expect(classOf("bot-bubble")).toContain("text-ink");
+  expect(classOf("bot-bubble")).not.toContain("bg-card");
+  expect(classOf("bot-bubble")).not.toContain("bubble-finish");
   expect(classOf("user-bubble")).not.toContain("bubble-finish");
 });

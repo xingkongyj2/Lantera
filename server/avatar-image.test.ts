@@ -126,7 +126,7 @@ describe("avatar image generation", () => {
       primary: { provider: "gemini", configured: false }, fallback: { provider: "openai", configured: true }, ready: true,
     });
     expect(avatarImageStatus(OPENAI).configured).toBe(true);
-    expect(avatarImageStatus({ xai: { key: "xai-secret" } }).configured).toBe(false);
+    expect(avatarImageStatus({ imageGen: { xaiKey: "xai-secret" } }).configured).toBe(false);
     expect(avatarImageStatus({ imageGen: { provider: "xai", key: "openai-secret" } }).configured).toBe(false);
     expect(avatarImageStatus({ ...ALL_KEYS, imageGen: { ...ALL_KEYS.imageGen, provider: "xai" } })).toMatchObject({
       provider: "xai", configured: true, model: "grok-imagine-image-2.0",

@@ -1,12 +1,12 @@
 import { Crown, Search, SquarePlus, Users } from "lucide-react";
 import { memo, type CSSProperties, type ReactNode } from "react";
 
-import { productName } from "@/lib/brand";
+import { brandStatus, productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { stateForBot } from "@/lib/mascot";
 import { useActiveLocale } from "@/lib/use-active-locale";
-import { openBotRow, type Bot, type Group } from "@/state/store";
+import { type Bot, type Group } from "@/state/store";
 import { BotAvatar } from "./Avatar";
 import { ChromeRailToggle } from "./ChromeRailToggle";
 import { useMotionBeat } from "./mascot-beat";
@@ -15,8 +15,8 @@ import { sidebarBotStatus } from "./SidebarBotActivity";
 import { SidebarPlaceStatus, SidebarSettingsButton, useSimplePlace } from "./SidebarFooter";
 import { SidebarInboxRow } from "./SidebarInboxRow";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
-import { SIMPLE_ROW_FOCUS, SidebarModeToggle, shortcutPrefix } from "./SidebarSimpleTop";
-import { openBotChatCount } from "./sidebar-bot-chats";
+import { LanteraMark, SIMPLE_ROW_FOCUS, SidebarModeToggle, shortcutPrefix } from "./SidebarSimpleTop";
+import { openBotChatCount, selectBotDefaultChat } from "./sidebar-bot-chats";
 import { useBotUnread } from "./unread-notice";
 
 export function SidebarRailSeparator() {
@@ -24,13 +24,13 @@ export function SidebarRailSeparator() {
 }
 
 export const SidebarRailBotItem = memo(function SidebarRailBotItem(props: BotRowProps) {
-  const { bot, selected, deleting, mascotMotion, pendingQueued, dispatch, onMenu } = props;
+  const { bot, selected, drafting = false, deleting, mascotMotion, pendingQueued, dispatch, onMenu } = props;
   const visible = useVisibleMessages(bot);
   const { waiting, working, failed, teammateWait, queued } = sidebarBotStatus(bot, pendingQueued, visible);
   const { unread, noticing } = useBotUnread(bot);
   const beat = useMotionBeat(mascotMotion?.kind, mascotMotion?.nonce ?? 0);
   const count = openBotChatCount(bot);
-  const title = `${bot.name} · ${t("sidebar.chatCount", { count })}`;
+  const title = count > 0 ? `${bot.name} · ${t("sidebar.chatCount", { count })}` : bot.name;
 
   return (
     <div className="relative flex w-full items-center justify-center py-0.5">
@@ -50,7 +50,7 @@ export const SidebarRailBotItem = memo(function SidebarRailBotItem(props: BotRow
         title={title}
         aria-current={selected ? "page" : undefined}
         aria-busy={deleting || undefined}
-        onClick={() => openBotRow(dispatch, bot, false, selected)}
+        onClick={() => selectBotDefaultChat(dispatch, bot, pendingQueued, drafting)}
         onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
         className={cn(
           "relative flex size-11 shrink-0 items-center justify-center rounded-[14px] transition-colors duration-150",
@@ -223,7 +223,11 @@ export function SidebarStudioRail({
             aria-label={appTitle}
             className="flex size-9 shrink-0 items-center justify-center"
           >
-            <img src="/app-icon.svg" alt="" width={24} height={24} className="size-6 rounded-[7px]" />
+            {brandStatus().source === "file" ? (
+              <img src="/app-icon.svg" alt="" width={24} height={24} className="size-6 rounded-[7px]" />
+            ) : (
+              <LanteraMark className="size-[22px]" />
+            )}
           </div>
           {!topBar && !collapseToIcons && <SidebarModeToggle split rail onToggle={onToggleMode} />}
           <button

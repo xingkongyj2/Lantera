@@ -1,7 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
+import { StoreProvider } from "@/state/store";
 import zh from "@/locales/zh.json";
 import { loadLocale, setLocale } from "@/lib/i18n";
 import { DEFAULT_BOT_NAME } from "../../shared/default-bot";
@@ -9,8 +10,9 @@ import { pickBotName } from "../../server/names";
 import { ChatHomeStage, mascotHomePalette } from "./ChatHomeStage";
 import { GroupEmptyStage } from "./GroupEmptyStage";
 import { SidebarModeIcon } from "./SidePanelIcon";
-import { SidebarBrandHeader, SidebarSimpleNavTop } from "./SidebarSimpleTop";
-import { botChatGroups, openBotChatCount } from "./sidebar-bot-chats";
+import { SidebarStudioRail } from "./SidebarSimpleRail";
+import { LanteraMark, SidebarBrandHeader, SidebarSimpleNavTop } from "./SidebarSimpleTop";
+import { botChatGroups, groupChatGroups, openBotChatCount } from "./sidebar-bot-chats";
 
 const sampleBot = (patch: Partial<Bot> = {}): Bot => ({
   id: "yunqi",
@@ -55,6 +57,65 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(groups.archived.map((task) => task.threadId)).toEqual(["t3"]);
     expect(groups.totalOpen).toBe(2);
     expect(openBotChatCount(sampleBot())).toBe(2);
+  });
+
+  it("includes ended (closedBy) threads in bot and group menus while hiding empty untitled conversations until content arrives", () => {
+    const emptyMainBot = sampleBot({
+      threadId: "t-empty",
+      mainThreadId: "t-empty",
+      messages: [],
+      tasks: [
+        { threadId: "t-empty", title: "New thread", createdAt: 500, updatedAt: 500, busy: false, activity: "idle" },
+        { threadId: "t-ended", title: "Phase 5 Handoff", createdAt: 100, updatedAt: 400, lastThreadOrderAt: 400, busy: false, activity: "idle", closedBy: { botId: "pm", name: "需求经理", at: 400 } },
+        { threadId: "t-active", title: "Ongoing API task", createdAt: 200, updatedAt: 350, lastThreadOrderAt: 350, busy: false, activity: "idle" },
+      ],
+    });
+    const botGroups = botChatGroups(emptyMainBot, {});
+    expect(botGroups.open.map((task) => task.threadId)).toEqual(["t-ended", "t-active"]);
+    expect(botGroups.ended).toEqual([]);
+    expect(openBotChatCount(emptyMainBot)).toBe(2);
+
+    const withMessage = {
+      ...emptyMainBot,
+      messages: [{ id: "m1", role: "user" as const, kind: "text" as const, text: "hi", at: 600 }],
+    };
+    expect(botChatGroups(withMessage, {}).open.map((task) => task.threadId)).toEqual([
+      "t-empty",
+      "t-ended",
+      "t-active",
+    ]);
+    expect(openBotChatCount(withMessage)).toBe(3);
+
+    const room: Group = {
+      ...sampleGroup(),
+      threadId: "gt-new",
+      messages: [],
+      tasks: [
+        { threadId: "gt-new", title: "New task", createdAt: 900, updatedAt: 900 },
+        { threadId: "gt-ended", title: "Retrospective", createdAt: 100, updatedAt: 450, lastThreadOrderAt: 450, closedBy: { kind: "bot", id: "pm", name: "需求经理" } },
+        { threadId: "gt-live", title: "Bug triage", createdAt: 200, updatedAt: 420, lastThreadOrderAt: 420 },
+      ],
+    };
+    expect(groupChatGroups(room, []).open.map((task) => task.threadId)).toEqual(["gt-ended", "gt-live"]);
+    expect(
+      groupChatGroups(
+        { ...room, messages: [{ id: "gm1", role: "user", kind: "text", text: "@天枢 check", at: 950 }] },
+        [],
+      ).open.map((task) => task.threadId),
+    ).toEqual(["gt-new", "gt-ended", "gt-live"]);
+  });
+
+  it("orders recent or updated conversations first even ahead of an older mainThreadId", () => {
+    const bot = sampleBot({
+      threadId: "t-old-main",
+      mainThreadId: "t-old-main",
+      tasks: [
+        { threadId: "t-old-main", title: "Old main thread", createdAt: 100, updatedAt: 100, lastThreadOrderAt: 100, busy: false, activity: "idle" },
+        { threadId: "t-mid", title: "Mid update", createdAt: 200, updatedAt: 500, busy: false, activity: "idle" },
+        { threadId: "t-newest", title: "Newest chat", createdAt: 300, updatedAt: 450, lastThreadOrderAt: 900, busy: false, activity: "idle" },
+      ],
+    });
+    expect(botChatGroups(bot, {}).open.map((task) => task.threadId)).toEqual(["t-newest", "t-mid", "t-old-main"]);
   });
 
   it("uses 参谋长, 我的助手, 工作空间, 天枢 default name, and 2-4 char random bot names", () => {
@@ -143,7 +204,7 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(html).toContain("data-test-group-composer");
   });
 
-  it("renders centered Terrace Geometry Lantera wordmark in SidebarBrandHeader and SidebarSimpleNavTop regardless of language", async () => {
+  it("renders centered Terrace Geometry Lantera mark and wordmark in SidebarBrandHeader and SidebarSimpleNavTop regardless of language", async () => {
     try {
       for (const locale of ["zh", "en"] as const) {
         await loadLocale(locale);
@@ -152,10 +213,13 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
           expect(html).toContain('data-sidebar-brand=""');
           expect(html).toContain("justify-center");
           expect(html).toContain("w-full");
+          expect(html).toContain('data-sidebar-brand-icon=""');
           expect(html).toContain('data-sidebar-brand-title=""');
+          expect(html.indexOf('data-sidebar-brand-icon=""')).toBeLessThan(html.indexOf('data-sidebar-brand-title=""'));
           expect(html).toContain('aria-label="Lantera"');
           expect(html).toContain("<svg");
           expect(html).toContain('stroke="currentColor"');
+          expect(html).toContain(compact ? "size-[18px]" : "size-[21px]");
           expect(html).toContain(compact ? "h-[15px]" : "h-[18px]");
           expect(html).not.toContain("兰台");
           expect(html).not.toContain("<img");
@@ -167,14 +231,95 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
         createElement(SidebarSimpleNavTop, { onSearch: () => {}, onCreate: () => {} }),
       );
       expect(navTop).toContain('data-sidebar-brand=""');
+      expect(navTop).toContain('data-sidebar-brand-icon=""');
+      expect(navTop.indexOf('data-sidebar-brand-icon=""')).toBeLessThan(navTop.indexOf('data-sidebar-brand-title=""'));
       expect(navTop).toContain('aria-label="Lantera"');
       expect(navTop).toContain("pt-0");
       expect(navTop).toContain("pb-1.5 pt-1");
       expect(navTop).toContain("搜索");
       expect(navTop).not.toContain("兰台");
       expect(navTop).not.toContain("<img");
+      const mark = renderToStaticMarkup(createElement(LanteraMark, { className: "size-[22px]" }));
+      expect(mark).toContain('data-sidebar-brand-icon=""');
+      expect(mark).toContain('aria-hidden="true"');
+      expect(mark).toContain('size-[22px]');
+      vi.stubGlobal("window", { location: { protocol: "http:", search: "" } });
+      const rail = renderToStaticMarkup(
+        createElement(
+          StoreProvider,
+          null,
+          createElement(SidebarStudioRail, {
+            lights: false,
+            phone: false,
+            framed: false,
+            topBar: true,
+            collapseToIcons: false,
+            inboxRunning: false,
+            bots: [],
+            groups: [],
+            selectedId: null,
+            activeView: "chat",
+            botRow: () => {
+              throw new Error("unused");
+            },
+            onToggleMode: () => {},
+            onSearch: () => {},
+            onSelectGroup: () => {},
+            onRoomMenu: () => {},
+            plusControl: null,
+          }),
+        ),
+      );
+      expect(rail).toContain('data-sidebar-brand-mark=""');
+      expect(rail).toContain('data-sidebar-brand-icon=""');
+      expect(rail).toContain("size-[22px]");
+      expect(rail).not.toContain("app-icon.svg");
     } finally {
+      vi.unstubAllGlobals();
       setLocale("en");
     }
+  });
+
+  it("hides unstarted default-bot helperIntro threads until real user/assistant messages arrive", () => {
+    const introMessages = [
+      { id: "m-intro", role: "bot" as const, kind: "options" as const, at: 1025, text: "intro", helperIntro: true as const },
+      {
+        id: "m-follow",
+        role: "bot" as const,
+        kind: "text" as const,
+        at: 1030,
+        text: "",
+        helperFollowup: { ai: "none" as const, apps: [], bots: 0, routines: 0 },
+      },
+    ];
+    const starter = sampleBot({
+      id: "tianshu",
+      name: "天枢",
+      threadId: "t-intro",
+      tasks: [{ threadId: "t-intro", title: "New thread", createdAt: 1000, updatedAt: 1025, busy: false, activity: "idle" }],
+      messages: introMessages,
+    });
+    expect(openBotChatCount(starter)).toBe(0);
+    expect(botChatGroups(starter, {}).open).toEqual([]);
+
+    const switchedAfterSend = sampleBot({
+      id: "tianshu",
+      name: "天枢",
+      threadId: "t-real",
+      tasks: [
+        { threadId: "t-intro", title: "New thread", createdAt: 1000, updatedAt: 1025, busy: false, activity: "idle" },
+        { threadId: "t-real", title: "今日待办", createdAt: 2000, updatedAt: 2050, lastThreadOrderAt: 2050, busy: false, activity: "idle" },
+      ],
+      messages: [{ id: "u1", role: "user", kind: "text", at: 2010, text: "今日待办" }],
+    });
+    expect(openBotChatCount(switchedAfterSend)).toBe(1);
+    expect(botChatGroups(switchedAfterSend, {}).open.map((task) => task.threadId)).toEqual(["t-real"]);
+
+    const starterWithReply = {
+      ...starter,
+      messages: [...introMessages, { id: "u0", role: "user" as const, kind: "text" as const, at: 1500, text: "你好" }],
+    };
+    expect(openBotChatCount(starterWithReply)).toBe(1);
+    expect(botChatGroups(starterWithReply, {}).open.map((task) => task.threadId)).toEqual(["t-intro"]);
   });
 });

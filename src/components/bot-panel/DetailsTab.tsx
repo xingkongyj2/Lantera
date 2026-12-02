@@ -7,7 +7,6 @@ import { useChatMoreItems } from "../ChatMoreMenu";
 import { EffortRow, ModelPicker } from "../ModelPicker";
 import type { SidebarMenuItem } from "../SidebarPopoverMenu";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
-import { BotConversations } from "./Conversations";
 import { BotKeeps } from "./Keeps";
 import type { SimplePageId } from "./page-registry";
 import { TryAsking } from "./TryAsking";
@@ -87,8 +86,6 @@ export function DetailsTab({ bot, derived, onOpen }: {
       </section>
 
       <BotKeeps bot={bot} routines={derived.botRoutines} onOpen={onOpen} />
-
-      <BotConversations bot={bot} />
 
       <TryAsking bot={bot} />
 

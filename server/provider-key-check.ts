@@ -1,19 +1,21 @@
-// OpenRouter's catalog is public, so /key proves the key there; elsewhere /models proves only catalog access. Keys go only over TLS (or loopback).
 import { isIP } from "node:net";
+import { DEEPSEEK_DEFAULT_BASE_URL, QWEN_DEFAULT_BASE_URL } from "../shared/api-providers.ts";
 
-export type ProviderKeyKind = "anthropic" | "openai" | "openrouter" | "openaiCompat" | "xai" | "mistral" | "cerebras" | "groq" | "greenference" | "modelgo" | "meta";
+export type AiKeyKind = "deepseek" | "qwenApi" | "openaiCompat";
+export type ImageKeyKind = "openai" | "xai" | "openrouter";
+export type ProviderKeyKind = AiKeyKind | ImageKeyKind;
 
 export type ProviderKeyVerdict =
   /** `freeTier`: OpenRouter's /key says the account never bought credit, so paid models refuse it. */
   | { ok: true; check: "authentication" | "models"; models: string[]; freeTier?: boolean }
   | { ok: false; reason: "rejected" | "unreachable" | "unexpected"; status?: number };
 
-export const PROVIDER_KEY_KINDS: readonly ProviderKeyKind[] = ["anthropic", "openai", "openrouter", "openaiCompat", "xai", "mistral", "cerebras", "groq", "greenference", "modelgo", "meta"];
+export const PROVIDER_KEY_KINDS: readonly AiKeyKind[] = ["deepseek", "qwenApi", "openaiCompat"];
 
 /** What a paired phone may write per provider: a key, never a URL (`openaiCompat` carries one, so it is absent). */
 const PHONE_KEY_FIELDS: Readonly<Record<string, Readonly<Record<string, "string" | "boolean">>>> = {
-  anthropic: { key: "string", everyClaudeBot: "boolean" },
-  ...Object.fromEntries(PROVIDER_KEY_KINDS.filter((kind) => kind !== "anthropic" && kind !== "openaiCompat").map((kind) => [kind, { key: "string" }])),
+  deepseek: { key: "string" },
+  qwenApi: { key: "string" },
 };
 
 /** True when `body` sets only provider keys, so a paired phone's config write cannot widen into anything else. */
@@ -28,17 +30,12 @@ export function isPhoneKeyPatch(body: unknown): boolean {
 }
 
 const DEFAULT_URLS: Record<ProviderKeyKind, string> = {
-  anthropic: "https://api.anthropic.com",
+  deepseek: DEEPSEEK_DEFAULT_BASE_URL,
+  qwenApi: QWEN_DEFAULT_BASE_URL,
+  openaiCompat: "",
   openai: "https://api.openai.com/v1",
   openrouter: "https://openrouter.ai/api/v1",
-  openaiCompat: "https://openrouter.ai/api/v1",
   xai: "https://api.x.ai/v1",
-  mistral: "https://api.mistral.ai/v1",
-  cerebras: "https://api.cerebras.ai/v1",
-  groq: "https://api.groq.com/openai/v1",
-  greenference: "https://llm.eu.greenference.com/v1",
-  modelgo: "https://api.modelgo.ai/v1",
-  meta: "https://api.meta.ai/v1",
 };
 
 const MAX_MODELS = 5;
@@ -68,8 +65,7 @@ export function providerBaseUrl(provider: ProviderKeyKind, base?: string | null)
 
 export function providerModelsUrl(provider: ProviderKeyKind, base?: string | null): string {
   const root = providerBaseUrl(provider, base);
-  if (provider === "anthropic") return root.endsWith("/v1") ? `${root}/models` : `${root}/v1/models`;
-  return `${root}/models`;
+  return root ? `${root}/models` : "";
 }
 
 function modelIds(body: unknown): string[] | null {
@@ -104,10 +100,7 @@ export async function checkProviderKey(
   const authenticate = (input.provider === "openaiCompat" || input.provider === "openrouter")
     && url.origin === "https://openrouter.ai" && url.pathname === "/api/v1/models";
   if (authenticate) url.pathname = "/api/v1/key";
-  const headers: Record<string, string> =
-    input.provider === "anthropic"
-      ? { "x-api-key": input.key, "anthropic-version": "2023-06-01" }
-      : { authorization: `Bearer ${input.key}` };
+  const headers: Record<string, string> = { authorization: `Bearer ${input.key}` };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

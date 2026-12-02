@@ -1,36 +1,12 @@
-import { agentEndpointAddress, discoverAgentEndpointModels, hasExplicitModel, isGatewayEndpoint } from "../agent-endpoint-models.ts";
-import { codexEndpointSchema, codexEndpointUpdateSchema, newCodexEndpoint, updateCodexEndpoint, withCodexEndpointInfo, isCodexEndpoint } from "../codex-endpoints.ts";
+import { z } from "zod";
 import { userError, userErrorFields } from "../user-errors.ts";
 import { signInReasonOf } from "../../shared/sign-in-outcome.ts";
 import { modelManifest } from "../model-manifest/manifest.ts";
-import { randomUUID } from "node:crypto";
 import { providerIconError } from "../../shared/provider-icon.ts";
-import {
-  assertSeparateClaudeAccount,
-  configuredAccountDirectory,
-  createClaudeAccountSchema,
-  instanceSettingsSchema,
-  newClaudeAccount,
-} from "../claude-accounts.ts";
-import {
-  claudeEndpointSchema,
-  claudeEndpointUpdateSchema,
-  newClaudeEndpoint,
-  isClaudeEndpoint,
-  updateClaudeEndpoint,
-  withClaudeEndpointInfo,
-} from "../claude-endpoints.ts";
-import {
-  claudeBedrockSchema,
-  claudeBedrockUpdateSchema,
-  newClaudeBedrock,
-  updateClaudeBedrock,
-  withClaudeBedrockInfo,
-} from "../claude-bedrock.ts";
-import { updateClaudeCli } from "../claude-update.ts";
-import { persistableInstanceConfigs, saveConfig, withInstanceCli, type AppConfig } from "../config.ts";
-import { addEndpoint, addEndpointSchema, changeEndpointAddress, endpointBaseUrl, endpointModelsReadable, isAddedEndpoint, localServerAlreadyAdded, withEndpointUrls } from "../openai-compat-endpoints.ts";
-import { findOllama, probeOllama } from "../drivers/ollama.ts";
+import { instanceConfigs, persistableInstanceConfigs, saveConfig, withInstanceCli, type AppConfig } from "../config.ts";
+import { testApiProviderConnection, previewApiModels, normalizeAndValidateApiUrl } from "../api-connection-test.ts";
+import { normalizeThinkingProtocol, type ThinkingProtocol } from "../../shared/api-providers.ts";
+import { addEndpoint, addEndpointSchema, changeEndpointAddress, endpointModelsReadable, isAddedEndpoint, withEndpointUrls } from "../openai-compat-endpoints.ts";
 import type { InstanceConfigMap, ModelSelection, ProviderInstance } from "../contracts.ts";
 import { removeAntigravityProfile } from "../drivers/antigravity-acp.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
@@ -40,6 +16,16 @@ import { checkEngine, type EngineCheck } from "../engine-check.ts";
 import type { ProviderAuthSessions } from "../provider-auth-sessions.ts";
 const productName = () => "Lantera";
 const HOSTED_PROVIDER_SETTINGS_ERROR = "AI provider settings are managed by this workspace.";
+const instanceSettingsSchema = z.object({
+  cli: z.string().trim().max(512).optional(),
+  hidden: z.boolean().optional(),
+  tools: z.boolean().optional(),
+  replyWaitMinutes: z.number().int().min(1).max(120).nullable().optional(),
+  url: z.string().max(512).optional(),
+  apiKey: z.string().trim().min(1).max(4096).optional(),
+  models: z.array(z.string().trim().min(1).max(200)).max(64).optional(),
+  displayName: z.string().trim().min(1).max(80).optional(),
+}).strict();
 import { providerIconPatchSchema, withInstanceIcon } from "../provider-icon.ts";
 import { fromPairedDevice, isLoopbackHost, isProxied, ownerOrAdmin } from "../request-auth.ts";
 import type { SessionRegistry } from "../sessions.ts";
@@ -74,12 +60,12 @@ export interface InstanceRouteDeps {
 export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   const {
     store, cfg, registry, sessions, providerAuthSessions, hostedModels, providerConfigBusy, providerInstancesChanging,
-    persistProviderInstance, configStatus, broadcast, testCliBinary, cliProbeEnvironment, threadBusy,
+    persistProviderInstance, configStatus, broadcast, testCliBinary, threadBusy,
     botForThread, activeGroupTurnForBot,
   } = deps;
   const detectModels = deps.endpointModelsReadable ?? endpointModelsReadable;
   const describeInstances = async () => hostedModels ? deps.describeInstances()
-    : withEndpointUrls(withCodexEndpointInfo(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
+    : withEndpointUrls(await deps.describeInstances(), cfg.instances ?? {});
   /** Bots, their backups and threads, the new-bot default, or a turn running on it: a provider in use can't go away. */
   const providerInUse = (instanceId: string): boolean => cfg.defaultModelSelection?.instanceId === instanceId || store.bots.some((bot) =>
     bot.modelSelection.instanceId === instanceId || bot.fallback?.some(candidate => candidate.instanceId === instanceId) || store.tasks(bot.id).some((task) => task.modelSelection?.instanceId === instanceId)) ||
@@ -110,8 +96,6 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   // A saved CLI path that runs another program (an install command pasted as the path) gives way to the engine's own CLI
   // once one is installed, by itself: nobody has to find Reset.
   registry?.onWrongCli?.((instanceId, cli) => useAppCopy(instanceId, cli));
-  // One updater per executable: Claude instances can share an install, and two self-updates would race its files.
-  const claudeUpdatesInFlight = new Set<string>();
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     if (method === "GET" && path === "/api/instances/hidden") {
       const hidden = Object.entries(persistableInstanceConfigs(cfg)).filter(([, entry]) => entry.hidden === true);
@@ -124,13 +108,6 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       // Whatever this download brings shows on the next open; the answer does not wait for it.
       void modelManifest().refreshOnDemand().catch(() => {});
       return json(res, 200, { instances: await describeInstances() });
-    }
-    if (method === "GET" && path === "/api/instances/ollama") {
-      if (hostedModels || !ownerOrAdmin(auth)) return json(res, 403, { error: "Only the owner of this server can look for Ollama." });
-      const asked = url.searchParams.get("url")?.trim();
-      const address = asked ? endpointBaseUrl(asked) : null;
-      if (asked && !address) return json(res, 400, { error: "Enter an http or https address, such as http://127.0.0.1:11434." });
-      return json(res, 200, { status: address ? await probeOllama(address) : await findOllama() });
     }
     // How many engines could start a bot now, never which: the check an update makes that the new version still can
     // (deploy/update.sh), which a shared server lets a local caller without a session make (SERVICE_ALLOW).
@@ -169,25 +146,6 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       } finally { providerConfigBusy.set(false); }
     }
 
-    if (method === "POST" && path === "/api/instances/chatgpt-accounts") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
-      const parsed = createClaudeAccountSchema.pick({ displayName: true }).safeParse(await readBody(req, 8192));
-      if (!parsed.success) return json(res, 400, { error: "Enter an account name (up to 80 characters)." });
-      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
-      providerConfigBusy.set(true);
-      try {
-        const instances = persistableInstanceConfigs(cfg);
-        const instanceId = `chatgpt-${randomUUID()}`;
-        // Reuse the selected executable, never another account's environment.
-        const cli = (instances.chatgpt?.config as { cli?: unknown } | undefined)?.cli
-          ?? (instances.codex?.config as { cli?: unknown } | undefined)?.cli;
-        instances[instanceId] = { driver: "codex", displayName: parsed.data.displayName,
-          config: { authMode: "chatgpt-plan", ...(typeof cli === "string" && cli ? { cli } : {}) } };
-        await persistProviderInstance(instanceId, instances);
-        return json(res, 201, { instanceId, instances: await describeInstances() });
-      } finally { providerConfigBusy.set(false); }
-    }
-
     if (method === "POST" && path === "/api/instances/openai-compat") {
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return json(res, 415, { error: "content-type must be application/json" });
       const parsed = addEndpointSchema.safeParse(await readBody(req, 8192));
@@ -196,124 +154,10 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       providerConfigBusy.set(true);
       try {
         const instances = persistableInstanceConfigs(cfg);
-        // Checked again here, inside the busy section, so two quick adds cannot both pass the settings check.
-        const duplicate = parsed.data.catalog ? localServerAlreadyAdded(instances, parsed.data.url) : null;
-        if (duplicate) return json(res, 409, { error: duplicate });
         const added = addEndpoint(instances, parsed.data);
         if ("error" in added) return json(res, 400, { error: added.error });
         await persistProviderInstance(added.instanceId, instances);
         return json(res, 201, { instanceId: added.instanceId, instances: await describeInstances() });
-      } finally { providerConfigBusy.set(false); }
-    }
-
-    if (method === "POST" && (path === "/api/instances/claude-endpoint" || path === "/api/instances/codex-endpoint")) {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
-        return json(res, 415, { error: "content-type must be application/json" });
-      }
-      const codex = path.endsWith("/codex-endpoint");
-      const parsed = (codex ? codexEndpointSchema : claudeEndpointSchema).safeParse(await readBody(req, 16384));
-      if (!parsed.success) return json(res, 400, { error: codex ? parsed.error.issues[0]?.message ?? "Check the endpoint settings." : "Enter a name, an http(s) base URL, an API key." });
-      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
-      providerConfigBusy.set(true);
-      try {
-        const { instanceId, instances } = (codex ? newCodexEndpoint : newClaudeEndpoint)(cfg, parsed.data);
-        if (!parsed.data.model) await discoverAgentEndpointModels(instances[instanceId]);
-        await persistProviderInstance(instanceId, instances);
-        return json(res, 201, { instanceId, instances: await describeInstances() });
-      } catch (error) {
-        const status = (error as { status?: unknown }).status;
-        return json(res, typeof status === "number" ? status : 400, { error: error instanceof Error ? error.message : String(error) });
-      } finally { providerConfigBusy.set(false); }
-    }
-
-    const endpointPatch = /^\/api\/instances\/([\w.-]+)\/(claude|codex)-endpoint$/.exec(path);
-    if (method === "PATCH" && endpointPatch) {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
-        return json(res, 415, { error: "content-type must be application/json" });
-      }
-      const instanceId = endpointPatch[1];
-      const codex = endpointPatch[2] === "codex";
-      const parsed = (codex ? codexEndpointUpdateSchema : claudeEndpointUpdateSchema).safeParse(await readBody(req, 16384));
-      if (!parsed.success) return json(res, 400, { error: "Check the address and API key." });
-      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
-      if (busyProviderSelections().some((selection) => selection.instanceId === instanceId)) {
-        return json(res, 409, { error: "Wait for bots using this endpoint to finish before changing its settings." });
-      }
-      providerConfigBusy.set(true);
-      providerInstancesChanging.add(instanceId);
-      try {
-        const { instances } = (codex ? updateCodexEndpoint : updateClaudeEndpoint)(cfg, instanceId, parsed.data);
-        const previous = persistableInstanceConfigs(cfg)[instanceId];
-        const addressChanged = agentEndpointAddress(previous) !== agentEndpointAddress(instances[instanceId]);
-        if (!parsed.data.model && !hasExplicitModel(previous) && (parsed.data.token !== undefined || addressChanged)) await discoverAgentEndpointModels(instances[instanceId]);
-        await persistProviderInstance(instanceId, instances);
-        return json(res, 200, { instances: await describeInstances() });
-      } catch (error) {
-        const status = (error as { status?: unknown }).status;
-        return json(res, typeof status === "number" ? status : 400, { error: error instanceof Error ? error.message : String(error) });
-      } finally {
-        providerInstancesChanging.delete(instanceId);
-        providerConfigBusy.set(false);
-      }
-    }
-
-    if (method === "POST" && path === "/api/instances/claude-bedrock") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
-        return json(res, 415, { error: "content-type must be application/json" });
-      }
-      const parsed = claudeBedrockSchema.safeParse(await readBody(req, 16384));
-      if (!parsed.success) return json(res, 400, { error: parsed.error.issues[0]?.message ?? "Enter a name, an AWS profile and a region." });
-      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
-      providerConfigBusy.set(true);
-      try {
-        const { instanceId, instances } = newClaudeBedrock(cfg, parsed.data);
-        await persistProviderInstance(instanceId, instances);
-        return json(res, 201, { instanceId, instances: await describeInstances() });
-      } catch (error) {
-        const status = (error as { status?: unknown }).status;
-        return json(res, typeof status === "number" ? status : 400, { error: error instanceof Error ? error.message : String(error) });
-      } finally { providerConfigBusy.set(false); }
-    }
-
-    const bedrockPatch = /^\/api\/instances\/([\w.-]+)\/claude-bedrock$/.exec(path);
-    if (method === "PATCH" && bedrockPatch) {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
-        return json(res, 415, { error: "content-type must be application/json" });
-      }
-      const instanceId = bedrockPatch[1];
-      const parsed = claudeBedrockUpdateSchema.safeParse(await readBody(req, 16384));
-      if (!parsed.success) return json(res, 400, { error: parsed.error.issues[0]?.message ?? "Check the AWS profile, region and models." });
-      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
-      if (busyProviderSelections().some((selection) => selection.instanceId === instanceId)) {
-        return json(res, 409, { error: "Wait for bots using this engine to finish before changing its settings." });
-      }
-      providerConfigBusy.set(true);
-      providerInstancesChanging.add(instanceId);
-      try {
-        const { instances } = updateClaudeBedrock(cfg, instanceId, parsed.data);
-        await persistProviderInstance(instanceId, instances);
-        return json(res, 200, { instances: await describeInstances() });
-      } catch (error) {
-        const status = (error as { status?: unknown }).status;
-        return json(res, typeof status === "number" ? status : 400, { error: error instanceof Error ? error.message : String(error) });
-      } finally {
-        providerInstancesChanging.delete(instanceId);
-        providerConfigBusy.set(false);
-      }
-    }
-
-    if (method === "POST" && path === "/api/instances/claude-accounts") {
-      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
-        return json(res, 415, { error: "content-type must be application/json" });
-      }
-      const parsed = createClaudeAccountSchema.safeParse(await readBody(req, 8192));
-      if (!parsed.success) return json(res, 400, { error: "Enter an account name (up to 80 characters) and an optional configuration directory." });
-      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
-      providerConfigBusy.set(true);
-      try {
-        const { instanceId, instances } = newClaudeAccount(cfg, parsed.data);
-        await persistProviderInstance(instanceId, instances);
-        return json(res, 201, { instanceId, instances: await describeInstances() });
       } finally { providerConfigBusy.set(false); }
     }
 
@@ -348,16 +192,6 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           return json(res, 200, await (deps.checkInstance ?? checkEngine)(instance));
         }
         if (action === "refresh-models") {
-          const endpoint = persistableInstanceConfigs(cfg)[instanceId];
-          if (endpoint && (isClaudeEndpoint(endpoint) || isCodexEndpoint(endpoint)) && isGatewayEndpoint(endpoint) && !hasExplicitModel(endpoint)) {
-            if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
-            providerConfigBusy.set(true);
-            try {
-              const instances = persistableInstanceConfigs(cfg);
-              await discoverAgentEndpointModels(instances[instanceId]);
-              await persistProviderInstance(instanceId, instances);
-            } finally { providerConfigBusy.set(false); }
-          }
           if (!(await registry.refreshModels(instanceId))) return json(res, 404, { error: "unknown instance" });
           return json(res, 200, { instances: await describeInstances() });
         }
@@ -438,39 +272,51 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       return json(res, 200, probe);
     }
 
-    // No command or path comes from the request: the registry supplies this instance's executable. JSON-only.
-    const claudeUpdate = /^\/api\/instances\/([\w.-]+)\/claude-update$/.exec(path);
-    if (method === "POST" && claudeUpdate) {
+    // POST /api/instances/:id/test and /models-preview run with optional unsaved draft { url, key, model, thinkingProtocol }
+    // while keeping any saved secret bound strictly to its saved origin.
+    const apiProbeMatch = /^\/api\/instances\/([\w.-]+)\/(test|models-preview)$/.exec(path);
+    if (method === "POST" && apiProbeMatch) {
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
-      await readBody(req, 4096);
-      const target = registry.cliTarget(claudeUpdate[1]);
-      if (!target) return json(res, 404, { error: "no such provider instance" });
-      if (target.driverKind !== "claudeAgent") {
-        return json(res, 400, { error: "only Claude Code instances can be updated here" });
+      if (!ownerOrAdmin(auth)) return json(res, 403, { error: "Only the owner or an admin can test API connections." });
+      const instanceId = apiProbeMatch[1];
+      const probeKind = apiProbeMatch[2];
+      const runtime = instanceConfigs(cfg);
+      const entry = runtime[instanceId];
+      if (!entry || entry.driver !== "openai-compat") {
+        return json(res, 404, { error: `unknown API instance "${instanceId}"` });
       }
-      if (!target.cli) return json(res, 409, { error: "this Claude instance has no configured executable" });
-      if (claudeUpdatesInFlight.has(target.cli)) {
-        return json(res, 409, { error: "this Claude installation is already updating" });
+      const driver = BUILT_IN_DRIVERS.find((d) => d.driverKind === "openai-compat");
+      const decoded = driver?.decodeConfig(entry.config) as { url?: string; apiKeyEnv?: string; key?: string; model?: string; provider?: string; thinkingProtocol?: ThinkingProtocol } | undefined;
+      const body = await readBody(req, 16384);
+      const pairedDevice = fromPairedDevice(req, auth);
+      const draftUrl = !pairedDevice && typeof body?.url === "string" ? body.url.trim() : (decoded?.url ?? "");
+      const urlCheck = normalizeAndValidateApiUrl(draftUrl);
+      if (!urlCheck.ok) return json(res, 400, { ok: false, error: urlCheck.error });
+      const savedUrlCheck = decoded?.url ? normalizeAndValidateApiUrl(decoded.url) : null;
+      const sameOrigin = savedUrlCheck?.ok && new URL(urlCheck.url).origin === new URL(savedUrlCheck.url).origin;
+      const apiKeyEnv = decoded?.apiKeyEnv || "OPENAI_COMPAT_API_KEY";
+      const savedKey = decoded?.key || entry.environment?.[apiKeyEnv] || entry.environment?.OPENAI_COMPAT_API_KEY || process.env[apiKeyEnv] || process.env.OPENAI_COMPAT_API_KEY || "";
+      const draftKey = typeof body?.key === "string" && body.key.trim() ? body.key.trim() : (sameOrigin ? savedKey : "");
+      if (!draftKey) {
+        return json(res, 400, { ok: false, error: sameOrigin ? "Enter an API key first." : "Enter the API key again when testing a different server origin." });
       }
-      const active = busyProviderSelections().some((selection) => registry.cliTarget(selection.instanceId)?.cli === target.cli);
-      if (active) {
-        return json(res, 409, { error: "wait for running Claude tasks to finish before updating" });
+      res.setHeader("cache-control", "no-store");
+      if (probeKind === "models-preview") {
+        const result = await previewApiModels({ url: urlCheck.url, key: draftKey });
+        return json(res, result.ok ? 200 : (result.status && result.status >= 400 && result.status < 500 ? 400 : 200), result);
       }
-
-      claudeUpdatesInFlight.add(target.cli);
-      try {
-        const result = await updateClaudeCli(target.cli, cliProbeEnvironment());
-        resetPathCache();
-        return json(res, 200, { ok: true, version: result.version });
-      } catch (error) {
-        return json(res, 500, { error: error instanceof Error ? error.message : String(error), ...userErrorFields(error) });
-      } finally {
-        claudeUpdatesInFlight.delete(target.cli);
-        // Even a failed update may have replaced the executable.
-        registry.forgetSnapshots();
-      }
+      const draftModel = typeof body?.model === "string" && body.model.trim() ? body.model.trim() : (decoded?.model ?? "");
+      const protocol = typeof body?.thinkingProtocol === "string" ? normalizeThinkingProtocol(body.thinkingProtocol) : decoded?.thinkingProtocol;
+      const result = await testApiProviderConnection({
+        url: urlCheck.url,
+        key: draftKey,
+        model: draftModel,
+        thinkingProtocol: protocol,
+        provider: typeof body?.provider === "string" ? body.provider : decoded?.provider,
+      });
+      return json(res, 200, result);
     }
 
     // PATCH /api/instances/:id {cli: "/path/to/cli" | ""}: "" reverts to the driver default. An added OpenAI-compatible
@@ -499,8 +345,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         const instances = persistableInstanceConfigs(result.config);
         if (!result.ok || !Object.hasOwn(instances, instanceId)) return json(res, 404, { error: `unknown instance "${instanceId}"` });
         const entry = instances[instanceId];
-        if ((body.configDir !== undefined && entry.driver !== "claudeAgent") || (body.displayName !== undefined && !["claudeAgent", "codex", "antigravityAgent"].includes(entry.driver))) {
-          return json(res, 400, { error: "Account settings are available for Claude, ChatGPT and Google Gemini (Antigravity) accounts only." });
+        if (body.displayName !== undefined && !["codex", "antigravityAgent", "openai-compat"].includes(entry.driver)) {
+          return json(res, 400, { error: "Account settings are available for Codex, Google Gemini and API instances only." });
         }
         if (body.hidden === true && providerInUse(instanceId)) {
           return json(res, 409, { error: "Choose another model for the bots and default model using this provider before hiding it." });
@@ -510,8 +356,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           else delete entry.hidden;
         }
         if (body.tools !== undefined) {
-          if (!["openai-compat", "grok", "minimax", "mistral", "cerebras", "groq", "greenference", "modelgo", "meta"].includes(entry.driver)) {
-            return json(res, 400, { error: "The tools setting is available for OpenAI-compatible, Grok API, MiniMax API, Mistral API, Cerebras API, Groq API, Greenference API, ModelGo API and Meta API instances only." });
+          if (entry.driver !== "openai-compat") {
+            return json(res, 400, { error: "The tools setting is available for OpenAI-compatible API instances only." });
           }
           entry.config = { ...entry.config as Record<string, unknown>, tools: body.tools };
         }
@@ -540,17 +386,6 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           if ((changed.addressChanged || body.apiKey !== undefined) && !Array.isArray(config.managedModels)) detect = { url: config.url, key: config.key, catalog: config.catalog };
         }
         if (body.displayName !== undefined) entry.displayName = body.displayName;
-        if (body.configDir !== undefined) {
-          let previousDir: string | undefined;
-          try { previousDir = configuredAccountDirectory(entry); } catch { }
-          entry.config = { ...entry.config as Record<string, unknown>, configDir: body.configDir };
-          if (previousDir !== configuredAccountDirectory(entry)) {
-            const used = store.bots.some((bot) => bot.modelSelection.instanceId === instanceId || bot.fallback?.some(candidate => candidate.instanceId === instanceId) || store.tasks(bot.id).some((task) =>
-              task.modelSelection?.instanceId === instanceId || task.resumeCursors[instanceId] || task.lastInstanceId === instanceId));
-            if (used) return json(res, 409, { error: "This account is used by bots or conversation history. Add another account and select it for the bot instead." });
-            assertSeparateClaudeAccount(instances, instanceId, entry);
-          }
-        }
         await persistProviderInstance(instanceId, instances);
         if (!detect) return json(res, 200, { instances: await describeInstances() });
       } finally {
@@ -575,28 +410,16 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       try {
         const instances = persistableInstanceConfigs(cfg);
         if (!Object.hasOwn(instances, instanceId)) return json(res, 404, { error: "unknown instance" });
-        const addedChatgpt = instances[instanceId].driver === "codex" && instanceId.startsWith("chatgpt-");
         const addedAntigravity = instances[instanceId].driver === "antigravityAgent" && instanceId.startsWith("antigravity-");
-        if (!addedChatgpt && !addedAntigravity && !isCodexEndpoint(instances[instanceId]) && !isAddedEndpoint(instanceId, instances[instanceId]) && (instances[instanceId].driver !== "claudeAgent" || instanceId === "claude")) {
+        if (!addedAntigravity && !isAddedEndpoint(instanceId, instances[instanceId])) {
           return json(res, 400, { error: "Only added accounts and custom endpoints can be removed here." });
         }
         if (providerInUse(instanceId)) {
           return json(res, 409, { error: "Choose another account for the bots and default model using this account before removing it." });
         }
-        // OpenMausBot keeps a ChatGPT account's sign-in in its own data folder: removing the account clears it. An added
-        // Antigravity account's sign-in, on either runtime, is in its profile, which is removed below.
-        const live = addedChatgpt ? registry.get(instanceId) : undefined;
-        if (live?.signOut) {
-          try { await providerAuthSessions.signOut(live, auth.kind === "session" ? auth.session.id : "loopback"); }
-          catch (error) {
-            if ((error as { code?: unknown }).code !== "chatgpt_revocation_unconfirmed") {
-              return json(res, 409, { error: error instanceof Error ? error.message : String(error), ...userErrorFields(error) });
-            }
-          }
-        }
         delete instances[instanceId];
         await persistProviderInstance(instanceId, instances);
-        // An added Antigravity account's Google sign-in lives in OpenMausBot's data folder too: removing the account deletes it.
+        // An added Google Gemini account's Google sign-in lives in Lantera's data folder too: removing the account deletes it.
         if (addedAntigravity) await removeAntigravityProfile(instanceId);
         return json(res, 200, { instances: await describeInstances() });
       } finally {

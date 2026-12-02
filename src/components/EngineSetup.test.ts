@@ -226,7 +226,7 @@ describe("install from Settings on the server", () => {
     // A remote client's Settings has no keys, so it names the computer instead of offering the button.
     vi.stubGlobal("window", { ogb: { platform: "linux", remoteClient: { active: true } } });
     const remote = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: appCopy({ state: "available", authenticated: false, version: "1.19.4" }) })));
-    expect(remote).toContain("on the computer running MausBot");
+    expect(remote).toContain("on the computer running Lantera");
     expect(remote).not.toContain("Open AI › Other services");
     // Missing or broken, the app's copy is installed again from here.
     expect(render(appCopy({ state: "unavailable", reason: "`opencode` version check failed." }))).toContain("Install OpenCode here");
@@ -260,7 +260,7 @@ describe("server device-code sign-in", () => {
     };
     const markup = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: engine })));
     expect(markup).toContain("Continue with ChatGPT");
-    expect(markup).toContain("separate from MausBot Cloud and from paying with an API key");
+    expect(markup).toContain("separate from Lantera Cloud and from paying with an API key");
     expect(markup).not.toContain("codex login");
     expect(markup).not.toContain("Device-code login");
   });
@@ -309,8 +309,8 @@ describe("server device-code sign-in", () => {
 });
 
 describe("API-key engine setup", () => {
-  function keyEngine(driverKind: string, snapshot: InstanceInfo["snapshot"]): InstanceInfo {
-    return { ...instance(snapshot), instanceId: driverKind, driverKind, displayName: "Grok (API)", access: "api", install: { docsUrl: "https://console.x.ai" } };
+  function keyEngine(instanceId: string, snapshot: InstanceInfo["snapshot"], driverKind = "openai-compat", displayName = "DeepSeek API"): InstanceInfo {
+    return { ...instance(snapshot), instanceId, driverKind, displayName, access: "api", install: { docsUrl: "https://platform.deepseek.com/api_keys" } };
   }
   const render = (engine: InstanceInfo, ogb: Record<string, unknown> = { platform: "darwin" }) => {
     vi.stubGlobal("window", { ogb });
@@ -318,64 +318,35 @@ describe("API-key engine setup", () => {
   };
 
   it("takes a missing key in place, in the same key row as Settings, not in a config file", () => {
-    const html = render(keyEngine("grok", { state: "unavailable", reason: "No xAI API key — open Settings → API keys." }));
+    const html = render(keyEngine("deepseek", { state: "unavailable", reason: "No API key — open Settings → AI → API." }));
     expect(html).toContain("data-engine-setup-api-key");
-    expect(html).toContain("Grok (API) needs an API key");
+    expect(html).toContain("DeepSeek API needs an API key");
     expect(html).toContain("Paste it here. It saves and checks itself");
-    expect(html).toContain('data-key-row="xai"');
+    expect(html).toContain('data-key-row="deepseek"');
     expect(html).not.toContain("Open AI › Other services");
     expect(html).not.toContain("config.json");
   });
 
   it("says so in the key row when the provider rejected the saved key", () => {
-    const html = render(keyEngine("grok", { state: "available", authenticated: false, reason: "The provider rejected this key." }));
+    const html = render(keyEngine("deepseek", { state: "available", authenticated: false, reason: "The provider rejected this key." }));
     expect(html).toContain("data-engine-setup-api-key");
     expect(html).toContain("Didn&#x27;t work: The provider rejected this key.");
-    expect(render(keyEngine("grok", { state: "unavailable" }))).not.toContain("rejected");
+    expect(render(keyEngine("deepseek", { state: "unavailable" }))).not.toContain("rejected");
   });
 
   it("still sends an engine with no key row of its own to Settings → API keys", () => {
-    const html = render(keyEngine("openai-compat", { state: "unavailable" }));
+    const html = render(keyEngine("openaiCompat", { state: "unavailable" }, "openai-compat", "Custom API"));
     expect(html).toContain("Open AI › Other services");
     expect(html).not.toContain("data-key-row");
   });
 
   it("has no button on a remote client, whose settings hide the keys", () => {
-    const html = render(keyEngine("openai-compat", { state: "unavailable" }), { platform: "darwin", remoteClient: { active: true } });
-    expect(html).toContain("on the computer running MausBot");
+    const html = render(keyEngine("openaiCompat", { state: "unavailable" }, "openai-compat", "Custom API"), { platform: "darwin", remoteClient: { active: true } });
+    expect(html).toContain("on the computer running Lantera");
     expect(html).not.toContain("Open AI › Other services");
   });
 
   it("leaves CLI engines on their install card", () => {
     expect(render(instance({ state: "unavailable", reason: "`kimi` CLI not found" }))).not.toContain("data-engine-setup-api-key");
-  });
-});
-
-describe("Ollama setup", () => {
-  it("says why Ollama can't answer instead of asking for an API key", () => {
-    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
-    const reason = "Ollama isn't running at http://127.0.0.1:11434. Open the Ollama app or run `ollama serve`.";
-    const ollama: InstanceInfo = {
-      instanceId: "openaiCompat", driverKind: "openai-compat", displayName: "Ollama", access: "api", serverKind: "ollama",
-      models: { default: "", options: [] }, snapshot: { state: "unavailable", reason },
-      install: { docsUrl: "https://openrouter.ai/keys", settings: "connections", signInCommand: "Save an OpenAI-compatible API key." },
-    };
-    const markup = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: ollama })));
-    expect(markup).toContain("Ollama isn&#x27;t running at http://127.0.0.1:11434");
-    expect(markup).not.toContain("API key");
-  });
-
-  it("says it in the app's own words when the engine names the problem, with the command to run", () => {
-    vi.stubGlobal("window", { ogb: { platform: "darwin" } });
-    const ollama: InstanceInfo = {
-      instanceId: "openaiCompat", driverKind: "openai-compat", displayName: "Ollama", access: "api", serverKind: "ollama",
-      models: { default: "", options: [] },
-      snapshot: { state: "unavailable", reason: "Ollama has no models yet.", ollama: { state: "no-models", url: "http://127.0.0.1:11434" } },
-    };
-    const markup = renderToStaticMarkup(createElement(StoreProvider, null, createElement(EngineSetup, { instance: ollama })));
-    expect(markup).toContain('data-ollama-state="no-models"');
-    expect(markup).toContain("ollama pull llama3.2");
-    expect(markup).toContain("Check again");
-    expect(markup).not.toContain("Ollama has no models yet.");
   });
 });

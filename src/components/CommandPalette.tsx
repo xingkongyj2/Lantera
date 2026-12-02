@@ -1,6 +1,6 @@
 import { t } from "@/lib/i18n";
 import { memo, useEffect, useRef, useState } from "react";
-import { CornerDownLeft, Loader2, MessageSquare, Search, SunMoon, Users, X } from "lucide-react";
+import { CornerDownLeft, Loader2, MessageSquare, Search, Users, X } from "lucide-react";
 import { BotAvatar } from "./Avatar";
 import { closeInbox } from "@/state/inbox";
 import { api, openBot, openBotThread, openRoomThread, type Bot } from "@/state/store";
@@ -13,8 +13,6 @@ import { cn } from "@/lib/cn";
 import type { SearchHit } from "@/lib/search-hit";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { imeComposing } from "@/lib/send-key";
-import { readColorScheme } from "@/lib/color-scheme";
-import { applySkinChoice, THEME_SKINS } from "@/lib/skins";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { shortChatTime } from "./sidebar-bot-chats";
 
@@ -34,7 +32,6 @@ type PaletteEntry =
   | { kind: "bot"; bot: BotApartFromTurns }
   | { kind: "thread"; thread: ThreadHit }
   | { kind: "room"; group: GroupApartFromTurns }
-  | { kind: "theme" }
   | { kind: "message"; hit: SearchHit };
 
 const OPEN_EVENT = "omb:open-command-palette";
@@ -177,7 +174,6 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
   threadHits.sort((a, b) => b.updatedAt - a.updatedAt);
   const visibleThreads = q ? threadHits.slice(0, 18) : threadHits.slice(0, 8);
 
-  const themeCommand = tab === "all" && t("palette.toggleTheme").toLowerCase().includes(q);
   const shownBots = tab === "all" || tab === "bots" ? bots : [];
   const shownThreads = tab === "all" || tab === "threads" ? visibleThreads : [];
   const shownRooms = tab === "all" || tab === "rooms" ? rooms : [];
@@ -188,7 +184,6 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
     ...shownThreads.map((thread): PaletteEntry => ({ kind: "thread", thread })),
     ...shownRooms.map((group): PaletteEntry => ({ kind: "room", group })),
     ...shownMessages.map((hit): PaletteEntry => ({ kind: "message", hit })),
-    ...(themeCommand ? [{ kind: "theme" } as const] : []),
   ];
   const selected = entries.length ? Math.min(cursor, entries.length - 1) : 0;
 
@@ -207,15 +202,13 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
       } else {
         openRoomThread(dispatch, { groupId: entry.thread.ownerId, threadId: entry.thread.threadId }, store.state().groups);
       }
-    } else if (entry.kind === "theme") {
-      applySkinChoice(readColorScheme() === "dark" ? THEME_SKINS.light : THEME_SKINS.dark);
     } else if (entry.kind === "bot") {
       const bot = store.state().bots.find((candidate) => candidate.id === entry.bot.id);
       if (bot) openBot(dispatch, bot, showThreads);
     } else {
       dispatch({ type: "select", id: entry.group.id });
     }
-    if (entry.kind !== "theme") closeInbox();
+    closeInbox();
     setOpen(false);
   };
 
@@ -241,7 +234,6 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
   const threadOffset = shownBots.length;
   const roomOffset = threadOffset + shownThreads.length;
   const messageOffset = roomOffset + shownRooms.length;
-  const themeOffset = messageOffset + shownMessages.length;
 
   const tabs: Array<{ id: SearchTab; label: string; count: number }> = [
     { id: "all", label: t("palette.all"), count: bots.length + visibleThreads.length + rooms.length + (q ? messageHits.length : 0) },
@@ -475,25 +467,6 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
                   );
                 })}
               </div>
-            </div>
-          )}
-
-          {themeCommand && (
-            <div>
-              <div className="px-3.5 pb-1.5 pt-1 text-[12px] font-medium text-ink-tertiary">
-                {t("palette.commands")}
-              </div>
-              {row(
-                "command:theme",
-                themeOffset,
-                () => void activate({ kind: "theme" }),
-                <>
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink-secondary">
-                    <SunMoon size={15} aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{t("palette.toggleTheme")}</span>
-                </>,
-              )}
             </div>
           )}
         </div>

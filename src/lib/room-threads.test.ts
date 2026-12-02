@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyPlaceOf, roomQueueLabel, roomSpeakerIds, roomThreadQueue, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
+import { busyPlaceOf, roomQueueLabel, roomSpeakerIds, roomThreadAttention, roomThreadQueue, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
 import type { Group } from "@/state/store";
 
 type Room = Pick<Group, "threadId" | "working" | "busyBotId" | "tasks">;
@@ -54,6 +54,21 @@ describe("room thread state", () => {
     expect(roomThreadSpeakerId(legacy, "other")).toBeNull();
     expect(roomThreadsWorkingElsewhere(legacy)).toBe(0);
     expect(roomThreadWorking({ threadId: "dm", working: true }, "dm")).toBe(true);
+  });
+
+  it("does not inherit room-level unread onto an empty new thread when other threads track unread", () => {
+    const roomWithUnreadSibling = {
+      threadId: "fresh",
+      unread: true,
+      working: false,
+      busyBotId: null,
+      tasks: [
+        { threadId: "fresh", title: "New task", createdAt: 2 },
+        { threadId: "other", title: "Other", createdAt: 1, unread: true },
+      ],
+    };
+    expect(roomThreadAttention(roomWithUnreadSibling, roomWithUnreadSibling.tasks[0]!, []).unread).toBe(false);
+    expect(roomThreadAttention(roomWithUnreadSibling, roomWithUnreadSibling.tasks[1]!, []).unread).toBe(true);
   });
 });
 

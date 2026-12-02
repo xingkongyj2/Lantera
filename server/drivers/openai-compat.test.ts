@@ -29,13 +29,13 @@ describe("OpenAICompatDriver", () => {
 
   it("registers with the openai-compat kind and a display name", () => {
     expect(OpenAICompatDriver.driverKind).toBe("openai-compat");
-    expect(OpenAICompatDriver.metadata.displayName).toBe("Other (OpenAI-compatible)");
+    expect(OpenAICompatDriver.metadata.displayName).toBe("Custom API");
     expect(OpenAICompatDriver.metadata.access).toBe("api");
   });
 
-  it("falls back to the OpenRouter endpoint by default", () => {
+  it("starts custom API endpoints unconfigured with empty URL by default", () => {
     const cfg = OpenAICompatDriver.defaultConfig();
-    expect(cfg.url).toBe("https://openrouter.ai/api/v1");
+    expect(cfg.url).toBe("");
     expect(cfg.apiKeyEnv).toBe("OPENAI_COMPAT_API_KEY");
   });
 
@@ -45,7 +45,7 @@ describe("OpenAICompatDriver", () => {
     ["The terminal is open and the task is complete.", {}, 1],
     ["Should I open the terminal?", {}, 1],
     ["I'll open the browser first.", { tools: false }, 1],
-  ] as const)("bounds OpenRouter announcement nudges: %s %j", async (text, config, count) => {
+  ] as const)("bounds announcement nudges: %s %j", async (text, config, count) => {
     const bodies: Array<{ model: string; messages: Array<{ role: string; content: string }> }> = [];
     vi.stubGlobal("fetch", vi.fn(async (url, init) => {
       if (String(url).endsWith("/models")) return Response.json({ data: [] });
@@ -54,8 +54,8 @@ describe("OpenAICompatDriver", () => {
         { headers: { "content-type": "text/event-stream" } });
     }));
     const instance = await OpenAICompatDriver.create({
-      instanceId: "openrouter-nudge", displayName: "OpenRouter", enabled: true,
-      config: OpenAICompatDriver.decodeConfig({ model: "qwen/qwen3.5-35b-a3b", ...config }),
+      instanceId: "openrouter-nudge", displayName: "Custom", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://example.test/v1", model: "qwen/qwen3.5-35b-a3b", ...config }),
       environment: { OPENAI_COMPAT_API_KEY: "synthetic-fixture-key" },
     });
     const recorder = recordEvents(instance.adapter);
@@ -103,15 +103,14 @@ describe("OpenAICompatDriver", () => {
     const before = process.env.OPENAI_COMPAT_MODEL;
     process.env.OPENAI_COMPAT_MODEL = "meta-llama/llama-3.3-70b-instruct";
     try {
-      const config = OpenAICompatDriver.decodeConfig({ url: "https://api.openai.com/v1", apiKeyEnv: "OMB_OPENAI_API_KEY", catalog: "openai" });
-      expect(config).toMatchObject({ url: "https://api.openai.com/v1", catalog: "openai" });
-      expect(config.model).toBeUndefined();
+      const config = OpenAICompatDriver.decodeConfig({ apiKeyEnv: "OMB_DEEPSEEK_API_KEY" });
+      expect(config).toMatchObject({ url: "https://api.deepseek.com", preset: "deepseek", model: "deepseek-v4-pro" });
       const inst = await OpenAICompatDriver.create({
-        instanceId: "openai", displayName: "OpenAI", enabled: true, config,
+        instanceId: "deepseek", displayName: "DeepSeek API", enabled: true, config,
         environment: { OPENAI_COMPAT_API_KEY: "workspace-key" },
       });
       expect((await inst.snapshot()).state).toBe("unavailable");
-      expect(inst.models.default).toBe("gpt-5");
+      expect(inst.models.default).toBe("deepseek-v4-pro");
       await inst.dispose();
       expect(OpenAICompatDriver.decodeConfig({ apiKeyEnv: "GROQ_KEY" }).model).toBe("meta-llama/llama-3.3-70b-instruct");
     } finally {
@@ -241,16 +240,16 @@ describe("OpenAICompatDriver", () => {
     await inst.dispose();
   });
 
-  it("sends setup to Settings → AI → Providers instead of a terminal", async () => {
+  it("sends setup to Settings → AI → API instead of a terminal", async () => {
     expect(OpenAICompatDriver.install?.command).toBeUndefined();
     expect(OpenAICompatDriver.install?.settings).toBe("connections");
-    expect(OpenAICompatDriver.install?.signInCommand).toContain("Settings → AI → Providers");
+    expect(OpenAICompatDriver.install?.signInCommand).toContain("Settings → AI → API");
     const inst = await OpenAICompatDriver.create({
       instanceId: "test-setup", displayName: "Router", enabled: true,
       config: { url: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENAI_COMPAT_API_KEY" }, environment: {},
     });
     const snap = await inst.snapshot();
-    expect(snap).toMatchObject({ state: "unavailable", reason: expect.stringContaining("Settings → AI → Providers") });
+    expect(snap).toMatchObject({ state: "unavailable", reason: expect.stringContaining("Settings → AI → API") });
     expect(JSON.stringify(snap)).not.toContain("config.json");
     await inst.dispose();
   });

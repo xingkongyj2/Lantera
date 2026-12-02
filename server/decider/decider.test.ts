@@ -587,93 +587,36 @@ describe("OpenRouter as the provider", () => {
     expect(describeDecider({ decider: { enabled: true, key: KEY } })).toEqual({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true } });
   });
 
-  describe("the OpenRouter key from Settings → API keys", () => {
-    const SHARED_KEY = "sk-or-v1-unit-shared-key-0123456789";
-    const shared = (decider: NonNullable<AppConfig["decider"]> = {}): AppConfig => ({
-      openrouter: { key: SHARED_KEY },
-      decider: { enabled: true, provider: "openrouter", openrouterModel: "openai/gpt-4o-mini", ...decider },
+  describe("the decider's own OpenRouter key", () => {
+    const own = (decider: NonNullable<AppConfig["decider"]> = {}): AppConfig => ({
+      decider: { enabled: true, provider: "openrouter", openrouterModel: "openai/gpt-4o-mini", openrouterKey: OR_KEY, ...decider },
     });
 
-    it("is used when the decision model has no key of its own", async () => {
+    it("is used for room routing and testKey without borrowing any engine key", async () => {
       const fetchImpl = vi.fn<typeof fetch>(async () => answer("theo", { theo: 0.9, maya: 0.1 }));
-      await expect(decider(shared(), fetchImpl).choose("roomRouting", STATE, QUESTION)).resolves.toMatchObject({ ok: true, provider: "openrouter" });
+      await expect(decider(own(), fetchImpl).choose("roomRouting", STATE, QUESTION)).resolves.toMatchObject({ ok: true, provider: "openrouter" });
       expect(String(fetchImpl.mock.calls[0]![0])).toBe("https://openrouter.ai/api/v1/chat/completions");
-      expect(authOf(fetchImpl)).toBe(`Bearer ${SHARED_KEY}`);
-      expect(deciderReady(shared(), "roomRouting")).toBe(true);
-    });
-
-    it("loses to a saved decision-model key, which also keeps a blank one from hiding it", async () => {
-      const fetchImpl = yes();
-      await decider(shared({ openrouterKey: OR_KEY }), fetchImpl).testKey();
       expect(authOf(fetchImpl)).toBe(`Bearer ${OR_KEY}`);
-      await decider(shared({ openrouterKey: "  " }), fetchImpl).testKey();
-      expect(authOf(fetchImpl, 1)).toBe(`Bearer ${SHARED_KEY}`);
-      await decider(shared(), fetchImpl).testKey({ key: "sk-or-draft" });
-      expect(authOf(fetchImpl, 2)).toBe("Bearer sk-or-draft");
-      expect(JSON.stringify(fetchImpl.mock.calls.slice(0, 1))).not.toContain(SHARED_KEY);
+      expect(deciderReady(own(), "roomRouting")).toBe(true);
     });
 
-    it("with no key of either kind there is nothing to use", async () => {
+    it("accepts a draft key override and treats a blank key as unconfigured", async () => {
       const fetchImpl = yes();
-      const none: AppConfig = { openrouter: { key: " " }, decider: { enabled: true, provider: "openrouter" } };
+      await decider(own(), fetchImpl).testKey({ key: "sk-or-draft" });
+      expect(authOf(fetchImpl)).toBe("Bearer sk-or-draft");
+      const none: AppConfig = { decider: { enabled: true, provider: "openrouter", openrouterKey: " " } };
       expect(deciderReady(none, "roomRouting")).toBe(false);
       await expect(decider(none, fetchImpl).choose("roomRouting", STATE, QUESTION)).resolves.toEqual({ ok: false, reason: "no_key" });
-      await expect(decider(none, fetchImpl).testKey()).resolves.toEqual({ ok: false, reason: "no_key" });
-      expect(fetchImpl).not.toHaveBeenCalled();
     });
 
-    it("never goes to an operator's base URL, which only an own key may use", async () => {
-      const fetchImpl = yes();
-      const elsewhere = { openrouterBaseUrl: "http://127.0.0.1:9/v1" };
-      expect(deciderReady(shared(elsewhere), "roomRouting")).toBe(false);
-      await expect(decider(shared(elsewhere), fetchImpl).testKey()).resolves.toEqual({ ok: false, reason: "no_key" });
-      expect(fetchImpl).not.toHaveBeenCalled();
-      await decider(shared({ ...elsewhere, openrouterKey: OR_KEY }), fetchImpl).testKey();
-      expect(String(fetchImpl.mock.calls[0]![0])).toBe("http://127.0.0.1:9/v1/chat/completions");
-      expect(authOf(fetchImpl)).toBe(`Bearer ${OR_KEY}`);
-      await decider(shared({ openrouterBaseUrl: "https://openrouter.ai/api/v1" }), fetchImpl).testKey();
-      expect(authOf(fetchImpl, 1)).toBe(`Bearer ${SHARED_KEY}`);
-    });
-
-    it("is not the Jev provider's key", async () => {
-      const fetchImpl = yes();
-      const jev: AppConfig = { openrouter: { key: SHARED_KEY }, decider: { enabled: true, key: KEY } };
-      await decider(jev, fetchImpl).testKey();
-      expect(String(fetchImpl.mock.calls[0]![0])).toBe("https://api.typesafe.ai/v1/systemone");
-      expect(JSON.stringify(fetchImpl.mock.calls)).not.toContain(SHARED_KEY);
-      expect(describeDecider(jev)).toEqual({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true } });
-      // With no key of the decider's own, the engine's OpenRouter key is the fallback.
-      expect(describeDecider({ openrouter: { key: SHARED_KEY }, decider: { enabled: true } })).toMatchObject({ provider: "openrouter", configured: true, keySource: "shared" });
-    });
-
-    it("keeps an explicit Jev choice in Settings while the shared OpenRouter key stands in", () => {
-      // A person who picked Jev but has no Jev key yet must still see Jev's key field, not snap back to OpenRouter.
-      const chosen = describeDecider({ openrouter: { key: SHARED_KEY }, decider: { enabled: true, provider: "jev" } });
-      expect(chosen).toMatchObject({ provider: "openrouter", chosen: "jev", configured: true, keySource: "shared" });
-      expect(describeDecider({ openrouter: { key: SHARED_KEY }, decider: { enabled: true } })).not.toHaveProperty("chosen");
-      expect(describeDecider({ openrouter: { key: SHARED_KEY }, decider: { enabled: true, provider: "openrouter" } })).not.toHaveProperty("chosen");
-      expect(describeDecider({ openrouter: { key: SHARED_KEY }, decider: { enabled: true, provider: "jev", key: KEY } })).not.toHaveProperty("chosen");
-      expect(describeDecider({ decider: { enabled: true, provider: "jev", openrouterKey: OR_KEY } })).not.toHaveProperty("chosen");
-    });
-
-    it("status says which key is in use and whether a shared one is on file, never the key", () => {
-      const status = (config: AppConfig) => describeDecider(config);
-      expect(status(shared())).toEqual({
-        provider: "openrouter", model: "openai/gpt-4o-mini", api: "chat", configured: true, keySource: "shared", sharedKey: true, enabled: true, jobs: { roomRouting: true },
+    it("status reports own key without leaking it", () => {
+      expect(describeDecider(own())).toEqual({
+        provider: "openrouter", model: "openai/gpt-4o-mini", api: "chat", configured: true, keySource: "own", enabled: true, jobs: { roomRouting: true },
       });
-      expect(status(shared({ openrouterKey: OR_KEY }))).toMatchObject({ configured: true, keySource: "own", sharedKey: true });
-      expect(status({ decider: { enabled: true, provider: "openrouter", openrouterKey: OR_KEY } })).toMatchObject({ configured: true, keySource: "own" });
-      expect(status({ decider: { enabled: true, provider: "openrouter", openrouterKey: OR_KEY } })).not.toHaveProperty("sharedKey");
-      const none = status({ decider: { provider: "openrouter" } });
-      expect(none).toMatchObject({ configured: false, enabled: false });
-      expect(none).not.toHaveProperty("keySource");
-      expect(none).not.toHaveProperty("sharedKey");
-      expect(status(shared({ openrouterBaseUrl: "http://127.0.0.1:9/v1" }))).toMatchObject({ configured: false, enabled: false });
-      expect(JSON.stringify([status(shared()), status(shared({ openrouterKey: OR_KEY }))])).not.toMatch(/sk-or-v1/);
-      expect(status(shared({ enabled: false }))).toMatchObject({ configured: true, enabled: false });
+      expect(JSON.stringify(describeDecider(own()))).not.toMatch(/sk-or-v1/);
     });
 
-    it("switching on needs no decision-model key, and clearing the own one keeps it on", () => {
+    it("switching on needs a key unless fallback is present", () => {
       const fallback = { shared: true };
       expect(deciderSavePatch({ enabled: true }, { provider: "openrouter" }, fallback)).toEqual({ ok: true, patch: { enabled: true } });
       expect(deciderSavePatch({ provider: "openrouter", enabled: true }, undefined, fallback)).toEqual({ ok: true, patch: { provider: "openrouter", enabled: true } });

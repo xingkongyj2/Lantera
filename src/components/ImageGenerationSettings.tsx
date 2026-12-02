@@ -5,7 +5,6 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { IMAGE_COMPLEXITIES, IMAGE_DEFAULT_MODELS, IMAGE_MAX_PER_TURN_DEFAULT, IMAGE_MODEL_CHOICES, IMAGE_PROVIDERS, normalizeImageGenerationUrl, supportsImageComplexity, type ImageComplexity, type ImageProvider, type ImageProviderTest } from "../../shared/image-generation";
-import { saveCredential } from "./keys/key-save";
 import { LearnMore, SETTINGS_INLINE_INPUT, SETTINGS_INPUT, SettingRow, SettingsField, SettingsGroup, SettingsRows, StatusDot } from "./SettingsPrimitives";
 import { Select } from "./Select";
 import { productName } from "@/lib/brand";
@@ -16,13 +15,11 @@ const PROVIDER_LABEL: Record<ImageProvider, string> = {
 };
 const OWN_KEYS = {
   openai: { credential: "openaiImageApiKey", patch: (key: string) => ({ imageGen: { key } }), label: "imageGen.key.openai" },
+  xai: { credential: "xaiImageApiKey", patch: (key: string) => ({ imageGen: { xaiKey: key } }), label: "imageGen.key.xai" },
+  openrouter: { credential: "openrouterImageApiKey", patch: (key: string) => ({ imageGen: { openrouterKey: key } }), label: "imageGen.key.openrouter" },
   gemini: { credential: "geminiImageApiKey", patch: (key: string) => ({ imageGen: { geminiKey: key } }), label: "imageGen.key.gemini" },
   custom: { credential: "customImageApiKey", patch: (key: string) => ({ imageGen: { customApiKey: key } }), label: "imageGen.key.custom" },
 } as const satisfies Partial<Record<ImageProvider, { credential: string; patch: (key: string) => object; label: LocaleKey }>>;
-const SHARED_KEYS = {
-  xai: { label: "imageGen.key.xai", note: "imageGen.key.sharedXai" },
-  openrouter: { label: "imageGen.key.openrouter", note: "imageGen.key.sharedOpenrouter" },
-} as const satisfies Partial<Record<ImageProvider, { label: LocaleKey; note: LocaleKey }>>;
 const KEY_URL: Partial<Record<ImageProvider, string>> = {
   openai: "https://platform.openai.com/api-keys", gemini: "https://aistudio.google.com/apikey",
   xai: "https://console.x.ai", openrouter: "https://openrouter.ai/keys",
@@ -289,8 +286,7 @@ function ProviderKeyCard({ provider, status }: { provider: ImageProvider; status
   const verdict = tested?.models === models ? tested : null;
   const setVerdict = (next: { ok: boolean; text: string } | null) => setTested(next && { ...next, models });
   const configured = keyConfigured(status, provider);
-  const own = provider === "openai" || provider === "gemini" || provider === "custom" ? OWN_KEYS[provider] : null;
-  const shared = provider === "xai" || provider === "openrouter" ? SHARED_KEYS[provider] : null;
+  const own = provider === "higgsfield" ? null : OWN_KEYS[provider];
   const customUrl = url ?? status?.customUrl ?? "";
 
   const run = async (work: () => Promise<ConfigStatus>) => {
@@ -308,7 +304,6 @@ function ProviderKeyCard({ provider, status }: { provider: ImageProvider; status
     }
   };
   const saveKey = (key: string) => run(async () => {
-    if (provider === "xai" || provider === "openrouter") return saveCredential(provider, key, false);
     return window.ogb?.setCredential && own
       ? window.ogb.setCredential(own.credential, key)
       : api("/api/config", { method: "PUT", body: JSON.stringify(own!.patch(key)) });
@@ -364,17 +359,14 @@ function ProviderKeyCard({ provider, status }: { provider: ImageProvider; status
               onKeyDown={(event) => event.key === "Enter" && value.trim() && void saveKey(value.trim())}
               disabled={saving}
               placeholder={configured ? t("keys.replace") : t("keys.row.pasteKey")}
-              aria-label={t((own ?? shared!).label)}
+              aria-label={t(own!.label)}
               autoComplete="off"
               spellCheck={false}
               className={SETTINGS_INPUT}
             />
           </SettingsField>
           <p className="text-[13px] leading-[18px] text-ink-secondary">
-            {shared ? <>{t(shared.note)}{" "}
-              <button type="button" onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "connections" })}
-                className="cursor-pointer text-accent-text hover:underline">{t("imageGen.key.manage")}</button>{" "}</>
-              : provider === "custom" ? <>{t("imageGen.custom.help", { app: productName() })}</>
+            {provider === "custom" ? <>{t("imageGen.custom.help", { app: productName() })}</>
               : <>{t("imageGen.key.line", { app: productName(), provider: PROVIDER_LABEL[provider] })}{" "}</>}
             {KEY_URL[provider] && <a href={KEY_URL[provider]} target="_blank" rel="noreferrer" className="text-accent-text hover:underline focus-visible:underline">{t("imageGen.key.get")}</a>}
           </p>

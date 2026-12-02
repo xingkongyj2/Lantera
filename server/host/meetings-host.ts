@@ -71,7 +71,7 @@ export function createMeetingsHost(deps: MeetingsHostDeps, routeDeps: () => Meet
   const meetings = createMeetings({
     dataDir: deps.dataDir,
     engine,
-    speech: (record) => speechSource(cfg, { local: record.local === true }),
+    speech: (record) => speechSource(cfg.imageGen?.key ? { openai: { key: cfg.imageGen.key } } : {}, { local: record.local === true }),
     async computerFor(record) {
       const bot = store.bot(record.botId);
       if (!bot) return { error: "The bot is gone." };

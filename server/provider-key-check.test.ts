@@ -76,19 +76,19 @@ describe("provider key check", () => {
   });
 
   it("builds each provider's models endpoint from its base URL or the default", () => {
-    expect(providerModelsUrl("anthropic")).toBe("https://api.anthropic.com/v1/models");
-    expect(providerModelsUrl("anthropic", "https://proxy.example.test/v1/")).toBe("https://proxy.example.test/v1/models");
-    expect(providerModelsUrl("openaiCompat")).toBe("https://openrouter.ai/api/v1/models");
+    expect(providerModelsUrl("deepseek")).toBe("https://api.deepseek.com/models");
+    expect(providerModelsUrl("deepseek", "https://proxy.example.test/v1/")).toBe("https://proxy.example.test/v1/models");
+    expect(providerModelsUrl("qwenApi")).toBe("https://dashscope.aliyuncs.com/compatible-mode/v1/models");
+    expect(providerModelsUrl("openaiCompat")).toBe("");
     expect(providerModelsUrl("openaiCompat", "https://api.openai.com/v1")).toBe("https://api.openai.com/v1/models");
     expect(providerModelsUrl("xai", "")).toBe("https://api.x.ai/v1/models");
-    expect(providerModelsUrl("mistral")).toBe("https://api.mistral.ai/v1/models");
+    expect(providerModelsUrl("openrouter")).toBe("https://openrouter.ai/api/v1/models");
   });
 
-  it("sends the provider's own header shape and returns a few model ids on success", async () => {
-    const anthropic = await checkProviderKey({ provider: "anthropic", key: "good-key", url: base });
-    expect(anthropic).toEqual({ ok: true, check: "models", models: ["model-a", "model-b", "named-c"] });
-    expect(seen[0]).toMatchObject({ path: "/v1/models", headers: { "x-api-key": "good-key", "anthropic-version": "2023-06-01" } });
-    expect(seen[0]!.headers.authorization).toBeUndefined();
+  it("sends the provider's Bearer header and returns a few model ids on success", async () => {
+    const deepseek = await checkProviderKey({ provider: "deepseek", key: "good-key", url: base });
+    expect(deepseek).toEqual({ ok: true, check: "models", models: ["model-a", "model-b", "named-c"] });
+    expect(seen[0]).toMatchObject({ path: "/models", headers: { authorization: "Bearer good-key" } });
 
     const openai = await checkProviderKey({ provider: "openaiCompat", key: "good-key", url: `${base}/v1` });
     expect(openai.ok).toBe(true);
@@ -100,7 +100,7 @@ describe("provider key check", () => {
     const models = [{ id: "large" }, null, { name: "small" }, { id: 7 }, { id: "x".repeat(121) },
       { id: "three" }, { id: "four" }, { id: "five" }, { id: "six" }];
     const provider: typeof fetch = async () => Response.json(shape === "array" ? models : { [shape]: models });
-    expect(await checkProviderKey({ provider: "mistral", key: "fixture" }, provider))
+    expect(await checkProviderKey({ provider: "deepseek", key: "fixture" }, provider))
       .toEqual({ ok: true, check: "models", models: ["large", "small", "three", "four", "five"] });
   });
 
@@ -121,7 +121,7 @@ describe("provider key check", () => {
 
   it.each([[], { data: [] }, { models: [] }])("accepts a structurally valid empty catalog %j", async body => {
     const provider: typeof fetch = async () => Response.json(body);
-    expect(await checkProviderKey({ provider: "mistral", key: "fixture" }, provider))
+    expect(await checkProviderKey({ provider: "deepseek", key: "fixture" }, provider))
       .toEqual({ ok: true, check: "models", models: [] });
   });
 
@@ -129,7 +129,7 @@ describe("provider key check", () => {
     let calls = 0;
     const publicCatalog: typeof fetch = async () => { calls++; return Response.json({ data: [] }); };
     for (const key of ["", "   "]) {
-      expect(await checkProviderKey({ provider: "openaiCompat", key }, publicCatalog)).toEqual({ ok: false, reason: "rejected" });
+      expect(await checkProviderKey({ provider: "openaiCompat", key, url: "https://models.example.test/v1" }, publicCatalog)).toEqual({ ok: false, reason: "rejected" });
     }
     expect(calls).toBe(0);
   });
@@ -147,7 +147,7 @@ describe("provider key check", () => {
         ? Response.json({ data: { is_free_tier: authorization === "Bearer free-fixture-key", label: "private-key-label", usage: 42 } })
         : Response.json({ error: { message: "Missing Authentication header" } }, { status: 401 });
     };
-    expect(await checkProviderKey({ provider: "openaiCompat", key: "invalid-fixture-key" }, openRouter))
+    expect(await checkProviderKey({ provider: "openaiCompat", key: "invalid-fixture-key", url: "https://openrouter.ai/api/v1/" }, openRouter))
       .toEqual({ ok: false, reason: "rejected", status: 401 });
     expect(await checkProviderKey({ provider: "openaiCompat", key: "valid-fixture-key", url: "https://openrouter.ai/api/v1/" }, openRouter))
       .toEqual({ ok: true, check: "authentication", models: [], freeTier: false });
@@ -169,53 +169,22 @@ describe("provider key check", () => {
     expect(urls).toEqual(["https://api.openai.com/v1/models"]);
   });
 
-  it("checks Groq at its preset endpoint without claiming chat authentication", async () => {
-    const groq: typeof fetch = async (input, init) => {
-      expect(String(input)).toBe("https://api.groq.com/openai/v1/models");
-      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fixture-groq");
+  it("checks DeepSeek and Qwen at their preset endpoints", async () => {
+    const deepseek: typeof fetch = async (input, init) => {
+      expect(String(input)).toBe("https://api.deepseek.com/models");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fixture-ds");
       expect(init?.redirect).toBe("manual");
-      return Response.json({ data: [{ id: "openai/gpt-oss-120b" }] });
+      return Response.json({ data: [{ id: "deepseek-v4-pro" }] });
     };
-    expect(await checkProviderKey({ provider: "groq", key: "fixture-groq" }, groq))
-      .toEqual({ ok: true, check: "models", models: ["openai/gpt-oss-120b"] });
-    expect(await checkProviderKey({ provider: "groq", key: "bad-key", url: base }))
-      .toEqual({ ok: false, reason: "rejected", status: 401 });
-  });
-
-  // Its /models answers without a key, but a wrong key gets 401 (checked 2026-10-30), so a key's own list proves it.
-  it("checks ModelGo at its preset endpoint and only there", async () => {
-    const modelgo: typeof fetch = async (input, init) => {
-      expect(String(input)).toBe("https://api.modelgo.ai/v1/models");
-      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fixture-modelgo");
-      return Response.json({ object: "list", data: [{ id: "fixture-model" }] });
+    expect(await checkProviderKey({ provider: "deepseek", key: "fixture-ds" }, deepseek))
+      .toEqual({ ok: true, check: "models", models: ["deepseek-v4-pro"] });
+    const qwen: typeof fetch = async (input, init) => {
+      expect(String(input)).toBe("https://dashscope.aliyuncs.com/compatible-mode/v1/models");
+      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fixture-qwen");
+      return Response.json({ data: [{ id: "qwen-plus" }] });
     };
-    expect(await checkProviderKey({ provider: "modelgo", key: "fixture-modelgo" }, modelgo)).toEqual({ ok: true, check: "models", models: ["fixture-model"] });
-  });
-
-  it("checks Greenference at its preset endpoint", async () => {
-    const greenference: typeof fetch = async (input, init) => {
-      expect(String(input)).toBe("https://llm.eu.greenference.com/v1/models");
-      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fixture-greenference");
-      expect(init?.redirect).toBe("manual");
-      return Response.json({ object: "list", data: [{ id: "greenference/glm-5.3-flash" }] });
-    };
-    expect(await checkProviderKey({ provider: "greenference", key: "fixture-greenference" }, greenference))
-      .toEqual({ ok: true, check: "models", models: ["greenference/glm-5.3-flash"] });
-    const refused: typeof fetch = async () => Response.json({ error: { code: "authentication", message: "invalid or expired token" } }, { status: 401 });
-    expect(await checkProviderKey({ provider: "greenference", key: "bad-key" }, refused)).toEqual({ ok: false, reason: "rejected", status: 401 });
-  });
-
-  it("checks Meta at its preset endpoint without claiming chat authentication", async () => {
-    const meta: typeof fetch = async (input, init) => {
-      expect(String(input)).toBe("https://api.meta.ai/v1/models");
-      expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fixture-meta");
-      expect(init?.redirect).toBe("manual");
-      return Response.json({ data: [{ id: "muse-spark-1.3" }] });
-    };
-    expect(await checkProviderKey({ provider: "meta", key: "fixture-meta" }, meta))
-      .toEqual({ ok: true, check: "models", models: ["muse-spark-1.3"] });
-    expect(await checkProviderKey({ provider: "meta", key: "bad-key", url: base }))
-      .toEqual({ ok: false, reason: "rejected", status: 401 });
+    expect(await checkProviderKey({ provider: "qwenApi", key: "fixture-qwen" }, qwen))
+      .toEqual({ ok: true, check: "models", models: ["qwen-plus"] });
   });
 
   it("does not call a custom compatible server's nonexistent /key endpoint", async () => {
@@ -235,7 +204,7 @@ describe("provider key check", () => {
       Response.json({ data: [] }),
       Response.json({ error: { message: "private provider detail" } }),
     ]) {
-      expect(await checkProviderKey({ provider: "openaiCompat", key: "fixture" }, async () => response))
+      expect(await checkProviderKey({ provider: "openaiCompat", key: "fixture", url: "https://openrouter.ai/api/v1" }, async () => response))
         .toEqual({ ok: false, reason: "unexpected", status: response.status });
     }
   });

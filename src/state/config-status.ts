@@ -11,23 +11,24 @@ export type NestedKeyName = "jevApiKey" | "openrouterDeciderKey" | "workersAiTok
 
 export interface ImageSlotStatus { provider: ImageProvider; model: string; configured: boolean }
 
+export interface ApiProviderStatus extends SavedKey {
+  url?: string;
+  model?: string;
+  provider?: string;
+  enabled?: boolean;
+  thinkingEnabled?: boolean;
+  thinkingProtocol?: "auto" | "deepseek" | "qwen" | "none";
+  structuredOutput?: "auto" | "json_schema" | "json_object" | "prompt";
+}
+
 /** GET /api/config — configured flags only; secrets are never echoed. */
 export interface ConfigStatus {
   workspaceBanner?: import("@/lib/place-banner").BannerSummary | null;
-  xai?: SavedKey;
-  mistral?: SavedKey;
-  cerebras?: SavedKey;
-  groq?: SavedKey;
-  greenference?: SavedKey;
-  modelgo?: SavedKey;
-  deepseek?: SavedKey;
-  meta?: SavedKey;
+  deepseek?: ApiProviderStatus;
+  qwenApi?: ApiProviderStatus;
   toolGroups?: ToolGroup[];
   treg?: SavedKey;
-  anthropic?: SavedKey & { everyClaudeBot?: boolean };
-  openai?: SavedKey;
-  openrouter?: SavedKey;
-  openaiCompat?: SavedKey & { url?: string };
+  openaiCompat?: ApiProviderStatus;
   budgets?: { monthlyUsd?: number; warnAtPercent?: number };
   billing?: { currency?: string; prices?: Record<string, { inputPerMillion: number; outputPerMillion: number; cachedInputPerMillion?: number }> };
   box: SavedKey;
@@ -42,7 +43,6 @@ export interface ConfigStatus {
   automaticRecovery?: { enabled: boolean; backup?: ModelSelection };
   cacheKeepWarm?: { enabled: boolean; windowMinutes: number };
   localVm: { mode: "shared" | "per-bot" | "pool"; maxInstances: number; idleTimeoutMinutes?: number; preserveInstalledApps?: boolean };
-  opencodeGo?: SavedKey & { providerKeys?: string[] };
   decider?: {
     provider: "jev" | "workersai" | "openrouter" | "custom" | "gemini";
     chosen?: "jev" | "openrouter";

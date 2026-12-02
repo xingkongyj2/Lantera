@@ -827,7 +827,7 @@ export class Store {
       section,
     };
     if (!dm) {
-      group.tasks = [{ threadId, title: UNTITLED_TASK, createdAt, updatedAt: createdAt }];
+      group.tasks = [{ threadId, title: UNTITLED_TASK, createdAt, updatedAt: createdAt, unread: false }];
       group.setupCompletedAt = setup?.completed ? createdAt : null;
       group.setupSkippedAt = null;
     }
@@ -972,6 +972,7 @@ export class Store {
       title: title?.trim().slice(0, 80) || UNTITLED_TASK,
       createdAt,
       updatedAt: createdAt,
+      unread: false,
     };
     this.commitGroupChange(group, "the new thread", () => {
       group.tasks = [task, ...(group.tasks ?? [])];

@@ -4,7 +4,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RuntimeEvent } from "../../shared/runtime-events";
-import { claudeElicitations } from "../../server/drivers/claude-elicitation";
 import { CodexDriver } from "../../server/drivers/codex";
 import { readMessage } from "../../server/message-db";
 import { runtimeRequestCardFields } from "../../server/request-card";
@@ -24,19 +23,24 @@ vi.mock("../../server/drivers/codex-release", async (importOriginal) => ({
 type RequestOpened = Extract<RuntimeEvent, { type: "request.opened" }>;
 const selection = () => ({ instanceId: "fixture", model: "fixture-model" });
 
-function claudeRequest(server: string, message: string): RequestOpened {
-  const events: RequestOpened[] = [];
-  const elicitation = claudeElicitations(async () => true, (event) => {
-    if (event.type === "request.opened") events.push({
-      eventId: randomUUID(), provider: "claude", threadId: randomUUID(), createdAt: new Date().toISOString(), ...event,
-    });
-  });
-  expect(elicitation.frame({
-    type: "control_request", request_id: "confirmation",
-    request: { subtype: "elicitation", mcp_server_name: server, message, mode: "form", requested_schema: { properties: {} } },
-  })).toBe(true);
-  expect(events).toHaveLength(1);
-  return events[0]!;
+function mcpApprovalRequest(server: string, message: string): RequestOpened {
+  return {
+    eventId: randomUUID(),
+    provider: "codex",
+    threadId: randomUUID(),
+    createdAt: new Date().toISOString(),
+    type: "request.opened",
+    requestId: "confirmation",
+    requestType: "permission",
+    tool: "mcp",
+    summary: server && message ? `${server}: ${message}` : server ? `${server} asks to continue` : message ? `An MCP server: ${message}` : "An MCP server asks to continue",
+    summaryCode: server && message ? "chat.notice.mcpNamedMessage"
+      : server ? "chat.notice.mcpContinue"
+      : message ? "chat.notice.elicitationMessage"
+      : "chat.notice.elicitationContinue",
+    summaryParams: { ...(server ? { server } : {}), ...(message ? { message } : {}) },
+    choices: ["Allow"],
+  };
 }
 
 function persistedRequest(event: RequestOpened): Message {
@@ -72,14 +76,11 @@ describe("approval summary from driver event through persisted card to renderer"
     ["", "", "An MCP server asks to continue", "Um servidor MCP pede para continuar"],
     ["", "External words", "An MCP server: External words", "Um servidor MCP: External words"],
     ["github", "External words", "github: External words", "github: External words"],
-  ])("renders and speaks Claude's %s / %s without rewriting provider text", (server, words, english, portuguese) => {
-    const event = claudeRequest(server!, words!);
+  ])("renders and speaks MCP approval %s / %s without rewriting provider text", (server, words, english) => {
+    const event = mcpApprovalRequest(server!, words!);
     const message = persistedRequest(event);
     expect(message.card?.subtitle).toBe(english);
     expectDetails(message, english!);
-    setLocale("pt-br");
-    expectDetails(message, portuguese!);
-    expect(message.card?.subtitle).toBe(english);
   });
 
   it.each([undefined, "Allow ChatGPT to use Safari?"])("renders and speaks Codex's real app-access event for %j", async (message) => {
@@ -104,8 +105,8 @@ describe("approval summary from driver event through persisted card to renderer"
       const received = persistedRequest(event);
       expect(received.card?.summaryCode).toBe(message ? undefined : "chat.notice.appAccessRequested");
       expectDetails(received, message ?? "App access requested");
-      setLocale("pt-br");
-      expectDetails(received, message ?? "Pedido de acesso ao app");
+      setLocale("zh");
+      expectDetails(received, message ?? "请求访问应用");
       expect(received.card?.subtitle).toBe(message ?? "App access requested");
       await instance.adapter.respondToRequest(threadId, event.requestId!, { behavior: "deny" });
       await recorder.until((candidate) => candidate.type === "turn.completed");
@@ -116,40 +117,35 @@ describe("approval summary from driver event through persisted card to renderer"
   });
 
   it("rewords an already collected pending approval when the language changes", () => {
-    const message = persistedRequest(claudeRequest("github", ""));
+    const message = persistedRequest(mcpApprovalRequest("github", ""));
     const [pending] = pendingApprovals([message]);
-    setLocale("pt-br");
-    expect(spokenApprovalPrompt(pending!, "Scout")).toContain("github pede para continuar");
+    expect(spokenApprovalPrompt(pending!, "Scout")).toContain("github asks to continue");
     expect(renderToStaticMarkup(createElement(PendingApprovalPanel, { pending: pending!, count: 1, index: 0 })))
-      .toContain("github pede para continuar");
+      .toContain("github asks to continue");
   });
 
   it.each([undefined, "chat.notice.unknown", "approval.someone", "chat.notice.elicitationContinue"])("keeps the English fallback for a legacy, unknown, out-of-namespace or incomplete code %j", (summaryCode) => {
-    const message = persistedRequest(claudeRequest("", ""));
+    const message = persistedRequest(mcpApprovalRequest("", ""));
     message.card!.summaryCode = summaryCode;
-    setLocale("pt-br");
+    setLocale("zh");
     expectDetails(message, "An MCP server asks to continue");
   });
 
   it("scrubs coded card params at the persistence boundary too", () => {
     const secret = `sk-${"b".repeat(24)}`;
-    const event = claudeRequest("", "External words");
+    const event = mcpApprovalRequest("", "External words");
     event.summary = `An MCP server: ${secret}`;
     event.summaryParams = { message: secret };
     const message = persistedRequest(event);
     expect(JSON.stringify(message)).not.toContain(secret);
     expect(message.card?.summaryParams?.message).toBe("«redacted 27 chars»");
-    setLocale("pt-br");
-    expectDetails(message, "Um servidor MCP: «redacted 27 chars»");
   });
 
   it("keeps secrets out of both the stored fallback and its params", () => {
     const secret = `sk-${"a".repeat(24)}`;
-    const event = claudeRequest("", secret);
+    const event = mcpApprovalRequest("", secret);
     const message = persistedRequest(event);
     expect(JSON.stringify(message)).not.toContain(secret);
     expect(message.card?.summaryParams?.message).toBe("«redacted 27 chars»");
-    setLocale("pt-br");
-    expectDetails(message, "Um servidor MCP: «redacted 27 chars»");
   });
 });

@@ -7,7 +7,7 @@ export { MESSAGE_PAGE_SIZE } from "./message-history";
 import { addForkOptimistic, reduceForkPanel, removeForkOptimistic, runForkEffect, type ForkPanelAction, type ForkPanelState } from "./fork-panel";
 import { use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createAppStore } from "./app-store"; import { readOneBot } from "./bot-read"; import { sameJson } from "./same-json"; import { forgetSharedSession } from "@/lib/session-reuse"; import { StoreContext, StoreSourceContext } from "./store-context";
-import type { CardAnswerer, CloudBackend, EffortLevel, InstalledPackageMetadata, ServerFrame, GroupThreadUsage, ResolvedSender, SteerQueueReason, WireBot, WireGroup, WireTask, OptionCardData as WireOptionCard } from "../../shared/wire"; import type { InstanceEndpointInfo } from "../../shared/claude-endpoint";
+import type { CardAnswerer, CloudBackend, EffortLevel, InstalledPackageMetadata, ServerFrame, GroupThreadUsage, ResolvedSender, SteerQueueReason, WireBot, WireGroup, WireTask, OptionCardData as WireOptionCard } from "../../shared/wire";
 import { movesThreadToTop } from "../../shared/wire"; import type { DefaultBotFields } from "../../shared/default-bot";
 import { reorderIfMoved, reorderNamesIfMoved } from "../../shared/bot-order";
 import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
@@ -398,11 +398,11 @@ export { configStatusFromFrame, type ConfigStatusFrame };
 
 export type { EngineInstall } from "./engine-install";
 
-export interface InstanceInfo extends InstanceEndpointInfo {
+export interface InstanceInfo {
   instanceId: string;
   driverKind: string;
   displayName: string;
-  icon?: import("../../shared/provider-icon").ProviderIcon; /** An OpenAI-compatible server recognised as Ollama. */ serverKind?: "ollama";
+  icon?: import("../../shared/provider-icon").ProviderIcon;
   readOnly?: boolean;
   snapshot: {
     state: "available" | "unavailable";
@@ -1335,7 +1335,12 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...state,
         selectedId,
         settingsOpen: open,
+        computerOpen: open ? false : state.computerOpen,
+        inspectorOpen: open ? false : state.inspectorOpen,
         activityOpen: open ? false : state.activityOpen,
+        forkPanel: open ? null : state.forkPanel,
+        mcpServersOpen: open ? false : state.mcpServersOpen,
+        notificationsOpen: open && !state.notificationsPinned ? false : state.notificationsOpen,
         botSettingsSection: action.section ?? state.botSettingsSection,
         botSettingsExpandAccordion: open ? named || (freshOpen && state.botSettingsSectionStored) : false,
         botSettingsExpandRemembered: open ? !named && freshOpen && state.botSettingsSectionStored : false,
@@ -1398,6 +1403,8 @@ function reduceApp(state: AppState, action: Action): AppState {
         settingsOpen: open ? false : state.settingsOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
         activityOpen: open ? false : state.activityOpen,
+        forkPanel: open ? null : state.forkPanel,
+        mcpServersOpen: open ? false : state.mcpServersOpen,
         appSettingsOpen: open ? false : state.appSettingsOpen,
         notificationsOpen: open && !state.notificationsPinned ? false : state.notificationsOpen,
       };
@@ -1410,6 +1417,8 @@ function reduceApp(state: AppState, action: Action): AppState {
         settingsOpen: open ? false : state.settingsOpen,
         computerOpen: open ? false : state.computerOpen,
         activityOpen: open ? false : state.activityOpen,
+        forkPanel: open ? null : state.forkPanel,
+        mcpServersOpen: open ? false : state.mcpServersOpen,
         appSettingsOpen: open ? false : state.appSettingsOpen,
         notificationsOpen: open && !state.notificationsPinned ? false : state.notificationsOpen,
       };
@@ -1422,6 +1431,8 @@ function reduceApp(state: AppState, action: Action): AppState {
         settingsOpen: open ? false : state.settingsOpen,
         computerOpen: open ? false : state.computerOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
+        forkPanel: open ? null : state.forkPanel,
+        mcpServersOpen: open ? false : state.mcpServersOpen,
         appSettingsOpen: open ? false : state.appSettingsOpen,
         notificationsOpen: open && !state.notificationsPinned ? false : state.notificationsOpen,
       };
@@ -1435,6 +1446,8 @@ function reduceApp(state: AppState, action: Action): AppState {
         computerOpen: open ? false : state.computerOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
         activityOpen: open ? false : state.activityOpen,
+        forkPanel: open ? null : state.forkPanel,
+        mcpServersOpen: open ? false : state.mcpServersOpen,
         appSettingsOpen: open ? false : state.appSettingsOpen,
       };
     }

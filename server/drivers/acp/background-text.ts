@@ -19,7 +19,8 @@ export function oneShotTurnModel(
   const requested = options.model ?? options.fallback?.model;
   if (!support.oneShotModel || support.selectModel || !requested) return undefined;
   try {
-    return support.oneShotModel(requested, env, models) || undefined;
+    const model = support.oneShotModel(requested, env, models);
+    return model && !model.startsWith("-") ? model : undefined;
   } catch {
     return undefined;
   }

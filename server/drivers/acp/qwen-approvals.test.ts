@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { geminiApprovalArgs } from "./gemini.ts";
 import { qwenApprovalArgs } from "./qwen.ts";
 
 describe("qwenApprovalArgs", () => {
@@ -12,14 +11,5 @@ describe("qwenApprovalArgs", () => {
     expect(qwenApprovalArgs(true, "full")).toEqual(["--yolo"]);
     expect(qwenApprovalArgs(true, "ask")).toEqual(["--yolo"]);
     expect(qwenApprovalArgs(true, undefined)).toEqual(["--yolo"]);
-  });
-});
-
-describe("geminiApprovalArgs", () => {
-  it("passes Edits and Full through and leaves Auto as Ask (no reviewer)", () => {
-    expect(geminiApprovalArgs(false, "ask")).toEqual([]);
-    expect(geminiApprovalArgs(false, "auto")).toEqual([]);
-    expect(geminiApprovalArgs(false, "edits")).toEqual(["--approval-mode", "auto_edit"]);
-    expect(geminiApprovalArgs(true, "full")).toEqual(["--yolo"]);
   });
 });

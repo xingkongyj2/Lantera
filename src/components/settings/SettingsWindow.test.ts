@@ -245,6 +245,24 @@ describe("the Settings window", () => {
     expect(render("logins")).toMatch(/data-settings-page-open="vault"/);
   });
 
+  it("shows API providers and Other services on AI without duplicate AI provider keys", () => {
+    fixture.advanced = false;
+    for (const sec of ["ai", "connections"] as const) {
+      const html = render(sec);
+      expect(html).toContain('data-settings-block="api-providers"');
+      expect(html).toContain('data-settings-block="ai-keys-fold"');
+      expect(html).toContain('data-settings-disclosure="ai-other-services"');
+      expect(html).not.toContain('data-settings-block="ai-keys"');
+    }
+    fixture.advanced = true;
+    const advHtml = render("ai");
+    expect(advHtml).toContain('data-settings-block="api-providers"');
+    expect(advHtml).toContain('data-settings-block="ai-keys"');
+    expect(advHtml).not.toContain('data-key-row="deepseek"');
+    expect(advHtml).not.toContain('data-key-row="qwenApi"');
+    expect(advHtml).not.toContain('data-key-row="openaiCompat"');
+  });
+
   it("uses one switch and one button family: the window draws every row in the Settings look", () => {
     expect(render("appearance")).toContain('data-settings-look="simple"');
   });

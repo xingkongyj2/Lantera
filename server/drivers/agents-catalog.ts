@@ -454,7 +454,7 @@ const TOOL_DEFINITIONS = [
       properties: {
         credential_id: {
           type: "string",
-          enum: [...Object.keys(CREDENTIAL_TARGETS)],
+          enum: Object.keys(CREDENTIAL_TARGETS),
         },
         label: { type: "string", description: "Other secret's card title, e.g. Stripe secret key." },
         reason: { type: "string", description: "Short, non-sensitive: why, and where to find it." },

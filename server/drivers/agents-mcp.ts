@@ -6,7 +6,6 @@ import { TOOL_SCHEMA_PROFILE_ENV } from "../tool-schema-profile.ts";
 import { toolsForShareProfile, type ListedTool } from "../tool-list-budget.ts";
 import { TOOL_BRIDGE_ENV, createToolBridge } from "./agents-bridge.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
-import { DEFER_TOOLS_ENV, withDeferMarks } from "./agents-claude-defer.ts";
 import { callTool, capResult, toolCallContextFromEnv } from "./agents-call.ts";
 import { sendToolReceipt } from "./agents-timing.ts";
 import type { Json } from "./agents-client.ts";
@@ -18,7 +17,7 @@ export function agentsToolList(env: NodeJS.ProcessEnv) {
   const profile = catalogProfileFromEnv(env);
   const available = availableTools(profile);
   const bridge = env[TOOL_BRIDGE_ENV] === "1" ? createToolBridge(available) : undefined;
-  const listed = bridge ? bridge.listed : env[DEFER_TOOLS_ENV] === "1" ? withDeferMarks(available, profile.chief) : available;
+  const listed = bridge ? bridge.listed : available;
   // A share of the session's tool budget fits only what is shown; calls are checked against `available` as they are.
   return { available, bridge, listed: toolsForShareProfile(listed as readonly ListedTool[], env[TOOL_SCHEMA_PROFILE_ENV], (line) => console.warn(`[agents] ${line}`)) as typeof listed };
 }

@@ -10,7 +10,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ProviderInstance, SendTurnInput } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents } from "../testing/events.ts";
-import { GrokDriver } from "./grok.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
 interface ChatRequest { messages: Array<{ role: string; content: unknown; tool_call_id?: string; tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }> }> }
@@ -66,18 +65,26 @@ async function fixture(script: Script, driver: "local" | "hosted" = "local") {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("fixture did not bind TCP");
+  const origin = `http://127.0.0.1:${address.port}`;
+  const url = driver === "hosted" ? "https://hosted.example.test/v1" : `${origin}/v1`;
+  const realFetch = globalThis.fetch;
+  if (driver === "hosted") {
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) =>
+      realFetch(String(input).replace("https://hosted.example.test", origin), init)) as typeof fetch;
+  }
   const helper = join(directory, "mcp.mjs");
   const effectsFile = join(directory, "effects.ndjson");
   writeFileSync(helper, MCP_SCRIPT);
-  const instance: ProviderInstance = await (driver === "hosted" ? GrokDriver : OpenAICompatDriver).create({
+  const instance: ProviderInstance = await OpenAICompatDriver.create({
     instanceId: randomUUID(), displayName: "Local fixture", enabled: true,
-    config: { url: `http://127.0.0.1:${address.port}/v1`, apiKeyEnv: "FIXTURE_CHAT_KEY" },
+    config: { url, apiKeyEnv: "FIXTURE_CHAT_KEY" },
     environment: { FIXTURE_CHAT_KEY: "fixture-key" },
   });
   const recorder = recordEvents(instance.adapter);
   const threadId = randomUUID();
   const integrations: SendTurnInput["integrations"] = { custom: { audit: { command: process.execPath, args: [helper, effectsFile], env: {} } } };
   cleanups.push(async () => {
+    if (driver === "hosted") globalThis.fetch = realFetch;
     recorder.stop();
     await instance.dispose();
     server.closeAllConnections();

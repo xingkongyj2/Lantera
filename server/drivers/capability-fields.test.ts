@@ -6,10 +6,10 @@ import { cloudPlaceRefusal } from "../surface.ts";
 import { ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { BUILT_IN_DRIVERS } from "./builtIn.ts";
-import { ClaudeDriver } from "./claude.ts";
 import { CodexDriver } from "./codex.ts";
+import { KimiAgentDriver } from "./acp/kimi.ts";
+import { QwenAgentDriver } from "./acp/qwen.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
-import { PiDriver } from "./pi.ts";
 
 const created: ProviderInstance[] = [];
 const onBoat = (instance: ProviderInstance) =>
@@ -54,21 +54,21 @@ describe("typed capability fields for the cloud computer", () => {
   });
 
   it("lets host-harness drivers with computer tools use the cloud computer on their own engine", async () => {
-    const claude = await keep(ClaudeDriver.create({
-      instanceId: "caps-claude", displayName: "Caps Claude", environment: {}, enabled: true,
-      config: ClaudeDriver.defaultConfig(),
+    const kimi = await keep(KimiAgentDriver.create({
+      instanceId: "caps-kimi", displayName: "Caps Kimi", environment: {}, enabled: true,
+      config: KimiAgentDriver.defaultConfig(),
     }));
-    expect(onBoat(claude)).toBe(true);
+    expect(onBoat(kimi)).toBe(true);
     const codex = await keep(CodexDriver.create({
       instanceId: "caps-codex", displayName: "Caps Codex", environment: {}, enabled: true,
       config: CodexDriver.defaultConfig(),
     }));
     expect(onBoat(codex)).toBe(true);
-    const pi = await keep(PiDriver.create({
-      instanceId: "caps-pi", displayName: "Caps Pi", environment: {}, enabled: true,
-      config: PiDriver.defaultConfig(),
+    const qwen = await keep(QwenAgentDriver.create({
+      instanceId: "caps-qwen", displayName: "Caps Qwen", environment: {}, enabled: true,
+      config: QwenAgentDriver.defaultConfig(),
     }));
-    expect(onBoat(pi)).toBe(true);
+    expect(onBoat(qwen)).toBe(true);
   });
 
   it("registers no driver that runs a turn somewhere other than its own engine", async () => {
@@ -76,7 +76,7 @@ describe("typed capability fields for the cloud computer", () => {
     for (const driver of BUILT_IN_DRIVERS) {
       const instance = await keep(driver.create({
         instanceId: `caps-fleet-${driver.driverKind}`, displayName: "Caps Fleet", environment: {}, enabled: true,
-        config: driver.driverKind === "customAcp" ? { cli: "echo" } : {},
+        config: {},
       }));
       expect(instance.adapter.capabilities, driver.driverKind).not.toHaveProperty("remoteAgent");
     }

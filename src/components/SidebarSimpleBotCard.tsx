@@ -7,7 +7,7 @@ import { stateForBot } from "@/lib/mascot";
 import { nextRename } from "@/lib/rename";
 import { stepKey } from "@/lib/sidebar-bot-drop";
 import { localizedTaskTitle } from "@/lib/task-title";
-import { api, openBotRow, openBotThread } from "@/state/store";
+import { api, openBotThread } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { BotAvatar } from "./Avatar";
 import { botTooltip } from "./BotModelBadge";
@@ -19,12 +19,10 @@ import { SidebarChatItemActions } from "./SidebarChatItemActions";
 import { AvatarActivityDot, RowDot } from "./SidebarRowMarkers";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
 import { isWorking, threadRecency, useRelativeNow } from "./SidebarThreadRow";
-import { botChatGroups, openBotChatCount, shortChatTime, type BotChatTask } from "./sidebar-bot-chats";
+import { botChatGroups, openBotChatCount, selectBotDefaultChat, shortChatTime, type BotChatTask } from "./sidebar-bot-chats";
 import { useBotUnread } from "./unread-notice";
 
-const FOCUSED_VISIBLE = 6;
-
-function ChatStatusDot({ task }: { task: BotChatTask }) {
+const ChatStatusDot = ({ task }: { task: BotChatTask }) => {
   if (task.activity === "waiting-on-you") {
     return <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-label={t("task.waiting")} />;
   }
@@ -62,7 +60,6 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
   const handledBotRename = useRef(renameRequest ?? 0);
   const finishingBotRename = useRef(false);
   const [collapsedManually, setCollapsedManually] = useState(false);
-  const [showAllChats, setShowAllChats] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
   const [threadDraft, setThreadDraft] = useState("");
@@ -86,15 +83,14 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
 
   useEffect(() => {
     if (focused) {
-      setCollapsedManually(false);
+      if (drafting || !collapsedManually) setCollapsedManually(false);
     } else {
-      setShowAllChats(false);
       setShowArchived(false);
       setRenamingThreadId(null);
     }
-  }, [focused]);
+  }, [focused, drafting]);
 
-  const expanded = focused && !collapsedManually;
+  const expanded = focused && (!collapsedManually || drafting);
   const visible = useVisibleMessages(bot);
   const { waiting, working, failed, teammateWait, queued } = sidebarBotStatus(bot, pendingQueued, visible);
   const { unread, noticing } = useBotUnread(bot);
@@ -107,6 +103,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
     () => (expanded ? botChatGroups(bot, pendingQueued) : null),
     [expanded, bot, pendingQueued],
   );
+  const hasSubRows = Boolean(groups && (groups.open.length > 0 || groups.archived.length > 0));
   const activeThreadId = !drafting ? (bot.switchingTo ?? bot.threadId) : "";
 
   const commitBotName = (name: string) => {
@@ -137,10 +134,10 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
   const selectBot = () => {
     if (renamingBot) return;
     if (focused) {
-      setCollapsedManually((prev) => !prev);
+      if (hasSubRows) setCollapsedManually((prev) => !prev);
       return;
     }
-    openBotRow(dispatch, bot, false, selected);
+    selectBotDefaultChat(dispatch, bot, pendingQueued, drafting);
   };
 
   const startThreadRename = (task: BotChatTask) => {
@@ -306,10 +303,11 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
   };
 
   if (expanded && groups) {
-    const visibleOpen = showAllChats
-      ? groups.open
-      : groups.open.filter((task, index) => index < FOCUSED_VISIBLE || task.threadId === activeThreadId);
-    const hiddenCount = groups.open.length - visibleOpen.length;
+    const isAnyListedCurrent = !drafting && (
+      groups.open.some((task) => task.threadId === activeThreadId)
+      || groups.archived.some((task) => task.threadId === activeThreadId)
+    );
+    const headerSelfActive = hasSubRows && !isAnyListedCurrent;
 
     return (
       <div
@@ -324,10 +322,14 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
         <BotDropLine place={drop} />
         <div
           data-sidebar-bot-row={bot.id}
+          data-bot-self-active={headerSelfActive ? "" : undefined}
           data-look="sidebar-bot"
           aria-current="page"
           onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
-          className="group flex h-9 w-full items-center gap-1 rounded-[10px] px-1.5 transition-colors hover:bg-ink/[0.03]"
+          className={cn(
+            "group flex h-9 w-full items-center gap-1 rounded-[10px] px-1.5 transition-colors",
+            headerSelfActive ? "bg-ink/[0.06]" : "hover:bg-ink/[0.03]",
+          )}
         >
           {renamingBot ? (
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -337,7 +339,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
           ) : (
             <button
               type="button"
-              aria-expanded="true"
+              aria-expanded={hasSubRows ? "true" : undefined}
               title={tooltip}
               onClick={selectBot}
               onDoubleClick={(event) => {
@@ -390,53 +392,28 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
           )}
         </div>
 
-        <div
-          role="list"
-          aria-label={t("task.namedList", { name: bot.name })}
-          className="mt-1 flex flex-col gap-0.5 ps-2 pe-0.5 pb-0.5"
-        >
-          {drafting && (
-            <div
-              data-sidebar-chat-draft=""
-              data-active=""
-              className="flex h-[32px] min-w-0 items-center gap-1.5 rounded-[9px] bg-ink/[0.06] px-2.5 text-left font-medium text-ink"
-            >
-              <span className="min-w-0 flex-1 truncate text-[12.5px] leading-[18px]">{t("task.newShort")}</span>
-            </div>
-          )}
-          {visibleOpen.map(renderChatRow)}
-          {hiddenCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowAllChats(true)}
-              className="flex h-7 items-center rounded-lg px-2.5 text-left text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
-            >
-              {t("sidebar.showMoreChats", { count: hiddenCount })}
-            </button>
-          )}
-          {showAllChats && groups.open.length > FOCUSED_VISIBLE && (
-            <button
-              type="button"
-              onClick={() => setShowAllChats(false)}
-              className="flex h-7 items-center rounded-lg px-2.5 text-left text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
-            >
-              {t("sidebar.showFewerChats")}
-            </button>
-          )}
-          {groups.archived.length > 0 && (
-            <>
-              <button
-                type="button"
-                onClick={() => setShowArchived((prev) => !prev)}
-                className="flex h-7 items-center gap-1 rounded-lg px-2.5 text-left text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
-              >
-                <ChevronRight size={11} className={cn("transition-transform", showArchived && "rotate-90")} aria-hidden="true" />
-                {t("task.archivedList", { count: groups.archived.length })}
-              </button>
-              {showArchived && groups.archived.map(renderChatRow)}
-            </>
-          )}
-        </div>
+        {hasSubRows && (
+          <div
+            role="list"
+            aria-label={t("task.namedList", { name: bot.name })}
+            className="mt-1 flex flex-col gap-0.5 ps-2 pe-0.5 pb-0.5"
+          >
+            {groups.open.map(renderChatRow)}
+            {groups.archived.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowArchived((prev) => !prev)}
+                  className="flex h-7 items-center gap-1 rounded-lg px-2.5 text-left text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
+                >
+                  <ChevronRight size={11} className={cn("transition-transform", showArchived && "rotate-90")} aria-hidden="true" />
+                  {t("task.archivedList", { count: groups.archived.length })}
+                </button>
+                {showArchived && groups.archived.map(renderChatRow)}
+              </>
+            )}
+          </div>
+        )}
       </div>
     );
   }

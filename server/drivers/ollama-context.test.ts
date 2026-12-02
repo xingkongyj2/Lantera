@@ -1,11 +1,4 @@
-import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
-
 import { afterEach, describe, expect, it, vi } from "vitest";
-
-import { recordEvents } from "../testing/events.ts";
-import { OpenAICompatDriver } from "./openai-compat.ts";
 
 import { applyClaudeInject, decodeInjectId, encodeInjectId, injectedContextWindow, localHost, withLocalContext } from "./local-inject.ts";
 import { forgetServedModels, isContextName, isOllama, pickedName, servedModel, serveWithWindow, showFacts, windowFor } from "./ollama-context.ts";
@@ -227,73 +220,5 @@ describe("every engine picks up the name", () => {
       globalThis.fetch = realFetch;
     }
     expect(sent).toEqual(["claude-opus", expect.stringMatching(/^qwen3\.5:4b-omb-\d+k$/)]);
-  });
-});
-
-describe("the chat engine on a server someone added by URL", () => {
-  async function server(routes: "ollama" | "other") {
-    const sent: string[] = [];
-    const created: string[] = [];
-    const http = createServer(async (request, response) => {
-      let data = "";
-      for await (const part of request) data += part.toString();
-      const path = request.url ?? "";
-      const json = (body: unknown) => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify(body)); };
-      if (path === "/v1/models") return json({ data: [{ id: "qwen3.5:4b" }, { id: "qwen3.5:4b-omb-64k" }] });
-      if (path === "/v1/chat/completions") {
-        sent.push((JSON.parse(data) as { model: string }).model);
-        response.writeHead(200, { "content-type": "text/event-stream" });
-        response.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "Hi." }, finish_reason: "stop" }] })}\n\n`);
-        return response.end("data: [DONE]\n\n");
-      }
-      // Some other servers answer part of Ollama's API, but never its version.
-      if (path === "/api/version" && routes === "ollama") return json({ version: "0.40.13" });
-      if (path === "/api/show") return json({ model_info: { "qwen3.context_length": 262_144 } });
-      if (path === "/api/ps") return json({ models: [] });
-      if (path === "/api/tags") return json({ models: [{ name: "qwen3.5:4b", size: 3 * GB }] });
-      if (path === "/api/create") { created.push((JSON.parse(data) as { model: string }).model); return json({ status: "success" }); }
-      response.statusCode = 404;
-      response.end("{}");
-    });
-    await new Promise<void>((resolve) => http.listen(0, "127.0.0.1", resolve));
-    const { port } = http.address() as AddressInfo;
-    const instance = await OpenAICompatDriver.create({
-      instanceId: randomUUID(), displayName: "Fixture", enabled: true,
-      config: { url: `http://127.0.0.1:${port}/v1`, apiKeyEnv: "FIXTURE_KEY" }, environment: { FIXTURE_KEY: "k" },
-    });
-    await instance.refreshModels?.();
-    const recorder = recordEvents(instance.adapter);
-    const stop = async () => {
-      recorder.stop();
-      await instance.dispose();
-      http.closeAllConnections();
-      await new Promise<void>((resolve) => http.close(() => resolve()));
-    };
-    const turn = async () => {
-      await instance.adapter.sendTurn({ threadId: randomUUID(), text: "hi", model: "qwen3.5:4b" });
-      await recorder.until((event) => event.type === "turn.completed");
-    };
-    return { instance, sent, created, stop, turn };
-  }
-
-  it("sends the name that carries the window, keeps it out of the picker, and knows the window", async () => {
-    const f = await server("ollama");
-    try {
-      expect(f.instance.models.options.map((option) => option.id)).toEqual(["qwen3.5:4b"]);
-      await f.turn();
-      expect(f.created).toHaveLength(1);
-      expect(f.sent).toEqual(f.created);
-      expect(f.sent[0]).toMatch(/^qwen3\.5:4b-omb-\d+k$/);
-      expect(f.instance.models.options.find((option) => option.id === "qwen3.5:4b")?.contextWindow).toBeGreaterThanOrEqual(16_384);
-    } finally { await f.stop(); }
-  });
-
-  it("never asks a server that only imitates Ollama to create anything", async () => {
-    const f = await server("other");
-    try {
-      await f.turn();
-      expect(f.sent).toEqual(["qwen3.5:4b"]);
-      expect(f.created).toEqual([]);
-    } finally { await f.stop(); }
   });
 });

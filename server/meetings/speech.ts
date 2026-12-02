@@ -28,6 +28,7 @@ export interface SpeechKeys {
   tts?: { key?: string };
   groq?: { key?: string; url?: string };
   openai?: { key?: string };
+  [key: string]: unknown;
 }
 
 export class SpeechRefusal extends Error {}

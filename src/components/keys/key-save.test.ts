@@ -7,8 +7,7 @@ import { keyEntry, type KeyId } from "./key-catalog";
 import { saveKey } from "./key-save";
 
 const SLOTS: Array<[KeyId, string]> = [
-  ["openai", "openaiApiKey"], ["anthropic", "anthropicApiKey"], ["openrouter", "openrouterApiKey"], ["mistral", "mistralApiKey"], ["cerebras", "cerebrasApiKey"],
-  ["groq", "groqApiKey"], ["greenference", "greenferenceApiKey"], ["modelgo", "modelgoApiKey"], ["meta", "metaApiKey"], ["deepseek", "deepseekApiKey"], ["openaiCompat", "openaiCompatApiKey"],
+  ["deepseek", "deepseekApiKey"], ["qwenApi", "qwenApiKey"], ["openaiCompat", "openaiCompatApiKey"],
 ];
 
 beforeEach(() => fixture.api.mockReset().mockResolvedValue({}));
@@ -24,13 +23,6 @@ describe("saving an AI provider key", () => {
     expect(fixture.api).not.toHaveBeenCalled();
   });
 
-  it("carries the first Anthropic key's choice to leave Claude sign-ins alone", async () => {
-    const setCredential = vi.fn().mockResolvedValue({});
-    vi.stubGlobal("window", { ogb: { setCredential } });
-    await saveKey(keyEntry("anthropic").target!, "fixture-key", true);
-    expect(setCredential).toHaveBeenCalledExactlyOnceWith("anthropicApiKey", "fixture-key", { everyClaudeBot: false });
-  });
-
   it.each(SLOTS)("uses the server's config for %s with no desktop store, as a Cloud page or a browser has none", async (id) => {
     vi.stubGlobal("window", {});
     await saveKey(keyEntry(id).target!, "fixture-key", false);
@@ -40,7 +32,7 @@ describe("saving an AI provider key", () => {
   it("sends a provider key to the host's server from a desktop paired to it, but not a key the host keeps encrypted", async () => {
     const setCredential = vi.fn().mockResolvedValue({});
     vi.stubGlobal("window", { ogb: { setCredential, remoteClient: { active: true } } });
-    await saveKey(keyEntry("openai").target!, "fixture-key", false);
+    await saveKey(keyEntry("deepseek").target!, "fixture-key", false);
     expect(setCredential).not.toHaveBeenCalled();
     expect(fixture.api).toHaveBeenCalledOnce();
     await saveKey(keyEntry("box").target!, "fixture-key", false);

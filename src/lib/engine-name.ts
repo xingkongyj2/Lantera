@@ -2,8 +2,8 @@ import { en, type LocaleKey } from "@/locales";
 import { t } from "@/lib/i18n";
 
 const DEFAULT_NAME_KEY: Readonly<Record<string, LocaleKey>> = {
-  claudeApi: "engines.defaultName.claudeApi",
-  chatgpt: "engines.defaultName.chatgpt",
+  deepseek: "engines.defaultName.deepseek",
+  qwenApi: "engines.defaultName.qwenApi",
   openaiCompat: "engines.defaultName.openaiCompat",
 };
 

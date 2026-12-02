@@ -44,6 +44,7 @@ import { DesktopCapabilitiesProvider, useCaptionChrome, useDesktopCapabilities, 
 import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
 import { WindowFrameBar } from "@/components/WindowFrameBar";
 import { AppTopBar } from "@/components/AppTopBar";
+import { navigateBack, navigateForward, useNavigationHistoryTracker } from "@/lib/navigation-history";
 import { cn } from "@/lib/cn";
 import { NoEngines } from "@/components/NoEngines";
 import { PublishTemplateHost } from "@/components/publish-template";
@@ -208,6 +209,34 @@ function Shell() {
   const appPreview = useAppPreview();
   const filePreview = useFilePreview();
   const preview = state.activeView === "chat" && (appPreview !== null || filePreview !== null);
+  const rightSidePanelOpen = Boolean(
+    !inboxFullPage && (
+      state.settingsOpen ||
+      state.computerOpen ||
+      state.inspectorOpen ||
+      state.activityOpen ||
+      state.forkPanel ||
+      roomPanelOpen ||
+      (notificationFeed && state.notificationsOpen && !state.notificationsPinned)
+    ),
+  );
+  const dockedInboxOpen = inboxShown && !inboxFullPage;
+  const prevRightSidePanelRef = useRef(rightSidePanelOpen);
+  const prevDockedInboxRef = useRef(dockedInboxOpen);
+  useEffect(() => {
+    const sideOpened = rightSidePanelOpen && !prevRightSidePanelRef.current;
+    const inboxOpened = dockedInboxOpen && !prevDockedInboxRef.current;
+    prevRightSidePanelRef.current = rightSidePanelOpen;
+    prevDockedInboxRef.current = dockedInboxOpen;
+    if (sideOpened && dockedInboxOpen) closeInbox();
+    else if (inboxOpened && rightSidePanelOpen) {
+      closeSidePanels(dispatch);
+      dispatch({ type: "closeForkPanel" });
+      closeRoomPanel();
+      closeAppPreview();
+      closeFilePreview();
+    }
+  }, [rightSidePanelOpen, dockedInboxOpen, dispatch]);
   const backPlace = { calendar: calendarFocus, drawerOpen, panelOpen, preview, mcpOpen: state.mcpServersOpen, drawerSteps: drawerBackSteps };
   usePhoneBack(phoneLayout, phoneBackSteps(backPlace), () => {
     const step = phoneBackStep(backPlace);
@@ -264,11 +293,15 @@ function Shell() {
           e.preventDefault();
           openBot(dispatch, next, showThreads);
         }
+      } else if (unifiedTopBar && !e.shiftKey && !e.altKey && !e.repeat && (e.key === "[" || e.key === "]")) {
+        e.preventDefault();
+        if (e.key === "[") navigateBack();
+        else navigateForward();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.bots, state.selectedId, state.shortcutsOpen, showThreads, dispatch, advanced, phoneLayout, remoteClient]);
+  }, [state.bots, state.selectedId, state.shortcutsOpen, showThreads, dispatch, advanced, phoneLayout, remoteClient, unifiedTopBar]);
 
   useThreadCycleKeys();
   useReadShownChatOnFocus();
@@ -375,6 +408,15 @@ function Shell() {
       closeInbox();
     }
   }, [inboxFullPage, navKey]);
+
+  useNavigationHistoryTracker({
+    state,
+    inboxFullPage,
+    inboxReading: inboxPanel.reading,
+    localVmBotId: localVmWorkspaceBotId,
+    setLocalVmBotId: setLocalVmWorkspaceBotId,
+    dispatch,
+  });
 
   const strips = <>
     <LiveConnectionStrip connected={state.connected} hydrated={state.hydrated === true} />

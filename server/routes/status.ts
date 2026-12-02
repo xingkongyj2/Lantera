@@ -8,7 +8,7 @@ import type { EventLogDrops } from "../harness/bus.ts";
 import { reportableServerVersion } from "../environment.ts";
 import { noteKeyAccepted, noteKeyRejected } from "../key-rejections.ts";
 import { loadPlanUsage, planAccountsFromInstances } from "../plan-usage.ts";
-import { checkProviderKey, PROVIDER_KEY_KINDS, providerBaseUrl, type ProviderKeyKind } from "../provider-key-check.ts";
+import { checkProviderKey, PROVIDER_KEY_KINDS, providerBaseUrl, type AiKeyKind } from "../provider-key-check.ts";
 import type { Store } from "../store.ts";
 import { readThreadEvents } from "../thread-events.ts";
 import { parseUsageRange } from "../usage-ledger.ts";
@@ -108,11 +108,11 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       // A phone tests the key it pasted, at the address the computer already uses: never a saved key, never its own URL.
       const pairedDevice = fromPairedDevice(req, auth);
       if (pairedDevice && typeof body?.key !== "string") return json(res, 400, { error: "Paste a key to test." });
-      if (!PROVIDER_KEY_KINDS.includes(provider as ProviderKeyKind)) {
+      if (!PROVIDER_KEY_KINDS.includes(provider as AiKeyKind)) {
         return json(res, 400, { error: `provider must be one of ${PROVIDER_KEY_KINDS.join(", ")}` });
       }
-      const kind = provider as ProviderKeyKind;
-      const saved = { anthropic: cfg.anthropic, openai: cfg.openai, openrouter: cfg.openrouter, openaiCompat: cfg.openaiCompat, mistral: cfg.mistral, cerebras: cfg.cerebras, groq: cfg.groq, greenference: cfg.greenference, modelgo: cfg.modelgo, meta: cfg.meta, xai: cfg.xai }[kind];
+      const kind = provider as AiKeyKind;
+      const saved = { deepseek: cfg.deepseek, qwenApi: cfg.qwenApi, openaiCompat: cfg.openaiCompat }[kind];
       if (body?.key !== undefined && typeof body.key !== "string") {
         return json(res, 400, { error: "key must be a string" });
       }
@@ -122,11 +122,9 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       const url = !pairedDevice && typeof body?.url === "string" && body.url.trim() ? body.url.trim() : (saved && "url" in saved ? saved.url : undefined);
       res.setHeader("cache-control", "no-store");
       const verdict = await checkProviderKey({ provider: kind, key, url });
-      if (kind !== "anthropic") {
-        const base = providerBaseUrl(kind, url);
-        if (verdict.ok) noteKeyAccepted(base, key);
-        else if (verdict.reason === "rejected") noteKeyRejected(base, key);
-      }
+      const base = providerBaseUrl(kind, url);
+      if (verdict.ok) noteKeyAccepted(base, key);
+      else if (verdict.reason === "rejected") noteKeyRejected(base, key);
       return json(res, 200, verdict);
     }
 

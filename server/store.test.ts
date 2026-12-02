@@ -2392,11 +2392,11 @@ describe("Store redacts bot-authored secrets on write", () => {
       role: "bot",
       kind: "secret",
       secret: {
-        target: "xaiApiKey",
-        label: "xAI API key",
+        target: "deepseekApiKey",
+        label: "DeepSeek API key",
         description: `The agent accidentally included ${key}`,
-        placeholder: "xai-…",
-        helpUrl: "https://console.x.ai/",
+        placeholder: "sk-…",
+        helpUrl: "https://platform.deepseek.com/api_keys",
         requestKey: "credential-request",
       },
     });

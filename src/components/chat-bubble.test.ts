@@ -19,12 +19,15 @@ describe("a run of one sender's bubbles", () => {
   });
 });
 
-describe("a bot's bubble finish", () => {
-  it("finishes every bot bubble recipe, in both modes, and never the person's own", () => {
+describe("a bot's reply styling", () => {
+  it("renders bot replies without a white card box or bubble finish in both modes", () => {
     expect(BOT_BUBBLE_FINISH).toBe("bubble-finish");
-    expect(SIMPLE_BOT_BUBBLE.split(" ")).toEqual(expect.arrayContaining(["bg-card", BOT_BUBBLE_FINISH]));
-    expect(plainBotBubble(true).split(" ")).toContain(BOT_BUBBLE_FINISH);
-    expect(plainBotBubble(false).split(" ")).toEqual(expect.arrayContaining(["bg-card", BOT_BUBBLE_FINISH]));
+    expect(SIMPLE_BOT_BUBBLE.split(" ")).not.toContain("bg-card");
+    expect(SIMPLE_BOT_BUBBLE.split(" ")).not.toContain(BOT_BUBBLE_FINISH);
+    expect(plainBotBubble(true).split(" ")).not.toContain("bg-card");
+    expect(plainBotBubble(true).split(" ")).not.toContain(BOT_BUBBLE_FINISH);
+    expect(plainBotBubble(false).split(" ")).not.toContain("bg-card");
+    expect(plainBotBubble(false).split(" ")).not.toContain(BOT_BUBBLE_FINISH);
     expect(SIMPLE_USER_BUBBLE.split(" ")).not.toContain(BOT_BUBBLE_FINISH);
   });
 });

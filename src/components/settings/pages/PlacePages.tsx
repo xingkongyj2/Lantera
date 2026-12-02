@@ -5,6 +5,7 @@ import { productName } from "@/lib/brand";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useStoreSelector } from "@/state/store-select";
 import { AutomaticRecoverySettings } from "../../AutomaticRecoverySettings";
+import { ApiProvidersPanel } from "../../ApiProvidersPanel";
 import { BrowserProxyRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow } from "../../BrowserSettingsRows";
 import { CacheKeepWarmSettings } from "../../CacheKeepWarmSettings";
 import { CustomDomainSettings } from "../../CustomDomainSettings";
@@ -99,6 +100,9 @@ export function AiPage() {
   return <>
     <div data-settings-block="providers" className="flex scroll-mt-4 flex-col gap-6">
       <EnginesSettings simple more={{ id: "ai-more", open: more, onToggle: () => setMore((open) => !open) }} />
+      <div data-settings-block="api-providers" className="scroll-mt-4">
+        <ApiProvidersPanel />
+      </div>
     </div>
     {!ctx.advanced && (
       <SettingsGroup block="ai-keys-fold">
@@ -109,7 +113,7 @@ export function AiPage() {
     )}
     {shown && (
       <SettingsGroup label={ctx.advanced ? t("settings.ai.otherServices") : undefined} description={t("settings.ai.otherServicesLine")} block="ai-keys">
-        <KeysPage bare exclude={anchor === "ai-keys" ? [] : ["ai"]} />
+        <KeysPage bare exclude={["ai"]} />
       </SettingsGroup>
     )}
     <AdvancedSection anchor="backup-model"><SettingsGroup label={t("settings.ai.backupModel")} block="backup-model"><AutomaticRecoverySettings /></SettingsGroup></AdvancedSection>
@@ -153,6 +157,7 @@ export function BotsPage() {
 export function DesktopsPage() {
   const { ctx, anchor } = useSettingsShell();
   const [details, setDetails] = useState(anchor === "desktop-details");
+  useEffect(() => { if (anchor === "desktop-details") setDetails(true); }, [anchor]);
   return <>
     <AdvancedPagePart anchor="browser"><SettingsGroup label={t("settings.desktops.browserSection")} block="browser">
       <SettingsRows><BuiltInBrowserRow /><ServerSitesRow /><BrowserProxyRow />{ctx.advanced && <div data-settings-block="new-browser" className="contents"><NewBrowserSettings /></div>}</SettingsRows>

@@ -1,87 +1,76 @@
-// The engine instances a fresh install starts with, and the ones an existing product fleet gains.
-// instanceConfigs (config.ts) copies every entry before it changes one.
+import {
+  DEEPSEEK_DEFAULT_BASE_URL,
+  DEEPSEEK_DEFAULT_MODEL,
+  QWEN_DEFAULT_BASE_URL,
+  QWEN_DEFAULT_MODEL,
+} from "../shared/api-providers.ts";
 import type { InstanceConfigMap } from "./contracts.ts";
 
-export const OPENAI_API_INSTANCE = "openai";
-export const OPENROUTER_API_INSTANCE = "openrouter";
-export const XAI_API_INSTANCE = "xaiApi";
-export const CLAUDE_API_INSTANCE = "claudeApi";
+export const DEEPSEEK_API_INSTANCE = "deepseek";
+export const QWEN_API_INSTANCE = "qwenApi";
+export const CUSTOM_API_INSTANCE = "openaiCompat";
+
 export const API_KEY_FLEET: InstanceConfigMap = {
-  [OPENAI_API_INSTANCE]: {
-    driver: "openai-compat", displayName: "OpenAI", access: "api", icon: { kind: "preset", preset: "openai" },
-    config: { url: "https://api.openai.com/v1", apiKeyEnv: "OMB_OPENAI_API_KEY", catalog: "openai" },
+  [DEEPSEEK_API_INSTANCE]: {
+    driver: "openai-compat",
+    displayName: "DeepSeek",
+    access: "api",
+    icon: { kind: "preset", preset: "deepseek" },
+    config: {
+      preset: "deepseek",
+      url: DEEPSEEK_DEFAULT_BASE_URL,
+      model: DEEPSEEK_DEFAULT_MODEL,
+      thinkingEnabled: true,
+      thinkingProtocol: "deepseek",
+      structuredOutput: "auto",
+      apiKeyEnv: "OMB_DEEPSEEK_API_KEY",
+    },
   },
-  [CLAUDE_API_INSTANCE]: {
-    driver: "claudeAgent", displayName: "Claude (API key)", access: "api", icon: { kind: "preset", preset: "anthropic" },
-    config: { requireApiKey: true },
+  [QWEN_API_INSTANCE]: {
+    driver: "openai-compat",
+    displayName: "Qwen",
+    access: "api",
+    icon: { kind: "preset", preset: "qwen" },
+    config: {
+      preset: "qwen",
+      url: QWEN_DEFAULT_BASE_URL,
+      model: QWEN_DEFAULT_MODEL,
+      thinkingEnabled: false,
+      thinkingProtocol: "qwen",
+      structuredOutput: "auto",
+      apiKeyEnv: "OMB_QWEN_API_KEY",
+    },
   },
-  [XAI_API_INSTANCE]: { driver: "grok", displayName: "xAI", access: "api", icon: { kind: "preset", preset: "xai" } },
-  [OPENROUTER_API_INSTANCE]: {
-    driver: "openai-compat", displayName: "OpenRouter", access: "api", icon: { kind: "preset", preset: "openrouter" },
-    config: { url: "https://openrouter.ai/api/v1", apiKeyEnv: "OMB_OPENROUTER_API_KEY" },
+  [CUSTOM_API_INSTANCE]: {
+    driver: "openai-compat",
+    displayName: "Custom",
+    access: "api",
+    icon: { kind: "preset", preset: "custom" },
+    config: {
+      preset: "custom",
+      url: "",
+      model: "",
+      thinkingEnabled: false,
+      thinkingProtocol: "auto",
+      structuredOutput: "auto",
+      apiKeyEnv: "OPENAI_COMPAT_API_KEY",
+    },
   },
 };
 
-// Google retired Gemini CLI for the free/Pro/Ultra tiers on 2026-06-18; enterprise licences restore it with
-// `{"instances": {"gemini": {"driver": "geminiAgent"}}}`.
+export const SUBSCRIPTION_FLEET: InstanceConfigMap = {
+  kimi: { driver: "kimiAgent", displayName: "Kimi", access: "subscription" },
+  codex: { driver: "codex", displayName: "Codex", access: "subscription" },
+  qwen: { driver: "qwenAgent", displayName: "Qwen", access: "subscription" },
+  antigravity: { driver: "antigravityAgent", displayName: "Google Gemini", access: "subscription" },
+};
+
 export const DEFAULT_FLEET: InstanceConfigMap = {
-  grok: { driver: "grokAgent" },
-  kimi: { driver: "kimiAgent" },
-  droid: { driver: "droidAgent" },
-  cursor: { driver: "cursorAgent" },
-  githubCopilot: { driver: "copilotAgent" },
-  commandCode: { driver: "commandCodeAgent" },
-  kiro: { driver: "kiroAgent" },
-  devin: { driver: "devinAgent" },
-  claude: { driver: "claudeAgent" },
-  codex: { driver: "codex" },
-  chatgpt: { driver: "codex", displayName: "ChatGPT plan", config: { authMode: "chatgpt-plan" } },
-  antigravity: { driver: "antigravityAgent" },
-  opencodeGo: { driver: "opencodeGo" },
-  openaiCompat: { driver: "openai-compat" },
-  mistral: { driver: "mistral" },
-  mistralVibe: { driver: "mistralVibeAgent" },
-  cerebras: { driver: "cerebras" },
-  groq: { driver: "groq" },
-  greenference: { driver: "greenference" },
-  modelgo: { driver: "modelgo" },
-  meta: { driver: "meta" },
-  deepseek: { driver: "deepseekAgent" },
-  museCode: { driver: "museCode" },
+  ...SUBSCRIPTION_FLEET,
   ...API_KEY_FLEET,
-  qwen: { driver: "qwenAgent" },
-  hermes: { driver: "hermesAgent" },
-  cline: { driver: "clineAgent" },
-  pi: { driver: "piAgent" },
-  omp: { driver: "ompAgent" },
 };
 
-const CUSTOM_ONLY = {
-  qwen: { driver: "qwenAgent" },
-  hermes: { driver: "hermesAgent" },
-  cline: { driver: "clineAgent" },
-  pi: { driver: "piAgent" },
-  omp: { driver: "ompAgent" },
-  mistralVibe: { driver: "mistralVibeAgent" },
-} as const;
-
-/** Added to a saved fleet that holds a product engine (claude, grok or codex), when it lacks them. */
-export const PRODUCT_FLEET_ADDITIONS = {
-  chatgpt: { driver: "codex", displayName: "ChatGPT plan", config: { authMode: "chatgpt-plan" } },
-  cursor: { driver: "cursorAgent" },
-  githubCopilot: { driver: "copilotAgent" },
-  commandCode: { driver: "commandCodeAgent" },
-  kiro: { driver: "kiroAgent" },
-  devin: { driver: "devinAgent" },
-  openaiCompat: { driver: "openai-compat" },
-  mistral: { driver: "mistral" },
-  cerebras: { driver: "cerebras" },
-  groq: { driver: "groq" },
-  greenference: { driver: "greenference" },
-  modelgo: { driver: "modelgo" },
-  meta: { driver: "meta" },
-  deepseek: { driver: "deepseekAgent" },
-  museCode: { driver: "museCode" },
+export const PRODUCT_FLEET_ADDITIONS: InstanceConfigMap = {
+  ...SUBSCRIPTION_FLEET,
   ...API_KEY_FLEET,
-  ...CUSTOM_ONLY,
-} as const;
+};

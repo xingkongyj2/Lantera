@@ -13,7 +13,7 @@ import { ensureDirs, NATIVE_DIR } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
-import { ClaudeDriver } from "./claude.ts";
+import { KimiAgentDriver } from "./acp/kimi.ts";
 import { CodexConnection, codexWarmSessions } from "./codex-warm.ts";
 import { warmEngineKeys } from "./session-idle.ts";
 
@@ -25,14 +25,14 @@ vi.mock("../box-memory.ts", async (original) => ({
 }));
 
 const here = dirname(fileURLToPath(import.meta.url));
-const FAKE_CLAUDE = join(here, "..", "testing", "fake-claude-cli.ts");
+const FAKE_ACP = join(here, "..", "testing", "fake-acp-cli.ts");
 
 let scratch: string, instance: ProviderInstance, recorder: EventRecorder;
 const children: ChildProcessWithoutNullStreams[] = [];
 
 beforeEach(() => {
   ensureDirs();
-  chmodSync(FAKE_CLAUDE, 0o755);
+  chmodSync(FAKE_ACP, 0o755);
   scratch = mkdtempSync(join(tmpdir(), "omb-idle-cap-"));
   vi.stubEnv("OMB_IDLE_ENGINES_MAX", "2");
 });
@@ -54,8 +54,14 @@ const closedIdle = (threadId: string) => {
 };
 const completed = (turnId: string) => recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
 const turn = async (threadId: string) => completed((await instance.adapter.sendTurn({ threadId, text: "go" })).turnId);
-const startClaude = async () => {
-  instance = await ClaudeDriver.create({ instanceId: `cap-claude-${randomUUID()}`, displayName: "Claude", environment: {}, enabled: true, config: { cli: FAKE_CLAUDE, permissionMode: "acceptEdits" } });
+const startKimi = async () => {
+  instance = await KimiAgentDriver.create({
+    instanceId: `cap-kimi-${randomUUID()}`,
+    displayName: "Kimi",
+    environment: { HOME: scratch, USERPROFILE: scratch, KIMI_CODE_HOME: join(scratch, ".kimi-code") },
+    enabled: true,
+    config: { cli: FAKE_ACP, fullAuto: true },
+  });
   recorder = recordEvents(instance.adapter);
 };
 const codexProcess = () => {
@@ -64,11 +70,11 @@ const codexProcess = () => {
   return new CodexConnection(child);
 };
 
-it("keeps the two most recently used of five idle engines across Claude and Codex, the three oldest closing", async () => {
-  await startClaude();
-  const claudeThreads = [randomUUID(), randomUUID(), randomUUID()];
-  for (const threadId of claudeThreads) await turn(threadId);
-  await expect.poll(() => claudeThreads.map(closedIdle), { timeout: 10_000 }).toEqual([true, false, false]);
+it("keeps the two most recently used of five idle engines across Kimi ACP and Codex, the three oldest closing", async () => {
+  await startKimi();
+  const kimiThreads = [randomUUID(), randomUUID(), randomUUID()];
+  for (const threadId of kimiThreads) await turn(threadId);
+  await expect.poll(() => kimiThreads.map(closedIdle), { timeout: 10_000 }).toEqual([true, false, false]);
 
   const codex = codexWarmSessions<null>(`cap-codex-${randomUUID()}`);
   const codexThreads = [randomUUID(), randomUUID()];
@@ -77,7 +83,7 @@ it("keeps the two most recently used of five idle engines across Claude and Code
     expect(codex.keep(threadId, session)).toBe(true);
     return session;
   });
-  await expect.poll(() => claudeThreads.map(closedIdle), { timeout: 10_000 }).toEqual([true, true, true]);
+  await expect.poll(() => kimiThreads.map(closedIdle), { timeout: 10_000 }).toEqual([true, true, true]);
   expect(codexThreads.map((threadId) => codex.has(threadId))).toEqual([true, true]);
   expect(kept.map((session) => session.connection.alive)).toEqual([true, true]);
   expect(warmEngineKeys()).toHaveLength(2);
@@ -86,13 +92,13 @@ it("keeps the two most recently used of five idle engines across Claude and Code
 
 it("never closes a thread whose turn is running, and counts it once its turn ends", async () => {
   const release = join(scratch, "release");
-  vi.stubEnv("FAKE_CLAUDE_MODE", "hang");
-  vi.stubEnv("FAKE_CLAUDE_RELEASE", release);
-  await startClaude();
+  vi.stubEnv("FAKE_ACP_MODE", "echo-gated");
+  vi.stubEnv("FAKE_ACP_GATE_FILE", release);
+  await startKimi();
   const busy = randomUUID();
   const { turnId: busyTurn } = await instance.adapter.sendTurn({ threadId: busy, text: "go" });
   await recorder.until((event) => event.type === "session.started" && event.threadId === busy);
-  vi.stubEnv("FAKE_CLAUDE_MODE", "happy");
+  vi.stubEnv("FAKE_ACP_MODE", "happy");
 
   const others = [randomUUID(), randomUUID(), randomUUID()];
   for (const threadId of others) await turn(threadId);

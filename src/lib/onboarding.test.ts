@@ -160,50 +160,50 @@ describe("connecting an AI in the welcome", () => {
   type Row = { id: string; driverKind: string; access?: string; readOnly?: boolean };
   const row = (id: string, driverKind: string, extra: Partial<Row> = {}): Row => ({ id, driverKind, ...extra });
 
-  it("recommends a Claude account first, then a ChatGPT plan, and folds every other way under it", () => {
-    const grok = row("grok", "grokAgent");
+  it("recommends a Codex/ChatGPT account first, then Google Gemini, then Kimi, then Qwen, and folds API/read-only ways under them", () => {
+    const qwen = row("qwen", "qwenAgent");
     const codex = row("codex", "codex");
-    const claudeKey = row("claude-api", "claudeAgent", { access: "api" });
-    const claude = row("claude", "claudeAgent");
-    expect(aiChoices([grok, codex, claudeKey, claude])).toEqual({ recommended: claude, others: [grok, codex, claudeKey] });
-    expect(aiChoices([grok, claudeKey, codex]).recommended).toBe(codex);
-    expect(aiChoices([grok, claudeKey]).recommended).toBe(grok);
-    expect(aiChoices([row("company", "claudeAgent", { readOnly: true }), grok]).recommended, "an organization's model is not a sign-in").toBe(grok);
+    const deepseek = row("deepseek", "openai-compat", { access: "api" });
+    const kimi = row("kimi", "kimiAgent");
+    expect(aiChoices([qwen, kimi, deepseek, codex])).toEqual({ recommended: codex, others: [qwen, kimi, deepseek] });
+    expect(aiChoices([qwen, deepseek, kimi]).recommended).toBe(kimi);
+    expect(aiChoices([qwen, deepseek]).recommended).toBe(qwen);
+    expect(aiChoices([row("company", "codex", { readOnly: true }), qwen]).recommended, "an organization's model is not a sign-in").toBe(qwen);
     expect(aiChoices([])).toEqual({ recommended: undefined, others: [] });
   });
 
-  it("recommends in the same order the new-bot default uses: then Gemini, then Grok, then the rest as listed", () => {
+  it("recommends in the same order the new-bot default uses: Codex, Google Gemini, Kimi, Qwen, then others", () => {
     const kimi = row("kimi", "kimiAgent");
-    const grok = row("grok", "grokAgent");
+    const qwen = row("qwen", "qwenAgent");
     const antigravity = row("antigravity", "antigravityAgent");
-    expect(aiChoices([kimi, grok, antigravity]).recommended).toBe(antigravity);
-    expect(aiChoices([kimi, grok])).toEqual({ recommended: grok, others: [kimi] });
-    expect(aiChoices([kimi, row("droid", "droidAgent")]).recommended).toBe(kimi);
+    expect(aiChoices([qwen, kimi, antigravity]).recommended).toBe(antigravity);
+    expect(aiChoices([qwen, kimi])).toEqual({ recommended: kimi, others: [qwen] });
+    expect(aiChoices([qwen, row("custom", "openai-compat")]).recommended).toBe(qwen);
   });
 });
 
-describe("the welcome's first three ways to connect an AI", () => {
+describe("the welcome's subscription ways to connect an AI", () => {
   type Row = { id: string; driverKind: string; access?: string; readOnly?: boolean; ready?: boolean;
     authentication?: { method?: string }; snapshot?: { authenticationUnavailableReason?: string } };
   const row = (id: string, driverKind: string, extra: Partial<Row> = {}): Row => ({ id, driverKind, ...extra });
   const first = (rows: Row[]) => firstAis(rows, (r) => r.ready === true).map(({ kind, instance }) => [kind, instance.id]);
 
-  it("are Claude, ChatGPT and OpenCode, in that order, whatever order they are listed in", () => {
-    expect(first([row("opencodeGo", "opencodeGo"), row("grok", "grokAgent"), row("codex", "codex"), row("claude", "claudeAgent")]))
-      .toEqual([["claude", "claude"], ["chatgpt", "codex"], ["opencode", "opencodeGo"]]);
-    expect(first([row("grok", "grokAgent")])).toEqual([]);
+  it("are ChatGPT/Codex, Antigravity, Kimi and Qwen, in that order, whatever order they are listed in", () => {
+    expect(first([row("qwen", "qwenAgent"), row("kimi", "kimiAgent"), row("antigravity", "antigravityAgent"), row("codex", "codex"), row("deepseek", "openai-compat", { access: "api" })]))
+      .toEqual([["chatgpt", "codex"], ["antigravity", "antigravity"], ["kimi", "kimi"], ["qwen", "qwen"]]);
+    expect(first([row("deepseek", "openai-compat", { access: "api" })])).toEqual([]);
   });
 
-  it("use ChatGPT's plan sign-in where it can work here, Codex's own on a Cloud, and one already working first", () => {
+  it("use ChatGPT's plan sign-in where it can work here, Codex's own otherwise, and one already working first", () => {
     const codex = row("codex", "codex", { authentication: { method: "device-code" } });
     const plan = row("chatgpt", "codex", { authentication: { method: "browser-pkce" } });
     expect(first([codex, plan])).toEqual([["chatgpt", "chatgpt"]]);
-    expect(first([codex, { ...plan, snapshot: { authenticationUnavailableReason: "Not on a Cloud." } }])).toEqual([["chatgpt", "codex"]]);
+    expect(first([codex, { ...plan, snapshot: { authenticationUnavailableReason: "Unavailable." } }])).toEqual([["chatgpt", "codex"]]);
     expect(first([{ ...codex, ready: true }, plan])).toEqual([["chatgpt", "codex"]]);
   });
 
   it("are never an API key, a custom endpoint or an organization's model", () => {
-    expect(first([row("claudeApi", "claudeAgent", { access: "api" }), row("company", "claudeAgent", { readOnly: true }),
+    expect(first([row("deepseek", "openai-compat", { access: "api" }), row("company", "codex", { readOnly: true }),
       row("endpoint", "codex", { access: "custom" })])).toEqual([]);
   });
 });
@@ -216,36 +216,31 @@ describe("the AI the welcome stands on", () => {
     return found && { id: found.instance.id, state: found.state };
   };
 
-  it("is none while only OpenCode's free backup works, so the welcome still asks for the person's own AI", () => {
-    const backup = ai("opencodeGo", "opencodeGo", { snapshot: { freeFallback: true }, aiTest: "passed" });
-    expect(stand([backup, ai("claude", "claudeAgent", { ready: false })])).toBeNull();
+  it("is none when no ready AI exists", () => {
+    expect(stand([ai("codex", "codex", { ready: false })])).toBeNull();
     expect(stand([])).toBeNull();
   });
 
-  it("is OpenCode's free model once the person picked OpenCode on the welcome, after any other ready AI", () => {
-    const backup = ai("opencodeGo", "opencodeGo", { snapshot: { freeFallback: true }, aiTest: "passed" });
-    const picked = (instance: Ai) => instance.id === "opencodeGo";
-    const found = welcomeAi([backup], (instance) => instance.ready, (instance) => instance.aiTest, picked);
-    expect(found && { id: found.instance.id, state: found.state }).toEqual({ id: "opencodeGo", state: "passed" });
-    expect(welcomeAi([backup, ai("claude", "claudeAgent")], (instance) => instance.ready, (instance) => instance.aiTest, picked)?.instance.id).toBe("claude");
+  it("picks the highest-ranked ready AI regardless of input order", () => {
+    const picked = welcomeAi([ai("kimi", "kimiAgent"), ai("codex", "codex")], (instance) => instance.ready, (instance) => instance.aiTest);
+    expect(picked?.instance.id).toBe("codex");
   });
 
   it("is the best ready AI, waiting on its test, and works once it answered", () => {
-    expect(stand([ai("grok", "grokAgent"), ai("claude", "claudeAgent")])).toEqual({ id: "claude", state: "testing" });
-    expect(stand([ai("grok", "grokAgent"), ai("claude", "claudeAgent", { aiTest: "testing" })])).toEqual({ id: "claude", state: "testing" });
-    expect(stand([ai("grok", "grokAgent"), ai("claude", "claudeAgent", { aiTest: "passed" })])).toEqual({ id: "claude", state: "passed" });
+    expect(stand([ai("kimi", "kimiAgent"), ai("codex", "codex")])).toEqual({ id: "codex", state: "testing" });
+    expect(stand([ai("kimi", "kimiAgent"), ai("codex", "codex", { aiTest: "testing" })])).toEqual({ id: "codex", state: "testing" });
+    expect(stand([ai("kimi", "kimiAgent"), ai("codex", "codex", { aiTest: "passed" })])).toEqual({ id: "codex", state: "passed" });
     // An AI with nothing to test it with is trusted, as before.
-    expect(stand([ai("muse", "museCode", { aiTest: "untestable" })])).toEqual({ id: "muse", state: "untestable" });
+    expect(stand([ai("deepseek", "openai-compat", { aiTest: "untestable" })])).toEqual({ id: "deepseek", state: "untestable" });
     // Only those two let the welcome leave out its Connect an AI step.
     expect(["passed", "untestable", "testing", "failed"].map((state) => aiWorks({ state: state as Ai["aiTest"] & string }))).toEqual([true, true, false, false]);
     expect(aiWorks(null)).toBe(false);
   });
 
   it("walks past an AI that didn't answer to the next, and says so when none is left", () => {
-    expect(stand([ai("grok", "grokAgent", { aiTest: "passed" }), ai("claude", "claudeAgent", { aiTest: "failed" })])).toEqual({ id: "grok", state: "passed" });
-    expect(stand([ai("grok", "grokAgent"), ai("claude", "claudeAgent", { aiTest: "failed" })])).toEqual({ id: "grok", state: "testing" });
-    expect(stand([ai("claude", "claudeAgent", { aiTest: "failed" }), ai("opencodeGo", "opencodeGo", { snapshot: { freeFallback: true } })]))
-      .toEqual({ id: "claude", state: "failed" });
+    expect(stand([ai("kimi", "kimiAgent", { aiTest: "passed" }), ai("codex", "codex", { aiTest: "failed" })])).toEqual({ id: "kimi", state: "passed" });
+    expect(stand([ai("kimi", "kimiAgent"), ai("codex", "codex", { aiTest: "failed" })])).toEqual({ id: "kimi", state: "testing" });
+    expect(stand([ai("codex", "codex", { aiTest: "failed" })])).toEqual({ id: "codex", state: "failed" });
   });
 });
 

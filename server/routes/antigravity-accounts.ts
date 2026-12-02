@@ -1,7 +1,6 @@
 // POST /api/instances/antigravity-accounts, body { displayName, sourceInstanceId }.
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { createClaudeAccountSchema } from "../claude-accounts.ts";
 import type { InstanceConfigMap } from "../contracts.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -12,7 +11,10 @@ export interface AntigravityAccountRouteDeps {
   exclusive<T>(work: () => Promise<T>): Promise<T> | null;
 }
 
-const addAccount = createClaudeAccountSchema.pick({ displayName: true }).extend({ sourceInstanceId: z.string().min(1).max(200) });
+const addAccount = z.object({
+  displayName: z.string().trim().min(1).max(80),
+  sourceInstanceId: z.string().min(1).max(200),
+}).strict();
 
 export function createAntigravityAccountRoutes(deps: AntigravityAccountRouteDeps): RouteHandler {
   return async ({ req, res, path, method, json, readBody }) => {

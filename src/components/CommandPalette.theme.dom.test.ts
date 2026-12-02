@@ -64,38 +64,18 @@ function type(input: HTMLInputElement, value: string) {
   });
 }
 
-const command = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) => button.textContent === "Toggle light/dark");
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const command = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((button) =>
+    /Toggle light\/dark|切换浅色\/深色/.test(button.textContent ?? ""),
+  );
 
-it("lists the command under Commands and wears Daylight from Midnight, saving the choice Settings reads", async () => {
-  open("midnight");
-  expect(document.querySelector('[role="dialog"]')!.textContent).toContain("Commands");
-  flushSync(() => command()!.click());
-  await settle();
-  expect(document.documentElement.dataset.skin).toBe("daylight");
-  expect(values.get("omb-skin")).toBe("daylight");
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
-});
-
-it("finds it by typing and takes another light skin to Midnight with Enter", async () => {
-  const input = open("linen");
-  type(input, "dark");
-  expect(command()).toBeDefined();
-  flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-  await settle();
-  expect(values.get("omb-skin")).toBe("midnight");
-});
-
-it("pins Midnight or Daylight when the theme followed the system, as Appearance does", async () => {
-  values.set("omb-skin", "system");
-  open("midnight");
-  flushSync(() => command()!.click());
-  await settle();
-  expect(values.get("omb-skin")).toBe("daylight");
-});
-
-it("leaves the command out when the search does not name it", () => {
+it("does not list a theme toggle command in Search", () => {
   const input = open("midnight");
-  type(input, "juniper");
+  const dialog = document.querySelector('[role="dialog"]')!;
+  expect(dialog.textContent).not.toContain("Commands");
+  expect(dialog.textContent).not.toContain("快捷操作");
+  expect(command()).toBeUndefined();
+
+  type(input, "dark");
   expect(command()).toBeUndefined();
 });

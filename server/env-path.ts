@@ -5,7 +5,6 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, read
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, extname, join } from "node:path";
 import { homeProgramsDistrusted, serverMayRunFrom } from "./bot-box/program-trust.ts";
-import { resolvePortableHermes } from "./portable-hermes.ts";
 
 function nvmBinDirs(home: string): string[] {
   try {
@@ -398,8 +397,6 @@ function parseCmdShim(shim: string, env?: NodeJS.ProcessEnv): ResolvedSpawn | nu
     }
     return null;
   }
-  const portableHermes = resolvePortableHermes(shim, text);
-  if (portableHermes) return portableHermes;
   // npm's own npm.cmd/npx.cmd name their entry as SET "NPX_CLI_JS=%~dp0\…"; a launcher switch to a global npm is not followed.
   const npmEntry = /^SET "NP[MX]_CLI_JS=%~dp0\\([^"]+)"/im.exec(text);
   const targets = [...(npmEntry ? [npmEntry] : []), ...text.matchAll(/"%~?dp0%?\\?([^"]+)"/g)]

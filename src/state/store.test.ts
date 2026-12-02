@@ -1002,47 +1002,45 @@ describe("notification routing", () => {
 describe("config status frames", () => {
   it("keeps each provider's own key flag through a live config update", () => {
     const status = configStatusFromFrame({
-      openai: { configured: true },
-      openrouter: { configured: false },
-      anthropic: { configured: true, everyClaudeBot: false },
+      deepseek: { configured: true, enabled: true, thinkingEnabled: true },
+      qwenApi: { configured: false, enabled: false },
     } as ConfigStatusFrame);
-    expect(status.openai).toEqual({ configured: true });
-    expect(status.openrouter).toEqual({ configured: false });
-    expect(status.anthropic).toEqual({ configured: true, everyClaudeBot: false });
+    expect(status.deepseek).toEqual({ configured: true, enabled: true, thinkingEnabled: true });
+    expect(status.qwenApi).toEqual({ configured: false, enabled: false });
   });
 
   it("keeps every saved key's hint through a live config update, so a masked key never empties", () => {
     const status = configStatusFromFrame({
-      openai: { configured: true, last4: "a1b2" },
+      deepseek: { configured: true, last4: "a1b2" },
       box: { configured: true, last4: "c3d4" },
     } as ConfigStatusFrame);
-    expect(status.openai).toEqual({ configured: true, last4: "a1b2" });
+    expect(status.deepseek).toEqual({ configured: true, last4: "a1b2" });
     expect(status.box).toEqual({ configured: true, last4: "c3d4" });
   });
 
   it("keeps thread capacity and room timeout with the existing config fields", () => {
     expect(
       configStatusFromFrame({
-        xai: { configured: true },
+        deepseek: { configured: true },
         box: { configured: false },
         vps: { configured: true, sshAlias: "homelab" },
         rooms: { turnTimeoutMinutes: 20 },
         mcp: { callTimeoutMinutes: 30 },
         threads: { maxConcurrentPerBot: 10 },
         localVm: { mode: "per-bot", maxInstances: 3 },
-        opencodeGo: { configured: true },
+        qwenApi: { configured: true },
         profile: { name: "Ian", email: "ian@example.test" },
         features: { skillAuthoring: true },
       }),
     ).toEqual({
-      xai: { configured: true },
+      deepseek: { configured: true },
       box: { configured: false },
       vps: { configured: true, sshAlias: "homelab" },
       rooms: { turnTimeoutMinutes: 20 },
       mcp: { callTimeoutMinutes: 30 },
       threads: { maxConcurrentPerBot: 10 },
       localVm: { mode: "per-bot", maxInstances: 3 },
-      opencodeGo: { configured: true },
+      qwenApi: { configured: true },
       profile: { name: "Ian", email: "ian@example.test" },
       features: { skillAuthoring: true },
     });
@@ -2290,12 +2288,13 @@ describe("bot settings section", () => {
     expect(next.botSettingsExpandAccordion).toBe(true);
   });
 
-  it("toggleSettings leaves the computer panel and inspector open, closes app settings", () => {
-    const withPanels = { ...initialState, computerOpen: true, inspectorOpen: true, appSettingsOpen: true };
+  it("toggleSettings closes the other right-side panels and app settings", () => {
+    const withPanels = { ...initialState, computerOpen: true, inspectorOpen: true, activityOpen: true, appSettingsOpen: true };
     const next = reducer(withPanels, { type: "toggleSettings", open: true });
     expect(next.settingsOpen).toBe(true);
-    expect(next.computerOpen).toBe(true);
-    expect(next.inspectorOpen).toBe(true);
+    expect(next.computerOpen).toBe(false);
+    expect(next.inspectorOpen).toBe(false);
+    expect(next.activityOpen).toBe(false);
     expect(next.appSettingsOpen).toBe(false);
   });
 
@@ -2497,11 +2496,12 @@ describe("activity panel", () => {
     expect(reducer(open, { type: "toggleComputer", open: true }).activityOpen).toBe(false);
   });
 
-  it("opening bot settings closes activity without changing the other panels", () => {
-    const open = { ...initialState, activityOpen: true, computerOpen: true };
+  it("opening bot settings closes activity and other panels (mutually exclusive)", () => {
+    const open = { ...initialState, activityOpen: true, computerOpen: true, inspectorOpen: true };
     const next = reducer(open, { type: "toggleSettings", open: true });
     expect(next.activityOpen).toBe(false);
-    expect(next.computerOpen).toBe(true);
+    expect(next.computerOpen).toBe(false);
+    expect(next.inspectorOpen).toBe(false);
   });
 
   it("switching to routines or the team map closes the activity panel", () => {
@@ -2541,18 +2541,14 @@ describe("live config frames", () => {
     });
     const frame: ConfigStatusFrame = {
       ...baseFrame,
-      anthropic: { configured: true },
-      mistral: { configured: true },
-      groq: { configured: true },
-      meta: { configured: true },
+      deepseek: { configured: true, url: "https://api.deepseek.com" },
+      qwenApi: { configured: true, url: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
       openaiCompat: { configured: true, url: "http://127.0.0.1:1/v1" },
     };
     const state = reducer(saved, { type: "configStatus", config: configStatusFromFrame(frame) });
     expect(state.config).toMatchObject({
-      anthropic: { configured: true },
-      mistral: { configured: true },
-      groq: { configured: true },
-      meta: { configured: true },
+      deepseek: { configured: true, url: "https://api.deepseek.com" },
+      qwenApi: { configured: true, url: "https://dashscope.aliyuncs.com/compatible-mode/v1" },
       openaiCompat: { configured: true, url: "http://127.0.0.1:1/v1" },
     });
   });
@@ -2560,14 +2556,14 @@ describe("live config frames", () => {
 
 
 describe("conversation model variant discoveries", () => {
-  const selection = { instanceId: "opencode", model: "provider/model", variant: "minimal" };
+  const selection = { instanceId: "qwen", model: "qwen3-coder-plus", variant: "minimal" };
   const owner: Bot = { id: "owner", threadId: "first", name: "Owner", title: "", description: "", notifications: true,
     color: "green", unread: false, modelSelection: selection, messages: [],
     tasks: ["first", "second"].map((threadId) => ({ threadId, title: threadId, createdAt: 1, modelSelection: selection })) };
-  const start = () => ({ ...initialState, bots: [owner], instances: [{ instanceId: "opencode", driverKind: "opencodeGo", displayName: "OpenCode",
+  const start = () => ({ ...initialState, bots: [owner], instances: [{ instanceId: "qwen", driverKind: "qwenAgent", displayName: "Qwen",
     snapshot: { state: "available" as const }, capabilities: { modelVariants: true }, models: { default: selection.model, options: [] } }] });
-  const base = (threadId = "first", turnId = "turn-1") => ({ eventId: `${threadId}-${turnId}`, provider: "opencodeGo" as const,
-    providerInstanceId: "opencode", threadId, turnId, createdAt: "2026-09-15T12:00:00Z" });
+  const base = (threadId = "first", turnId = "turn-1") => ({ eventId: `${threadId}-${turnId}`, provider: "qwenAgent" as const,
+    providerInstanceId: "qwen", threadId, turnId, createdAt: "2026-09-15T12:00:00Z" });
   const run = (state: AppState, event: RuntimeEvent) => reducer(state, { type: "modelVariantRuntime", event });
   const discovery = (variants: ModelVariantState = { options: [{ id: "minimal", label: "Minimal" }], currentValue: "minimal" }, threadId = "first", turnId = "turn-1"): RuntimeEvent =>
     ({ ...base(threadId, turnId), type: "session.model-variants", model: selection.model, variants });

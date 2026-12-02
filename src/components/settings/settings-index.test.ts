@@ -117,7 +117,7 @@ describe("old links", () => {
     expect(where("remote")).toEqual({ page: "devices", anchor: "reach" });
     expect(resolveSettingsTarget("remote", fullContext({ client: true }))).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("engines")).toEqual({ page: "ai", anchor: "providers" });
-    expect(where("connections")).toEqual({ page: "ai", anchor: "ai-keys" });
+    expect(where("connections")).toEqual({ page: "ai", anchor: "api-providers" });
     expect(where("imageGeneration")).toEqual({ page: "ai", anchor: "images" });
     expect(where("computer")).toEqual({ page: "desktops" });
     expect(where("logins")).toEqual({ page: "vault" });

@@ -176,18 +176,20 @@ export function aiChoices<Instance extends AiChoice>(instances: readonly Instanc
   return { recommended, others: instances.filter((instance) => instance !== recommended) };
 }
 
-export type FirstAiKind = "claude" | "chatgpt" | "opencode";
+export type FirstAiKind = "chatgpt" | "antigravity" | "kimi" | "qwen";
 
 interface FirstAi extends AiChoice {
   authentication?: { method?: string };
   snapshot?: { freeFallback?: boolean; authenticationUnavailableReason?: string };
 }
 
-const FIRST_AIS: ReadonlyArray<[FirstAiKind, string]> = [["claude", "claudeAgent"], ["chatgpt", "codex"], ["opencode", "opencodeGo"]];
+const FIRST_AIS: ReadonlyArray<[FirstAiKind, string]> = [
+  ["chatgpt", "codex"],
+  ["antigravity", "antigravityAgent"],
+  ["kimi", "kimiAgent"],
+  ["qwen", "qwenAgent"],
+];
 
-/** The welcome's three first ways to connect an AI, in this order: a Claude account, a ChatGPT account through Codex and
- * OpenCode. Each is the provider's own sign-in that can work here: one already `ready` first, then ChatGPT's plan sign-in
- * in the browser, else the first listed (on a Cloud, which refuses the plan sign-in, Codex's own). */
 export function firstAis<Instance extends FirstAi>(
   instances: readonly Instance[],
   ready: (instance: Instance) => boolean = () => false,
@@ -201,9 +203,8 @@ export function firstAis<Instance extends FirstAi>(
   });
 }
 
-/** OpenCode's free models need no account, so its setup keeps its own words instead of the plain sign-in line. */
 export function signInFollows(instance: SignInStep & { driverKind: string }): boolean {
-  return plainSignIn(instance) && instance.driverKind !== "opencodeGo";
+  return plainSignIn(instance);
 }
 
 /** The AI the welcome's Connect an AI step stands on: the best ready AI (the same ranking) that isn't OpenCode's free

@@ -2,7 +2,7 @@ import type { ConfigStatus } from "@/state/config-status";
 
 export type ConfigStatusFrame = Pick<
   ConfigStatus,
-  "pausedByPerson" | "heldBots" | "xai" | "mistral" | "cerebras" | "groq" | "greenference" | "modelgo" | "meta" | "deepseek" | "treg" | "anthropic" | "openai" | "openrouter" | "openaiCompat" | "box" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "localVm" | "opencodeGo" | "decider" | "helpers" | "imageGen" | "savedKeys" | "profile" | "everyBotRules" | "language" | "features" | "onboarding" | "browserEngine" | "browserProfiles" | "budgets" | "billing" | "workspaceBanner" | "toolGroups"
+  "pausedByPerson" | "heldBots" | "deepseek" | "qwenApi" | "treg" | "openaiCompat" | "box" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "localVm" | "decider" | "helpers" | "imageGen" | "savedKeys" | "profile" | "everyBotRules" | "language" | "features" | "onboarding" | "browserEngine" | "browserProfiles" | "budgets" | "billing" | "workspaceBanner" | "toolGroups"
 >;
 
 const PLACE_FIELDS = ["computerName", "newBots", "decisions", "safetyFloor", "routinesUnreadable"];
@@ -16,14 +16,9 @@ function placeFields(frame: object, held: ConfigStatus | null | undefined): Part
 export function configStatusFromFrame(frame: ConfigStatusFrame, held?: ConfigStatus | null): ConfigStatus {
   return {
     ...placeFields(frame, held),
-    xai: frame.xai,
-    mistral: frame.mistral,
-    cerebras: frame.cerebras,
-    groq: frame.groq, greenference: frame.greenference, modelgo: frame.modelgo, deepseek: frame.deepseek,
-    meta: frame.meta, treg: frame.treg,
-    anthropic: frame.anthropic,
-    openai: frame.openai,
-    openrouter: frame.openrouter,
+    deepseek: frame.deepseek,
+    qwenApi: frame.qwenApi,
+    treg: frame.treg,
     openaiCompat: frame.openaiCompat,
     toolGroups: frame.toolGroups,
     box: frame.box,
@@ -34,7 +29,6 @@ export function configStatusFromFrame(frame: ConfigStatusFrame, held?: ConfigSta
     automaticRecovery: frame.automaticRecovery,
     cacheKeepWarm: frame.cacheKeepWarm,
     localVm: frame.localVm,
-    opencodeGo: frame.opencodeGo,
     decider: frame.decider, helpers: frame.helpers,
     imageGen: frame.imageGen,
     savedKeys: frame.savedKeys,

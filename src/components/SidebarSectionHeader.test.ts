@@ -125,8 +125,9 @@ describe("SidebarSectionHeader as a Simple-mode line", () => {
     expect(html).not.toContain("Delete Work department");
     expect(html).not.toContain("lucide-grip-vertical");
     expect(html).not.toContain("lucide-trash");
-    expect(html).toMatch(/lucide-chevron-down shrink-0 text-ink-secondary opacity-0 transition-opacity group-hover\/section:opacity-100 group-focus-within\/section:opacity-100 touch:opacity-100/);
+    expect(html).toMatch(/lucide-chevrons-down-up/);
     expect(html.indexOf(">Work</span>")).toBeLessThan(html.indexOf("Actions for Work department"));
+    expect(html.indexOf("Actions for Work department")).toBeLessThan(html.indexOf("lucide-chevrons-down-up"));
     const button = { id: "dots" };
     const dots = nodes(element.props.children).find((node) => node.props["aria-label"] === "Actions for Work department")!;
     (dots.props.onClick as (event: { currentTarget: unknown }) => void)({ currentTarget: button });
@@ -135,26 +136,25 @@ describe("SidebarSectionHeader as a Simple-mode line", () => {
     expect(renderToStaticMarkup(line())).not.toContain("Actions for Work department");
   });
 
-  it("shows no row count, only the chevron on hover or focus", () => {
+  it("shows no row count, only the fold icon button on hover, focus, or when collapsed", () => {
     const html = renderToStaticMarkup(line());
     expect(html).not.toContain("tabular-nums");
     expect(html.replace(/<svg.*?<\/svg>/g, "")).not.toMatch(/>\d+</);
+    expect(html).toMatch(/aria-label="Collapse Work\. Alt\+Up\/Down reorders it\."[^>]*class="[^"]*\bopacity-0\b[^"]*\bgroup-hover\/section:opacity-100\b[^"]*\bgroup-focus-within\/section:opacity-100\b/);
   });
 
-  it("keeps the chevron in the same column whether or not the line has a ⋯ menu", () => {
-    const slot = /<span aria-hidden="true" class="w-6 shrink-0"><\/span>/;
-    expect(renderToStaticMarkup(line({ reserveMenu: true }))).toMatch(slot);
-    expect(renderToStaticMarkup(line({ reserveMenu: true, onMenu: () => {} }))).not.toMatch(slot);
-    expect(renderToStaticMarkup(line())).not.toMatch(slot);
-    expect(renderToStaticMarkup(line({ reserveMenu: true, naming: { value: "", label: "Name", onCommit: () => {}, onCancel: () => {} } }))).not.toMatch(slot);
+  it("keeps the fold button in the rightmost column whether or not the line has a ⋯ menu", () => {
     const top = (props: Parameters<typeof line>[0]) => Children.toArray(line(props).props.children).filter(isValidElement) as ReactElement<Props>[];
-    const reserved = top({ reserveMenu: true });
+    const withoutMenu = top({});
     const withMenu = top({ onMenu: () => {} });
-    expect(reserved.map((node) => node.type)).toEqual(["button", "span"]);
-    expect(reserved[1].props).toMatchObject({ "aria-hidden": "true", className: "w-6 shrink-0" });
-    expect(withMenu.map((node) => node.type)).toEqual(["button", "button"]);
+    expect(withoutMenu.map((node) => node.type)).toEqual(["button", "button"]);
+    expect(withoutMenu[1].props["aria-label"]).toBe("Collapse Work. Alt+Up/Down reorders it.");
+    expect(String(withoutMenu[1].props.className).split(" ")).toEqual(expect.arrayContaining(["size-6", "shrink-0"]));
+    expect(withMenu.map((node) => node.type)).toEqual(["button", "button", "button"]);
     expect(withMenu[1].props["aria-label"]).toBe("Actions for Work department");
     expect(String(withMenu[1].props.className).split(" ")).toEqual(expect.arrayContaining(["size-6", "shrink-0"]));
+    expect(withMenu[2].props["aria-label"]).toBe("Collapse Work. Alt+Up/Down reorders it.");
+    expect(String(withMenu[2].props.className).split(" ")).toEqual(expect.arrayContaining(["size-6", "shrink-0"]));
   });
 
   it("is dragged by the line itself, and only when it can be reordered", () => {
@@ -188,14 +188,14 @@ describe("SidebarSectionHeader as a Simple-mode line", () => {
     expect(onMove.mock.calls).toEqual([[-1], [1]]);
   });
 
-  it("shows a collapsed line's chevron and attention badges", () => {
+  it("shows a collapsed line's expand button and attention badges", () => {
     const html = renderToStaticMarkup(line({ collapsed: true, attention: { waiting: 1, unread: 2, working: 1 } }));
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain("lucide-chevron-right");
+    expect(html).toContain("lucide-chevrons-up-down");
     expect(html).toContain("1 waiting for you");
     expect(html).toContain("2 unread");
     expect(html).toContain("1 working");
-    expect(renderToStaticMarkup(line())).not.toContain("lucide-chevron-right");
+    expect(renderToStaticMarkup(line())).not.toContain("lucide-chevrons-up-down");
   });
 
   it("marks a collapsed line with a dot for waiting and one for unread, so a wait never hides unread rows", () => {

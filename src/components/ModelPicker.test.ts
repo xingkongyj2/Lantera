@@ -366,16 +366,15 @@ describe("ModelPicker trigger", () => {
 describe("OpenAI sign-ins in the rail", () => {
   const codex: InstanceInfo = { ...engine(), instanceId: "codex", driverKind: "codex", displayName: "Codex" };
   const plan: InstanceInfo = { ...engine(), instanceId: "chatgpt", driverKind: "codex", displayName: "ChatGPT plan" };
-  const apiKey: InstanceInfo = { ...engine(), instanceId: "openai", driverKind: "openai-compat", displayName: "OpenAI", access: "api" };
+  const apiKey: InstanceInfo = { ...engine(), instanceId: "deepseek", driverKind: "openai-compat", displayName: "DeepSeek API", access: "api" };
 
-  it("folds Codex and the ChatGPT plan into one OpenAI button, apart from the API-key OpenAI", () => {
+  it("folds Codex sign-ins into one Codex rail button, apart from API engines", () => {
     const markup = renderToStaticMarkup(createElement(ModelEngineRail, {
       instances: [codex, plan, apiKey], selectedInstance: plan, onSelect: () => {},
     }));
-    expect(markup.match(/aria-label="OpenAI"/g)).toHaveLength(2);
-    expect(markup).toContain('aria-label="OpenAI" aria-pressed="true"');
-    expect(markup).not.toContain('aria-label="Codex"');
-    expect(markup).not.toContain('aria-label="ChatGPT plan"');
+    expect(markup.match(/aria-label="Codex"/g)).toHaveLength(1);
+    expect(markup).toContain('aria-label="Codex" aria-pressed="true"');
+    expect(markup).toContain('aria-label="DeepSeek API"');
     expect(markup.match(/data-rail-key-badge/g)).toHaveLength(1);
   });
 
@@ -388,57 +387,17 @@ describe("OpenAI sign-ins in the rail", () => {
   });
 });
 
-describe("Claude provider and account selection", () => {
-  const personal: InstanceInfo = { ...engine(), instanceId: "claude-personal", driverKind: "claudeAgent", displayName: "Personal" };
-  const work: InstanceInfo = { ...engine(), instanceId: "claude-work", driverKind: "claudeAgent", displayName: "Work" };
-  const endpoint: InstanceInfo = { ...engine(), instanceId: "claude-endpoint-1", driverKind: "claudeAgent", displayName: "My gateway", access: "custom" };
-  const bedrock: InstanceInfo = { ...engine(), instanceId: "claude-bedrock-1", driverKind: "claudeAgent", displayName: "Claude on Bedrock", access: "custom" };
+describe("Account selection and provider icons in the rail", () => {
+  const personal: InstanceInfo = { ...engine(), instanceId: "antigravity", driverKind: "antigravityAgent", displayName: "Personal" };
+  const work: InstanceInfo = { ...engine(), instanceId: "antigravity-work", driverKind: "antigravityAgent", displayName: "Work" };
 
-  it("renders one Claude provider across Cloud and Local, pressed for either account", () => {
-    for (const selectedInstance of [personal, work]) {
-      const markup = renderToStaticMarkup(createElement(ModelEngineRail, {
-        instances: [engine(), personal, work], selectedInstance, claudeInstance: work, onSelect: () => {},
-      }));
-      expect(markup.match(/aria-label="Claude"/g)).toHaveLength(1);
-      expect(markup).toContain('aria-label="Claude" aria-pressed="true"');
-      expect(markup).toContain('aria-label="OpenAI" aria-pressed="false"');
-      expect(markup).not.toContain('aria-label="Personal"');
-      expect(markup).not.toContain('aria-label="Work"');
-      expect(markup).toContain("w-14");
-    }
-  });
-
-  it("gives a custom endpoint and Bedrock their own buttons, apart from the Claude accounts", () => {
-    const markup = renderToStaticMarkup(createElement(ModelEngineRail, {
-      instances: [personal, work, endpoint, bedrock], selectedInstance: endpoint, onSelect: () => {},
-    }));
-    expect(markup.match(/aria-label="Claude"/g)).toHaveLength(1);
-    expect(markup).toContain('aria-label="Claude" aria-pressed="false"');
-    expect(markup).toContain('aria-label="My gateway" aria-pressed="true"');
-    expect(markup).toContain('aria-label="Claude on Bedrock" aria-pressed="false"');
-    expect(markup).not.toContain('aria-label="Work"');
-  });
-
-  it("opens the remembered concrete Claude account, falling back to the first account", () => {
-    const onSelect = vi.fn();
-    for (const claudeInstance of [work, undefined]) {
-      const rail = ModelEngineRail({ instances: [personal, work], claudeInstance, onSelect });
-      const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === "button") as ReactElement<{ onClick: () => void }>;
-      button.props.onClick();
-      expect(onSelect).toHaveBeenLastCalledWith(claudeInstance ?? personal);
-    }
-  });
-
-  it("shows the icon of the concrete Claude account the rail selects", () => {
-    const personalIcon: InstanceInfo = { ...personal, icon: { kind: "preset", preset: "anthropic" } };
-    const workIcon: InstanceInfo = { ...work, icon: { kind: "preset", preset: "azure" } };
-    for (const claudeInstance of [workIcon, undefined]) {
-      const target = claudeInstance ?? personalIcon;
-      const rail = ModelEngineRail({ instances: [personalIcon, workIcon], claudeInstance, onSelect: () => {} });
-      const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === "button") as ReactElement<{ children: ReactNode }>;
-      const mark = Children.toArray(button.props.children)[0] as ReactElement<{ instance: InstanceInfo }>;
-      expect(mark.props.instance).toBe(target);
-    }
+  it("shows distinct icon preset on the rail when configured", () => {
+    const personalIcon: InstanceInfo = { ...personal, icon: { kind: "preset", preset: "google" } };
+    const workIcon: InstanceInfo = { ...work, icon: { kind: "preset", preset: "deepseek" } };
+    const rail = ModelEngineRail({ instances: [personalIcon, workIcon], onSelect: () => {} });
+    const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === "button") as ReactElement<{ children: ReactNode }>;
+    const mark = Children.toArray(button.props.children)[0] as ReactElement<{ instance: InstanceInfo }>;
+    expect(mark.props.instance).toBe(personalIcon);
   });
 
   it("maps named native options to concrete instances without committing a model", () => {
@@ -446,8 +405,8 @@ describe("Claude provider and account selection", () => {
     const dropdown = ClaudeAccountSelect({ accounts: [personal, work], selectedId: work.instanceId, onSelect });
     const markup = renderToStaticMarkup(dropdown);
     expect(markup).toContain('aria-label="Account"');
-    expect(markup).toContain('<option value="claude-personal">Personal</option>');
-    expect(markup).toContain('<option value="claude-work" selected="">Work</option>');
+    expect(markup).toContain('<option value="antigravity">Personal</option>');
+    expect(markup).toContain('<option value="antigravity-work" selected="">Work</option>');
     const select = Children.toArray(dropdown.props.children)[1] as ReactElement<{ onChange: (event: ChangeEvent<HTMLSelectElement>) => void }>;
     select.props.onChange({ target: { value: personal.instanceId } } as ChangeEvent<HTMLSelectElement>);
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(personal);

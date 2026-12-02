@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
-import { claudeDisabledNativeSkillRules } from "./drivers/claude-unusable-tools.ts";
 import { codexDisabledNativeSkillArgs, codexTurnConfigArgs, GUEST_CONFINED_CODEX_ARGS } from "./drivers/codex-guest.ts";
 import { setImportedSkillEnabled, storeImportedSkills } from "./imported-skills.ts";
 import { deniedNativeSkills, isNativeSkillEnabled, setNativeSkillEnabled } from "./native-skill-choices.ts";
@@ -57,7 +56,6 @@ describe("per-bot native skill switches", () => {
     damage("bot-a");
     expect(isNativeSkillEnabled("bot-a", "pdf")).toBe(true);
     expect(deniedNativeSkills("bot-a")).toEqual({ names: [], origins: [] });
-    expect(claudeDisabledNativeSkillRules("bot-a")).toEqual([]);
     expect(codexTurnConfigArgs({ botId: "bot-a" }, env)).toEqual([]);
     expect(setNativeSkillEnabled("bot-a", "pdf", false)).toEqual({ off: ["pdf"] });
     expect(JSON.parse(readFileSync(choicesFile("bot-a"), "utf8"))).toEqual({ off: ["pdf"] });

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { InstanceConfig, InstanceConfigMap } from "./contracts.ts";
-import { isOllamaServer, OLLAMA_PLACEHOLDER_KEY, probeOllama } from "./drivers/ollama.ts";
 
 export const ADDED_ENDPOINT_PREFIX = "openai-compat-";
 
@@ -74,7 +73,7 @@ export function changeEndpointAddress(
   if (change.apiKey !== undefined && /^https?:\/\//i.test(change.apiKey)) {
     return { status: 400, error: "That API key looks like a URL. Paste the secret key itself, not a web address." };
   }
-  if (change.apiKey === undefined && config.key !== OLLAMA_PLACEHOLDER_KEY && (!saved || new URL(url).origin !== new URL(saved).origin)) {
+  if (change.apiKey === undefined && (!saved || new URL(url).origin !== new URL(saved).origin)) {
     return { status: 400, error: "Enter the API key again: a saved key is only sent to the server it was entered for." };
   }
   if (config.catalog && url !== saved) {
@@ -86,9 +85,8 @@ export function changeEndpointAddress(
   return { addressChanged: url !== saved };
 }
 
-/** Whether the server at `url` lists its models with `key`: Ollama's own list for an Ollama server, else /models. */
+/** Whether the server at `url` lists its models with `key`. */
 export async function endpointModelsReadable(config: { url: string; key: string; catalog?: unknown }, timeoutMs = 8_000): Promise<boolean> {
-  if (isOllamaServer(config)) return ["ready", "no-models"].includes((await probeOllama(config.url, { key: config.key, timeoutMs })).state);
   try {
     const response = await fetch(`${config.url}/models`, {
       headers: { authorization: `Bearer ${config.key}` }, redirect: "error", signal: AbortSignal.timeout(timeoutMs),
@@ -108,7 +106,6 @@ export function withEndpointUrls(described: unknown, configs: InstanceConfigMap)
     if (!entry || !isAddedEndpoint(instance.instanceId!, entry)) return instance;
     const url = endpointDisplayUrl(entry.config);
     const managedModels = (entry.config as { managedModels?: unknown } | undefined)?.managedModels;
-    const placeholderKey = (entry.config as { key?: unknown } | undefined)?.key === OLLAMA_PLACEHOLDER_KEY;
-    return { ...instance, ...(url ? { url } : {}), ...(Array.isArray(managedModels) ? { managedModels } : {}), ...(placeholderKey ? { placeholderKey } : {}) };
+    return { ...instance, ...(url ? { url } : {}), ...(Array.isArray(managedModels) ? { managedModels } : {}) };
   });
 }

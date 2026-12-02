@@ -16,7 +16,7 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@/state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/state/store")>()),
   useStore: () => ({
-    state: { instances: [claude], bots: [], modelVariantSessions: {}, config: {} },
+    state: { instances: [codex], bots: [], modelVariantSessions: {}, config: {} },
     dispatch: vi.fn(),
     refreshInstances: () => Promise.resolve(),
     refreshModels: () => Promise.resolve(),
@@ -27,19 +27,19 @@ vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("./Avatar", () => ({ BotAvatar: () => null }));
 
-const claude: InstanceInfo = {
-  instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", access: "subscription",
+const codex: InstanceInfo = {
+  instanceId: "codex", driverKind: "codex", displayName: "Codex", access: "subscription",
   snapshot: { state: "available", version: "2.1.300", authenticated: true },
-  models: { default: "claude-sonnet-5", options: [{ id: "claude-sonnet-5", label: "Claude Sonnet 5" }] },
+  models: { default: "gpt-5.4", options: [{ id: "gpt-5.4", label: "GPT-5.4" }] },
 };
 const scout: Bot = {
   id: "scout", threadId: "thread-scout", name: "Scout", title: "", description: "", notifications: true,
-  color: "green", unread: false, messages: [], modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
+  color: "green", unread: false, messages: [], modelSelection: { instanceId: "codex", model: "gpt-5.4" },
 };
 const NOW = new Date(2026, 9, 19, 10, 0, 0).getTime();
 const RESET = new Date(2026, 9, 19, 15, 40, 0).getTime();
 const usage = (used: number, blocked = false): EngineLimit => ({
-  engine: "claude", name: "Claude", driver: "claude", window: "5-hour", usedPercent: used, resetsAt: RESET, blocked,
+  engine: "codex", name: "Codex", driver: "codex", window: "5-hour", usedPercent: used, resetsAt: RESET, blocked,
   windows: [{ window: "5-hour", usedPercent: used, resetsAt: RESET }, { window: "weekly", usedPercent: 12, resetsAt: RESET + 96 * 3_600_000 }],
 });
 
@@ -82,23 +82,23 @@ describe("the model button's usage bars", () => {
       render();
       const parts = [...chip().querySelectorAll("[data-usage-bars], svg.lucide-chevron-down")];
       expect(parts.map((part) => part.hasAttribute("data-usage-bars") ? "bars" : "chevron")).toEqual(["bars", "chevron"]);
-      expect(chip().textContent).toContain("Claude Sonnet 5");
-      expect(chip().textContent?.indexOf("Claude Sonnet 5")).toBeLessThan(chip().textContent!.indexOf("Claude: 38% used, resets 3:40 PM"));
+      expect(chip().textContent).toContain("GPT-5.4");
+      expect(chip().textContent?.indexOf("GPT-5.4")).toBeLessThan(chip().textContent!.indexOf("Codex: 38% used, resets 3:40 PM"));
     });
   }
 
   for (const advanced of [false, true]) {
     it(`follow the bot's own engine when two engines report usage (${advanced ? "Advanced" : "Simple"})`, () => {
       fixture.advanced = advanced;
-      const codex: EngineLimit = { ...usage(91), engine: "codex", name: "Codex", driver: "codex", windows: [{ window: "weekly", usedPercent: 91, resetsAt: RESET }] };
-      remember([usage(38), codex]);
-      flushSync(() => root.render(createElement(ModelPicker, { bot: { ...scout, modelSelection: { instanceId: "codex", model: "gpt-5" } }, threadId: scout.threadId })));
+      const gemini: EngineLimit = { ...usage(91), engine: "antigravity", name: "Google Gemini", driver: "antigravity", windows: [{ window: "weekly", usedPercent: 91, resetsAt: RESET }] };
+      remember([usage(38), gemini]);
+      flushSync(() => root.render(createElement(ModelPicker, { bot: { ...scout, modelSelection: { instanceId: "antigravity", model: "gemini" } }, threadId: scout.threadId })));
       expect(chip().querySelector("[data-usage-bars]")?.getAttribute("data-usage-bars")).toBe("near");
-      expect(chip().textContent).toContain("Codex: 91% used");
-      expect(chip().textContent).not.toContain("Claude: 38% used");
+      expect(chip().textContent).toContain("Google Gemini: 91% used");
+      expect(chip().textContent).not.toContain("Codex: 38% used");
       render(true);
       expect(chip().querySelector("[data-usage-bars]")?.getAttribute("data-usage-bars")).toBe("fine");
-      expect(chip().textContent).toContain("Claude: 38% used");
+      expect(chip().textContent).toContain("Codex: 38% used");
     });
   }
 
@@ -109,14 +109,14 @@ describe("the model button's usage bars", () => {
     expect(bars?.getAttribute("data-usage-bars")).toBe("fine");
     expect(bars?.querySelector("[data-usage-glyph]")?.getAttribute("data-usage-glyph")).toBe("3");
     expect(chip().closest("[class*='@container/chathead']")).toBeNull();
-    expect(chip().textContent).toContain("Claude: 38% used, resets 3:40 PM");
+    expect(chip().textContent).toContain("Codex: 38% used, resets 3:40 PM");
   });
 
   it("draw nothing for an engine that reports no usage", () => {
     remember([{ ...usage(0), usedPercent: null, window: null, resetsAt: null, windows: [] }]);
     render();
     expect(chip().querySelector("[data-usage-bars]")).toBeNull();
-    expect(chip().textContent).toBe("Claude Sonnet 5");
+    expect(chip().textContent).toBe("GPT-5.4");
   });
 
   it("hide in the narrow header while there is room, and widen its square to warn", () => {
@@ -175,30 +175,30 @@ describe("the model menu's usage rings", () => {
   for (const advanced of [false, true]) {
     it(`show one ring for every AI that reports usage, coloured by how much is left (${advanced ? "Advanced" : "Simple"})`, async () => {
       fixture.advanced = advanced;
-      remember([usage(38), other("codex", "Codex", 91), other("gemini", "Gemini", 100, true), { ...other("local", "Local", 0), usedPercent: null, windows: [] }]);
+      remember([usage(38), other("kimi", "Kimi", 91), other("gemini", "Gemini", 100, true), { ...other("local", "Local", 0), usedPercent: null, windows: [] }]);
       const menu = await openMenu();
       expect(menu.firstElementChild?.hasAttribute("data-usage-menu")).toBe(true);
       expect(rings(menu).map((ring) => [ring.dataset.usageEngine, ring.textContent, ring.querySelector("[data-usage-ring]")?.getAttribute("data-usage-ring")]))
-        .toEqual([["claude", "Claude", "fine"], ["codex", "Codex", "near"], ["gemini", "Gemini", "out"]]);
+        .toEqual([["codex", "Codex", "fine"], ["kimi", "Kimi", "near"], ["gemini", "Gemini", "out"]]);
       expect(rings(menu).map((ring) => ring.querySelector("[data-usage-ring]")?.getAttribute("class")?.match(/text-\w+/)?.[0])).toEqual(["text-success", "text-warning", "text-danger"]);
-      expect(rings(menu).map((ring) => ring.getAttribute("aria-label"))).toEqual(["Claude: 38% used, resets 3:40 PM", "Codex: 91% used, resets 3:40 PM", "Gemini: at its limit, resets 3:40 PM"]);
+      expect(rings(menu).map((ring) => ring.getAttribute("aria-label"))).toEqual(["Codex: 38% used, resets 3:40 PM", "Kimi: 91% used, resets 3:40 PM", "Gemini: at its limit, resets 3:40 PM"]);
     });
   }
 
   it("start on the bot's own AI, and show another AI's rows when its ring is pressed", async () => {
-    remember([usage(38), other("codex", "Codex", 91)]);
+    remember([usage(38), other("kimi", "Kimi", 91)]);
     const menu = await openMenu();
     expect(rings(menu).map((ring) => ring.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
     expect(shownRows(menu)).toEqual(["5-hour", "weekly"]);
     flushSync(() => rings(menu)[1]!.click());
     expect(rings(menu).map((ring) => ring.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
     expect(shownRows(menu)).toEqual(["weekly"]);
-    expect(menu.querySelector("[data-usage-rows]")?.textContent).toContain("Codex usage");
+    expect(menu.querySelector("[data-usage-rows]")?.textContent).toContain("Kimi usage");
     expect(document.querySelector("[data-model-picker-content]")).not.toBeNull();
   });
 
   it("go back to the bot's own AI when the pressed AI stops reporting usage", async () => {
-    remember([usage(38), other("codex", "Codex", 91)]);
+    remember([usage(38), other("kimi", "Kimi", 91)]);
     const menu = await openMenu();
     flushSync(() => rings(menu)[1]!.click());
     expect(shownRows(menu)).toEqual(["weekly"]);
@@ -211,7 +211,7 @@ describe("the model menu's usage rings", () => {
   });
 
   it("draw less of the ring as the usage runs down, and none at the limit", async () => {
-    remember([usage(25), other("codex", "Codex", 75), other("gemini", "Gemini", 100, true)]);
+    remember([usage(25), other("kimi", "Kimi", 75), other("gemini", "Gemini", 100, true)]);
     const menu = await openMenu();
     const arcs = rings(menu).map((ring) => ring.querySelector("circle[stroke-dasharray]")?.getAttribute("stroke-dasharray")?.split(" ").map(Number));
     expect(arcs[0]![0]! / arcs[0]![1]!).toBeCloseTo(0.75);
@@ -231,7 +231,7 @@ describe("the model menu's usage rings", () => {
       windows: [{ window: "5-hour", usedPercent: 100, resetsAt: RESET }, { window: "weekly", usedPercent: 40, resetsAt: RESET }] }]);
     const menu = await openMenu();
     expect(rings(menu).map((ring) => [ring.dataset.usageEngine, ring.querySelector("[data-usage-ring]")?.getAttribute("data-usage-ring")]))
-      .toEqual([["claude", "fine"], ["antigravity", "out"]]);
+      .toEqual([["codex", "fine"], ["antigravity", "out"]]);
     expect(rings(menu)[1]!.getAttribute("aria-label")).toBe("Antigravity (Gemini): 100% used, resets 3:40 PM");
     flushSync(() => rings(menu)[1]!.click());
     expect(shownRows(menu)).toEqual(["5-hour", "weekly"]);
@@ -243,7 +243,7 @@ describe("the model menu's usage rings", () => {
   });
 
   it("show another AI's ring, with no rows until it is pressed, when the bot's own AI reports no usage", async () => {
-    remember([other("codex", "Codex", 91)]);
+    remember([other("kimi", "Kimi", 91)]);
     const menu = await openMenu();
     expect(rings(menu).map((ring) => ring.getAttribute("aria-pressed"))).toEqual(["false"]);
     expect(shownRows(menu)).toEqual([]);

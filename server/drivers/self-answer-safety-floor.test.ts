@@ -23,7 +23,7 @@ import type { ProviderInstance, RuntimeEvent } from "../contracts.ts";
 import { bindSafetyFloor, denyAtSafetyFloor, heldAtSafetyFloor } from "../safety-floor-gate.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
-import { GrokAgentDriver } from "./acp/grok.ts";
+import { KimiAgentDriver } from "./acp/kimi.ts";
 import { CodexDriver } from "./codex.ts";
 
 // Creating a Codex instance looks up the latest release; keep that offline.
@@ -192,8 +192,8 @@ describe("an ACP agent", () => {
     process.env.FAKE_ACP_MODE = "permission";
     process.env.FAKE_ACP_PERMISSION_TOOL_CALL = JSON.stringify({ kind, rawInput: { command }, title: command });
     process.env.FAKE_ACP_PERMISSION_ANSWER = join(scratch, "answer.txt");
-    instance = await GrokAgentDriver.create({
-      instanceId: "acp-floor", displayName: "ACP floor fixture", environment: {}, enabled: true,
+    instance = await KimiAgentDriver.create({
+      instanceId: "acp-floor", displayName: "ACP floor fixture", environment: { KIMI_CODE_HOME: join(scratch, ".kimi-code") }, enabled: true,
       config: { cli: FAKE_ACP, ...config },
     });
     recorder = recordEvents(instance.adapter);
@@ -239,8 +239,8 @@ describe("an ACP agent", () => {
     process.env.FAKE_ACP_MODE = "permission";
     process.env.FAKE_ACP_PERMISSION_TOOL_CALL = JSON.stringify({ toolCallId: "interaction_pick", kind: "other", title: "Which cleanup?", rawInput: { command: WIPE } });
     process.env.FAKE_ACP_PERMISSION_ANSWER = join(scratch, "answer.txt");
-    instance = await GrokAgentDriver.create({
-      instanceId: "acp-floor-question", displayName: "ACP floor fixture", environment: {}, enabled: true,
+    instance = await KimiAgentDriver.create({
+      instanceId: "acp-floor-question", displayName: "ACP floor fixture", environment: { KIMI_CODE_HOME: join(scratch, ".kimi-code") }, enabled: true,
       config: { cli: FAKE_ACP, fullAuto: false },
     });
     recorder = recordEvents(instance.adapter);

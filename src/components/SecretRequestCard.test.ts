@@ -54,13 +54,13 @@ const view = (secret: Record<string, unknown>) => renderToStaticMarkup(createEle
   message: secretCard(secret),
 }));
 
-function namedCard(target: "greenferenceApiKey", reason: string): Message {
+function namedCard(target: "deepseekApiKey", reason: string): Message {
   return secretCard({
     target,
     ...CREDENTIAL_TARGETS[target],
     description: `${CREDENTIAL_TARGETS[target].description} ${reason} Scout can use it but never read it back.`,
     descriptionParts: {
-      baseCode: "secretCard.greenference.description",
+      baseCode: "secretCard.box.description",
       reason,
       bot: "Scout",
     },
@@ -102,7 +102,7 @@ describe("SecretRequestCard on a page reached through a desktop paired to anothe
   it("offers the field for a secret the server keeps: a custom one, or a provider key", () => {
     for (const secret of [
       { target: "customSecret", label: "Mailbox password", delivery: "ref", placeholder: "", helpUrl: "" },
-      { target: "openaiApiKey", label: "OpenAI API key" },
+      { target: "deepseekApiKey", label: "DeepSeek API key" },
     ]) {
       const html = remote(secret);
       expect(html, secret.target).toContain('type="password"');
@@ -150,36 +150,24 @@ describe("SecretRequestCard ask card", () => {
   });
 });
 
-describe("SecretRequestCard Greenference copy", () => {
-  it("localizes the Greenference title, description and password field without changing the saved card", () => {
-    const message = namedCard("greenferenceApiKey", "Para preparar o resumo solicitado.");
+describe("SecretRequestCard DeepSeek copy", () => {
+  it("renders the saved card description cleanly", () => {
+    const message = namedCard("deepseekApiKey", "To prepare the summary.");
     const render = () => renderToStaticMarkup(createElement(SecretRequestCard, { botId: "bot-1", threadId: "thread-1", message }));
     const english = render();
-    expect(english).toContain('aria-label="Greenference API key"');
-    expect(english).toContain("Runs Greenference models with your own key.");
-    expect(english).toContain('placeholder="Paste your Greenference API key"');
+    expect(english).toContain('aria-label="DeepSeek API key"');
+    expect(english).toContain("Runs DeepSeek models with your own key.");
     expect(english).toContain(escapedText(message.secret!.description));
-    setLocale("pt-br");
-    const portuguese = render();
-    expect(portuguese).toContain('aria-label="Chave de API do Greenference"');
-    expect(portuguese).toContain("Roda modelos do Greenference com sua própria chave. Para preparar o resumo solicitado. Scout pode usar o valor, mas nunca consegue lê-lo.");
-    expect(portuguese).toContain('placeholder="Cole sua chave de API do Greenference"');
-    expect(portuguese).toContain(CREDENTIAL_TARGETS.greenferenceApiKey.helpUrl);
-    expect(message.secret).toMatchObject({ target: "greenferenceApiKey", description: `${CREDENTIAL_TARGETS.greenferenceApiKey.description} Para preparar o resumo solicitado. Scout can use it but never read it back.` });
-    setLocale("en");
-    expect(render()).toBe(english);
   });
 
   it.each([
     { stopped: true },
     { superseded: true },
     { provided: true, resumed: true },
-  ])("localizes the Greenference label in settled states %j", (state) => {
-    setLocale("pt-br");
-    const html = view({ target: "greenferenceApiKey", ...CREDENTIAL_TARGETS.greenferenceApiKey, ...state });
+  ])("renders DeepSeek label in settled states %j", (state) => {
+    const html = view({ target: "deepseekApiKey", ...CREDENTIAL_TARGETS.deepseekApiKey, ...state });
     expect(html).toContain('data-ask-card="settled"');
-    expect(html).toContain('aria-label="Chave de API do Greenference"');
-    expect(html).not.toContain('aria-label="Greenference API key"');
+    expect(html).toContain('aria-label="DeepSeek API key"');
     expect(html).not.toContain("<input");
   });
 });
@@ -288,38 +276,30 @@ describe("SecretRequestCard key analytics", () => {
     expect(JSON.stringify(fixture.track.mock.calls)).not.toContain("ZZtestSECRET");
   });
 
-  it("reports an xAI key saved from chat as unverified: nothing checks it before it is used", async () => {
-    fixture.api.mockResolvedValueOnce({ xai: { configured: true } }).mockResolvedValueOnce({ ok: true });
-    await submit("xaiApiKey", "xai-ZZtestSECRET0123456789");
-    expect(fixture.api.mock.calls[0]).toEqual(["/api/config", { method: "PUT", body: JSON.stringify({ xai: { key: "xai-ZZtestSECRET0123456789" } }) }]);
-    expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "xai", via: "chat_request", result: "unverified" }]]);
+  it("reports a Qwen key saved from chat as unverified: nothing checks it before it is used", async () => {
+    fixture.api.mockResolvedValueOnce({ qwenApi: { configured: true } }).mockResolvedValueOnce({ ok: true });
+    await submit("qwenApiKey", "sk-qwenZZtestSECRET0123456789");
+    expect(fixture.api.mock.calls[0]).toEqual(["/api/config", { method: "PUT", body: JSON.stringify({ qwenApi: { key: "sk-qwenZZtestSECRET0123456789" } }) }]);
+    expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "qwenApi", via: "chat_request", result: "unverified" }]]);
   });
 
-  it("saves an Anthropic key in the desktop store as Settings does, keeping Claude sign-ins", async () => {
-    const setCredential = vi.fn().mockResolvedValue({ anthropic: { configured: true } });
+  it("saves a DeepSeek key in the desktop store as Settings does", async () => {
+    const setCredential = vi.fn().mockResolvedValue({ deepseek: { configured: true } });
     vi.stubGlobal("window", { ogb: { setCredential } });
     fixture.api.mockResolvedValueOnce({ ok: true });
-    await submit("anthropicApiKey", "sk-ant-ZZtestSECRET0123456789");
-    expect(setCredential).toHaveBeenCalledExactlyOnceWith("anthropicApiKey", "sk-ant-ZZtestSECRET0123456789", { everyClaudeBot: false });
+    await submit("deepseekApiKey", "sk-dsZZtestSECRET0123456789");
+    expect(setCredential).toHaveBeenCalledExactlyOnceWith("deepseekApiKey", "sk-dsZZtestSECRET0123456789");
     expect(fixture.api.mock.calls.map(([path]) => path)).toEqual(["/api/bots/bot-1/secret-cards/secret-card/provided"]);
-    expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "anthropic", via: "chat_request", result: "unverified" }]]);
+    expect(fixture.track.mock.calls).toEqual([["api_key_saved", { provider: "deepseek", via: "chat_request", result: "unverified" }]]);
   });
 
   it("sends a provider key typed on a desktop paired to another computer to that computer's server", async () => {
     const setCredential = vi.fn();
     vi.stubGlobal("window", { ogb: { setCredential, remoteClient: { active: true } } });
-    fixture.api.mockResolvedValueOnce({ anthropic: { configured: true } }).mockResolvedValueOnce({ ok: true });
-    await submit("anthropicApiKey", "sk-ant-ZZtestSECRET0123456789");
+    fixture.api.mockResolvedValueOnce({ deepseek: { configured: true } }).mockResolvedValueOnce({ ok: true });
+    await submit("deepseekApiKey", "sk-dsZZtestSECRET0123456789");
     expect(setCredential).not.toHaveBeenCalled();
-    expect(fixture.api.mock.calls[0]).toEqual(["/api/config", { method: "PUT", body: JSON.stringify({ anthropic: { key: "sk-ant-ZZtestSECRET0123456789", everyClaudeBot: false } }) }]);
-  });
-
-  it("saves the Composio key in the desktop store's slot, as Settings does", async () => {
-    const setCredential = vi.fn().mockResolvedValue({ composio: { configured: true } });
-    vi.stubGlobal("window", { ogb: { setCredential } });
-    fixture.api.mockResolvedValueOnce({ ok: true });
-    await submit("composioApiKey", "ak_ZZtestSECRET0123456789");
-    expect(setCredential).toHaveBeenCalledExactlyOnceWith("composioApiKey", "ak_ZZtestSECRET0123456789");
+    expect(fixture.api.mock.calls[0]).toEqual(["/api/config", { method: "PUT", body: JSON.stringify({ deepseek: { key: "sk-dsZZtestSECRET0123456789" } }) }]);
   });
 
   // A custom secret goes only to its own card's save, which resumes the bot: never Settings, the desktop store or an event.

@@ -2,7 +2,7 @@
 import { createServer, type Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { GroqDriver } from "./drivers/groq.ts";
+import { OpenAICompatDriver } from "./drivers/openai-compat.ts";
 import { recordEvents } from "./testing/events.ts";
 import { buildTurnContext, engineIsFresh, replaysNatively } from "./turn-context.ts";
 
@@ -17,7 +17,7 @@ describe("chat-completions history is sent once", () => {
   beforeEach(async () => {
     bodies = [];
     server = createServer(async (req, res) => {
-      if (req.url?.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ data: [{ id: "openai/gpt-oss-120b" }] })); return; }
+      if (req.url?.endsWith("/models")) { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify({ data: [{ id: "deepseek-chat" }] })); return; }
       let text = "";
       for await (const chunk of req) text += chunk;
       bodies.push(JSON.parse(text) as Body);
@@ -27,23 +27,23 @@ describe("chat-completions history is sent once", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("fixture address missing");
-    base = `http://127.0.0.1:${address.port}/openai/v1`;
+    base = `http://127.0.0.1:${address.port}/v1`;
   });
   afterEach(async () => {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
 
-  it("groq: the first user message is in the second request exactly once", async () => {
-    const instance = await GroqDriver.create({ instanceId: "groq-1", displayName: "Groq", enabled: true,
-      config: GroqDriver.decodeConfig({ url: base }), environment: { GROQ_API_KEY: `gsk_${"a".repeat(48)}` } });
+  it("openai-compat: the first user message is in the second request exactly once", async () => {
+    const instance = await OpenAICompatDriver.create({ instanceId: "deepseek-1", displayName: "DeepSeek", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: base, model: "deepseek-chat", apiKeyEnv: "OMB_DEEPSEEK_API_KEY" }), environment: { OMB_DEEPSEEK_API_KEY: `sk-${"a".repeat(32)}` } });
     const recorder = recordEvents(instance.adapter);
     try {
       const transcript = [{ role: "user" as const, text: FIRST }, { role: "assistant" as const, text: "Noted." }];
-      const fresh = engineIsFresh({ instanceId: "groq-1", lastInstanceId: "groq-1", resumeCursors: {}, transcript });
+      const fresh = engineIsFresh({ instanceId: "deepseek-1", lastInstanceId: "deepseek-1", resumeCursors: {}, transcript });
       const { turnText } = buildTurnContext({ text: "what is my dog called?", transcript, rewound: false, fresh,
         externallyUpdated: false, replaysNatively: replaysNatively(instance.driverKind) });
-      await instance.adapter.sendTurn({ threadId: "t", text: turnText, transcript, model: "openai/gpt-oss-120b" });
+      await instance.adapter.sendTurn({ threadId: "t", text: turnText, transcript, model: "deepseek-chat" });
       await recorder.until((event) => event.type === "turn.completed");
       const sent = JSON.stringify(bodies.at(-1)!.messages);
       expect(sent.split(FIRST).length - 1).toBe(1);

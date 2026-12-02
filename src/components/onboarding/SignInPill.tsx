@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Copy, LoaderCircle } from "lucide-react";
-import { claudeSignInLink } from "@/components/ClaudeSignIn";
+import { Check, Copy, LoaderCircle } from "lucide-react";
 import { chatgptPlanLink, deviceSignInProvider, type DeviceSignInStatus } from "@/components/DeviceSignIn";
 import { engineReady } from "@/components/EngineLibrary";
 import { needsSignIn } from "@/components/EngineSetup";
@@ -22,7 +21,6 @@ type Slot =
   | { kind: "start" }
   | { kind: "busy" }
   | { kind: "waiting"; flowId: string; link: string | null }
-  | { kind: "paste"; flowId: string }
   | { kind: "code"; flowId: string; code: string; link: string | null };
 
 /** How the first screen's pill connects `instance`: in place for a website sign-in or an install the app does itself,
@@ -75,11 +73,7 @@ export function useSignInPill(instance: InstanceInfo | undefined) {
       const { auth }: { auth: DeviceSignInStatus } = await api(`${base}/auth/start`, { method: "POST" });
       if (auth.phase === "succeeded") return void await done();
       if (auth.phase !== "waiting" || !auth.flowId) throw new Error(auth.message ?? t("engineSetup.device.failed"));
-      if (method === "paste-code") {
-        const link = claudeSignInLink(auth.authorizationUrl);
-        if (link) await openExternalLink(link).catch(() => {});
-        setSlot({ kind: "paste", flowId: auth.flowId });
-      } else if (method === "browser-pkce") {
+      if (method === "browser-pkce") {
         const link = chatgptPlanLink(auth.authorizationUrl);
         if (link) await openExternalLink(link).catch(() => {});
         setSlot({ kind: "waiting", flowId: auth.flowId, link });
@@ -90,19 +84,6 @@ export function useSignInPill(instance: InstanceInfo | undefined) {
         setSlot(code ? { kind: "code", flowId: auth.flowId, code, link } : { kind: "waiting", flowId: auth.flowId, link });
       }
     } catch (cause) { fail(cause); }
-  };
-
-  const submit = async (code: string) => {
-    if (slot.kind !== "paste" || !code.trim()) return;
-    const flowId = slot.flowId;
-    setSlot({ kind: "busy" });
-    setError(null);
-    try {
-      await api(`${base}/auth/complete`, { method: "POST", body: JSON.stringify({ flowId, code: code.trim() }) });
-      await done();
-    } catch (cause) {
-      fail(cause);
-    }
   };
 
   const polling = slot.kind === "waiting" || slot.kind === "code" ? slot.flowId : null;
@@ -148,7 +129,7 @@ export function useSignInPill(instance: InstanceInfo | undefined) {
     };
   }, [polling, base, done, provider]);
 
-  return { slot, error, install, start, submit };
+  return { slot, error, install, start };
 }
 
 type PillState = ReturnType<typeof useSignInPill>;
@@ -166,24 +147,8 @@ function CodeSlot({ code }: { code: string }) {
   );
 }
 
-function PasteSlot({ name, onSubmit }: { name: string; onSubmit: (code: string) => void }) {
-  const [code, setCode] = useState("");
-  return (
-    <form data-sign-in="paste" className="relative w-[288px] max-w-full" onSubmit={(event) => { event.preventDefault(); onSubmit(code); }}>
-      <input autoFocus value={code} onChange={(event) => setCode(event.target.value)} aria-label={t("onboarding.meet.paste", { name })}
-        placeholder={t("onboarding.meet.paste", { name })}
-        className="h-9 w-full rounded-[18px] border-[0.5px] border-ink/10 bg-composer pl-4 pr-10 text-[14px] leading-5 text-ink placeholder:text-ink-tertiary" />
-      <button type="submit" disabled={!code.trim()} aria-label={t("onboarding.meet.pasteSubmit")} title={t("onboarding.meet.pasteSubmit")}
-        className="absolute right-1 top-1 flex size-7 items-center justify-center rounded-full bg-ink text-app disabled:opacity-40">
-        <ArrowUp size={14} strokeWidth={2} />
-      </button>
-    </form>
-  );
-}
-
-/** The first screen's 288×36 slot while an AI is still to connect: its one button, the field for the code a provider
- * shows, or the code to enter on the provider's page. A `quiet` pill is one of the choices under the first, and one
- * that already works (OpenCode's free backup) is used as it is once picked. */
+/** The first screen's 288×36 slot while an AI is still to connect: its one button or the code to enter on the
+ * provider's page. A `quiet` pill is one of the choices under the first. */
 export function SignInPill({ pill, instance, name = instance?.displayName ?? "", quiet = false, setUp = false, waiting, onDialog, onPick }: {
   pill: PillState;
   instance: InstanceInfo | undefined;
@@ -197,7 +162,7 @@ export function SignInPill({ pill, instance, name = instance?.displayName ?? "",
   /** The person picked this AI. */
   onPick?: () => void;
 }) {
-  const { slot, install, start, submit } = pill;
+  const { slot, install, start } = pill;
   const look = quiet ? QUIET_PILL : PILL;
   if (waiting || slot.kind === "busy" || slot.kind === "waiting") {
     const link = slot.kind === "waiting" ? slot.link : null;
@@ -208,7 +173,6 @@ export function SignInPill({ pill, instance, name = instance?.displayName ?? "",
       </button>
     );
   }
-  if (slot.kind === "paste") return <PasteSlot name={name} onSubmit={(code) => void submit(code)} />;
   if (slot.kind === "code") return <CodeSlot code={slot.code} />;
   const way = instance && engineReady(instance) ? "use" : pillWay(instance);
   const label = setUp && (way === "install" || way === "dialog") ? t("onboarding.meet.setUp", { name })

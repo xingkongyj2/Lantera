@@ -79,11 +79,12 @@ export function MeetScreen({ hosted, onNext }: { hosted: boolean; onNext: () => 
   const choice = (kind: FirstAiKind) => first.find((entry) => entry.kind === kind)?.instance;
   const lead = first.length ? undefined : recommended;
   const pills = {
-    claude: useSignInPill(choice("claude") ?? lead),
-    chatgpt: useSignInPill(choice("chatgpt")),
-    opencode: useSignInPill(choice("opencode")),
+    chatgpt: useSignInPill(choice("chatgpt") ?? lead),
+    antigravity: useSignInPill(choice("antigravity")),
+    kimi: useSignInPill(choice("kimi")),
+    qwen: useSignInPill(choice("qwen")),
   };
-  const shown = first.length ? first : [{ kind: "claude" as const, instance: lead }];
+  const shown = first.length ? first.slice(0, 3) : [{ kind: "chatgpt" as const, instance: lead }];
   const [dialog, setDialog] = useState(false);
   const [typing, setTyping] = useState(false);
 

@@ -86,32 +86,6 @@ describe("a starred model", () => {
   });
 });
 
-describe("Ollama in the Simple model menu", () => {
-  const ollama = engine("openaiCompat", "openai-compat", "Ollama", "api", [
-    { id: "llama3.2:latest", label: "llama3.2:latest", custom: true, local: { bytes: 2_019_393_189, parameters: "3.2B", quantization: "Q4_K_M", tools: true } },
-    { id: "gemma2:2b", label: "gemma2:2b", custom: true, local: { bytes: 912_000_000, parameters: "2.6B", tools: false } },
-  ], { serverKind: "ollama" });
-
-  it("is headed Ollama, with no API key, and says what each pulled model is", () => {
-    const built = menu([ollama], { selection: { instanceId: "openaiCompat", model: "" } });
-    expect(built.groups.map((group) => group.label)).toEqual(["Ollama"]);
-    const body = built.groups[0]!.body;
-    expect(body.kind === "models" && body.rows.map((row) => [row.label, row.detail])).toEqual([
-      ["llama3.2:latest", "3.2B · Q4_K_M · 2 GB"],
-      ["gemma2:2b", "2.6B · 912 MB · No tools"],
-    ]);
-  });
-
-  it("says what the selected model is too", () => {
-    const built = menu([ollama], { selection: { instanceId: "openaiCompat", model: "gemma2:2b" } });
-    expect(built.current).toMatchObject({ label: "gemma2:2b", meta: "2.6B · 912 MB · No tools", title: "Ollama · gemma2:2b · 2.6B · 912 MB · No tools" });
-  });
-
-  it("keeps the API key heading for another OpenAI-compatible server", () => {
-    expect(menu([openaiKey]).groups.map((group) => group.label)).toEqual(["OpenAI · API key"]);
-  });
-});
-
 describe("the Simple model menu", () => {
   it("puts the current model on top, then the rest of its provider under a heading, in short names", () => {
     const built = menu([claude()]);
@@ -137,7 +111,7 @@ describe("the Simple model menu", () => {
 
   it("lists every ready provider at once: the current one first, then sign-ins, API keys and local engines", () => {
     const built = menu([codex, openaiKey, pi, claude(), claudeKey]);
-    expect(built.groups.map((group) => group.label)).toEqual(["Claude", "OpenAI", "OpenAI · API key", "Claude · API key", "pi"]);
+    expect(built.groups.map((group) => group.label)).toEqual(["Claude", "Codex", "OpenAI · API key", "Claude · API key", "pi"]);
     expect(rows(built, 1)).toEqual(["GPT-5.6", "GPT-5.6 mini", "GPT-5.5"]);
     expect(rows(built, 3)).toEqual(["Sonnet 5", "Fable 5.1"]);
   });
@@ -152,26 +126,25 @@ describe("the Simple model menu", () => {
     expect(menu([cursor], { selection: { instanceId: "cursor", model: "auto" } }).groups).toEqual([]);
   });
 
-  it("names each signed-in account of one family, and keeps a signed-out sibling one click from signing in", () => {
-    const work = engine("claude-work", "claudeAgent", "Work", "subscription", claudeModels.slice(0, 2));
-    const home = { ...engine("claude-home", "claudeAgent", "Home", "subscription", claudeModels.slice(0, 2)),
+  it("names each signed-in account of the Codex family, and keeps a signed-out sibling one click from signing in", () => {
+    const work = engine("codex-work", "codex", "Work", "subscription", [{ id: "gpt-5.6", label: "GPT-5.6" }]);
+    const home = { ...engine("codex-home", "codex", "Home", "subscription", [{ id: "gpt-5.6", label: "GPT-5.6" }]),
       snapshot: { state: "available" as const, authenticated: false } };
-    const built = menu([claude(), work, home]);
+    const built = menu([codex, work, home], { selection: { instanceId: "codex", model: "gpt-5.6" }, bot: { name: "Pepper", selection: { instanceId: "codex", model: "gpt-5.6" } } });
     expect(built.groups.map((group) => [group.label, group.body.kind])).toEqual([
-      ["Claude", "models"], ["Claude · Work", "models"], ["Claude · Home", "signIn"],
+      ["Codex", "models"], ["Codex · Work", "models"], ["Codex · Home", "signIn"],
     ]);
-    expect(built.groups[1]).toMatchObject({ provider: "Claude", account: "Work" });
-    expect(built.current!.meta).toBe("Claude");
+    expect(built.groups[1]).toMatchObject({ provider: "Codex", account: "Work" });
+    expect(built.current!.meta).toBe("Codex");
   });
 
-  it("says why a provider cannot run: set up, sign in, managed, or nothing listed yet", () => {
+  it("says why a provider cannot run: set up, sign in, or nothing listed yet", () => {
     const missing = { ...cursor, snapshot: { state: "unavailable" as const, reason: "not found" } };
     const signedOut = { ...codex, snapshot: { state: "available" as const, authenticated: false } };
-    const managed = { ...openaiKey, policy: { organizationName: "Acme", reason: "Company models only." } };
     const plan = engine("chatgpt", "codex", "ChatGPT plan", "subscription", [], { snapshot: { state: "available", authenticated: true, chatgptPlan: true } });
-    const built = menu([claude(), missing, signedOut, managed, plan]);
+    const built = menu([claude(), missing, signedOut, plan]);
     expect(Object.fromEntries(built.groups.map((group) => [group.instance.instanceId, group.body]))).toMatchObject({
-      cursor: { kind: "setUp" }, codex: { kind: "signIn" }, openai: { kind: "policy", organization: "Acme" }, chatgpt: { kind: "empty", loading: false },
+      cursor: { kind: "setUp" }, codex: { kind: "signIn" }, chatgpt: { kind: "empty", loading: false },
     });
   });
 
@@ -283,8 +256,7 @@ describe("the Simple model menu", () => {
 
   it("counts only models a person can pick toward the search box", () => {
     const missing = engine("cursor", "cursorAgent", "Cursor", "subscription", claudeModels.slice(0, 6), { snapshot: { state: "unavailable", reason: "not found" } });
-    const managed = { ...engine("router", "openai-compat", "Router", "api", claudeModels), policy: { organizationName: "Acme", reason: "No." } };
-    expect(menu([claude(), missing, managed]).search).toBe(false);
+    expect(menu([claude(), missing]).search).toBe(false);
   });
 
   it("searches only past twelve models, across every provider, with the current model checked in place", () => {
@@ -299,25 +271,6 @@ describe("the Simple model menu", () => {
       .toEqual([["Sonnet 5", true]]);
     expect(found.results).toBe(1);
     expect(menu([claude(), codex, many], { query: "zzz" })).toMatchObject({ groups: [], results: 0 });
-  });
-});
-
-describe("a model that needs a newer CLI", () => {
-  const gated = claudeModels.map((option) => option.id === "opus-5-5" ? { ...option, needsCliUpdate: "2.1.321" } : option);
-  const pick = (model: string) => ({ instanceId: "claude", model });
-  const menuOn = (model: string) => simpleModelMenu({
-    instances: [claude({}, gated)], listed: [claude({}, gated)], selection: pick(model),
-    bot: { name: "Scout", selection: pick(model) }, query: "", expanded: new Set(["claude"]), probing: new Set(), loading: false,
-  });
-
-  it("stays listed but cannot be picked", () => {
-    const body = menuOn("sonnet-5").groups[0]!.body;
-    if (body.kind !== "models") throw new Error("expected the models");
-    expect(body.rows.filter((row) => row.blocked).map((row) => row.option.id)).toEqual(["opus-5-5"]);
-  });
-
-  it("offers the update on the current row instead of failing the turn", () => {
-    expect(menuOn("opus-5-5").current).toMatchObject({ warning: true, blocked: true, meta: "Update Claude" });
   });
 });
 

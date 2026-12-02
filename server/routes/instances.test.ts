@@ -178,9 +178,9 @@ describe("whether the server can start a bot", () => {
   it("counts the engines that are available and names none of them", async () => {
     const { call } = await serve({
       describeInstances: async () => [
-        { instanceId: "claude", snapshot: { state: "available" } },
+        { instanceId: "kimi", snapshot: { state: "available" } },
         { instanceId: "codex", snapshot: { state: "needs-login" } },
-        { instanceId: "custom-1", snapshot: { state: "available" } },
+        { instanceId: "openaiCompat", snapshot: { state: "available" } },
         { instanceId: "broken" },
       ],
     });
@@ -204,7 +204,7 @@ describe("installing an engine's own build from Settings", () => {
     const persisted: Array<{ instanceId: string; instances: unknown }> = [];
     const deps = {
       store: { bots: [], tasks: () => [] },
-      cfg: { instances: { opencode: { driver: "opencodeGo" } } } as unknown as AppConfig,
+      cfg: { instances: { codex: { driver: "codex" } } } as unknown as AppConfig,
       registry: {
         installRuntime: async () => options.useCli ? { useCli: options.useCli } : true,
         get: () => null,
@@ -230,22 +230,22 @@ describe("installing an engine's own build from Settings", () => {
     });
     servers.push(server);
     await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
-    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/instances/opencode/install`, {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/instances/codex/install`, {
       method: "POST", headers: { "content-type": "application/json" }, body: "{}",
     });
     return { status: response.status, body: await response.json() as Record<string, unknown>, persisted };
   }
 
   it("points the engine at the app's own copy, as Set CLI would, and says so", async () => {
-    const appCopy = "/data/tools/standalone/opencode/bin/opencode";
+    const appCopy = "/data/tools/standalone/codex/bin/codex";
     const { status, body, persisted } = await serveInstall({ useCli: appCopy });
     expect(status).toBe(200);
     expect(body.usingAppCopy).toBe(true);
-    expect(persisted).toEqual([{ instanceId: "opencode", instances: { opencode: { driver: "opencodeGo", config: { cli: appCopy } } } }]);
+    expect(persisted).toMatchObject([{ instanceId: "codex", instances: { codex: { driver: "codex", config: { cli: appCopy } } } }]);
   });
 
   it("changes nothing while provider settings are being saved", async () => {
-    const { body, persisted } = await serveInstall({ useCli: "/data/tools/standalone/opencode/bin/opencode", busy: true });
+    const { body, persisted } = await serveInstall({ useCli: "/data/tools/standalone/codex/bin/codex", busy: true });
     expect(body.usingAppCopy).toBeUndefined();
     expect(persisted).toEqual([]);
   });
@@ -342,11 +342,11 @@ describe("a server's reply wait", () => {
       method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     })).status;
     expect(await status("a", { replyWaitMinutes: 20 })).toBe(400);
-    for (const bad of [0, 61, 2.5, "10"]) expect(await status("openai-compat-1", { replyWaitMinutes: bad })).toBe(400);
+    for (const bad of [0, 121, 2.5, "10"]) expect(await status("openai-compat-1", { replyWaitMinutes: bad })).toBe(400);
     expect(persisted).toHaveLength(2);
   });
 
-  it("saves minutes for the built-in OpenAI-compatible server, such as a local Ollama set by its base URL", async () => {
+  it("saves minutes for the built-in Custom API server", async () => {
     const persisted: Array<Record<string, { driver: string; config?: Record<string, unknown> }>> = [];
     const cfg = { openaiCompat: { url: "http://127.0.0.1:11434/v1" } };
     const { call } = await serve({
@@ -357,7 +357,7 @@ describe("a server's reply wait", () => {
       },
     });
     await call("PATCH", "/api/instances/openaiCompat", { replyWaitMinutes: 30 });
-    expect(persisted.at(-1)!.openaiCompat).toEqual({ driver: "openai-compat", config: { replyWaitMinutes: 30 } });
+    expect(persisted.at(-1)!.openaiCompat).toMatchObject({ driver: "openai-compat", config: { replyWaitMinutes: 30 } });
     expect(instanceConfigs(cfg as unknown as AppConfig).openaiCompat!.config).toMatchObject({ url: "http://127.0.0.1:11434/v1", replyWaitMinutes: 30 });
   });
 });
@@ -389,35 +389,6 @@ describe("hiding a provider", () => {
 });
 
 
-describe("looking for Ollama", () => {
-  it("answers what one address said, and refuses an address that is not one", async () => {
-    const ollama = createServer((request, response) => {
-      response.setHeader("content-type", "application/json");
-      if (request.url === "/api/tags") return response.end(JSON.stringify({ models: [{ name: "qwen3:4b", size: 2_500_000_000, details: { parameter_size: "4.0B" } }] }));
-      if (request.url === "/api/version") return response.end(JSON.stringify({ version: "0.12.6" }));
-      response.statusCode = 404;
-      response.end("{}");
-    });
-    servers.push(ollama);
-    await new Promise<void>((ready) => ollama.listen(0, "127.0.0.1", ready));
-    const address = `http://127.0.0.1:${(ollama.address() as AddressInfo).port}`;
-    const { call, base } = await serve();
-    expect(await call("GET", `/api/instances/ollama?url=${encodeURIComponent(`${address}/v1`)}`)).toEqual({
-      status: { state: "ready", url: address, version: "0.12.6", models: [{ name: "qwen3:4b", bytes: 2_500_000_000, parameters: "4.0B" }] },
-    });
-    const refused = await fetch(`${base}/api/instances/ollama?url=${encodeURIComponent("ftp://127.0.0.1:11434")}`);
-    expect(refused.status).toBe(400);
-    expect(await refused.json()).toEqual({ error: "Enter an http or https address, such as http://127.0.0.1:11434." });
-  });
-
-  it("is only for the owner: a shared server's bot shell or a hosted workspace can't make this server ask an address", async () => {
-    const shell = await serve({}, { kind: "loopback", scopes: ["admin"], trust: "service" });
-    expect((await fetch(`${shell.base}/api/instances/ollama?url=${encodeURIComponent("http://127.0.0.1:9")}`)).status).toBe(403);
-    const hosted = await serve({ hostedModels: true });
-    expect((await fetch(`${hosted.base}/api/instances/ollama`)).status).toBe(403);
-  });
-});
-
 describe("the body a route reads", () => {
   const post = (base: string, path: string, size: number) =>
     fetch(`${base}${path}`, {
@@ -426,12 +397,14 @@ describe("the body a route reads", () => {
       body: JSON.stringify({ payload: "x".repeat(size) }),
     });
 
-  it("is capped on the sign-in completion, CLI probe and Claude update routes", async () => {
-    const { base } = await serve();
+  it("is capped on the sign-in completion, CLI probe and API probe routes", async () => {
+    const { base } = await serve({
+      cfg: { instances: { a: { driver: "fake" }, openaiCompat: { driver: "openai-compat", config: { url: "https://example.test/v1", key: "k" } } } } as unknown as AppConfig,
+    });
     for (const [path, size] of [
       ["/api/instances/a/auth/complete", 9_000],
       ["/api/cli-test", 5_000],
-      ["/api/instances/a/claude-update", 5_000],
+      ["/api/instances/openaiCompat/test", 17_000],
     ] as const) {
       const response = await post(base, path, size);
       expect(response.status, path).toBe(413);

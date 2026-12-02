@@ -7,7 +7,9 @@ import {
   acpDiscoveryProblem, AcpDiscoveryRpcError, AcpDiscoveryTimeoutError, DISCOVERY_CLIENT_NAME, discoverAcpModels, discoveryCutShort,
   resolveCustomAcpModels,
 } from "./custom-model-catalog.ts";
-import { classifyDevinError } from "./devin.ts";
+
+const classifySignedOut = (error: unknown) =>
+  String((error as { message?: unknown })?.message ?? "").includes("Please log in") ? "invalid_credentials" : undefined;
 
 const FAKE_ACP_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
 
@@ -281,9 +283,9 @@ describe("a model list whose per-model effort reads are cut short (shared fake A
 
   it("names a refused sign-in only when the engine's own classifier reads it as one", () => {
     const loggedOut = new AcpDiscoveryRpcError(-32000, "Please log in to use Devin. Use `/login` to authenticate again.");
-    expect(acpDiscoveryProblem(loggedOut, classifyDevinError)).toBe("signedOut");
+    expect(acpDiscoveryProblem(loggedOut, classifySignedOut)).toBe("signedOut");
     expect(acpDiscoveryProblem(loggedOut)).toBe("failed");
-    expect(acpDiscoveryProblem(new AcpDiscoveryRpcError(-32603, "Internal error"), classifyDevinError)).toBe("failed");
-    expect(acpDiscoveryProblem(new Error("ACP agent closed during model discovery."), classifyDevinError)).toBe("failed");
+    expect(acpDiscoveryProblem(new AcpDiscoveryRpcError(-32603, "Internal error"), classifySignedOut)).toBe("failed");
+    expect(acpDiscoveryProblem(new Error("ACP agent closed during model discovery."), classifySignedOut)).toBe("failed");
   });
 });

@@ -188,7 +188,7 @@ describe("the phone header's ⋯", () => {
       fixture.advanced = advanced;
       rememberLimits({ checkedAt: 1, engines: [
         { engine: "test", name: "Test", driver: "codex", window: "5-hour", usedPercent: 92, resetsAt: null, blocked: false },
-        { engine: "other", name: "Other", driver: "claude", window: "5-hour", usedPercent: 10, resetsAt: null, blocked: false },
+        { engine: "other", name: "Other", driver: "antigravity", window: "5-hour", usedPercent: 10, resetsAt: null, blocked: false },
       ] });
       expect(trailing()).toContain('data-usage-bars="near"');
       expect(trailing()).toContain("Test: 92% used");
@@ -196,7 +196,7 @@ describe("the phone header's ⋯", () => {
   }
 
   it("leaves the Model row bare for an engine that reports no usage", () => {
-    rememberLimits({ checkedAt: 1, engines: [{ engine: "other", name: "Other", driver: "claude", window: "5-hour", usedPercent: 10, resetsAt: null, blocked: false }] });
+    rememberLimits({ checkedAt: 1, engines: [{ engine: "other", name: "Other", driver: "antigravity", window: "5-hour", usedPercent: 10, resetsAt: null, blocked: false }] });
     expect(trailing()).not.toContain("data-usage-bars");
   });
 });

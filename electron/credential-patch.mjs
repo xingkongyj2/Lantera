@@ -1,20 +1,9 @@
 import nativeText from "./native-text.cjs";
 export const CREDENTIAL_PATCH = {
-  openaiApiKey: (value) => ({ openai: { key: value } }),
-  // everyClaudeBot travels with the key, so no moment exists where a first key moves every signed-in Claude bot onto API billing.
-  anthropicApiKey: (value, options) => ({ anthropic: { key: value, ...(options?.everyClaudeBot === false ? { everyClaudeBot: false } : {}) } }),
-  openrouterApiKey: (value) => ({ openrouter: { key: value } }),
-  mistralApiKey: (value) => ({ mistral: { key: value } }),
-  cerebrasApiKey: (value) => ({ cerebras: { key: value } }),
-  groqApiKey: (value) => ({ groq: { key: value } }),
-  greenferenceApiKey: (value) => ({ greenference: { key: value } }),
-  modelgoApiKey: (value) => ({ modelgo: { key: value } }),
-  metaApiKey: (value) => ({ meta: { key: value } }),
   deepseekApiKey: (value) => ({ deepseek: { key: value } }),
+  qwenApiKey: (value) => ({ qwenApi: { key: value } }),
   openaiCompatApiKey: (value) => ({ openaiCompat: { key: value } }),
-  xaiApiKey: (value) => ({ xai: { key: value } }),
   boxToken: (value) => ({ box: { token: value } }),
-  opencodeGoApiKey: (value) => ({ opencodeGo: { apiKey: value } }),
   ttsKey: (value) => ({ tts: { key: value } }),
   fishAudioKey: (value) => ({ tts: { fishKey: value } }),
   geminiTtsKey: (value) => ({ tts: { geminiKey: value } }),
@@ -23,6 +12,8 @@ export const CREDENTIAL_PATCH = {
   workersAiToken: (value) => ({ decider: { workersAiToken: value } }),
   customDeciderKey: (value) => ({ decider: { customKey: value } }),
   openaiImageApiKey: (value) => ({ imageGen: { key: value } }),
+  xaiImageApiKey: (value) => ({ imageGen: { xaiKey: value } }),
+  openrouterImageApiKey: (value) => ({ imageGen: { openrouterKey: value } }),
   customImageApiKey: (value) => ({ imageGen: { customApiKey: value } }),
   geminiImageApiKey: (value) => ({ imageGen: { geminiKey: value } }),
   openaiLiveKey: (value) => ({ live: { key: value } }),
@@ -32,16 +23,8 @@ export const CREDENTIAL_PATCH = {
 
 /** The providers a paired phone may set a key for, by credential name. Never openaiCompat: its patch carries the URL the key goes to. */
 const PHONE_KEY_CREDENTIALS = Object.freeze({
-  openai: "openaiApiKey",
-  anthropic: "anthropicApiKey",
-  openrouter: "openrouterApiKey",
-  mistral: "mistralApiKey",
-  cerebras: "cerebrasApiKey",
-  groq: "groqApiKey",
-  greenference: "greenferenceApiKey",
-  modelgo: "modelgoApiKey",
-  meta: "metaApiKey",
-  xai: "xaiApiKey",
+  deepseek: "deepseekApiKey",
+  qwenApi: "qwenApiKey",
 });
 
 const isRecord = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
