@@ -2,6 +2,7 @@ export * from "./mascots";
 export * from "./TuanziMascot";
 export * from "./TuanziLoader";
 export * from "./RunStatusTuanzi";
+export * from "./InboxStatusEmblems";
 export * from "./TuanziCharms";
 export * from "./TuanziEmptyScenes";
 export * from "./TuanziShowcaseScene";

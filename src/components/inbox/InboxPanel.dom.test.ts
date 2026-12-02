@@ -301,4 +301,89 @@ describe("the inbox's bot and status filters", () => {
     expect(document.querySelector<HTMLSelectElement>("[data-inbox-filter-status]")!.value).toBe("");
     expect(titles("data-inbox-active")).toEqual(["Ada asking", "Ada running"]);
   });
+
+  it("renders prominent summary card titles with custom Tuanzi status emblems and toggles scope on click", async () => {
+    openInbox();
+    await mount(createElement(InboxPanel, { fullPage: true }), [ada, ben]);
+    const names = ["waiting", "working", "finished"] as const;
+    for (const name of names) {
+      const card = document.querySelector<HTMLButtonElement>(`[data-workbench-metric="${name}"]`);
+      expect(card).not.toBeNull();
+      expect(card!.querySelector(`[data-inbox-emblem="${name}"]`)).not.toBeNull();
+      expect(card!.innerHTML).toContain("text-[17px]");
+    }
+
+    await click('[data-workbench-metric="working"]');
+    expect(document.querySelector('[data-workbench-metric="working"]')?.getAttribute("aria-pressed")).toBe("true");
+    await click('[data-workbench-metric="working"]');
+    expect(document.querySelector('[data-workbench-metric="working"]')?.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("filters workbench messages by read and unread state and clears all filters together", async () => {
+    const botWithUnread = {
+      id: "ada",
+      name: "Ada",
+      threadId: "ada-main",
+      tasks: [
+        { threadId: "ada-run", title: "Ada running", createdAt: 0, updatedAt: minutes(1), busy: true },
+        { threadId: "ada-unread", title: "Ada unread report", createdAt: 0, updatedAt: minutes(2), unread: true },
+        { threadId: "ada-done", title: "Ada finished", createdAt: 0, updatedAt: minutes(500) },
+      ],
+    } as unknown as Bot;
+    shown(inboxView([approvalRow, questionRow, settledRow]));
+    openInbox();
+    await mount(createElement(InboxPanel, { fullPage: true }), [botWithUnread]);
+
+    expect(document.querySelector("[data-inbox-filter-popover]")).toBeNull();
+    const filterTrigger = document.querySelector("[data-inbox-filter-trigger]")!;
+    const searchInput = document.querySelector("[data-workbench-search]")!;
+    expect(Boolean(filterTrigger.compareDocumentPosition(searchInput) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(document.querySelector(`[data-inbox-row="${approvalRow.id}"]`)).not.toBeNull();
+    expect(document.querySelector(`[data-inbox-row="${questionRow.id}"]`)).not.toBeNull();
+
+    await click("[data-inbox-filter-trigger]");
+    expect(document.querySelector("[data-inbox-filter-trigger]")?.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector("[data-inbox-filter-popover]")).not.toBeNull();
+    expect(document.querySelector("[data-workbench-unread-count]")?.textContent).toBe("2");
+
+    await click('[data-workbench-read="unread"]');
+    expect(document.querySelector("[data-inbox-filter-active-count]")?.textContent).toBe("1");
+    expect(document.querySelector('[data-workbench-read="unread"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector(`[data-inbox-row="${approvalRow.id}"]`)).not.toBeNull();
+    expect(document.querySelector(`[data-inbox-row="${questionRow.id}"]`)).toBeNull();
+    expect(document.querySelector("[data-inbox-active]")).toBeNull();
+    expect(document.querySelector('[data-inbox-finished] [data-workbench-thread="ada-unread"]')).not.toBeNull();
+    expect(document.querySelector('[data-inbox-finished] [data-workbench-thread="ada-done"]')).toBeNull();
+    expect(document.querySelector("[data-inbox-done]")).toBeNull();
+
+    await click('[data-workbench-read="read"]');
+    expect(document.querySelector('[data-workbench-read="read"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(document.querySelector(`[data-inbox-row="${approvalRow.id}"]`)).toBeNull();
+    expect(document.querySelector(`[data-inbox-row="${questionRow.id}"]`)).not.toBeNull();
+    expect(document.querySelector('[data-inbox-active] [data-workbench-thread="ada-run"]')).not.toBeNull();
+    expect(document.querySelector('[data-inbox-finished] [data-workbench-thread="ada-done"]')).not.toBeNull();
+    expect(document.querySelector('[data-inbox-finished] [data-workbench-thread="ada-unread"]')).toBeNull();
+    expect(document.querySelector("[data-inbox-done]")).not.toBeNull();
+
+    await click("[data-inbox-filter-reset]");
+    expect(document.querySelector("[data-inbox-filter-active-count]")).toBeNull();
+    expect(document.querySelector('[data-workbench-read="all"]')?.getAttribute("aria-checked")).toBe("true");
+
+    await click('[data-workbench-read="unread"]');
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(document.querySelector("[data-inbox-filter-popover]")).toBeNull();
+    expect(document.querySelector("[data-inbox-filter-active-count]")?.textContent).toBe("1");
+
+    await click('[data-workbench-scope="working"]');
+    expect(document.querySelector("[data-inbox-filter-empty]")).not.toBeNull();
+
+    await click("[data-inbox-filter-empty] button");
+    expect(document.querySelector("[data-inbox-filter-empty]")).toBeNull();
+    expect(document.querySelector("[data-inbox-filter-active-count]")).toBeNull();
+    expect(document.querySelector('[data-workbench-scope="all"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector(`[data-inbox-row="${approvalRow.id}"]`)).not.toBeNull();
+    expect(document.querySelector(`[data-inbox-row="${questionRow.id}"]`)).not.toBeNull();
+  });
 });

@@ -8,6 +8,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { cardSaveTarget, saveLoginFromCard } from "@/lib/logins";
 import { answerSignIn, signInHostIsHere } from "@/lib/sign-in";
+import { UiCopyText } from "@/lib/ui-copy-zh";
+import { closeInbox, currentInboxPanel } from "@/state/inbox";
 import { useStore, type Bot, type Message } from "@/state/store";
 import { ASK_CHIP, ASK_CHIP_IDLE, askPrimary, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
 import { HandoffCard } from "./HandoffCard";
@@ -124,7 +126,10 @@ export function SiteSignInCard({ botId, botName, color, threadId, message, stays
   const where = WHERE[card.place === "local" && !here ? "host" : card.place];
   const open = () => {
     if (card.place === "local") setExplained(true);
-    else dispatch({ type: "openSignIn", botId, messageId: message.id, url: card.url, site: card.site, place: card.place });
+    else {
+      if (currentInboxPanel().open) closeInbox();
+      dispatch({ type: "openSignIn", botId, messageId: message.id, url: card.url, site: card.site, place: card.place });
+    }
   };
   // fill_login reaches only the built-in browser (and My Chrome); a desktop paired to another host relays no passwords.
   const canSave = card.place === "browser" && window.ogb?.remoteClient?.active !== true;
@@ -160,7 +165,7 @@ export function SiteSignInCard({ botId, botName, color, threadId, message, stays
       <div dir="ltr" className="break-all text-[20px] font-semibold leading-7 text-ink" data-testid="sign-in-site">{card.site}</div>
       {card.reason && (
         <blockquote className="mt-1.5 border-s-2 border-hairline ps-2.5 text-[13px] leading-snug text-ink-secondary">
-          <bdi dir="auto">“{card.reason}”</bdi> <span className="text-ink-tertiary">— {botName}</span>
+          <bdi dir="auto">“<UiCopyText text={card.reason} doneLabel={t("signIn.done")} />”</bdi> <span className="text-ink-tertiary">— {botName}</span>
         </blockquote>
       )}
       {canSave && !saving && <div className="mt-2.5"><VaultChoices kind="login" botId={botId} botName={botName} threadId={threadId} messageId={message.id} /></div>}
@@ -220,7 +225,7 @@ export function SignInBanner({
   return (
     <div className="mt-3 rounded-xl border border-warning/25 bg-warning/10 p-4 text-start" data-testid="sign-in-banner">
       <div className="text-[13px] leading-relaxed text-warning">
-        <b>{askerName}</b> {help.instruction ? <bdi dir="auto">{help.instruction}</bdi> : t("signIn.banner", { site: help.site })}
+        <b>{askerName}</b> {help.instruction ? <bdi dir="auto"><UiCopyText text={help.instruction} doneLabel={t("signIn.done")} /></bdi> : t("signIn.banner", { site: help.site })}
       </div>
       {help.place === "local" && (
         <div className="mt-1 text-[12px] leading-relaxed text-ink-secondary">

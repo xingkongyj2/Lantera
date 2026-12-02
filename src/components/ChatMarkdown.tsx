@@ -9,6 +9,8 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { localizeZhUiMentions } from "@/lib/ui-copy-zh";
+import { useActiveLocale } from "@/lib/use-active-locale";
 import { remarkMentions, sameMentionPerson, type MentionPeer, type MentionPerson } from "@/lib/mentions";
 import { createMarkdownRenderCache } from "@/lib/markdown-render-cache";
 import { closedFence, mayHoldMath, openFence, splitMarkdownBlocks, splitStreamPieces, type StreamPieces } from "@/lib/markdown-stream-blocks";
@@ -900,10 +902,12 @@ function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS,
   /** Delivered copies by file name, and the originals those copies came from (copy path -> original). */
   delivered?: DeliveredFiles; originals?: DeliveredFiles;
 }) {
+  const locale = useActiveLocale();
+  const displayText = useMemo(() => localizeZhUiMentions(text), [text, locale]);
   // use() may be called conditionally: only a message that can hold a thread link subscribes to the thread list.
-  const { threads, currentBotId } = MAY_LINK_THREAD.test(text) ? use(ThreadRefsContext) : NO_THREAD_REFS;
+  const { threads, currentBotId } = MAY_LINK_THREAD.test(displayText) ? use(ThreadRefsContext) : NO_THREAD_REFS;
   const streaming = use(StreamingReplyContext);
-  const parts = useMemo(() => markdownParts(text, streaming), [text, streaming]);
+  const parts = useMemo(() => markdownParts(displayText, streaming), [displayText, streaming]);
   // One answer for the whole text, as a finished message gets: a block alone may hold half of a pair.
   const needsMath = useMemo(() => normalizedSourceHasMath(parts.length === 1 ? parts[0]!.source : parts.map((part) => part.source).join("")), [parts]);
   const [katexReady, setKatexReady] = useState(() => katexPlugin !== null);

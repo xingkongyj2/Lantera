@@ -173,7 +173,7 @@ export function AppTopBar({
         data-top-bar-right=""
         className={cn(
           "grid h-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-center gap-2",
-          railOnly ? "pl-1" : "pl-2",
+          macRailOnly ? "pl-6" : railOnly ? "pl-1" : "pl-2",
           win ? "pr-[140px]" : "pr-3",
         )}
       >

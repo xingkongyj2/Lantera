@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SignInRequestCardData } from "../../shared/wire";
+import { setLocale } from "@/lib/i18n";
 import { initialState, StoreContext, type AppState, type Bot, type Message } from "@/state/store";
 import { SignInRequestCard } from "./SignInRequestCard";
 import { ViewerPill } from "./ViewerPill";
@@ -22,7 +23,7 @@ beforeEach(() => {
   }));
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
-afterEach(async () => { await act(async () => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); setLocale("en"); container.remove(); vi.unstubAllGlobals(); });
 
 const handoff = (fields: Partial<SignInRequestCardData> = {}): SignInRequestCardData => ({
   url: "", site: "", place: "browser", instruction: "Solve the check on the page.", need: "captcha", expiresAt: Date.now() + 20 * 60_000, ...fields,
@@ -130,6 +131,15 @@ describe("a step the bot handed to the person", () => {
     await show([row("m1", { url: "https://notion.so", site: "notion.so", place: "browser" })]);
     expect(container.querySelector('[data-shell="kicker"]')).toBeNull();
     expect(container.textContent).toContain("notion.so");
+  });
+
+  it("localizes mixed Screen/Browser copy and brackets button references in zh locale", async () => {
+    setLocale("zh");
+    await show([row("m1", handoff({ need: "sign_in", instruction: "请打开 Screen 面板的 Browser 标签页，使用手机 QQ 扫描页面上的二维码完成登录（登录成功后点击完成）。" }))]);
+    const card = container.querySelector('[data-shell="kicker"]')!;
+    expect(card.textContent).toContain("请打开「屏幕」面板的「浏览器」标签页，使用手机 QQ 扫描页面上的二维码完成登录（登录成功后点击「我已完成」）。");
+    expect(card.textContent).not.toContain("Screen");
+    expect(card.textContent).not.toContain("Browser");
   });
 });
 

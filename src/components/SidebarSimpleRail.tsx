@@ -1,4 +1,4 @@
-import { Crown, Search, SquarePlus, Users } from "lucide-react";
+import { Crown, Search, SquarePlus } from "lucide-react";
 import { memo, type CSSProperties, type ReactNode } from "react";
 
 import { brandStatus, productName } from "@/lib/brand";
@@ -15,6 +15,7 @@ import { sidebarBotStatus } from "./SidebarBotActivity";
 import { SidebarPlaceStatus, SidebarSettingsButton, useSimplePlace } from "./SidebarFooter";
 import { SidebarInboxRow } from "./SidebarInboxRow";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
+import { WorkspaceAvatar } from "./SidebarSimpleGroupCard";
 import { LanteraMark, SIMPLE_ROW_FOCUS, SidebarModeToggle, shortcutPrefix } from "./SidebarSimpleTop";
 import { openBotChatCount, selectBotDefaultChat } from "./sidebar-bot-chats";
 import { useBotUnread } from "./unread-notice";
@@ -92,11 +93,13 @@ export const SidebarRailBotItem = memo(function SidebarRailBotItem(props: BotRow
 
 export const SidebarRailGroupItem = memo(function SidebarRailGroupItem({
   group,
+  members = [],
   selected,
   onSelect,
   onMenu,
 }: {
   group: Group;
+  members?: readonly Bot[];
   selected: boolean;
   onSelect: () => void;
   onMenu: (menu: { groupId: string; x: number; y: number }) => void;
@@ -124,11 +127,13 @@ export const SidebarRailGroupItem = memo(function SidebarRailGroupItem({
         className={cn(
           "relative flex size-11 shrink-0 items-center justify-center rounded-[14px] text-ink-secondary transition-colors duration-150",
           SIMPLE_ROW_FOCUS,
-          selected ? "bg-composer text-ink shadow-(--shadow-float)" : "bg-inset/70 hover:bg-ink/[0.08] hover:text-ink",
+          selected ? "bg-composer text-ink shadow-(--shadow-float)" : "hover:bg-ink/[0.05] hover:text-ink",
         )}
       >
-        <Users size={17} aria-hidden="true" />
-        {group.unread && <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-2 rounded-full bg-accent ring-[1.5px] ring-panel" />}
+        <span className="relative flex">
+          <WorkspaceAvatar members={members} size="rail" />
+          {group.unread && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-accent ring-[1.5px] ring-panel" />}
+        </span>
       </button>
     </div>
   );
@@ -162,6 +167,7 @@ export function SidebarStudioRail({
   inboxRunning,
   bots,
   groups,
+  memberLookupBots,
   selectedId,
   activeView,
   botRow,
@@ -185,6 +191,7 @@ export function SidebarStudioRail({
   inboxRunning: boolean;
   bots: Bot[];
   groups: Group[];
+  memberLookupBots?: readonly Bot[];
   selectedId: string | null;
   activeView: string;
   botRow: (bot: Bot) => BotRowProps;
@@ -201,6 +208,7 @@ export function SidebarStudioRail({
   const mod = shortcutPrefix();
   useActiveLocale();
   const appTitle = productName();
+  const lookup = memberLookupBots ?? bots;
   return (
     <div data-sidebar-rail="" className="flex h-full w-[68px] shrink-0 flex-col items-center">
       <div
@@ -279,6 +287,7 @@ export function SidebarStudioRail({
                 <SidebarRailGroupItem
                   key={group.id}
                   group={group}
+                  members={group.memberIds.map((id) => lookup.find((bot) => bot.id === id)).filter((bot): bot is Bot => Boolean(bot))}
                   selected={activeView === "chat" && selectedId === group.id}
                   onSelect={() => onSelectGroup(group.id)}
                   onMenu={onRoomMenu}

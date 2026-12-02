@@ -14,9 +14,12 @@ vi.mock("@/lib/browser-stream-client", async (original) => ({
 }));
 vi.mock("@/lib/browser-stream-v1", async (original) => ({
   ...await original<typeof import("@/lib/browser-stream-v1")>(),
-  createLiveStreamClient: (_botId: string, events: { onFrame: (jpeg: ArrayBuffer) => void }) => {
+  createLiveStreamClient: (_botId: string, events: { onFrame: (jpeg: ArrayBuffer) => void; onViewport?: (size: { width: number; height: number }) => void }) => {
     streams.v1Started += 1;
-    streams.paint = () => events.onFrame(new ArrayBuffer(8));
+    streams.paint = () => {
+      events.onViewport?.({ width: 1440, height: 900 });
+      events.onFrame(new ArrayBuffer(8));
+    };
     return {
       send: () => true,
       stop: () => { streams.v1Stopped += 1; },
@@ -70,8 +73,12 @@ it("streams live frames on agent-browser and keeps previewing when Inbox hides t
   await show({ computerOpen: true, selectedId: "scout", config: { browserEngine: { kind: "engine", engine: "agent-browser" } } as AppState["config"] });
   expect(streams.v1Started).toBe(1);
   expect(streams.started).toBe(0);
+  const button = container.querySelector("button") as HTMLButtonElement;
+  expect(button.className).not.toContain("bg-black");
+  expect(button.style.aspectRatio).toBe("16 / 9");
   await act(async () => streams.paint?.());
   expect(container.querySelector('[data-preview-phase="live"]')).not.toBeNull();
+  expect(button.style.aspectRatio).toBe("1440 / 900");
 });
 
 it("renders Chinese handoff preview and action copy under zh locale", async () => {

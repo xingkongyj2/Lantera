@@ -15,28 +15,33 @@ import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
 import { isArchived, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 import { groupChatGroups, selectGroupDefaultChat, shortChatTime } from "./sidebar-bot-chats";
 
-function WorkspaceAvatar({ members }: { members: readonly Bot[] }) {
+export function WorkspaceAvatar({ members, size = "sm" }: { members: readonly Bot[]; size?: "sm" | "rail" }) {
+  const box = size === "rail" ? "size-8" : "size-7";
+  const emptyRadius = size === "rail" ? "rounded-[10px]" : "rounded-[9px]";
+  const single = size === "rail" ? 30 : 26;
+  const paired = size === "rail" ? 21 : 19;
+  const usersIcon = size === "rail" ? 16 : 15;
   if (members.length === 0) {
     return (
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-[9px] bg-ink/[0.06] text-ink-secondary">
-        <Users size={15} aria-hidden="true" />
+      <span className={cn("flex shrink-0 items-center justify-center bg-ink/[0.06] text-ink-secondary", box, emptyRadius)}>
+        <Users size={usersIcon} aria-hidden="true" />
       </span>
     );
   }
   if (members.length === 1) {
     return (
-      <span className="relative flex size-7 shrink-0 items-center justify-center">
-        <BotAvatar bot={members[0]!} state="idle" size={26} motion="none" motionKey={0} animated={false} />
+      <span className={cn("relative flex shrink-0 items-center justify-center", box)}>
+        <BotAvatar bot={members[0]!} state="idle" size={single} motion="none" motionKey={0} animated={false} />
       </span>
     );
   }
   return (
-    <span className="relative flex size-7 shrink-0 items-center justify-center">
+    <span className={cn("relative flex shrink-0 items-center justify-center", box)}>
       <span className="absolute start-0 top-0">
-        <BotAvatar bot={members[0]!} state="idle" size={19} motion="none" motionKey={0} animated={false} />
+        <BotAvatar bot={members[0]!} state="idle" size={paired} motion="none" motionKey={0} animated={false} />
       </span>
       <span className="absolute bottom-0 end-0 drop-shadow-[0_1px_1.5px_rgb(0_0_0_/_0.14)]">
-        <BotAvatar bot={members[1]!} state="idle" size={19} motion="none" motionKey={0} animated={false} />
+        <BotAvatar bot={members[1]!} state="idle" size={paired} motion="none" motionKey={0} animated={false} />
       </span>
     </span>
   );

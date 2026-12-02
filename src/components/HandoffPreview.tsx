@@ -15,6 +15,13 @@ import { useStoreSelector } from "@/state/store-select";
 /** What the card shows of the place while it waits: the live page, the newest frame, or that it is connecting. */
 export type PreviewPhase = "connecting" | "live" | "frame" | "none";
 
+function aspectFromSize(width: number, height: number): string | null {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
+  const ratio = width / height;
+  if (ratio < 0.5 || ratio > 2.5) return `${Math.min(2.5, Math.max(0.5, ratio))} / 1`;
+  return `${width} / ${height}`;
+}
+
 /**
  * The place a handoff names, live at the card's width: the bot's browser as a watch-only stream (it neither sizes the
  * page nor takes control), else the newest screen frame the bot's work sent. The whole picture is the Take over button.
@@ -39,6 +46,11 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
   const canvas = useRef<HTMLCanvasElement>(null);
   const [phase, setPhase] = useState<PreviewPhase>(still ? "frame" : "connecting");
   const [frame, setFrame] = useState<string | null>(still ?? null);
+  const [aspect, setAspect] = useState<string | null>(null);
+  const updateAspect = (width: number, height: number) => {
+    const next = aspectFromSize(width, height);
+    if (next) setAspect(next);
+  };
   const live = still === undefined && place === "browser" && (streams || liveV1);
   // The Browser panel open on this bot has its own stream: the card keeps its last picture rather than open a second.
   const panelOpen = useStoreSelector((state) => !inboxOpen && state.computerOpen && state.selectedId === botId);
@@ -46,10 +58,20 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
 
   useEffect(() => {
     if (!streaming || !canvas.current) return;
-    const painter = createPreviewFramePainter(canvas.current, () => setPhase("live"));
+    const target = canvas.current;
+    let hasViewport = false;
+    const painter = createPreviewFramePainter(target, () => {
+      setPhase("live");
+      if (!hasViewport || target.width !== 300 || target.height !== 150) {
+        updateAspect(target.width, target.height);
+      }
+    });
     const events = {
       onFrame: (jpeg: ArrayBuffer) => painter.paint(jpeg),
-      onViewport: () => undefined,
+      onViewport: (size: { width: number; height: number }) => {
+        if (size.width > 0 && size.height > 0) hasViewport = true;
+        updateAspect(size.width, size.height);
+      },
       onConnectedChange: () => undefined,
       onUnauthorized: () => setPhase((now) => (now === "live" ? now : "none")),
       onGone: () => setPhase((now) => (now === "live" ? now : "none")),
@@ -119,23 +141,31 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
       disabled={disabled}
       aria-label={label}
       data-preview-phase={phase}
-      className="group relative block aspect-[16/10] w-full overflow-hidden bg-black text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:cursor-wait"
+      style={{ aspectRatio: aspect ?? "16 / 9" }}
+      className="group relative block w-full overflow-hidden border-y border-ink/[0.06] bg-ink/[0.035] text-ink-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus disabled:cursor-wait"
     >
-      {frame && phase !== "live" && <img src={frame} alt="" className="absolute inset-0 h-full w-full object-contain" />}
+      {frame && phase !== "live" && (
+        <img
+          src={frame}
+          alt=""
+          onLoad={(event) => updateAspect(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)}
+          className="absolute inset-0 h-full w-full object-contain"
+        />
+      )}
       {live && <canvas ref={canvas} aria-hidden="true" className={cn("absolute inset-0 h-full w-full object-contain", phase !== "live" && "opacity-0")} />}
       {live && !streaming && phase !== "live" ? (
-        <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[13px] text-white/70">
+        <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[13px] text-ink-secondary">
           <Monitor size={20} aria-hidden="true" />{t(panelOpen ? "handoff.inPanel" : "handoff.noPicture")}
         </span>
       ) : (phase === "connecting" || phase === "none") && !frame && (
-        <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[13px] text-white/70">
+        <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[13px] text-ink-secondary">
           {phase === "connecting"
             ? <><Loader2 size={18} aria-hidden="true" className="motion-safe:animate-spin" />{t("handoff.connecting")}</>
             : <><Monitor size={20} aria-hidden="true" />{t("handoff.noPicture")}</>}
         </span>
       )}
-      <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-[opacity,background-color] duration-[120ms] ease-out group-hover:bg-black/40 group-hover:opacity-100 group-focus-within:bg-black/40 group-focus-within:opacity-100 touch:opacity-100 motion-reduce:transition-none">
-        <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-black/70 px-3 text-[13px] font-medium text-white">
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-0 transition-[opacity,background-color] duration-[120ms] ease-out group-hover:bg-ink/10 group-hover:opacity-100 group-focus-within:bg-ink/10 group-focus-within:opacity-100 touch:opacity-100 motion-reduce:transition-none">
+        <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-black/75 px-3 text-[13px] font-medium text-white shadow-sm">
           <Hand size={14} />{t("handoff.takeOver")}
         </span>
       </span>

@@ -274,6 +274,43 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
       expect(rail).toContain('data-sidebar-brand-icon=""');
       expect(rail).toContain("size-[22px]");
       expect(rail).not.toContain("app-icon.svg");
+
+      const tianshu = sampleBot({ id: "maus", name: "天枢", mascotBody: "tuanzi-indigo-chill" });
+      const yunqi = sampleBot({ id: "yunqi", name: "云旗", mascotBody: "tuanzi-peach-spook" });
+      const withGroups = renderToStaticMarkup(
+        createElement(
+          StoreProvider,
+          null,
+          createElement(SidebarStudioRail, {
+            lights: false,
+            phone: false,
+            framed: false,
+            topBar: true,
+            collapseToIcons: false,
+            inboxRunning: false,
+            bots: [],
+            memberLookupBots: [tianshu, yunqi],
+            groups: [
+              { ...sampleGroup(), id: "ws-members", name: "协作群", memberIds: ["maus", "yunqi"] },
+              { ...sampleGroup(), id: "ws-empty", name: "空群", memberIds: [] },
+            ],
+            selectedId: null,
+            activeView: "chat",
+            botRow: () => {
+              throw new Error("unused");
+            },
+            onToggleMode: () => {},
+            onSearch: () => {},
+            onSelectGroup: () => {},
+            onRoomMenu: () => {},
+            plusControl: null,
+          }),
+        ),
+      );
+      expect(withGroups).toContain('data-sidebar-group-row="ws-members"');
+      expect(withGroups).toContain('data-sidebar-group-row="ws-empty"');
+      expect(withGroups).not.toContain("bg-inset/70");
+      expect((withGroups.match(/lucide-users/g) ?? []).length).toBe(1);
     } finally {
       vi.unstubAllGlobals();
       setLocale("en");

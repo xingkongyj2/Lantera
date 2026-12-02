@@ -58,7 +58,7 @@ function ConnectAnswer(_props: AnswerProps) {
 }
 
 function SignInAnswer({ row, threadId, asker }: AnswerProps) {
-  const botId = row.from.botId;
+  const botId = row.from.botId ?? row.origin?.botId;
   return botId && threadId ? <SignInRequestCard botId={botId} botName={asker?.name ?? row.from.name} color={asker?.color} threadId={threadId} message={asMessage(row)} /> : null;
 }
 

@@ -1243,7 +1243,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         <>
           <SidebarStudioRail
             lights={lights} phone={phone} framed={framed} topBar={topBar} searchOpen={searchOpen} createOpen={createHubOpen} collapseToIcons={collapseToIcons} inboxRunning={inboxRunning}
-            bots={railBots} groups={railGroups} selectedId={state.selectedId} activeView={inboxPage ? "inbox" : state.activeView} botRow={botRow}
+            bots={railBots} groups={railGroups} memberLookupBots={state.bots} selectedId={state.selectedId} activeView={inboxPage ? "inbox" : state.activeView} botRow={botRow}
             onToggleMode={toggleCollapsed} onSearch={topBar ? openCommandPalette : railSearch} onCreate={openCreateModal} onSelectGroup={(groupId) => { const target = state.groups.find((candidate) => candidate.id === groupId); if (target) selectGroupDefaultChat(dispatch, target, state.bots); else dispatch({ type: "select", id: groupId }); }}
             onRoomMenu={setRoomMenu} plusControl={plusControl} archived={archivedEntry} windowDragStyle={windowDragStyle} windowNoDragStyle={windowNoDragStyle}
           />

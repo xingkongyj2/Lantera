@@ -10,10 +10,17 @@ import { InboxReading } from "./InboxReading";
 import { InboxRowItem } from "./InboxRow";
 import { setAttentionPinned, useAttentionPinned } from "./attention-pinned";
 import { threadOwnerKey, threadStatus, type ThreadFilter } from "./thread-filter";
-import { matchesInboxRowFilter, matchesThreadQuery, splitWorkbenchThreads, type WorkbenchScope } from "./inbox-workbench";
+import { InboxFilterMenu } from "./InboxFilterMenu";
+import {
+  matchesInboxRowFilter,
+  matchesThreadQuery,
+  splitWorkbenchThreads,
+  type WorkbenchReadFilter,
+  type WorkbenchScope,
+} from "./inbox-workbench";
 import { Select } from "../Select";
 import { BotAvatar } from "../Avatar";
-import { TuanziEmptyScene } from "../tuanzi";
+import { InboxStatusEmblem, TuanziEmptyScene, type InboxEmblemKind } from "../tuanzi";
 import { formatUpdatedAt, threadRecency, threadUpdatedLabel } from "../SidebarThreadRow";
 import {
   attentionOwnerName,
@@ -164,19 +171,22 @@ type SummaryTone = "warning" | "success" | "accent";
 
 const SUMMARY_TONE_STYLES: Record<
   SummaryTone,
-  { glowVar: string; activeRing: string }
+  { glowVar: string; activeRing: string; emblem: InboxEmblemKind }
 > = {
   warning: {
     glowVar: "var(--identity-orange)",
     activeRing: "ring-warning/45",
+    emblem: "waiting",
   },
   success: {
     glowVar: "var(--identity-green)",
     activeRing: "ring-success/45",
+    emblem: "working",
   },
   accent: {
     glowVar: "var(--identity-blue)",
     activeRing: "ring-accent/45",
+    emblem: "finished",
   },
 };
 
@@ -198,8 +208,8 @@ function SummaryCard({
   testAttr: string;
 }) {
   const toneStyle = SUMMARY_TONE_STYLES[tone];
-  const peak = active ? "16%" : "11%";
-  const mid = active ? "5.5%" : "3.5%";
+  const peak = active ? "18%" : "12%";
+  const mid = active ? "6.5%" : "4%";
 
   return (
     <button
@@ -208,25 +218,28 @@ function SummaryCard({
       aria-pressed={active}
       onClick={onClick}
       style={{
-        backgroundImage: `radial-gradient(78% 130% at 0% 0%, color-mix(in srgb, ${toneStyle.glowVar} ${peak}, transparent) 0%, color-mix(in srgb, ${toneStyle.glowVar} ${mid}, transparent) 40%, transparent 74%)`,
+        backgroundImage: `radial-gradient(85% 135% at 0% 0%, color-mix(in srgb, ${toneStyle.glowVar} ${peak}, transparent) 0%, color-mix(in srgb, ${toneStyle.glowVar} ${mid}, transparent) 42%, transparent 78%)`,
       }}
       className={cn(
-        "flex cursor-pointer flex-col items-start rounded-2xl bg-menu px-4 py-3.5 text-left shadow-(--shadow-float) ring-1 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-focus",
+        "group relative flex cursor-pointer items-center gap-3 rounded-2xl bg-menu px-4 py-3.5 text-left shadow-(--shadow-float) ring-1 transition-all duration-150 hover:-translate-y-px hover:shadow-(--shadow-composer) motion-reduce:hover:translate-y-0 focus-visible:outline-2 focus-visible:outline-focus sm:px-4.5",
         active ? toneStyle.activeRing : "ring-ink/[0.04] hover:ring-ink/[0.09]",
       )}
     >
-      <div className="flex w-full items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2 text-[12px] font-medium text-ink-secondary">
-          <span
-            aria-hidden="true"
-            style={{ backgroundColor: toneStyle.glowVar }}
-            className={cn("size-2 rounded-full", count === 0 && "opacity-45")}
-          />
+      <InboxStatusEmblem kind={toneStyle.emblem} count={count} active={active} size={46} />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[17px] font-semibold leading-6 tracking-[-0.01em] text-ink">
           {label}
-        </span>
-        <span className="text-[20px] font-semibold leading-6 tracking-tight tabular-nums text-ink">{count}</span>
+        </div>
+        <span className="mt-0.5 block truncate text-[12px] leading-4 text-ink-tertiary">{hint}</span>
       </div>
-      <span className="mt-1.5 truncate text-[12px] leading-4 text-ink-tertiary">{hint}</span>
+      <span
+        className={cn(
+          "shrink-0 text-[26px] font-semibold leading-none tracking-[-0.02em] tabular-nums",
+          count > 0 || active ? "text-ink" : "text-ink-secondary",
+        )}
+      >
+        {count}
+      </span>
     </button>
   );
 }
@@ -293,6 +306,7 @@ export function InboxWorkbench({
 }: InboxWorkbenchProps) {
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<WorkbenchScope>("all");
+  const [readFilter, setReadFilter] = useState<WorkbenchReadFilter>("all");
   const [filter, setFilter] = useState<ThreadFilter>({});
   const [showAllFinished, setShowAllFinished] = useState(false);
   const [showDoneRows, setShowDoneRows] = useState(false);
@@ -305,6 +319,10 @@ export function InboxWorkbench({
   const totalWaiting = inboxRows.length + activeWaitingCount;
   const totalWorking = activeWorkingCount;
   const totalFinished = activeFinishedCount + finishedEntries.length + doneRows.length;
+  const totalUnread =
+    inboxRows.filter((row) => row.unread).length
+    + doneRows.filter((row) => row.unread).length
+    + activeEntries.filter((entry) => Boolean(entry.task.unread)).length;
   const hasAnyContent = inboxRows.length > 0 || activeEntries.length > 0 || finishedEntries.length > 0 || pinnedRows.length > 0 || doneRows.length > 0;
 
   const ownerBuckets = useMemo(
@@ -318,17 +336,17 @@ export function InboxWorkbench({
 
   const visibleInboxRows = useMemo(() => {
     if (scope !== "all" && scope !== "waiting") return [];
-    return inboxRows.filter((row) => matchesInboxRowFilter(row, filter, query));
-  }, [inboxRows, scope, filter, query]);
+    return inboxRows.filter((row) => matchesInboxRowFilter(row, filter, query, readFilter));
+  }, [inboxRows, scope, filter, query, readFilter]);
 
   const visibleDoneRows = useMemo(() => {
     if (scope !== "all" && scope !== "finished") return [];
-    return doneRows.filter((row) => matchesInboxRowFilter(row, filter, query));
-  }, [doneRows, scope, filter, query]);
+    return doneRows.filter((row) => matchesInboxRowFilter(row, filter, query, readFilter));
+  }, [doneRows, scope, filter, query, readFilter]);
 
   const { waitingThreads, workingThreads, finishedThreads: visibleFinishedThreads } = useMemo(
-    () => splitWorkbenchThreads(activeEntries, finishedEntries, filter, scope, query),
-    [activeEntries, finishedEntries, filter, scope, query],
+    () => splitWorkbenchThreads(activeEntries, finishedEntries, filter, scope, query, readFilter),
+    [activeEntries, finishedEntries, filter, scope, query, readFilter],
   );
 
   const visibleActiveThreads = useMemo(
@@ -351,6 +369,7 @@ export function InboxWorkbench({
   const clearFilters = () => {
     setFilter({});
     setScope("all");
+    setReadFilter("all");
     setQuery("");
   };
 
@@ -465,6 +484,23 @@ export function InboxWorkbench({
                           </Select>
                         </div>
                       )}
+                      {hasUnread && (
+                        <button
+                          type="button"
+                          data-inbox-mark-all
+                          onClick={onMarkAllRead}
+                          disabled={markingAll}
+                          className="shrink-0 cursor-pointer rounded-full bg-ink/[0.06] px-3.5 py-2 text-[12.5px] font-medium text-ink transition-colors hover:bg-ink/[0.1] disabled:opacity-50"
+                        >
+                          {t("inbox.markAllRead")}
+                        </button>
+                      )}
+                      <InboxFilterMenu
+                        readFilter={readFilter}
+                        unreadCount={totalUnread}
+                        onReadFilterChange={setReadFilter}
+                        onReset={() => setReadFilter("all")}
+                      />
                       <label className="flex h-9 w-full items-center gap-2 rounded-xl bg-ink/[0.045] px-3 text-ink-secondary transition-colors focus-within:bg-composer focus-within:shadow-(--shadow-float) sm:w-64">
                         <Search size={14} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
                         <input
@@ -477,17 +513,6 @@ export function InboxWorkbench({
                           className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-tertiary [&::-webkit-search-cancel-button]:hidden"
                         />
                       </label>
-                      {hasUnread && (
-                        <button
-                          type="button"
-                          data-inbox-mark-all
-                          onClick={onMarkAllRead}
-                          disabled={markingAll}
-                          className="shrink-0 cursor-pointer rounded-full bg-ink/[0.06] px-3.5 py-2 text-[12.5px] font-medium text-ink transition-colors hover:bg-ink/[0.1] disabled:opacity-50"
-                        >
-                          {t("inbox.markAllRead")}
-                        </button>
-                      )}
                     </div>
                   </div>
 
@@ -616,7 +641,7 @@ export function InboxWorkbench({
                           <p className="text-[13.5px] font-medium text-ink">
                             {query.trim() ? t("inbox.noMatch") : t("inbox.filter.noMatch")}
                           </p>
-                          {(query.trim() || filter.owner || scope !== "all") && (
+                          {(query.trim() || filter.owner || scope !== "all" || readFilter !== "all") && (
                             <button
                               type="button"
                               onClick={clearFilters}

@@ -7,6 +7,9 @@ import { cn } from "@/lib/cn";
 import { handoffEnd, handoffPlaceLabel, handoffSummary, handoffTitle, newestWaitingHandoff } from "@/lib/handoff";
 import { t } from "@/lib/i18n";
 import { answerSignIn, signInHostIsHere } from "@/lib/sign-in";
+import { localizeZhUiMentions, UiCopyText } from "@/lib/ui-copy-zh";
+import { useActiveLocale } from "@/lib/use-active-locale";
+import { closeInbox, currentInboxPanel } from "@/state/inbox";
 import type { Bot, Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { ASK_DARK_PRIMARY, ASK_QUIET_BUTTON, ASK_SECONDARY_BUTTON, AskCard, AskError, returnFocusToComposer } from "./AskCard";
@@ -49,6 +52,7 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
   /** Only the newest open request shows the live picture; by default it is worked out from the bot's messages. */
   showPreview?: boolean;
 }) {
+  useActiveLocale();
   const dispatch = useStoreDispatch();
   const card = message.signIn!;
   const newest = useStoreSelector((state) => newestWaitingHandoff(state.bots.find((bot) => bot.id === botId)?.messages ?? []));
@@ -62,6 +66,8 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
   const importFor = useSignInImport(botId, threadId, !end && card.place === "browser" && card.need === "sign_in" ? card.site : "");
   const ref = { botId, threadId, messageId: message.id, place: card.place };
   const instruction = card.instruction ?? "";
+  const doneLabel = t("handoff.done");
+  const displayInstruction = localizeZhUiMentions(instruction, { doneLabel });
   const placeLabel = handoffPlaceLabel(card.place);
 
   const answer = async (choice: "done" | "cancel") => {
@@ -86,11 +92,12 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
         {t("signIn.retry")}
       </button>
     ) : undefined;
-    return <HandoffSettledRow place={card.place} summary={handoffSummary(end, instruction)} action={retry} error={retry ? error : undefined} />;
+    return <HandoffSettledRow place={card.place} summary={handoffSummary(end, displayInstruction)} action={retry} error={retry ? error : undefined} />;
   }
 
   const takeOver = () => {
     if (card.place === "local") { setExplained(true); return; }
+    if (currentInboxPanel().open) closeInbox();
     dispatch({ type: "openSignIn", botId, messageId: message.id, url: card.url, site: card.site, place: card.place, expand: true, threadId });
   };
   const preview = showPreview ?? (newest === null || newest === message.id);
@@ -100,10 +107,10 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
   return (
     <>
       <AskCard
-        ariaLabel={t("handoff.cardLabel", { name: botName, instruction })}
+        ariaLabel={t("handoff.cardLabel", { name: botName, instruction: displayInstruction })}
         kicker={{ icon: placeIcon(card.place), label: placeLabel, meta: minutesLeft !== null && minutesLeft <= 30 ? t("handoff.minutesLeft", { minutes: minutesLeft }) : undefined }}
         title={handoffTitle(card.need)}
-        subtitle={<bdi dir="auto">{instruction}</bdi>}
+        subtitle={<bdi dir="auto"><UiCopyText text={instruction} doneLabel={doneLabel} /></bdi>}
         media={preview && card.place !== "local" ? (
           <HandoffPreview botId={botId} threadId={threadId} place={card.place} onOpen={takeOver} disabled={pending !== null}
             label={t("handoff.previewLabel", { name: botName, place: placeLabel })} />
