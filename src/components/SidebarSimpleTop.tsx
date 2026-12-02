@@ -1,7 +1,7 @@
-import { Search, SquarePen, X } from "lucide-react";
+import { Search, SquarePlus, X } from "lucide-react";
 import type { CSSProperties, ReactNode, Ref } from "react";
 
-import { productName } from "@/lib/brand";
+import { brandStatus, productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useActiveLocale } from "@/lib/use-active-locale";
@@ -10,32 +10,49 @@ import { ELEVATED_CONTROL, ELEVATED_HOVER, ELEVATED_TINT } from "./elevated";
 import { SidebarModeIcon } from "./SidePanelIcon";
 
 export function SidebarBrandHeader({ compact = false }: { compact?: boolean }) {
-  useActiveLocale();
-  const name = productName();
+  const customBrand = brandStatus().source === "file";
+  const name = productName("en");
+  const svgHeight = compact ? "h-[15px]" : "h-[18px]";
   return (
     <div
       data-sidebar-brand=""
       className={cn(
-        "flex min-w-0 items-center gap-2.5",
-        compact ? "px-1.5" : "px-3 pb-2.5 pt-1",
+        "flex w-full min-w-0 items-center justify-center",
+        compact ? "px-1.5" : "px-3 pb-1.5 pt-1",
       )}
     >
-      <img
-        src="/app-icon.svg"
-        alt=""
-        width={compact ? 20 : 24}
-        height={compact ? 20 : 24}
-        className={cn("shrink-0", compact ? "size-5 rounded-[6px]" : "size-6 rounded-[7px]")}
-      />
-      <span
-        data-sidebar-brand-title=""
-        className={cn(
-          "min-w-0 truncate font-semibold tracking-[-0.025em] text-ink",
-          compact ? "text-[17px] leading-6" : "text-[22px] leading-7",
-        )}
-      >
-        {name}
-      </span>
+      {customBrand ? (
+        <span
+          data-sidebar-brand-title=""
+          className={cn(
+            "min-w-0 truncate text-center font-semibold uppercase tracking-[0.08em] text-ink",
+            compact ? "text-[15px] leading-5" : "text-[16px] leading-6",
+          )}
+        >
+          {name}
+        </span>
+      ) : (
+        <svg
+          data-sidebar-brand-title=""
+          viewBox="10.4 8.4 123.2 17.2"
+          role="img"
+          aria-label={name}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2.05}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className={cn("w-auto shrink-0 text-ink", svgHeight)}
+        >
+          <path d="M 12 10 L 12 24 L 21 24" />
+          <path d="M 28 24 L 34 10 L 40 24 M 32 19.6 L 36 19.6" />
+          <path d="M 48 24 L 48 10 L 58 24 L 58 10" />
+          <path d="M 65 10 L 77 10 M 71 10 L 71 24" />
+          <path d="M 84 10 L 94 10 M 84 17 L 92.2 17 M 84 24 L 94 24" />
+          <path d="M 102 10 L 102 24 M 105.6 10 L 108.5 10 A 3.5 3.5 0 0 1 108.5 17 L 105.6 17 M 108 17 L 112.5 24" />
+          <path d="M 120 24 L 126 10 L 132 24 M 124 19.6 L 128 19.6" />
+        </svg>
+      )}
     </div>
   );
 }
@@ -74,7 +91,7 @@ export function SidebarSimpleNavTop({
   useActiveLocale();
   const mod = shortcutPrefix();
   return (
-    <div data-sidebar-nav-top="" className="flex flex-col gap-0.5 px-3 pb-0.5 pt-0.5">
+    <div data-sidebar-nav-top="" className="flex flex-col gap-0.5 px-3 pb-0.5 pt-0">
       <SidebarBrandHeader />
       <button
         type="button"
@@ -103,7 +120,7 @@ export function SidebarSimpleNavTop({
         className={cn(SIDEBAR_NAV_ROW, createOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "hover:bg-ink/[0.045]")}
       >
         <span className="flex size-5 shrink-0 items-center justify-center text-ink-secondary">
-          <SquarePen size={17} strokeWidth={2} aria-hidden="true" />
+          <SquarePlus size={17} strokeWidth={2} aria-hidden="true" />
         </span>
         <span className="min-w-0 flex-1 truncate">{t("sidebar.newAction")}</span>
         <kbd className={NAV_KBD}>{mod}N</kbd>

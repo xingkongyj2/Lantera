@@ -1,4 +1,4 @@
-import { Crown, Search, SquarePen, Users } from "lucide-react";
+import { Crown, Search, SquarePlus, Users } from "lucide-react";
 import { memo, type CSSProperties, type ReactNode } from "react";
 
 import { productName } from "@/lib/brand";
@@ -257,7 +257,7 @@ export function SidebarStudioRail({
                 createOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
               )}
             >
-              <SquarePen size={17} strokeWidth={2} aria-hidden="true" />
+              <SquarePlus size={17} strokeWidth={2} aria-hidden="true" />
             </button>
           )}
           <SidebarInboxRow icons={false} large={false} rail running={inboxRunning} />

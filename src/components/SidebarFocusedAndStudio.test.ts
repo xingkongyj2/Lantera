@@ -3,11 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Bot, Group } from "@/state/store";
 import zh from "@/locales/zh.json";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { DEFAULT_BOT_NAME } from "../../shared/default-bot";
 import { pickBotName } from "../../server/names";
 import { ChatHomeStage, mascotHomePalette } from "./ChatHomeStage";
 import { GroupEmptyStage } from "./GroupEmptyStage";
 import { SidebarModeIcon } from "./SidePanelIcon";
+import { SidebarBrandHeader, SidebarSimpleNavTop } from "./SidebarSimpleTop";
 import { botChatGroups, openBotChatCount } from "./sidebar-bot-chats";
 
 const sampleBot = (patch: Partial<Bot> = {}): Bot => ({
@@ -139,5 +141,40 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(html).toContain("负责增长方案与竞品分析");
     expect(html).toContain("资料检索与趋势研判");
     expect(html).toContain("data-test-group-composer");
+  });
+
+  it("renders centered Terrace Geometry Lantera wordmark in SidebarBrandHeader and SidebarSimpleNavTop regardless of language", async () => {
+    try {
+      for (const locale of ["zh", "en"] as const) {
+        await loadLocale(locale);
+        for (const compact of [false, true]) {
+          const html = renderToStaticMarkup(createElement(SidebarBrandHeader, { compact }));
+          expect(html).toContain('data-sidebar-brand=""');
+          expect(html).toContain("justify-center");
+          expect(html).toContain("w-full");
+          expect(html).toContain('data-sidebar-brand-title=""');
+          expect(html).toContain('aria-label="Lantera"');
+          expect(html).toContain("<svg");
+          expect(html).toContain('stroke="currentColor"');
+          expect(html).toContain(compact ? "h-[15px]" : "h-[18px]");
+          expect(html).not.toContain("兰台");
+          expect(html).not.toContain("<img");
+          expect(html).not.toContain("app-icon.svg");
+        }
+      }
+      await loadLocale("zh");
+      const navTop = renderToStaticMarkup(
+        createElement(SidebarSimpleNavTop, { onSearch: () => {}, onCreate: () => {} }),
+      );
+      expect(navTop).toContain('data-sidebar-brand=""');
+      expect(navTop).toContain('aria-label="Lantera"');
+      expect(navTop).toContain("pt-0");
+      expect(navTop).toContain("pb-1.5 pt-1");
+      expect(navTop).toContain("搜索");
+      expect(navTop).not.toContain("兰台");
+      expect(navTop).not.toContain("<img");
+    } finally {
+      setLocale("en");
+    }
   });
 });

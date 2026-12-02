@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
-import { Archive, Bot as BotIcon, Check, ChevronRight, ClipboardCopy, Crown, FolderInput, FolderPlus, Loader2, MessageSquarePlus, MoreHorizontal, Pencil, Pin, Plus, Search, SquarePen, TextQuote, Trash2, Users, X } from "lucide-react";
+import { Archive, Check, ChevronRight, ClipboardCopy, Crown, FolderPlus, Loader2, MoreHorizontal, Pencil, Pin, Plus, Search, SquarePlus, TextQuote, Trash2, X } from "lucide-react";
 import { botPendingQueued, botRoutineRuns, sameBotRowProps, sidebarState } from "./sidebar-state"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
 import { api, formatTime, visibleMessages, currentTaskBot, botOpensTo, openBot, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { approvalModeFor } from "../../shared/approval-mode";
@@ -30,6 +30,7 @@ import { MIN_QUERY, SearchResults } from "./SearchResults";
 import { ImportDialog, ShareTemplateDialog, TeamDialog } from "./lazy-screens";
 import { SidebarNewChatPanel } from "./SidebarNewChatPanel";
 import { openCommandPalette } from "./CommandPalette";
+import { CreateBotIcon, CreateConversationIcon, CreateDepartmentIcon, CreateWorkspaceIcon, ImportBotIcon } from "./CreateActionIcons";
 import { SidebarCreateHub, useCreateHubEvent } from "./CreateHubModal";
 import { RenameTitle } from "./RenameTitle";
 import { BotProjectDialog, FolderActions, FolderIcon, navigateThreadMenu } from "./BotProjects";
@@ -1143,7 +1144,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       )}
       title={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")}
     >
-      {topBar && rail ? <SquarePen size={17} strokeWidth={2} aria-hidden="true" /> : <Plus size={phone || (density === "icons" && !rail) ? 20 : 16} />}
+      {topBar && rail ? <SquarePlus size={17} strokeWidth={2} aria-hidden="true" /> : <Plus size={phone || (density === "icons" && !rail) ? 20 : 16} />}
     </button>
     {plusMotion.shown && (
       <>
@@ -1160,16 +1161,16 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             role="menuitem"
             className={plusItem}
           >
-            <MessageSquarePlus size={16} className="text-ink-secondary" />
+            <CreateConversationIcon size={16} className="shrink-0 text-ink-secondary" />
             {t("sidebar.newChat.title")}
           </button>}
-          {!advanced && plusBot && <><button role="menuitem" className={plusItem} onClick={() => { setPlusOpen(false); dispatch({ type: "newTask", botId: plusBot.id }); }}><SquarePen size={16} className="shrink-0 text-ink-secondary" /><span className="min-w-0 truncate" title={plusBot.name}>{t("sidebar.newConversationWith", { name: plusBot.name })}</span></button><div role="separator" className={MENU_ITEM_SEPARATOR} /></>}{plusRoom && <><button role="menuitem" data-plus-room-thread={plusRoom.id} disabled={plusRoomBusy} title={plusRoomBusy ? t("task.newBusy") : undefined} className={cn(plusItem, "disabled:opacity-40")} onClick={() => { setPlusOpen(false); dispatch({ type: "newGroupTask", groupId: plusRoom.id }); }}><SquarePen size={16} className="shrink-0 text-ink-secondary" /><span className="min-w-0 truncate" title={plusRoom.name}>{t("sidebar.newThreadIn", { name: plusRoom.name })}</span></button><div role="separator" className={MENU_ITEM_SEPARATOR} /></>}
+          {!advanced && plusBot && <><button role="menuitem" className={plusItem} onClick={() => { setPlusOpen(false); dispatch({ type: "newTask", botId: plusBot.id }); }}><CreateConversationIcon size={16} className="shrink-0 text-ink-secondary" /><span className="min-w-0 truncate" title={plusBot.name}>{t("sidebar.newConversationWith", { name: plusBot.name })}</span></button><div role="separator" className={MENU_ITEM_SEPARATOR} /></>}{plusRoom && <><button role="menuitem" data-plus-room-thread={plusRoom.id} disabled={plusRoomBusy} title={plusRoomBusy ? t("task.newBusy") : undefined} className={cn(plusItem, "disabled:opacity-40")} onClick={() => { setPlusOpen(false); dispatch({ type: "newGroupTask", groupId: plusRoom.id }); }}><CreateConversationIcon size={16} className="shrink-0 text-ink-secondary" /><span className="min-w-0 truncate" title={plusRoom.name}>{t("sidebar.newThreadIn", { name: plusRoom.name })}</span></button><div role="separator" className={MENU_ITEM_SEPARATOR} /></>}
           <button
             onClick={() => { setPlusOpen(false); dispatch({ type: "newBot" }); }}
             role="menuitem"
             className={plusItem}
           >
-            <BotIcon size={16} className="text-ink-secondary" />
+            <CreateBotIcon size={16} className="shrink-0 text-ink-secondary" />
             <span className="flex-1">{advanced ? t("sidebar.newBot") : t("sidebar.newBotSimple")}</span>
             {advanced && <ShortcutHint id="new-bot" />}
           </button>
@@ -1181,13 +1182,13 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             role="menuitem"
             className={plusItem}
           >
-            <Users size={16} className="text-ink-secondary" />{t("sidebar.newChannel.title")}
+            <CreateWorkspaceIcon size={16} className="shrink-0 text-ink-secondary" />{t("sidebar.newChannel.title")}
           </button>
           {!remoteClient && <button onClick={() => { setPlusOpen(false); setNewTeam(true); }} role="menuitem" className={plusItem}>
-            <FolderPlus size={16} className="text-ink-secondary" />{t("sidebar.addDepartment")}
+            <CreateDepartmentIcon size={16} className="shrink-0 text-ink-secondary" />{t("sidebar.addDepartment")}
           </button>}
           {!remoteClient && <>
-          <button onClick={() => { setPlusOpen(false); setImportUrl(""); }} role="menuitem" className={plusItem}><FolderInput size={16} className="text-ink-secondary" />{t("sidebar.import")}</button>
+          <button onClick={() => { setPlusOpen(false); setImportUrl(""); }} role="menuitem" className={plusItem}><ImportBotIcon size={16} className="shrink-0 text-ink-secondary" />{t("sidebar.import")}</button>
           {advanced && archivedBots.length > 0 && (
             <button
               onClick={() => {
