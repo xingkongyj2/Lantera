@@ -524,12 +524,21 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
           <div
             ref={scrollRef}
             className="glass-scroller h-full overflow-x-hidden overflow-y-auto px-4 [overflow-anchor:none]"
+            data-card-top-fade={topBar && !inForkPanel ? "" : undefined}
             {...scrollHandlers}
           >
             <div
               ref={transcriptRef}
-              className="glass-scroller-content chat-column relative flex w-full flex-col gap-3"
-              style={{ paddingBottom: composerDock.pad }}
+              data-simple-rows={advancedMode ? undefined : ""}
+              className="glass-scroller-content chat-column relative flex w-full flex-col gap-3 data-[simple-rows]:gap-4"
+              style={
+                topBar || inForkPanel
+                  ? {
+                      paddingTop: `calc(var(--glass-top, 0px) + ${topBar && !inForkPanel ? 24 : 12}px)`,
+                      paddingBottom: `calc(${composerDock.pad} + 12px)`,
+                    }
+                  : { paddingBottom: composerDock.pad }
+              }
               role="log"
               aria-live="off"
               aria-label={t("room.aria", { name: group.name })}

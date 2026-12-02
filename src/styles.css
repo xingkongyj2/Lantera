@@ -204,8 +204,8 @@
   /* Some engines map `ui-monospace` to a proportional face, so concrete names come first. */
   --font-mono: "Geist Mono Variable", "SF Mono", SFMono-Regular, ui-monospace, Menlo,
     Consolas, "Liberation Mono", monospace;
-  /* Geist's wght axis runs 100–900, so text sits between Regular and Medium; a static face rounds it to 400. */
-  --font-weight-normal: 415;
+  /* Exact 400 keeps discrete multi-weight CJK system faces on Regular instead of CSS Fonts 4 matching 401–499 up to Medium (500). */
+  --font-weight-normal: 400;
 
   --shadow-lg: 0 6px 16px -8px rgb(0 0 0 / 0.18), 0 1px 3px rgb(0 0 0 / 0.06);
   --shadow-xl: 0 10px 28px -12px rgb(0 0 0 / 0.24), 0 2px 6px -2px rgb(0 0 0 / 0.08);
@@ -544,11 +544,19 @@
   line-height: 22px;
   font-family: "omb-chat", var(--font-sans);
 }
+.chat-md {
+  line-height: 1.72;
+  font-weight: var(--font-weight-normal);
+  letter-spacing: 0.005em;
+  color: color-mix(in srgb, var(--color-ink) 84%, var(--color-app));
+}
 .chat-md :is(strong, b) {
   font-weight: 600;
+  color: var(--color-ink);
 }
+.chat-md > * + *,
 [data-chat-bubble="simple"] .chat-md > * + * {
-  margin-top: 10px;
+  margin-top: 14px;
 }
 /* No lone last word in a bubble or a reply's paragraphs. */
 [data-chat-bubble="simple"],
@@ -556,10 +564,82 @@
   text-wrap: pretty;
 }
 .chat-md > * + .md-heading {
-  margin-top: 18px;
+  margin-top: 22px;
+}
+.chat-md > * + .md-h1 {
+  margin-top: 26px;
+}
+.chat-md > * + .md-h2 {
+  margin-top: 24px;
 }
 .chat-md > .md-heading:first-child {
   margin-top: 0;
+}
+.chat-md > .md-heading + :not(.md-heading) {
+  margin-top: 6px;
+}
+.chat-md > .md-h1 + :not(.md-heading) {
+  margin-top: 8px;
+}
+.chat-md > .md-heading + .md-heading {
+  margin-top: 10px;
+}
+.chat-md > hr {
+  border: 0;
+  height: 1px;
+  margin-block: 22px;
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+}
+.chat-md :is(ul, ol) {
+  padding-inline-start: 1.5rem;
+}
+.chat-md :is(ul, ol) > li {
+  margin-bottom: 0;
+}
+.chat-md li + li {
+  margin-top: 9px;
+}
+.chat-md li > :is(ul, ol) {
+  margin-top: 8px;
+}
+.chat-md li > :is(ul, ol) li + li {
+  margin-top: 6px;
+}
+.chat-md li > p + p {
+  margin-top: 8px;
+}
+.chat-md :is(ul, ol) > li::marker {
+  color: color-mix(in srgb, var(--color-ink) 42%, var(--color-app));
+  font-variant-numeric: tabular-nums;
+}
+.chat-md .md-blockquote {
+  padding-block: 2px;
+  padding-inline-start: 1rem;
+  border-inline-start-color: color-mix(in srgb, var(--color-ink) 14%, transparent);
+}
+.chat-md .md-blockquote > * + * {
+  margin-top: 8px;
+}
+.chat-md .ui-code-chip {
+  padding: 0.14em 0.4em;
+  margin-inline: 0.12em;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-ink) 8%, transparent);
+  color: color-mix(in srgb, var(--color-ink) 88%, var(--color-app));
+  font-size: 0.85em;
+  font-weight: 400;
+  line-height: 1.3;
+}
+.chat-md :is(strong, b, .md-heading) .ui-code-chip {
+  font-weight: 500;
+  color: var(--color-ink);
+}
+.chat-md :is(a, button) .ui-code-chip {
+  color: inherit;
+}
+[data-chat-bubble="simple"] .chat-md .chat-code-block {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 6%, transparent);
 }
 /* A table inside a reply is drawn in lines on the bubble, not as another grey box: a hairline edge, a faint header. */
 [data-reply-bubble] [data-table-card] {
@@ -1400,6 +1480,10 @@ body {
   --top-fade: 60px;
   -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--glass-top, 0px) - var(--top-fade)), #000 var(--glass-top, 0px));
   mask-image: linear-gradient(to bottom, transparent calc(var(--glass-top, 0px) - var(--top-fade)), #000 var(--glass-top, 0px));
+}
+.glass-scroller[data-card-top-fade] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent var(--glass-top, 0px), #000 calc(var(--glass-top, 0px) + 18px));
+  mask-image: linear-gradient(to bottom, transparent var(--glass-top, 0px), #000 calc(var(--glass-top, 0px) + 18px));
 }
 /* A room's feed of threads: its header is plain words, so nothing that scrolls under it shows through. Rows fade in over
    the last --feed-fade above the bar's edge, where the top row rests; a mask, so any skin's ground shows. */

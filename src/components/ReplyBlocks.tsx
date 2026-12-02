@@ -22,7 +22,7 @@ export function ReplyBlocks({ blocks, join, citation, tray, render }: {
       data-citation-owner={citation.ownerId}
       data-citation-thread={citation.threadId}
     >
-      <div data-chat-bubble="simple" data-reply-bubble className={cn("flex w-fit min-w-0 max-w-[var(--chat-card-pct)] flex-col gap-3", SIMPLE_BOT_BUBBLE,
+      <div data-chat-bubble="simple" data-reply-bubble className={cn("flex w-fit min-w-0 max-w-[var(--chat-card-pct)] flex-col gap-4", SIMPLE_BOT_BUBBLE,
         joinedCorners("start", { above: Boolean(join?.above), below: Boolean(join?.below) }))}>
         {blocks.map((block, index) => block.kind === "table"
           ? <div key={index} data-reply-table className="min-w-0">{render(block.text)}</div>

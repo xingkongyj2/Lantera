@@ -296,7 +296,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   </>;
   if (simple) {
     return (
-      <div ref={frame} dir="ltr" className="group/code relative my-2.5 overflow-hidden rounded-xl bg-ink/[0.04]">
+      <div ref={frame} dir="ltr" className="group/code relative my-3.5 overflow-hidden rounded-xl bg-ink/[0.04]">
         <CodePlate copied={copied} onCopy={copy} copyLabel={t("code.copySource")} items={[
           { key: "source", label: t(showSource ? "code.hideSource" : "code.showSource"), icon: <WrapText size={14} aria-hidden="true" />, active: showSource, onSelect: () => setShowSource((shown) => !shown) },
           { key: "about", label: t("code.mermaid"), disabled: true, separatorBefore: true, onSelect: () => {} },
@@ -788,33 +788,33 @@ const MARKDOWN_COMPONENTS: Components = {
     return <ol dir={blockDirection(node)} className="list-decimal space-y-1 ps-5">{children}</ol>;
   },
   h1({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="md-heading mt-3 text-[20px] font-semibold leading-[26px] tracking-[-0.01em]">{children}</div>;
+    return <div dir={blockDirection(node)} className="md-heading md-h1 text-[20px] font-semibold leading-[28px] tracking-[-0.01em] text-ink">{children}</div>;
   },
   h2({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="md-heading mt-2 text-[17px] font-semibold leading-6 tracking-[-0.005em]">{children}</div>;
+    return <div dir={blockDirection(node)} className="md-heading md-h2 text-[17px] font-semibold leading-[25px] tracking-[-0.005em] text-ink">{children}</div>;
   },
   h3({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="mt-1.5 font-semibold">{children}</div>;
+    return <div dir={blockDirection(node)} className="md-heading md-h3 text-[16px] font-semibold leading-[24px] tracking-[-0.003em] text-ink">{children}</div>;
   },
   h4({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="mt-1.5 font-semibold">{children}</div>;
+    return <div dir={blockDirection(node)} className="md-heading text-[15px] font-semibold leading-[23px] text-ink">{children}</div>;
   },
   h5({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="mt-1.5 text-[14px] font-semibold">{children}</div>;
+    return <div dir={blockDirection(node)} className="md-heading text-[14px] font-semibold leading-[22px] text-ink">{children}</div>;
   },
   h6({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="mt-1.5 text-[14px] font-semibold text-ink-secondary">{children}</div>;
+    return <div dir={blockDirection(node)} className="md-heading text-[14px] font-semibold leading-[22px] text-ink-secondary">{children}</div>;
   },
   blockquote({ node, children }: BlockProps) {
     return (
-      <blockquote dir={blockDirection(node)} className="border-s-2 border-hairline ps-3 text-ink-secondary">{children}</blockquote>
+      <blockquote dir={blockDirection(node)} className="md-blockquote border-s-2 border-hairline ps-3 text-ink-secondary">{children}</blockquote>
     );
   },
   del({ children }: { children?: ReactNode }) {
     return <Spoiler>{children}</Spoiler>;
   },
   hr() {
-    return <hr className="border-hairline/40" />;
+    return <hr className="md-hr border-hairline/40" />;
   },
 };
 
@@ -958,7 +958,7 @@ function ChatMarkdownComponent({ text, message, mentionPeers = NO_MENTION_PEERS,
   const scope = { message: streaming ? undefined : message, imageOffsets: streaming ? undefined : parts[0]?.imageOffsets, threads, currentBotId, delivered, originals };
   return (
     <MessageScopeContext.Provider value={scope}>
-      <div data-look="bot-text" data-streaming={streaming ? "" : undefined} className="chat-md min-w-0 [&>*+*]:mt-2">
+      <div data-look="bot-text" data-streaming={streaming ? "" : undefined} className="chat-md min-w-0">
         {parts.map((part, index) => (
           // The whole text's tree puts a line break between its top-level blocks; the parts keep it.
           <Fragment key={index}>{index > 0 && "\n"}{part.fence ? <StreamSourceContext value={part.text}><>{[<MarkdownCode key={OPEN_FENCE_KEY} fence={part.fence} />]}</></StreamSourceContext> : draw(part)}</Fragment>

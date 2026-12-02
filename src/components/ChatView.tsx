@@ -1029,7 +1029,8 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
         <>
           <div
             ref={scrollRef}
-            className="glass-scroller h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]" data-top-fade={simpleHead && !headTabs ? "" : undefined}
+            className="glass-scroller h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]" data-top-fade={!topBar && !inForkPanel && simpleHead && !headTabs ? "" : undefined}
+            data-card-top-fade={topBar && !inForkPanel ? "" : undefined}
             // Simple mode's composer sits on plain canvas, so a row scrolled into view stops clear of it.
             style={advanced ? undefined : { scrollPaddingBottom: composerDock.pad }}
             {...scrollHandlers}
@@ -1039,7 +1040,14 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               // Simple mode spaces groups 16px apart, Advanced 12px.
               data-simple-rows={advanced ? undefined : ""}
               className="glass-scroller-content chat-column relative flex w-full flex-col gap-3 data-[simple-rows]:gap-4"
-              style={{ paddingBottom: composerDock.pad }}
+              style={
+                topBar || inForkPanel
+                  ? {
+                      paddingTop: `calc(var(--glass-top, 0px) + ${topBar && !inForkPanel ? 24 : 12}px)`,
+                      paddingBottom: `calc(${composerDock.pad} + 12px)`,
+                    }
+                  : { paddingBottom: composerDock.pad }
+              }
               role="log"
               // off: a polite log re-reads every tick and chip while the bot works; TranscriptAnnouncer speaks once when
               // done.

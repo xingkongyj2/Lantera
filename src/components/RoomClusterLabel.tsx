@@ -41,7 +41,7 @@ function sameLabel(a: ClusterLabelProps, b: ClusterLabelProps): boolean {
 
 export const ClusterLabel = memo(function ClusterLabel({ bot, name, color, to = [] }: ClusterLabelProps) {
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pl-0.5">
+    <div className="mt-2 -mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1">
       <BotAvatar
         bot={bot ?? { name, color: color as Bot["color"] }}
         state={normalizeState(bot?.mascotExpression) ?? "happy"}
