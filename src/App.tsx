@@ -191,7 +191,7 @@ function Shell() {
   });
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
   const notificationFeed = useNotificationFeed() && !remoteClient;
-  const skillBurger = useFeature("skillBurger"), roomFeed = useRoomFeed(group) && advanced;
+  const skillBurger = useFeature("skillBurger"), roomFeed = useRoomFeed(group);
   const feedThreadFull = useFeedThreadFull(group && roomFeed && sidebarInline && state.forkPanel?.kind === "group" && state.forkPanel.ownerId === group.id ? state.forkPanel.threadId : null);
   const roomPanelOpen = useRoomPanelShown({ group, state, simple: !advanced && !remoteClient });
   const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);

@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setAdvancedMode } from "@/lib/interface-mode";
+import { closeInbox, openInbox } from "@/state/inbox";
 import type { AppState, Group } from "@/state/store";
 import { markVisibleGroupThreadsRead } from "@/state/read-visible";
 import { openThread, visibleNotificationThread } from "@/state/thread-navigation";
@@ -18,10 +20,18 @@ const state = (config: AppState["config"], extra: Partial<AppState> = {}) =>
   ({ config, groups: [room()], bots: [kiwi], activeView: "chat", selectedId: "room", forkPanel: null, ...extra } as unknown as AppState);
 const narrow = () => vi.stubGlobal("window", { matchMedia: () => ({ matches: false }) });
 
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  setAdvancedMode(true);
+});
+
+afterEach(() => {
+  closeInbox();
+  setAdvancedMode(false);
+  vi.unstubAllGlobals();
+});
 
 describe("the room feed", () => {
-  it("shows a room's feed wherever the server has it, never for a bot-to-bot room, and not on a phone", () => {
+  it("shows a room's feed in Advanced mode where the server has it, never in Simple mode, never for a bot-to-bot room, and not on a phone", () => {
     expect(roomFeedShows(on, room())).toBe(true);
     expect(roomFeedShows(home181, room())).toBe(false);
     expect(roomFeedShows(home181OptedIn, room())).toBe(true);
@@ -29,6 +39,8 @@ describe("the room feed", () => {
     expect(roomFeedShows(undefined, room())).toBe(false);
     expect(roomFeedShows(on, room({ dm: true }))).toBe(false);
     expect(roomFeedShows(on, room(), false)).toBe(false);
+    setAdvancedMode(false);
+    expect(roomFeedShows(on, room())).toBe(false);
   });
 
   it("opens a room's thread beside the feed instead of moving the room's current thread, and leaves it alone on an older server", () => {
@@ -110,6 +122,24 @@ describe("what the feed counts as read and on screen", () => {
     expect(visibleNotificationThread(state(on), "current")).toBeNull();
     expect(visibleNotificationThread(state(off), "current")).toBe("current");
     expect(visibleNotificationThread(state(on, { selectedId: "kiwi", forkPanel: { kind: "group", ownerId: "room", threadId: "other" } as AppState["forkPanel"] }), "other")).toBe("other");
+  });
+
+  it("in Simple mode, marks the visible room thread read even when roomFeed is enabled, except while the full-page Inbox covers it", () => {
+    setAdvancedMode(false);
+    const posted: string[] = [];
+    const post = (_path: string, threadId: string) => { posted.push(threadId); };
+    const simpleRoom = room();
+    markVisibleGroupThreadsRead(state(on), simpleRoom, true, post);
+    expect(posted).toEqual(["current"]);
+    expect(simpleRoom.tasks?.[0]?.unread).toBe(false);
+    expect(visibleNotificationThread(state(on), "current")).toBe("current");
+
+    posted.length = 0;
+    openInbox();
+    const coveredRoom = room();
+    markVisibleGroupThreadsRead(state(on), coveredRoom, true, post);
+    expect(posted).toEqual([]);
+    expect(coveredRoom.tasks?.[0]?.unread).toBe(true);
   });
 });
 

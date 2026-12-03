@@ -64,4 +64,18 @@ describe("RoomMemberLock", () => {
     lock.release("scout", "thread-a");
     expect(woken).toEqual(["scout"]);
   });
+
+  it("allows multiple concurrent room threads up to the bot's parallel thread limit", () => {
+    const lock = new RoomMemberLock();
+    expect(lock.claim("scout", "room-a", 3)).toBe(true);
+    expect(lock.claim("scout", "room-b", 3)).toBe(true);
+    expect(lock.claim("scout", "room-c", 3)).toBe(true);
+    expect(lock.claim("scout", "room-d", 3)).toBe(false);
+    expect([...lock.threadsOf("scout")].sort()).toEqual(["room-a", "room-b", "room-c"]);
+
+    expect(lock.release("scout", "room-b")).toBe(true);
+    expect([...lock.threadsOf("scout")].sort()).toEqual(["room-a", "room-c"]);
+    expect(lock.claim("scout", "room-d", 3)).toBe(true);
+    expect([...lock.threadsOf("scout")].sort()).toEqual(["room-a", "room-c", "room-d"]);
+  });
 });

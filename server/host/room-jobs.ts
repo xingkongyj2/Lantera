@@ -16,6 +16,8 @@ export interface RoomJobsDeps {
   operations: (groupId: string) => Iterable<{ threadId: string; cancelled: boolean; botIds: ReadonlySet<string>; line?: RoomRoundLine }>;
   speakerOf: (threadId: string) => string | undefined;
   laneRoomThread: (n: Pick<HandoffView, "botId" | "threadId" | "groupId">) => string | undefined;
+  /** True only when the bot has reached its parallel conversation capacity and must wait for another chat to finish. */
+  atCapacity?: (botId: string) => boolean;
 }
 
 export function parallelRoomJobsEnabled(cfg: AppConfig): boolean {
@@ -24,10 +26,11 @@ export function parallelRoomJobsEnabled(cfg: AppConfig): boolean {
 
 const live = (n: HandoffView) => n.parentId !== undefined && (n.status === "queued" || n.status === "running");
 
-export function createRoomJobs({ store, coordinator, cfg, operations, speakerOf, laneRoomThread }: RoomJobsDeps) {
+export function createRoomJobs({ store, coordinator, cfg, operations, speakerOf, laneRoomThread, atCapacity }: RoomJobsDeps) {
   /** Where a member runs now outside this room, if anywhere: a turn in another room, else a busy thread of its own.
-   *  The host holds a room hand-off while the member runs (bot.busy), so a turn in another room that has not reached it yet is not busy. */
+   *  Reported only when the member actually waits on capacity, not when it can run concurrently. */
   function busyElsewhere(botId: string, roomId: string): RoomQueueEntry["busyIn"] {
+    if (atCapacity && !atCapacity(botId)) return undefined;
     if (!store.bot(botId)?.busy) return undefined;
     for (const other of store.groups) {
       if (other.id === roomId) continue;

@@ -16,13 +16,15 @@ export const OUTBOUND_HOLD_MS = 9 * 60_000;
 export type OutboundHoldBot = Pick<BotRecord, "id" | "name" | "color" | "outbound" | "avatarUrl" | "notifications">;
 
 export interface OutboundHoldDeps {
-  store: Pick<Store, "appendMessage" | "bot" | "messagesFor" | "patchMessage" | "setActivity" | "setTaskActivity" | "taskByThread">;
+  store: Pick<Store, "appendMessage" | "bot" | "messagesFor" | "patchMessage" | "setActivity" | "setTaskActivity" | "taskByThread">
+    & Partial<Pick<Store, "roomActivity" | "setRoomActivity">>;
   dataDir: string;
   outboundRequests: OutboundRequestService;
   /** How long a "Send on your behalf?" card waits before it times out. */
   holdMs: number;
   connectorThread: (botId: string, threadId: string) => { group?: GroupRecord } | null;
   activeGroupTurnForBot: (botId: string) => { threadId: string } | null;
+  activeGroupTurnsForBot?: (botId: string) => ReadonlyArray<{ threadId: string }>;
   notify: (notification: Notification | null) => void;
 }
 
@@ -44,9 +46,16 @@ export interface OutboundHold {
 }
 
 export function createOutboundHold(deps: OutboundHoldDeps): OutboundHold {
-  const { store, outboundRequests, connectorThread, activeGroupTurnForBot, notify } = deps;
+  const { store, outboundRequests, connectorThread, activeGroupTurnForBot, activeGroupTurnsForBot, notify } = deps;
   const DATA_DIR = deps.dataDir;
   const { holdMs } = deps;
+  const activeInRoom = (botId: string, threadId: string) => activeGroupTurnsForBot
+    ? activeGroupTurnsForBot(botId).some((turn) => turn.threadId === threadId)
+    : activeGroupTurnForBot(botId)?.threadId === threadId;
+  const setRoomState = (botId: string, threadId: string, activity: "working" | "waiting-on-you") => {
+    if (store.setRoomActivity) store.setRoomActivity(botId, threadId, activity);
+    else store.setActivity(botId, activity);
+  };
 
   return {
     async hold({ bot: currentSender, threadId, tool: outboundTool, calls: outboundCalls, opaque, fullAccess, active }) {
@@ -75,7 +84,7 @@ export function createOutboundHold(deps: OutboundHoldDeps): OutboundHold {
           tool: outboundTool, summary, decision: "card-shown", source: "outbound",
         });
         if (owner?.group) {
-          if (activeGroupTurnForBot(currentSender.id)?.threadId === threadId) store.setActivity(currentSender.id, "waiting-on-you");
+          if (activeInRoom(currentSender.id, threadId)) setRoomState(currentSender.id, threadId, "waiting-on-you");
         } else if (store.taskByThread(currentSender.id, threadId)?.busy) {
           store.setTaskActivity(currentSender.id, threadId, "waiting-on-you");
         }
@@ -85,7 +94,10 @@ export function createOutboundHold(deps: OutboundHoldDeps): OutboundHold {
         if (active()) {
           const waiting = store.bot(currentSender.id);
           if (owner?.group) {
-            if (activeGroupTurnForBot(currentSender.id)?.threadId === threadId && turnWaitedOnPerson(waiting)) store.setActivity(waiting.id, "working");
+            const waitedHere = store.roomActivity
+              ? store.roomActivity(currentSender.id, threadId) === "waiting-on-you"
+              : turnWaitedOnPerson(waiting);
+            if (activeInRoom(currentSender.id, threadId) && waitedHere && waiting) setRoomState(waiting.id, threadId, "working");
           } else if (turnWaitedOnPerson(store.taskByThread(currentSender.id, threadId))) {
             store.setTaskActivity(currentSender.id, threadId, "working");
           }

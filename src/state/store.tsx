@@ -1,4 +1,5 @@
 import { api, ApiError, retryRequest, snapshotArrays } from "./api"; import { serverFetch } from "@/lib/relay-server";
+import { currentInbox, refreshInbox } from "./inbox";
 import { cancelGroupQueued, steerGroupQueued } from "./group-queue-actions";
 import { capHeldInBackground, loadOlderPage, MESSAGE_PAGE_SIZE, olderThanHeld, reduceOlderMessages, reduceTrimHeldMessages } from "./message-history";
 import { readChatSnapshot } from "./chat-snapshot";
@@ -1004,8 +1005,9 @@ function reduceApp(state: AppState, action: Action): AppState {
           forkPanel: null,
           groups: state.groups.map((g) => {
             if (g.id !== action.id) return g;
-            const tasks = g.tasks?.map((task) => task.threadId === g.threadId && !roomFeedShows(state.config, g) ? { ...task, unread: false } : task);
-            return { ...g, tasks, unread: tasks ? tasks.some((task) => task.unread) : false };
+            const feed = roomFeedShows(state.config, g);
+            const tasks = g.tasks?.map((task) => task.threadId === g.threadId && !feed ? { ...task, unread: false } : task);
+            return { ...g, tasks, unread: tasks ? tasks.some((task) => task.unread) : feed ? g.unread : false };
           }),
         };
       }
@@ -2045,6 +2047,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       settled: (botId, threadId) => waitForExecutionSettings(stateRef.current.bots.filter((bot) => bot.id === botId), threadId), navigated: (botId) => navigation.set(botId, (navigation.get(botId) ?? 0) + 1), create: (botId, projectId) => botPatchQueue.flush(botId).then(() => api<{ bot: Bot }>(`/api/bots/${botId}/tasks`, { method: "POST", body: JSON.stringify({ projectId }) })) });
     let creatingBot = false;
     let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+    const syncInboxRead = (threadId: string | undefined) => {
+      if (threadId && currentInbox()?.rows.some((row) => row.unread && row.origin?.threadId === threadId)) {
+        void refreshInbox();
+      }
+    };
     const showError = (e: unknown) => { if (isNoAiRefusal(e)) wrapped({ type: "notice", notice: { kind: "note", botName: null, text: e.message } }); else rawDispatch({ type: "error", message: e instanceof Error ? e.message : String(e) }); };
     const showSavedState = (owner: SavedOwner) => (error: unknown) => {
       showError(error);
@@ -2493,9 +2500,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const bot = stateRef.current.bots.find((b) => b.id === id);
           const group = stateRef.current.groups.find((g) => g.id === id);
           if (bot?.unread) {
-            api(`/api/bots/${id}/read`, { method: "POST", body: JSON.stringify({ threadId: bot.threadId }) }).catch(() => {});
-          } else if (!roomFeedShows(stateRef.current.config, group) && (group?.tasks?.find((task) => task.threadId === group.threadId)?.unread ?? group?.unread)) {
-            api(`/api/groups/${id}/read`, { method: "POST" }).catch(() => {});
+            api(`/api/bots/${id}/read`, { method: "POST", body: JSON.stringify({ threadId: bot.threadId }) })
+              .then(() => syncInboxRead(bot.threadId))
+              .catch(() => {});
+          } else if (group && !roomFeedShows(stateRef.current.config, group) && (group.tasks?.find((task) => task.threadId === group.threadId)?.unread ?? group.unread)) {
+            api(`/api/groups/${id}/read`, { method: "POST", body: JSON.stringify({ threadId: group.threadId }) })
+              .then(() => syncInboxRead(group.threadId))
+              .catch(() => {});
           }
           break;
         }
@@ -2688,6 +2699,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               const selectsAfterCreation = action.type === "newTask" && action.cwd !== undefined;
               if (selectsAfterCreation && selectionRevision.current !== selectedAtStart) return;
               dispatch({ type: "taskSwitched", bot: r.bot });
+              if (action.type === "switchTask" && !action.auto) syncInboxRead(action.threadId);
               if (selectsAfterCreation) rawDispatch({ type: "select", id: action.botId });
             })
             .catch((error) => {
@@ -2728,7 +2740,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break;
         case "switchGroupTask":
           api<{ group?: Partial<Group> & { id: string } }>(`/api/groups/${action.groupId}/tasks/${action.threadId}?messages=${SWITCH_MESSAGE_COUNT}`, { method: "POST" })
-            .then(roomAnswer(action.groupId, true))
+            .then((answer) => {
+              roomAnswer(action.groupId, true)(answer);
+              syncInboxRead(action.threadId);
+            })
             .catch((error) => (error instanceof ApiError && error.status === 404 ? rawDispatch({ type: "notice", notice: { kind: "thread-gone", botName: null } }) : showError(error)));
           break;
         case "renameGroupTask":

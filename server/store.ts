@@ -289,6 +289,7 @@ export class Store {
   private readonly registry: RegistryStore = new JsonRegistry();
   /** Clearing this slot must not clear a concurrently running task's activity. */
   private legacyActivities = new Map<string, BotActivity>();
+  private roomActivities = new Map<string, Map<string, BotActivity>>();
 
   constructor(
     defaultSelection: () => ModelSelection,
@@ -1453,6 +1454,7 @@ export class Store {
     this.registry.deleteOwner({ kind: "bot", id }, () => this.saveBots(nextBots));
     this.bots = nextBots;
     this.legacyActivities.delete(id);
+    this.roomActivities.delete(id);
     const rooms = this.groups.filter((g) => !g.dm && g.memberIds.includes(id));
     for (const g of rooms) {
       g.memberIds = g.memberIds.filter((member) => member !== id);
@@ -1616,6 +1618,31 @@ export class Store {
     return bot;
   }
 
+  roomActivity(botId: string, threadId: string): BotActivity {
+    return this.roomActivities.get(botId)?.get(threadId) ?? "idle";
+  }
+
+  setRoomActivity(botId: string, threadId: string, activity: BotActivity): BotRecord | null {
+    const bot = this.own(botId);
+    if (!bot) return null;
+    let threads = this.roomActivities.get(botId);
+    const current = threads?.get(threadId) ?? "idle";
+    if (current === activity) return bot;
+    if (activity === "idle") {
+      threads?.delete(threadId);
+      if (threads && threads.size === 0) this.roomActivities.delete(botId);
+    } else {
+      if (!threads) {
+        threads = new Map();
+        this.roomActivities.set(botId, threads);
+      }
+      threads.set(threadId, activity);
+    }
+    this.refreshBotActivity(bot);
+    this.emit({ type: "bot", botId, threadId });
+    return bot;
+  }
+
   setTaskActivity(botId: string, threadId: string, activity: BotActivity, noTurnRunning = false): BotRecord | null {
     const bot = this.own(botId);
     const task = this.taskByThread(botId, threadId);
@@ -1637,10 +1664,18 @@ export class Store {
   }
 
   private refreshBotActivity(bot: BotRecord) {
-    const activities = [this.legacyActivities.get(bot.id), ...(bot.tasks ?? []).map((task) => task.activity)];
+    const roomStates = this.roomActivities.get(bot.id);
+    const activities = [
+      this.legacyActivities.get(bot.id),
+      ...(roomStates ? roomStates.values() : []),
+      ...(bot.tasks ?? []).map((task) => task.activity),
+    ];
     bot.activity = (["waiting-on-you", "no-signal", "working", "dead"] as const)
       .find((activity) => activities.includes(activity)) ?? "idle";
-    bot.busy = ACTIVITY_BUSY.has(this.legacyActivities.get(bot.id) ?? "idle") || (bot.tasks ?? []).some((task) => task.busy);
+    bot.busy =
+      ACTIVITY_BUSY.has(this.legacyActivities.get(bot.id) ?? "idle") ||
+      (roomStates ? [...roomStates.values()].some((state) => ACTIVITY_BUSY.has(state)) : false) ||
+      (bot.tasks ?? []).some((task) => task.busy);
   }
 
   /** Makes `id` its scope's one Chief (its owner's on a Team Cloud, else its department's), or with no `id` leaves

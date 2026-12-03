@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import { nextRename } from "@/lib/rename";
 import { roomThreadAttention, roomThreadWorking } from "@/lib/room-threads";
 import { localizedTaskTitle } from "@/lib/task-title";
+import { useInboxPanel } from "@/state/inbox";
 import { type Bot, type Group, type GroupTask } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { BotAvatar } from "./Avatar";
@@ -142,7 +143,8 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
   onMenu: (menu: { groupId: string; x: number; y: number }) => void;
 }) {
   const dispatch = useStoreDispatch();
-  const selected = useStoreSelector((s) => s.activeView === "chat" && s.selectedId === group.id);
+  const inboxOpen = useInboxPanel().open;
+  const selected = useStoreSelector((s) => s.activeView === "chat" && s.selectedId === group.id) && !inboxOpen;
   const bots = useStoreSelector((s) => s.bots);
   const now = useRelativeNow();
   const [collapsedManually, setCollapsedManually] = useState(false);

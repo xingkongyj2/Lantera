@@ -100,6 +100,7 @@ export interface BotMessageRouteDeps {
   botAtThreadCapacity(botId: string): boolean;
   parksBehindCoordination(botId: string, threadId: string): boolean;
   activeGroupTurnForBot(botId: string): { group: GroupRecord; threadId: string } | null;
+  activeGroupTurnsForBot?(botId: string): ReadonlyArray<{ group: GroupRecord; threadId: string }>;
   runningTurnInstance(bot: BotRecord | null | undefined, threadId: string): RunningInstance;
   engineSteersImages(instance: RunningInstance | undefined): boolean;
   resolveReplyTarget(threadId: string, value: unknown): Message | undefined;
@@ -848,16 +849,24 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
         return json(res, 200, { ok: true });
       }
       const instance = registry.get((botForThread(bot.id, expectedThreadId ?? bot.threadId) ?? bot).modelSelection.instanceId);
-      const busyGroup = activeGroupTurnForBot(bot.id);
+      const busyGroups = deps.activeGroupTurnsForBot
+        ? deps.activeGroupTurnsForBot(bot.id)
+        : (activeGroupTurnForBot(bot.id) ? [activeGroupTurnForBot(bot.id)!] : []);
+      const busyGroup = expectedThreadId !== undefined
+        ? (busyGroups.find((turn) => turn.threadId === expectedThreadId) ?? busyGroups[0])
+        : busyGroups[0];
       if (busyGroup) {
         if (expectedThreadId !== undefined && busyGroup.threadId !== expectedThreadId) {
           return json(res, 409, userError("serverError.chat.busyInRoom", { room: busyGroup.group.name }));
         }
-        if (stopRefused(busyGroup.threadId)) return;
-        cancelGroupTurnOperations(busyGroup.group.id, busyGroup.threadId);
-        revokeInternalCapabilitiesForThread(busyGroup.threadId);
-        await instance?.adapter.interruptTurn(busyGroup.threadId).catch(() => {});
-        closeOpenApprovals(busyGroup.threadId);
+        const targets = expectedThreadId !== undefined ? [busyGroup] : busyGroups;
+        for (const target of targets) {
+          if (stopRefused(target.threadId)) return;
+          cancelGroupTurnOperations(target.group.id, target.threadId);
+          revokeInternalCapabilitiesForThread(target.threadId);
+          await (runningTurnInstance(bot, target.threadId) ?? instance)?.adapter.interruptTurn(target.threadId).catch(() => {});
+          closeOpenApprovals(target.threadId);
+        }
         return json(res, 200, { ok: true });
       }
       if (

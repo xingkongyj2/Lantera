@@ -8,10 +8,15 @@ type ThreadOwner = { id: string; threadId: string; dm?: boolean; tasks?: Readonl
 
 const wideWindow = () => typeof window === "undefined" || typeof window.matchMedia !== "function" || window.matchMedia(SIDEBAR_INLINE).matches;
 
-/** A room shows its threads as one feed, with the open one beside it, where its server has the feed and the window is
- * wide enough for the thread beside it. A bot-to-bot room keeps its one conversation. */
-export function roomFeedShows(config: AppState["config"] | undefined, group: FeedRoom | undefined, wide = wideWindow()): boolean {
-  return Boolean(group) && roomFeedEnabled(config) && !group!.dm && wide;
+/** A room shows its threads as one feed, with the open one beside it, where Advanced mode is on, its server has the feed,
+ * and the window is wide enough for the thread beside it. A bot-to-bot room keeps its one conversation. */
+export function roomFeedShows(
+  config: AppState["config"] | undefined,
+  group: FeedRoom | undefined,
+  wide = wideWindow(),
+  advanced = readAdvancedMode(),
+): boolean {
+  return Boolean(group) && advanced && roomFeedEnabled(config) && !group!.dm && wide;
 }
 
 export const openFeedThread = (groupId: string, threadId: string, focusComposer = false): Action =>
@@ -43,7 +48,6 @@ export function takeFeedComposerWanted(groupId: string): boolean {
  * first when it is not, with the cursor in that composer. Null: nothing more to do. */
 export function feedThreadAction(action: Action, state: Pick<AppState, "config" | "groups">): Action | null {
   if (action.type !== "switchGroupTask" && action.type !== "newGroupTask") return action;
-  if (!readAdvancedMode()) return action;
   if (!roomFeedShows(state.config, state.groups.find((group) => group.id === action.groupId))) return action;
   if (action.type === "switchGroupTask") return openFeedThread(action.groupId, action.threadId);
   if (focusFeedComposer(action.groupId)) return null;

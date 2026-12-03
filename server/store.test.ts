@@ -2216,6 +2216,31 @@ describe("Store bot activity state", () => {
     expect(again.bot(bot.id)?.activity).toBe("idle");
     expect(Boolean(again.bot(bot.id)?.busy)).toBe(false);
   });
+
+  it("tracks concurrent room threads independently without clearing sibling room or direct activity", () => {
+    const store = new Store(selection);
+    const bot = store.createBot();
+    store.setTaskActivity(bot.id, bot.threadId, "working");
+    store.setRoomActivity(bot.id, "room-1", "working");
+    store.setRoomActivity(bot.id, "room-2", "waiting-on-you");
+    expect(store.roomActivity(bot.id, "room-1")).toBe("working");
+    expect(store.roomActivity(bot.id, "room-2")).toBe("waiting-on-you");
+    expect(store.bot(bot.id)?.activity).toBe("waiting-on-you");
+    expect(store.bot(bot.id)?.busy).toBe(true);
+
+    store.setRoomActivity(bot.id, "room-2", "idle");
+    expect(store.roomActivity(bot.id, "room-2")).toBe("idle");
+    expect(store.roomActivity(bot.id, "room-1")).toBe("working");
+    expect(store.bot(bot.id)?.activity).toBe("working");
+    expect(store.bot(bot.id)?.busy).toBe(true);
+
+    store.setRoomActivity(bot.id, "room-1", "idle");
+    expect(store.bot(bot.id)?.busy).toBe(true);
+
+    store.setTaskActivity(bot.id, bot.threadId, "idle");
+    expect(store.bot(bot.id)?.activity).toBe("idle");
+    expect(store.bot(bot.id)?.busy).toBe(false);
+  });
 });
 
 describe("Store redacts bot-authored secrets on write", () => {

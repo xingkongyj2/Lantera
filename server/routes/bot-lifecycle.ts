@@ -11,6 +11,7 @@ export interface BotLifecycleRouteDeps {
   cancelDirectTurnDispatch(botId: string, expectedThreadId?: string): unknown;
   revokeInternalCapabilitiesForThread(threadId: string): void;
   activeGroupTurnForBot(botId: string): { group: GroupRecord; threadId: string } | null;
+  activeGroupTurnsForBot?(botId: string): ReadonlyArray<{ group: GroupRecord; threadId: string }>;
   cancelGroupTurnOperations(groupId: string, threadId: string): void;
   runningTurnInstance(bot: BotRecord | null | undefined, threadId: string): ReturnType<ProviderRegistry["get"]>;
   closeOpenApprovals(threadId: string): void;
@@ -45,8 +46,10 @@ export function createBotLifecycleRoutes(deps: BotLifecycleRouteDeps): RouteHand
               }
               await routines!.cancelRun(routineRun.id);
             }
-            const groupTurn = activeGroupTurnForBot(bot.id);
-            if (groupTurn) {
+            const groupTurns = deps.activeGroupTurnsForBot
+              ? deps.activeGroupTurnsForBot(bot.id)
+              : (activeGroupTurnForBot(bot.id) ? [activeGroupTurnForBot(bot.id)!] : []);
+            for (const groupTurn of groupTurns) {
               cancelGroupTurnOperations(groupTurn.group.id, groupTurn.threadId);
               revokeInternalCapabilitiesForThread(groupTurn.threadId);
               await runningTurnInstance(bot, groupTurn.threadId)?.adapter.interruptTurn(groupTurn.threadId).catch(() => {});

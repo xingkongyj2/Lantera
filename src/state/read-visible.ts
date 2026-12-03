@@ -1,5 +1,7 @@
 import { botShowsUnread } from "@/lib/bot-unread";
+import { readAdvancedMode } from "@/lib/interface-mode";
 import { shownChatIsUnread } from "@/lib/shown-chat-unread";
+import { currentInbox, currentInboxPanel, refreshInbox } from "./inbox";
 import type { Action, AppState, BotAnnouncement, Group } from "./store";
 import { serverFetch } from "@/lib/relay-server";
 import { roomFeedShows } from "@/lib/room-feed";
@@ -9,7 +11,11 @@ import { roomFeedShows } from "@/lib/room-feed";
 export type ReadReason = "seen" | "open";
 type SendRead = (path: string, threadId: string, updatedAt: number, reason: ReadReason) => void;
 const sendRead: SendRead = (path, threadId, _updatedAt, reason) => {
-  void serverFetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId, reason }) }).catch(() => {});
+  void serverFetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId, reason }) })
+    .then(() => {
+      if (currentInbox()?.rows.some((row) => row.unread && row.origin?.threadId === threadId)) void refreshInbox();
+    })
+    .catch(() => {});
 };
 
 /** Conversations the person marked unread in this page while looking at them, with their newest message then (unknown
@@ -115,7 +121,8 @@ export function shownChatHeldUnread(state: AppState): boolean {
 
 /** Whether the thread panel holds one of this owner's threads: it is on screen beside whatever the chat shows. */
 const panelHolds = (state: AppState, kind: "bot" | "group", ownerId: string) => state.forkPanel?.kind === kind && state.forkPanel.ownerId === ownerId;
-const chatShows = (state: AppState, id: string) => id === state.selectedId && state.activeView === "chat";
+const chatCoveredByInbox = () => !readAdvancedMode() && currentInboxPanel().open;
+const chatShows = (state: AppState, id: string) => id === state.selectedId && state.activeView === "chat" && !chatCoveredByInbox();
 
 function visibleThreadIds(state: AppState, kind: "bot" | "group", ownerId: string, shown?: string): string[] {
   const panel = state.forkPanel;

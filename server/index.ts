@@ -1563,9 +1563,27 @@ function parksBehindCoordination(botId: string, threadId: string): boolean {
   return (store.projectBotForTask(botId, threadId) ?? store.bot(botId))?.parkDirectMessages === true;
 }
 
-function botAtThreadCapacity(botId: string, personThreadId?: string, startedByABot = false): boolean {
-  // The person's main chat is never at capacity. threadBusy, not the stored flag: a reservation holds its slot after an early completion clears the flag.
-  return !(personThreadId && burst.laneOwned(personThreadId)) && (!personThreadId || personThreadId !== botMainThread(botId)) && store.tasks(botId).filter((task) => threadBusy(botId, task.threadId) && !burst.laneOwned(task.threadId)).length >= (startedByABot ? maxConcurrentChildThreads : maxConcurrentBotThreads)(cfg, botThreadsHost(false));
+function activeBotThreads(botId: string): Set<string> {
+  const active = new Set<string>();
+  for (const task of store.tasks(botId)) {
+    if (threadBusy(botId, task.threadId) && !burst.laneOwned(task.threadId)) active.add(task.threadId);
+  }
+  for (const [threadId, speaker] of groupSpeakers) {
+    if (speaker.botId === botId) active.add(threadId);
+  }
+  for (const threadId of roomMemberLock.threadsOf(botId)) {
+    active.add(threadId);
+  }
+  return active;
+}
+
+function botAtThreadCapacity(botId: string, personThreadId?: string, startedByABot = false, excludeThreadId?: string): boolean {
+  // The person's main chat is never at capacity. Counts active 1:1 threads + active room turns against the bot's parallel thread limit.
+  if (personThreadId && burst.laneOwned(personThreadId)) return false;
+  if (personThreadId && personThreadId === botMainThread(botId)) return false;
+  const active = activeBotThreads(botId);
+  if (excludeThreadId) active.delete(excludeThreadId);
+  return active.size >= (startedByABot ? maxConcurrentChildThreads : maxConcurrentBotThreads)(cfg, botThreadsHost(false));
 }
 
 function hasDirectDispatch(botId: string): boolean {
@@ -1576,8 +1594,8 @@ function hasDirectDispatch(botId: string): boolean {
 function canAdmitDirectTurn(botId: string, threadId: string): boolean {
   return admit("peer", {}, {
     threadBusy: threadBusy(botId, threadId),
-    atCapacity: botAtThreadCapacity(botId, undefined, true),
-    groupTurn: Boolean(activeGroupTurnForBot(botId)),
+    atCapacity: botAtThreadCapacity(botId, undefined, true, threadId),
+    groupTurn: Boolean(activeGroupTurnOnThread(botId, threadId)),
   }).action === "start";
 }
 
@@ -1586,7 +1604,7 @@ function unattendedDispatchState(botId: string): "ready" | "busy" | "missing" {
   const decision = admit("unattended", {}, {
     botPresent: Boolean(bot),
     atCapacity: Boolean(bot) && botAtThreadCapacity(botId),
-    groupTurn: Boolean(bot) && Boolean(activeGroupTurnForBot(botId)),
+    groupTurn: false,
   });
   if (decision.action === "refuse") return decision.code === "missing" ? "missing" : "busy";
   return "ready";
@@ -3062,7 +3080,8 @@ const channelTaskBlocked = (group: GroupRecord) =>
 const groupQueues = threadMaps.track(new Map<string, Promise<void>>());
 const { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread } = createRoomAccess({ store, privateTo: () => null });
 const roomJobs = createRoomJobs({ store, coordinator: { active: () => coordinator.active() }, cfg, laneRoomThread,
-  operations: groupId => groupTurnOperations.get(groupId) ?? [], speakerOf: threadId => groupSpeakers.get(threadId)?.botId });
+  operations: groupId => groupTurnOperations.get(groupId) ?? [], speakerOf: threadId => groupSpeakers.get(threadId)?.botId,
+  atCapacity: botId => botAtThreadCapacity(botId) });
 
 // Claude reuses a session's first system prompt across --resume, so assignment bodies and results must travel in the user turn.
 function coordinationSystemInstructions(): string {
@@ -3070,9 +3089,12 @@ function coordinationSystemInstructions(): string {
 }
 
 const threadReadableFrom = (_threadId: string) => (other: string): boolean => !proactive.fence.confines(other) && !botApiThread(other);
-const queuedDeps = { botName: (id: string) => store.bot(id)?.name, threadBusy, groupTurn: (id: string) => Boolean(activeGroupTurnForBot(id)), behindPerson: queuedBehindPerson,
+const queuedDeps = { botName: (id: string) => store.bot(id)?.name, threadBusy, groupTurn: () => false, behindPerson: queuedBehindPerson,
   waitsForComputer: (node: HandoffView) => parkedSeatTaken(node.id),
-  slots: (id: string) => ({ busy: store.tasks(id).filter((task) => threadBusy(id, task.threadId)).map(({ threadId, title }) => ({ threadId, title })), limit: maxConcurrentChildThreads(cfg, botThreadsHost(false)) }) }; const queuedStatus = createQueuedReason(queuedDeps), queuedNotes = createQueuedNotes({ ...queuedDeps, now: Date.now, language: (threadId) => threadLanguage(threadId), parent: (node) => node.parentId ? coordinator.node(node.parentId) : undefined, node: (id) => coordinator.node(id), post: (parent, node, line) => { const bot = store.bot(node.botId), title = store.taskByThread(node.botId, node.threadId)?.title; store.appendMessage(parent.threadId, { role: "bot", kind: "activity", ...(bot ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}), tool: { name: line, ok: true }, ...(title ? { threadRef: { botId: node.botId, threadId: node.threadId, title } } : {}) }); } });
+  slots: (id: string) => ({ busy: [
+    ...store.tasks(id).filter((task) => threadBusy(id, task.threadId)).map(({ threadId, title }) => ({ threadId, title })),
+    ...activeGroupTurnsForBot(id).map(({ group, threadId }) => ({ threadId, title: group.name })),
+  ], limit: maxConcurrentChildThreads(cfg, botThreadsHost(false)) }) }; const queuedStatus = createQueuedReason(queuedDeps), queuedNotes = createQueuedNotes({ ...queuedDeps, now: Date.now, language: (threadId) => threadLanguage(threadId), parent: (node) => node.parentId ? coordinator.node(node.parentId) : undefined, node: (id) => coordinator.node(id), post: (parent, node, line) => { const bot = store.bot(node.botId), title = store.taskByThread(node.botId, node.threadId)?.title; store.appendMessage(parent.threadId, { role: "bot", kind: "activity", ...(bot ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {}), tool: { name: line, ok: true }, ...(title ? { threadRef: { botId: node.botId, threadId: node.threadId, title } } : {}) }); } });
 const asksActingPerson = createAsksActingPerson({ team: false, requester: () => null, askedPerson: () => null });
 const teammatePrompts = createTeammatePrompts({ store, asksActingPerson, outstandingDirect: (threadId) => coordinator.outstandingDirect(threadId), openPersonCard, queuedStatus, isUnattended, fullAccess: fullAccessForSource, startedOutside, guestDriven: cloudGuestDriven, confined: (threadId) => proactive.fence.confines(threadId), readableFrom: threadReadableFrom, waitingForPerson: (chief, teammates, readable) => questionRouting.waitingForPerson(chief, teammates, readable) });
 
@@ -3221,7 +3243,7 @@ const handedLines: HandedLineDeps = { store, mainThread: (botId) => handedMainTh
       : roomHandoffProblem(node, parent),
     busy: n => {
       if (parkedSeatTaken(n.id)) return true;
-      if (n.groupId) return Boolean(store.bot(n.botId)?.busy || groupThreadIsWorking(n.groupId, n.threadId));
+      if (n.groupId) return Boolean(groupThreadIsWorking(n.groupId, n.threadId) || botAtThreadCapacity(n.botId, undefined, true, n.threadId));
       if (canAdmitDirectTurn(n.botId, n.threadId)) return false;
       noteQueuedBehindPerson(n); queuedNotes(n);
       return true;
@@ -3497,14 +3519,18 @@ function groupMemberBotAvailability(botId: string, operation: GroupTurnOperation
   if (operation.cancelled || operation.cancellation.signal.aborted) return "cancelled";
   const bot = store.bot(botId);
   if (!bot || bot.hidden) return "unavailable";
-  if (bot.busy || roomMemberLock.heldElsewhere(botId, operation.threadId)) return "busy";
+  if (groupSpeakers.get(operation.threadId)?.botId === botId) return "busy";
+  if (botAtThreadCapacity(botId, undefined, false, operation.threadId)) return "busy";
   return "ready";
 }
 
-/** One synchronous step, so threads woken by the same release cannot all read the member as free. */
+/** One synchronous step, so woken waiters claim slots within the bot's parallel thread limit without oversubscribing. */
 function claimGroupMemberBot(botId: string, operation: GroupTurnOperation): GroupMemberBotAvailability {
   const availability = groupMemberBotAvailability(botId, operation);
-  if (availability === "ready") roomMemberLock.claim(botId, operation.threadId);
+  if (availability === "ready") {
+    const limit = maxConcurrentBotThreads(cfg, botThreadsHost(false));
+    if (!roomMemberLock.claim(botId, operation.threadId, limit)) return "busy";
+  }
   return availability;
 }
 
@@ -3767,11 +3793,18 @@ function groupProviderHandshakeSettled(operation: GroupTurnOperation): void {
   clearCancelledProviderHandshake(operation.threadId, `group:${operation.id}`);
 }
 
-function activeGroupTurnForBot(botId: string): { group: GroupRecord; threadId: string } | null {
+function activeGroupTurnsForBot(botId: string): Array<{ group: GroupRecord; threadId: string }> {
+  const turns: Array<{ group: GroupRecord; threadId: string }> = [];
+  const seen = new Set<string>();
+  const add = (group: GroupRecord, threadId: string) => {
+    if (seen.has(threadId)) return;
+    seen.add(threadId);
+    turns.push({ group, threadId });
+  };
   for (const group of store.groups) {
     for (const operation of groupTurnOperations.get(group.id) ?? []) {
       if (!operation.cancelled && operation.botIds.has(botId)) {
-        return { group, threadId: operation.threadId };
+        add(group, operation.threadId);
       }
     }
     for (const [threadId, speaker] of groupSpeakers) {
@@ -3779,13 +3812,21 @@ function activeGroupTurnForBot(botId: string): { group: GroupRecord; threadId: s
       const ownsThread = group.dm
         ? group.threadId === threadId
         : Boolean(store.groupTaskByThread(group.id, threadId));
-      if (ownsThread) return { group, threadId };
+      if (ownsThread) add(group, threadId);
     }
     if (group.busyBotId === botId) {
-      return { group, threadId: group.threadId };
+      add(group, group.threadId);
     }
   }
-  return null;
+  return turns;
+}
+
+function activeGroupTurnForBot(botId: string): { group: GroupRecord; threadId: string } | null {
+  return activeGroupTurnsForBot(botId)[0] ?? null;
+}
+
+function activeGroupTurnOnThread(botId: string, threadId: string): { group: GroupRecord; threadId: string } | null {
+  return activeGroupTurnsForBot(botId).find((turn) => turn.threadId === threadId) ?? null;
 }
 
 const groupWithThread = (group: GroupRecord) => {
@@ -4274,7 +4315,7 @@ const watchdog = new TurnWatchdog({
         stopScreenPoller(currentBot.id, turn.threadId);
         vpsThreadEnded(currentBot.id, turn.threadId);
         if (store.taskByThread(currentBot.id, turn.threadId)) store.setTaskActivity(currentBot.id, turn.threadId, "idle");
-        else store.setActivity(currentBot.id, "idle");
+        else store.setRoomActivity(currentBot.id, turn.threadId, "idle");
         directTurnBots.delete(turn.threadId);
         // Stands in for the missing turn.completed: release everything queued behind this bot.
         drainQueuedSends();
@@ -5664,7 +5705,7 @@ bus.subscribe((event: RuntimeEvent) => {
         const card = store.messagesFor(event.threadId).find((candidate) => candidate.id === message.id)?.card;
         if (card && !card.answered) {
           if (bot) store.setTaskActivity(bot.id, event.threadId, "waiting-on-you");
-          else if (asker.busy) store.setActivity(asker.id, "waiting-on-you");
+          else if (store.roomActivity(asker.id, event.threadId) !== "idle") store.setRoomActivity(asker.id, event.threadId, "waiting-on-you");
           if (event.requestId) askCards.showWaitingOnPersonChip(event.threadId, event.requestId, asker, permission ? "approval" : "answer");
           const notificationBot = (routineRun && routineSourceOwner(routineRun)?.bot) || asker;
           notify(buildNotification(
@@ -5683,7 +5724,9 @@ bus.subscribe((event: RuntimeEvent) => {
       const waiting = bot ?? (speaker ? store.bot(speaker.botId) : undefined);
       if (bot && turnWaitedOnPerson(store.taskByThread(bot.id, event.threadId))) {
         store.setTaskActivity(bot.id, event.threadId, "working");
-      } else if (!bot && turnWaitedOnPerson(waiting)) store.setActivity(waiting.id, "working");
+      } else if (!bot && waiting && store.roomActivity(waiting.id, event.threadId) === "waiting-on-you") {
+        store.setRoomActivity(waiting.id, event.threadId, "working");
+      }
       const messageId = event.requestId ? askMessageByRequest.get(`${event.threadId}:${event.requestId}`) : null;
       if (messageId) {
         const existing = store.messagesFor(event.threadId).find((m) => m.id === messageId);
@@ -5911,7 +5954,7 @@ bus.subscribe((event: RuntimeEvent) => {
         const remaining = group ? activeGroupSpeaker(group.id) : undefined;
         if (group) markGroupThreadUnreadAfterTurn(store, group.id, event.threadId, remaining?.botId ?? null);
         const speakingBot = store.bot(speaker.botId);
-        if (speakingBot?.busy) store.setActivity(speakingBot.id, "idle");
+        if (speakingBot) store.setRoomActivity(speakingBot.id, event.threadId, "idle");
       }
       if (!bot) fileIncident();
       break;
@@ -6145,16 +6188,16 @@ function drainQueuedSendsNow() {
       }).catch(reject);
     }),
     // Provider completion can precede its dispatch promise: keep the queue until that exact handshake releases its claim.
-    (botId, threadId, head) => threadBusy(botId, threadId) || botAtThreadCapacity(botId, head.peerAsk ? undefined : threadId, Boolean(head.peerAsk)) || roomTurnHolds(activeGroupTurnForBot(botId), threadId, !head.peerAsk)
+    (botId, threadId, head) => threadBusy(botId, threadId) || botAtThreadCapacity(botId, head.peerAsk ? undefined : threadId, Boolean(head.peerAsk), threadId) || Boolean(activeGroupTurnOnThread(botId, threadId))
       || directRootQueued(threadId) || (!head.peerAsk?.incident && parksBehindCoordination(botId, threadId)),
   );
 }
 
 async function startOrQueueDirectMessage(botId: string, threadId: string, text: string, replyTo?: ReplyTarget, sendId?: string, sender?: ResolvedSender, trigger?: UsageTrigger, via?: "call", callId?: string, dataContext?: DataContext, app?: { context?: string; fromApp?: Message["fromApp"]; pointed?: Message["pointed"] }, mentions?: string[]) {
   const decision = admit("direct", {}, {
-    atCapacity: botAtThreadCapacity(botId, threadId),
+    atCapacity: botAtThreadCapacity(botId, threadId, false, threadId),
     threadBusy: threadBusy(botId, threadId),
-    groupTurn: roomTurnHolds(activeGroupTurnForBot(botId), threadId, true),
+    groupTurn: roomTurnHolds(activeGroupTurnOnThread(botId, threadId), threadId, true),
     parksBehindCoordination: parksBehindCoordination(botId, threadId),
   });
   if (decision.action === "queue") {
@@ -6351,8 +6394,8 @@ async function startOrQueueOpenedThread(
 ): Promise<{ state: "running" } | { state: "queued"; position: number } | { state: "failed"; error: string }> {
   const peerAsk = { botId, name: store.bot(botId)!.name, unattended: unattended || undefined };
   const decision = admit("opened-thread", {}, {
-    atCapacity: botAtThreadCapacity(botId, undefined, true),
-    groupTurn: Boolean(activeGroupTurnForBot(botId)),
+    atCapacity: botAtThreadCapacity(botId, undefined, true, threadId),
+    groupTurn: Boolean(activeGroupTurnOnThread(botId, threadId)),
   });
   if (decision.action === "queue") {
     queueSteeredMessage(botId, threadId, text, {
@@ -6572,10 +6615,10 @@ async function beginTurn(
     computerSkipped ??= changing;
   }
   if (threadBusy(botId, threadId)) throw Object.assign(new Error("this thread is already working — interrupt it first"), { status: 409, code: "thread_busy" });
-  if (roomTurnHolds(activeGroupTurnForBot(botId), threadId, opts?.allowRoomTurnElsewhere === true)) {
+  if (activeGroupTurnOnThread(botId, threadId)) {
     throw Object.assign(new Error("the bot is already working in a channel — wait for it to finish"), { status: 409, code: "thread_busy" });
   }
-  if (botAtThreadCapacity(botId, threadId, Boolean(opts?.coordination || opts?.peerAsk || opts?.commsDepth || opts?.cardContinuation || opts?.computerSelectionContinuation))) {
+  if (botAtThreadCapacity(botId, threadId, Boolean(opts?.coordination || opts?.peerAsk || opts?.commsDepth || opts?.cardContinuation || opts?.computerSelectionContinuation), threadId)) {
     throw Object.assign(new Error(botThreadLimitText(cfg, botThreadsHost(false))), { status: 409, code: "thread_limit" });
   }
   // Revoke what a previous turn left behind before minting this turn's integrations.
@@ -7550,15 +7593,17 @@ async function stopBotForEmergencyApprovalDowngrade(botId: string): Promise<void
     return;
   }
 
-  const groupTurn = activeGroupTurnForBot(bot.id);
-  if (groupTurn) {
-    revokeInternalCapabilitiesForThread(groupTurn.threadId);
-    cancelGroupTurnOperations(groupTurn.group.id, groupTurn.threadId);
+  const groupTurns = activeGroupTurnsForBot(bot.id);
+  if (groupTurns.length > 0) {
+    for (const groupTurn of groupTurns) {
+      revokeInternalCapabilitiesForThread(groupTurn.threadId);
+      cancelGroupTurnOperations(groupTurn.group.id, groupTurn.threadId);
+    }
     const results = await Promise.allSettled([
       directStop,
-      runningTurnInstance(bot, groupTurn.threadId)?.adapter.interruptTurn(groupTurn.threadId),
+      ...groupTurns.map((groupTurn) => runningTurnInstance(bot, groupTurn.threadId)?.adapter.interruptTurn(groupTurn.threadId)),
     ]);
-    closeOpenApprovals(groupTurn.threadId);
+    for (const groupTurn of groupTurns) closeOpenApprovals(groupTurn.threadId);
     const failure = results.find((result): result is PromiseRejectedResult => result.status === "rejected");
     if (failure) throw failure.reason;
     return;
@@ -7936,7 +7981,7 @@ const teamMemoryRequests = createTeamMemoryRequests({ teamMemory, store, section
 const outsideWrites = createOutsideWrites({ store, notify, language: (threadId) => threadLanguage(threadId), decide: (row) => appendDecision(DATA_DIR, row),
   writeMemory: (botId, threadId, change) => { const written = botMemoryUpdate(botId, change, { source: memorySourceLabel({ room: store.groupByThread(threadId), task: store.taskByThread(botId, threadId), threadId }), aboutMe: null, prefer: null }); return written.ok ? null : written.error; } });
 const outboundRequests = new OutboundRequestService();
-const outboundHold = createOutboundHold({ store, dataDir: DATA_DIR, outboundRequests, holdMs: OUTBOUND_HOLD_MS, connectorThread, activeGroupTurnForBot, notify });
+const outboundHold = createOutboundHold({ store, dataDir: DATA_DIR, outboundRequests, holdMs: OUTBOUND_HOLD_MS, connectorThread, activeGroupTurnForBot, activeGroupTurnsForBot, notify });
 
 const { resolveAndSendTrust } = createTrustAnswers({ store, dataDir: DATA_DIR, teamMemoryRequests, outsideWrites, outboundRequests });
 
@@ -7962,11 +8007,11 @@ const teamSetupRequests = new TeamSetupRequestService({
   mcpServerProblem: (name, botId) => mcpServerProblemFor(cfg.mcpServers, name, botId), ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
   targetBusy: (botId, sourceThreadId) => {
     if (!sourceThreadId) return Boolean(store.bot(botId)?.busy || hasDirectDispatch(botId) || activeGroupTurnForBot(botId) || routines?.activeRunForBot(botId));
-    const group = activeGroupTurnForBot(botId);
+    const groupTurns = activeGroupTurnsForBot(botId);
     const run = routines?.activeRunForBot(botId);
     return store.tasks(botId).some(task => task.threadId !== sourceThreadId && threadBusy(botId, task.threadId)) ||
       [...directTurnDispatchClaims].some(([threadId, claim]) => threadId !== sourceThreadId && claim.botId === botId) ||
-      Boolean(group && group.threadId !== sourceThreadId) || Boolean(run && run.threadId !== sourceThreadId);
+      groupTurns.some(group => group.threadId !== sourceThreadId) || Boolean(run && run.threadId !== sourceThreadId);
   },
   validateModel: validateModelProposal,
   driverCapabilities: driverCapabilitiesFor, deletionRefusal: computerDeletionRefusal,
@@ -8383,8 +8428,8 @@ async function runClaimedGroupMemberTurn(
     onDispatchError?.(message);
     return true;
   }
-  // One turn per bot across 1:1 and rooms: the last-line guard for a 1:1 that re-claimed the bot after the member wait settled.
-  if (bot.busy) {
+  // Allow concurrent direct and group conversations up to the bot's parallel thread limit; only block on the same thread or full capacity.
+  if (groupSpeakers.get(threadId)?.botId === bot.id || botAtThreadCapacity(bot.id, undefined, Boolean(orchestration), threadId)) {
     if (orchestration) {
       orchestration.result.outcome = "busy";
       return true;
@@ -8571,7 +8616,7 @@ async function runClaimedGroupMemberTurn(
     reportDispatchError(message);
     return true;
   }
-  if (readyBot.busy) {
+  if (groupSpeakers.get(threadId)?.botId === readyBot.id || botAtThreadCapacity(readyBot.id, undefined, Boolean(orchestration), threadId)) {
     if (orchestration) {
       orchestration.result.outcome = "busy";
       return true;
@@ -8586,11 +8631,11 @@ async function runClaimedGroupMemberTurn(
     reportDispatchError(message);
     return true;
   }
-  store.setActivity(bot.id, "working");
-  roomMemberLock.release(bot.id, threadId);
-  // Claim cleanup ownership before browser preparation can yield; the finally releases exactly this setup, never a newer turn.
+  // Claim cleanup ownership before releasing the pre-dispatch lock so synchronous listeners see this thread in groupSpeakers.
   roomSpeaker = { botId: bot.id, name: bot.name, color: bot.color, since: Date.now() };
   groupSpeakers.set(threadId, roomSpeaker);
+  store.setRoomActivity(bot.id, threadId, "working");
+  roomMemberLock.release(bot.id, threadId);
   store.patchGroup(readyGroup.id, { busyBotId: bot.id });
   orchestration?.onClaimed?.();
   if (orchestration?.coordination) {
@@ -8819,14 +8864,12 @@ async function runClaimedGroupMemberTurn(
     isCancelled?.() ||
     // This thread's own speaker: another thread's member claiming meanwhile moves the room-wide busyBotId, never this turn.
     groupSpeakers.get(threadId) !== roomSpeaker ||
-    store.bot(bot.id)?.busy !== true
+    store.roomActivity(bot.id, threadId) !== "working"
   ) {
     groupSpeakers.delete(threadId);
     const remaining = activeGroupSpeaker(group.id);
     markGroupThreadUnreadAfterTurn(store, group.id, threadId, remaining?.botId ?? null);
-    if (store.bot(bot.id)?.busy) {
-      store.setActivity(bot.id, "idle");
-    }
+    store.setRoomActivity(bot.id, threadId, "idle");
     watchdog.settle(threadId);
     heldInterrupts.delete(`${threadId}:${bot.id}`);
     if (heldBeforeDispatch && !isCancelled?.()) {
@@ -9020,10 +9063,7 @@ async function runClaimedGroupMemberTurn(
     groupSpeakers.delete(threadId);
     const remaining = activeGroupSpeaker(group.id);
     markGroupThreadUnreadAfterTurn(store, currentGroup?.id ?? group.id, threadId, remaining?.botId ?? null);
-    const currentBot = store.bot(bot.id);
-    if (currentBot?.busy) {
-      store.setActivity(currentBot.id, "idle");
-    }
+    store.setRoomActivity(bot.id, threadId, "idle");
     watchdog.settle(threadId);
     drainQueuedSends();
     return false;
@@ -9044,9 +9084,8 @@ async function runClaimedGroupMemberTurn(
         const remaining = activeGroupSpeaker(group.id);
         markGroupThreadUnreadAfterTurn(store, group.id, threadId, remaining?.botId ?? null);
       }
-      const currentBot = store.bot(bot.id);
-      if (currentBot?.busy) {
-        store.setActivity(bot.id, "idle");
+      if (store.roomActivity(bot.id, threadId) !== "idle") {
+        store.setRoomActivity(bot.id, threadId, "idle");
         drainQueuedSends();
       }
     };
@@ -9058,9 +9097,7 @@ async function runClaimedGroupMemberTurn(
   // Fallback only while this invocation still owns the room, or it would clear a newer speaker's state.
   groupSpeakers.delete(threadId);
   markGroupThreadUnreadAfterTurn(store, group.id, threadId, activeGroupSpeaker(group.id)?.botId ?? null);
-  if (store.bot(bot.id)?.busy) {
-    store.setActivity(bot.id, "idle");
-  }
+  store.setRoomActivity(bot.id, threadId, "idle");
   if (outcome === "dispatch_failed") {
     if (roomSkills.claims) takeRoomSkills(skillAuthoringClaim, hop, bot.id, false);
     // No turn.completed follows a rejected room dispatch: retry what queued meanwhile.
@@ -9217,9 +9254,7 @@ async function runClaimedGroupMemberTurn(
       watchdog.settle(threadId);
       const remaining = activeGroupSpeaker(group.id);
       store.patchGroup(group.id, { busyBotId: remaining?.botId ?? null });
-      if (store.bot(bot.id)?.busy) {
-        store.setActivity(bot.id, "idle");
-      }
+      store.setRoomActivity(bot.id, threadId, "idle");
       drainQueuedSends();
     }
   }
@@ -10430,7 +10465,7 @@ async function reloadProviders(before: Record<string, unknown>) {
       groupSpeakers.delete(threadId);
       const group = store.groupByThread(threadId);
       if (group) store.patchGroup(group.id, { busyBotId: activeGroupSpeaker(group.id)?.botId ?? null });
-      store.setActivity(speaker.botId, "idle");
+      store.setRoomActivity(speaker.botId, threadId, "idle");
     }
     for (const id of changed) providerInstancesChanging.delete(id);
     providerFleetReloading = false;
@@ -10495,7 +10530,7 @@ ROUTES.push(createBotMessageRoutes({
   desktopManaged: DESKTOP_MANAGED, cloudHome: false, DirectSendRefused,
   acceptDirectSend, directSendRefusal, startTurn, botApiRetry: botApi.retry, usageTriggerFor, messageSender, cloudGuestSendRefusal, cloudThreadRefusal,
   cardAnswerRefusal, commandRememberRefusal, requestBehavior, requestedTaskBot, botForThread, threadBusy,
-  botAtThreadCapacity, parksBehindCoordination, activeGroupTurnForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
+  botAtThreadCapacity, parksBehindCoordination, activeGroupTurnForBot, activeGroupTurnsForBot, runningTurnInstance, engineSteersImages, resolveReplyTarget,
   turnSelection, policyModelRefusal, clearUnattended, drainQueuedSends, answeringCardAs, resolveAndSendTrust, resolveAndSendTeamSetup, resolveAndSendMcp,
   resolveAndSendRoutine, resolveAndSendProfile, resolveAndSendModel, resolveSkillRequest, sendSkillResolution, answerRequest,
   deliverLateQuestionAnswer, stopThreadForPerson, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
@@ -10552,7 +10587,7 @@ const botPatchRoutes = createBotPatchRoutes({ turnBots: directTurnBots, modelSwi
 }); ROUTES.push(botPatchRoutes);
 ROUTES.push(createBotLifecycleRoutes({
   store, routines: () => routines, interruptAllDirectThreads, cancelDirectTurnDispatch, revokeInternalCapabilitiesForThread,
-  activeGroupTurnForBot, cancelGroupTurnOperations, runningTurnInstance, closeOpenApprovals, deleteBotWithLifecycle, deleteRefusal: () => null,
+  activeGroupTurnForBot, activeGroupTurnsForBot, cancelGroupTurnOperations, runningTurnInstance, closeOpenApprovals, deleteBotWithLifecycle, deleteRefusal: () => null,
 }));
 const skillsRoutes = createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, stagedSkillListing, team: false }); ROUTES.push(createSkillsForAllBotsRoutes({ store, host: allBotsSkills }), skillsRoutes);
 ROUTES.push(phones.routes);
@@ -11844,7 +11879,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
             if (forPerson) { if (forPerson.outcome === "failed") refused.push(forPerson.detail); else answeredForPerson.add(forPerson); receipts.push(forPerson); continue; }
             const startedHere = () => true, reachable = (task: TaskRecord) => outsideLineage.mayReach(address.threadId, task.threadId), standing = room || fresh ? undefined : workThreadFor(store, { botId: target.botId, botName: recipient.name, fromBotId: internalSender.id, fromThreadId: address.threadId, thread: call.thread, notice: mode === "notify", any: Boolean(post),
               answering: coordinator.answersTo(internalCapability.roomHandoffId ?? generation), also: startedHere, reach: reachable });
-            const continued = standing && !post && !call.answers && !call.rework && call.thread === "standing" ? besideBusy(store, standing, { botId: target.botId, fromBotId: internalSender.id, fromThreadId: address.threadId, fits: (task) => startedHere() && reachable(task), busy: (threadId) => threadBusy(target.botId, threadId), idle: (threadId) => !threadBusy(target.botId, threadId) && !coordinator.active().some((node) => node.botId === target.botId && node.threadId === threadId), full: botAtThreadCapacity(target.botId, undefined, true) || Boolean(activeGroupTurnForBot(target.botId)), keeps: (threadId) => [...internalCapability.delegatedThisTurn ?? []].some((id) => coordinator.node(id)?.threadId === threadId) || coordinator.outstandingDirect(address.threadId).some((node) => node.botId === target.botId && node.threadId === threadId) }) : standing; const relayed = EXTERNAL || post || (!call.answers && (room || fresh || mode === "consult")) ? undefined : await questionRouting.relay({ lends, sender: internalSender, senderThreadId: address.threadId,
+            const continued = standing && !post && !call.answers && !call.rework && call.thread === "standing" ? besideBusy(store, standing, { botId: target.botId, fromBotId: internalSender.id, fromThreadId: address.threadId, fits: (task) => startedHere() && reachable(task), busy: (threadId) => threadBusy(target.botId, threadId), idle: (threadId) => !threadBusy(target.botId, threadId) && !coordinator.active().some((node) => node.botId === target.botId && node.threadId === threadId), full: botAtThreadCapacity(target.botId, undefined, true), keeps: (threadId) => [...internalCapability.delegatedThisTurn ?? []].some((id) => coordinator.node(id)?.threadId === threadId) || coordinator.outstandingDirect(address.threadId).some((node) => node.botId === target.botId && node.threadId === threadId) }) : standing; const relayed = EXTERNAL || post || (!call.answers && (room || fresh || mode === "consult")) ? undefined : await questionRouting.relay({ lends, sender: internalSender, senderThreadId: address.threadId,
               senderNode: coordinator.node(internalCapability.roomHandoffId ?? generation), target: recipient, message: call.message, ...(call.answers ? { answers: call.answers } : {}), ...(standing ? { threadId: (continued ?? standing).threadId, ...(steersOwn ? { selected: true } : {}) } : {}),
               ...(internalCapability.delegatedThisTurn ? { sentThisTurn: internalCapability.delegatedThisTurn } : {}) });
             if (relayed) { if (relayed.outcome === "failed") refused.push(relayed.detail); receipts.push(relayed); continue; } if (post && !post.wake && standing) { receipts.push(leaveThreadPost(store, { from: internalSender, fromThreadId: address.threadId, deliveryId: post.deliveryId, text: call.message, to: recipient, task: standing, label: serverLine(threadLanguage(standing.threadId), "server.threads.posted", { bot: internalSender.name }) })); continue; } // no turn starts: its next run reads it

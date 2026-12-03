@@ -90,4 +90,19 @@ describe("a room's queue names where a waiting member is busy", () => {
     expect(setup({ rooms, busyThreads: { coder: ["own-chat"] }, operations: queuedInRoom1, jobs: [handedIn2] }).roomLineOf(rooms[1] as never)[0]?.busyIn)
       .toEqual({ threadId: "own-chat" });
   });
+
+  it("omits busyIn when the bot has spare concurrent capacity and does not wait on another chat", () => {
+    const store = {
+      groups: rooms,
+      bot: (botId: string) => ({ id: botId, busy: botId === "coder" }),
+      tasks: (botId: string) => (botId === "coder" ? [{ threadId: "own-chat", title: "own-chat", busy: true }] : []),
+    } as unknown as Store;
+    const jobs = createRoomJobs({
+      store, cfg: {} as AppConfig,
+      coordinator: { active: () => [{ id: "job-0", parentId: "lead-turn", status: "queued", createdAt: 0, ...handedIn2 } as HandoffView] },
+      operations: () => [], speakerOf: () => undefined, laneRoomThread: () => undefined,
+      atCapacity: () => false,
+    });
+    expect(jobs.roomLineOf(rooms[1] as never)[0]?.busyIn).toBeUndefined();
+  });
 });

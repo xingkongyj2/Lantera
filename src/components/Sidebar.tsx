@@ -1219,7 +1219,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
       data-sidebar
       onClick={(event) => {
         if (!(event.target instanceof Element) || event.target instanceof HTMLInputElement) return;
-        if (inboxPage && event.target.closest("[data-sidebar-bot-row], [data-sidebar-group-row], [data-sidebar-thread-row], [data-sidebar-hero]")) closeInbox();
+        if (inboxPage && event.target.closest("[data-sidebar-bot-row], [data-sidebar-group-row], [data-sidebar-thread-row], [data-sidebar-chat-row], [data-sidebar-hero]")) closeInbox();
         // The phone's list covers the whole screen: choosing the bot that is already open has to dismiss it too.
         if (phone && open && event.target.closest("[data-sidebar-bot-row], [data-sidebar-hero]")) onClose();
       }}

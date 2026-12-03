@@ -1,5 +1,6 @@
 import { BellDot, CircleAlert, Clock3, Loader2 } from "lucide-react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setAdvancedMode } from "@/lib/interface-mode";
 import type { AppState, Bot, Group, GroupTask, Task } from "@/state/store";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { t } from "@/lib/i18n";
@@ -190,8 +191,14 @@ describe("group attention", () => {
     expect(attentionJumpAction(side)).toEqual({ type: "switchGroupTask", groupId: "g", threadId: "g1" });
   });
 
-  it("where the server has the room feed, shows the room and opens its thread beside the feed, its current one too; on an older server, as before", () => {
+  afterEach(() => {
+    setAdvancedMode(false);
+    vi.unstubAllGlobals();
+  });
+
+  it("where the server has the room feed in Advanced mode, shows the room and opens its thread beside the feed; in Simple mode or on an older server, opens the transcript directly", () => {
     vi.stubGlobal("window", { matchMedia: () => ({ matches: true }) });
+    setAdvancedMode(true);
     const room = group("g", "Crew", "g0", { messages: [{ id: "m" }], tasks: [{ threadId: "g0", title: "Crew", createdAt: 0 }, { threadId: "g1", title: "Side", createdAt: 0 }] } as never);
     const entries = crossBotAttentionThreads([], { g0: [{}], g1: [{}] }, undefined, [room]);
     const sent: unknown[] = [];
@@ -202,10 +209,14 @@ describe("group attention", () => {
       { type: "select", id: "g" }, { type: "openForkPanel", kind: "group", ownerId: "g", threadId: "g1" },
     ]);
     sent.length = 0;
+    setAdvancedMode(false);
+    for (const entry of entries) attentionJump((action) => sent.push(action), entry, on);
+    expect(sent).toEqual([{ type: "select", id: "g" }, { type: "switchGroupTask", groupId: "g", threadId: "g1" }]);
+    sent.length = 0;
+    setAdvancedMode(true);
     const off = { config: { features: {} } as AppState["config"], groups: [room] };
     for (const entry of entries) attentionJump((action) => sent.push(action), entry, off);
     expect(sent).toEqual([{ type: "select", id: "g" }, { type: "switchGroupTask", groupId: "g", threadId: "g1" }]);
-    vi.unstubAllGlobals();
   });
 
   it("jumps a bot entry with switchTask", () => {
