@@ -1,15 +1,17 @@
-// Desktop preferences kept across ports and pages: language, rail visibility, and window frame.
+// Desktop preferences kept across ports and pages: language, skin, rail visibility, and window frame.
 import fs from "node:fs";
 import path from "node:path";
 import nativeText from "./native-text.cjs";
+import skinOverlay from "./skin-overlay.cjs";
 import { accountFullName } from "./system-name.mjs";
+
+const { isKnownSkin } = skinOverlay;
 
 export { DESKTOP_PORTS } from "./desktop-ports.mjs";
 
 /** A locale code such as "de" or "pt-br", or "" for following the system. */
 const LANGUAGE = /^(?:[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,2})?$/i;
 const isLanguage = value => typeof value === "string" && value.length <= 24 && LANGUAGE.test(value);
-const CHAT_ID = /^[\w-]{1,128}$/;
 
 /** Security: a write that fails (a full disk, a kill mid-write) leaves the last whole record.
  * A file another tool saved with a byte-order mark (Notepad on Windows) still reads. */
@@ -33,6 +35,7 @@ function parse(raw) {
   const record = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   return {
     ...(isLanguage(record.language) ? { language: record.language } : {}),
+    ...(typeof record.skin === "string" && isKnownSkin(record.skin) ? { skin: record.skin } : {}),
     ...(typeof record.railHidden === "boolean" ? { railHidden: record.railHidden } : {}),
     ...(typeof record.windowFrame === "boolean" ? { windowFrame: record.windowFrame } : {}),
   };
@@ -67,6 +70,13 @@ export function createDesktopPrefs({ read, write }) {
     setLanguage(language) {
       if (!isLanguage(language)) return false;
       if (current().language !== language) save({ ...current(), language });
+      return true;
+    },
+    /** null until a skin is painted by the renderer. */
+    skin: () => current().skin ?? null,
+    setSkin(skin) {
+      if (typeof skin !== "string" || !isKnownSkin(skin)) return false;
+      if (current().skin !== skin) save({ ...current(), skin });
       return true;
     },
     /** The window's rail of places is shown until the person hides it. */

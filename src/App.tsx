@@ -4,6 +4,7 @@ import { openBot, StoreProvider, useStore } from "@/state/store";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useWelcomeViewer, WelcomeGate } from "@/components/onboarding/WelcomeGate";
+import { ProfileOnboardingGate } from "@/components/onboarding/ProfileOnboarding";
 import { LanteraWelcome } from "@/components/LanteraWelcome";
 import { NewBotNameHost } from "@/components/NewBotName";
 import { noEnginesDue, spotlightsQuiet, type WelcomeViewer } from "@/lib/onboarding";
@@ -200,15 +201,24 @@ function Shell() {
   const framed = windowFramed(capabilities);
   const unifiedTopBar = !advanced && !phoneLayout && !calendarFocus && !remoteClient;
   const inboxFullPage = unifiedTopBar && inboxPanel.open && inboxSupport !== "no";
-  const sidePanels: OpenSidePanels = {
-    simple: !advanced, remoteClient, bot: !inboxFullPage && Boolean(bot) && state.settingsOpen, room: !inboxFullPage && roomPanelOpen, inbox: inboxShown && !inboxFullPage, inboxWide: inboxPanel.wide === true,
-    notifications: notificationFeed && state.notificationsOpen,
-    wide: (!inboxFullPage && Boolean(bot) && (state.computerOpen || state.inspectorOpen || state.activityOpen)) || Boolean(state.forkPanel),
-  };
-  const panelOpen = anySidePanel(sidePanels);
   const appPreview = useAppPreview();
   const filePreview = useFilePreview();
   const preview = state.activeView === "chat" && (appPreview !== null || filePreview !== null);
+  const sidePanels: OpenSidePanels = {
+    simple: !advanced, remoteClient, bot: !inboxFullPage && Boolean(bot) && state.settingsOpen, room: !inboxFullPage && roomPanelOpen, inbox: inboxShown && !inboxFullPage, inboxWide: inboxPanel.wide === true,
+    notifications: notificationFeed && state.notificationsOpen,
+    wide: (!inboxFullPage && Boolean(bot) && (state.computerOpen || state.inspectorOpen || state.activityOpen)) || Boolean(state.forkPanel) || (!inboxFullPage && preview),
+  };
+  const panelOpen = anySidePanel(sidePanels);
+  const closeRightPanels = useCallback(() => {
+    closeSidePanels(dispatch);
+    dispatch({ type: "toggleNotifications", open: false });
+    dispatch({ type: "closeForkPanel" });
+    closeRoomPanel();
+    closeInbox();
+    closeAppPreview();
+    closeFilePreview();
+  }, [dispatch]);
   const rightSidePanelOpen = Boolean(
     !inboxFullPage && (
       state.settingsOpen ||
@@ -243,15 +253,10 @@ function Shell() {
     if (step === "calendar") return dispatch({ type: "showRoutines", view: "list", botId: state.routinesFocus.botId });
     if (step === "mcp") dispatch({ type: "toggleMcpServers", open: false });
     if (step !== "panels") return drawerBack();
-    closeSidePanels(dispatch);
-    dispatch({ type: "toggleNotifications", open: false });
-    dispatch({ type: "closeForkPanel" });
-    closeRoomPanel();
-    closeInbox();
-    closeAppPreview();
-    closeFilePreview();
+    closeRightPanels();
   });
-  const collapseSidebar = sidebarFoldsForPanel(sidePanels, { wide: sidebarAndPanelFit, narrow: sidebarAndNarrowPanelFit });
+  const collapseSidebar = (unifiedTopBar && panelOpen)
+    || sidebarFoldsForPanel(sidePanels, { wide: sidebarAndPanelFit, narrow: sidebarAndNarrowPanelFit });
   const sidebarBesidePanel = anySidePanel(panelsMovingSidebar(sidePanels)) && !sidebarAndPanelFit;
   const notificationTray = notificationFeed && !calendarFocus;
 
@@ -442,6 +447,7 @@ function Shell() {
           activeView={state.activeView}
           inboxOpen={inboxFullPage}
           collapseToIcons={collapseSidebar}
+          onExpandSidebar={closeRightPanels}
           roomPanelOpen={roomPanelOpen}
           notifications={notificationTray}
         />
@@ -477,6 +483,7 @@ function Shell() {
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
       {!calendarFocus && <Sidebar
         collapseToIcons={collapseSidebar}
+        onExpandFromFold={closeRightPanels}
         besidePanel={sidebarBesidePanel}
         open={drawerOpen}
         onClose={closeDrawer}
@@ -587,6 +594,7 @@ function Application() {
           <Shell />
         </ThreadRefsProvider>
         <WelcomeGate viewer={viewer} />
+        <ProfileOnboardingGate viewer={viewer} />
         <LanteraWelcome viewer={viewer} />
         <NewBotNameHost />
         <GuidedTour />

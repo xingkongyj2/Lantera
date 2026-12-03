@@ -39,7 +39,7 @@ export const SidebarRailBotItem = memo(function SidebarRailBotItem(props: BotRow
         <span
           data-sidebar-rail-indicator=""
           aria-hidden="true"
-          className="absolute start-0 top-1/2 h-6 w-[3.5px] -translate-y-1/2 rounded-e-full bg-ink"
+          className="absolute start-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-e-full bg-ink"
         />
       )}
       <button
@@ -54,7 +54,7 @@ export const SidebarRailBotItem = memo(function SidebarRailBotItem(props: BotRow
         onClick={() => selectBotDefaultChat(dispatch, bot, pendingQueued, drafting)}
         onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
         className={cn(
-          "relative flex size-11 shrink-0 items-center justify-center rounded-[14px] transition-colors duration-150",
+          "relative flex size-10 shrink-0 items-center justify-center rounded-[13px] transition-colors duration-150",
           SIMPLE_ROW_FOCUS,
           selected ? "bg-composer shadow-(--shadow-float)" : "hover:bg-ink/[0.05]",
         )}
@@ -63,7 +63,7 @@ export const SidebarRailBotItem = memo(function SidebarRailBotItem(props: BotRow
           <BotAvatar
             bot={bot}
             state={stateForBot({ ...bot, messages: visible })}
-            size={32}
+            size={30}
             motion={(beat && mascotMotion?.kind) || "none"}
             motionKey={mascotMotion?.nonce ?? 0}
             animated={beat || working || noticing}
@@ -110,7 +110,7 @@ export const SidebarRailGroupItem = memo(function SidebarRailGroupItem({
         <span
           data-sidebar-rail-indicator=""
           aria-hidden="true"
-          className="absolute start-0 top-1/2 h-6 w-[3.5px] -translate-y-1/2 rounded-e-full bg-ink"
+          className="absolute start-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-e-full bg-ink"
         />
       )}
       <button
@@ -125,7 +125,7 @@ export const SidebarRailGroupItem = memo(function SidebarRailGroupItem({
           onMenu({ groupId: group.id, x: event.clientX, y: event.clientY });
         }}
         className={cn(
-          "relative flex size-11 shrink-0 items-center justify-center rounded-[14px] text-ink-secondary transition-colors duration-150",
+          "relative flex size-10 shrink-0 items-center justify-center rounded-[13px] text-ink-secondary transition-colors duration-150",
           SIMPLE_ROW_FOCUS,
           selected ? "bg-composer text-ink shadow-(--shadow-float)" : "hover:bg-ink/[0.05] hover:text-ink",
         )}
@@ -145,7 +145,7 @@ export function SimpleRailFooter({ archived }: {
   const place = useSimplePlace();
   const account = useSimpleAccount(place, archived);
   return (
-    <div data-sidebar-rail-footer="" className="relative flex flex-col items-center gap-2 px-2 pb-3 pt-2">
+    <div data-sidebar-rail-footer="" className="relative flex flex-col items-center gap-2 px-1.5 pb-3 pt-2">
       <div data-sidebar-footer-dock="" className="flex flex-col items-center gap-1 rounded-2xl bg-card p-1 ring-[0.5px] ring-ink/[0.08]">
         <SidebarSettingsButton variant="rail" />
         <span aria-hidden="true" className="h-px w-5 shrink-0 bg-ink/[0.08]" />
@@ -210,11 +210,11 @@ export function SidebarStudioRail({
   const appTitle = productName();
   const lookup = memberLookupBots ?? bots;
   return (
-    <div data-sidebar-rail="" className="flex h-full w-[68px] shrink-0 flex-col items-center">
+    <div data-sidebar-rail="" className="flex h-full w-[56px] shrink-0 flex-col items-center">
       <div
         data-sidebar-top-row="rail"
         className={cn(
-          "flex w-full shrink-0 flex-col items-center px-2",
+          "flex w-full shrink-0 flex-col items-center px-1.5",
           topBar ? "pb-1 pt-0.5" : cn("gap-1 pb-2", lights ? "pt-10" : "pt-3.5"),
         )}
         style={topBar ? undefined : windowDragStyle}
@@ -237,7 +237,7 @@ export function SidebarStudioRail({
               <LanteraMark className="size-[22px]" />
             )}
           </div>
-          {!topBar && !collapseToIcons && <SidebarModeToggle split rail onToggle={onToggleMode} />}
+          {!topBar && <SidebarModeToggle split={!collapseToIcons} mode={collapseToIcons ? "collapsed" : "split"} rail onToggle={onToggleMode} />}
           <button
             type="button"
             data-sidebar-search-item=""

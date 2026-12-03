@@ -904,10 +904,10 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   );
 }, sameBotRowProps);
 
-export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = false, besidePanel = false, topBar = false, searchOpen = false, inboxPage = false }: {
+export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = false, onExpandFromFold, besidePanel = false, topBar = false, searchOpen = false, inboxPage = false }: {
   open: boolean;
   onClose: () => void;
-  collapseToIcons?: boolean; besidePanel?: boolean; topBar?: boolean; searchOpen?: boolean; inboxPage?: boolean;
+  collapseToIcons?: boolean; onExpandFromFold?: () => void; besidePanel?: boolean; topBar?: boolean; searchOpen?: boolean; inboxPage?: boolean;
 }) {
   useActiveLocale();
   const state = useStoreSelector(sidebarState, sameFields), dispatch = useStoreDispatch();
@@ -981,21 +981,25 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     const observer = new ResizeObserver(sync);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [topBar, density, sizing.width]);
+  }, [topBar, density, collapseToIcons, sizing.width]);
 
   useEffect(() => {
     if (density === "icons") setQuery("");
   }, [density]);
 
   const toggleCollapsed = () => {
+    if (collapseToIcons) {
+      onExpandFromFold?.();
+      return;
+    }
     setSidebarDensity(density === "icons" ? "comfortable" : "icons");
   };
   useEffect(() => {
-    if (collapseToIcons || phone) return;
+    if (phone || (collapseToIcons && !onExpandFromFold)) return;
     const onKey = (event: KeyboardEvent) => { if (isSidebarToggle(event)) { event.preventDefault(); toggleCollapsed(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [collapseToIcons, phone, density]);
+  }, [collapseToIcons, onExpandFromFold, phone, density]);
 
   useEffect(() => {
     if (!open || confirm || deletingRoom) return;
@@ -1225,12 +1229,12 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
         // The phone's list covers the whole screen: choosing the bot that is already open has to dismiss it too.
         if (phone && open && event.target.closest("[data-sidebar-bot-row], [data-sidebar-hero]")) onClose();
       }}
-      style={{ "--sidebar-width": `${sizing.width}px`, "--sidebar-max": sidePanelOpen ? (studioOpen ? "328px" : "280px") : "calc(100vw - 320px)" } as CSSProperties}
+      style={{ "--sidebar-width": `${sizing.width}px`, "--sidebar-max": sidePanelOpen ? (studioOpen ? "316px" : "280px") : "calc(100vw - 320px)" } as CSSProperties}
       className={cn(
         "relative flex h-full shrink-0 border-r-[0.5px] border-edge bg-panel max-md:[--scroll-fade-surface:var(--color-app)]",
         rail ? "flex-row" : "flex-col",
         sizing.resizing && !sizing.snapping ? "transition-none" : "transition-[width] duration-200 motion-reduce:transition-none",
-        density === "icons" ? (rail ? (studioOpen ? "w-[328px]" : "w-[68px]") : "w-[80px]") : "w-[280px] md:w-[var(--sidebar-width)]",
+        density === "icons" ? (rail ? (studioOpen ? "w-[316px]" : "w-[56px]") : "w-[80px]") : "w-[280px] md:w-[var(--sidebar-width)]",
         "md:max-w-[var(--sidebar-max)]",
         // max-md: rather than an md: cancel: Tailwind v4 emits the native `translate`, and any value but `none` makes
         // this a containing block for its `fixed` descendants.
@@ -1248,7 +1252,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
             onRoomMenu={setRoomMenu} plusControl={plusControl} archived={archivedEntry} windowDragStyle={windowDragStyle} windowNoDragStyle={windowNoDragStyle}
           />
           {studioOpen && <SidebarStudioPane bot={selectedBot} group={selectedGroup} drafting={state.newChat?.botId === selectedBot?.id} pendingQueued={state.pendingQueued} instances={state.instances} />}
-          {!collapseToIcons && !phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars avatarsWidth={studioOpen ? 328 : 68} onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} style={windowNoDragStyle} />}
+          {!collapseToIcons && !phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars avatarsWidth={studioOpen ? 316 : 56} onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} style={windowNoDragStyle} />}
         </>
       ) : (
       <GlassScrollFrame className="flex-1" fade>

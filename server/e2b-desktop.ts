@@ -577,6 +577,8 @@ export async function ensureE2bDesktopStreamUrl(conn: E2bConnectionConfig, sandb
   await ensureX11Ready(desktop);
   await desktop.commands.run("pkill -x x11vnc 2>/dev/null || true; pkill -f novnc_proxy 2>/dev/null || true; pkill -f websockify 2>/dev/null || true", { timeoutMs: 10_000 }).catch(() => undefined);
   await desktop.stream.start({ requireAuth: true });
+  const novncHandle = (desktop.stream as unknown as { novncHandle?: { disconnect?: () => Promise<void> } }).novncHandle;
+  await novncHandle?.disconnect?.().catch(() => undefined);
   const authKey = desktop.stream.getAuthKey();
   const streamUrl = desktop.stream.getUrl({ authKey, autoConnect: true, resize: "scale" });
   handleCache.set(key, {

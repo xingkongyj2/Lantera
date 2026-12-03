@@ -18,7 +18,7 @@ import { BotAvatar } from "./Avatar";
 import { ChromeRailToggle } from "./ChromeRailToggle";
 import { captionChrome, useDesktopCapabilities, windowFrameable, windowFramed } from "./DesktopCapabilities";
 import { NotificationBell } from "./NotificationsPanel";
-import { SidePanelIcon, SidebarModeIcon } from "./SidePanelIcon";
+import { SidePanelIcon, SidebarModeIcon, type SidebarMode } from "./SidePanelIcon";
 
 const TOP_BAR_ICON_BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors duration-[120ms] hover:bg-ink/[0.06] hover:text-ink active:bg-ink/[0.08] disabled:pointer-events-none disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
@@ -74,6 +74,7 @@ export function AppTopBar({
   activeView,
   inboxOpen = false,
   collapseToIcons,
+  onExpandSidebar,
   roomPanelOpen,
   notifications = false,
 }: {
@@ -82,6 +83,7 @@ export function AppTopBar({
   activeView: string;
   inboxOpen?: boolean;
   collapseToIcons: boolean;
+  onExpandSidebar?: () => void;
   roomPanelOpen: boolean;
   notifications?: boolean;
 }) {
@@ -108,21 +110,34 @@ export function AppTopBar({
   const railOnly = split && !studioOpen;
   const macRailOnly = macInset && railOnly;
 
+  const sidebarMode: SidebarMode = collapseToIcons ? "collapsed" : split ? "split" : "single";
+  const sidebarModeLabel = t(
+    sidebarMode === "collapsed"
+      ? "sidebar.expandConversations"
+      : sidebarMode === "split"
+        ? "sidebar.expandToList"
+        : "sidebar.collapseToRail",
+  );
+
   const toggleSidebarMode = () => {
+    if (collapseToIcons) {
+      onExpandSidebar?.();
+      return;
+    }
     setSidebarDensity(split ? "comfortable" : "icons");
   };
 
-  const sidebarModeButton = !collapseToIcons && (
+  const sidebarModeButton = (
     <button
       type="button"
-      data-sidebar-mode-toggle={split ? "split" : "single"}
+      data-sidebar-mode-toggle={sidebarMode}
       onClick={toggleSidebarMode}
-      aria-label={t(split ? "sidebar.expandToList" : "sidebar.collapseToRail")}
-      title={t(split ? "sidebar.expandToList" : "sidebar.collapseToRail")}
-      aria-pressed={split}
+      aria-label={sidebarModeLabel}
+      title={sidebarModeLabel}
+      aria-pressed={sidebarMode === "split"}
       className={TOP_BAR_ICON_BUTTON}
     >
-      <SidebarModeIcon size={16} split={split} />
+      <SidebarModeIcon size={16} mode={sidebarMode} />
     </button>
   );
 
@@ -148,9 +163,9 @@ export function AppTopBar({
         data-top-bar-left=""
         style={{
           width: macRailOnly
-            ? "max(var(--app-sidebar-width, 68px), 68px)"
+            ? "max(var(--app-sidebar-width, 56px), 76px)"
             : railOnly
-              ? "var(--app-sidebar-width, 68px)"
+              ? "var(--app-sidebar-width, 56px)"
               : "var(--app-sidebar-width, 280px)",
           ...noDragStyle,
         }}
@@ -173,7 +188,7 @@ export function AppTopBar({
         data-top-bar-right=""
         className={cn(
           "grid h-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-center gap-2",
-          macRailOnly ? "pl-6" : railOnly ? "pl-1" : "pl-2",
+          macRailOnly ? "pl-3" : railOnly ? "pl-1" : "pl-2",
           win ? "pr-[140px]" : "pr-3",
         )}
       >

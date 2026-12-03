@@ -63,7 +63,7 @@ import {
   withDesktopCompanionAccess,
   withoutDesktopCompanionAccess,
 } from "./desktop-companion-client.mjs";
-import { isKnownSkin, skinChrome } from "./skin-overlay.cjs";
+import { DEFAULT_SKIN, isKnownSkin, skinChrome, skinIsLight } from "./skin-overlay.cjs";
 import { installCredentialStoreIpc, readSecureCredentials } from "./secure-credentials.mjs";
 import capabilitiesModule from "./capabilities.cjs";
 import environmentsModule from "./environments.cjs";
@@ -1441,7 +1441,7 @@ function createWindow({ deferNavigation = false } = {}) {
     minHeight: MIN_BOUNDS.height,
     show: !waitsForSkinSync && !startupScreen,
     icon: APP_ICON,
-    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
+    backgroundColor: windowBackground(!skinIsLight((desktopPrefs ?? nativeText.prefs).skin() ?? DEFAULT_SKIN)),
     autoHideMenuBar: process.platform !== "darwin",
     ...windowChromeOptions(process.platform, windowFrameMade = desktopPrefs?.windowFrame() === true),
     webPreferences: {
@@ -1755,6 +1755,7 @@ ipcMain.handle("desktop:skin", (event, skin) => {
   if (!isKnownSkin(skin)) return false;
   if (chromeRail.owns(event)) return true;
   try {
+    (desktopPrefs ?? nativeText.prefs).setSkin(skin);
     const { color } = skinChrome(skin);
     const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
     if (win && !win.isDestroyed()) {
@@ -2391,6 +2392,7 @@ app.whenReady().then(async () => {
     isQuitting: () => desktopShutdownStarted,
     t: nativeT,
     lang: nativeText.intlTag(),
+    skin: nativeText.prefs.skin() ?? DEFAULT_SKIN,
     onQuit: () => app.quit(),
     onHide: desktopTray ? (win) => desktopTray.hide(win) : undefined,
     isHidden: () => desktopTray?.isHidden() ?? false,

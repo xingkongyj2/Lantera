@@ -10,6 +10,7 @@ import {
   persistedComputerSelectionMatches,
   resolveBoatPanelAction,
   shouldPollCloudPreview,
+  shouldShowLocalHostControls,
 } from "./local-computer";
 
 describe("local computer UI eligibility", () => {
@@ -75,7 +76,7 @@ describe("local computer UI eligibility", () => {
     expect(localComputerSelectable({ capabilities, providerSupportsLocal: true })).toBe(true);
     expect(localComputerSelectable({ capabilities, providerSupportsLocal: false })).toBe(false);
     expect(localComputerDisabledReason({ capabilities, providerSupportsLocal: true })).toBe(
-      "Bots can't use this PC right now. Restart MausBot, and if that doesn't help, open Settings → This app → Help.",
+      "Bots can't use this PC right now. Restart Lantera, and if that doesn't help, open Settings → This app → Help.",
     );
   });
 
@@ -153,6 +154,20 @@ describe("local computer UI eligibility", () => {
         localSelectable: true,
       }),
     ).toBe(false);
+  });
+
+  it("shows local host permission controls only when local computer is selected or active", () => {
+    expect(shouldShowLocalHostControls({ computer: "local", livePlace: "local", phase: "local-unavailable" })).toBe(true);
+    expect(shouldShowLocalHostControls({ computer: "local", livePlace: "local", phase: "local" })).toBe(true);
+    expect(shouldShowLocalHostControls({ computer: undefined, livePlace: "local", phase: "local-unavailable" })).toBe(true);
+
+    expect(shouldShowLocalHostControls({ computer: "cloud", livePlace: "cloud", phase: "ready" })).toBe(false);
+    expect(shouldShowLocalHostControls({ computer: "cloud", livePlace: "cloud", phase: "busy-boat" })).toBe(false);
+    expect(shouldShowLocalHostControls({ computer: "vm", livePlace: "vm", phase: "vm" })).toBe(false);
+    expect(shouldShowLocalHostControls({ computer: "browser", livePlace: "browser", phase: "browser" })).toBe(false);
+    expect(shouldShowLocalHostControls({ computer: "off", livePlace: "off", phase: "off" })).toBe(false);
+    expect(shouldShowLocalHostControls({ computer: undefined, livePlace: "auto", phase: "auto-unavailable" })).toBe(false);
+    expect(shouldShowLocalHostControls({ computer: "local", livePlace: "local", phase: "team-boat" })).toBe(false);
   });
 
   it("reports an inherited team Boat without choosing a private Boat or local fallback", () => {
@@ -328,7 +343,7 @@ describe("what the person reads about using this computer", () => {
   it("says what to do in plain words, never the parts underneath", () => {
     expect(reasons.every((reason) => typeof reason === "string" && reason.length > 0)).toBe(true);
     for (const reason of reasons) expect(reason, reason!).not.toMatch(JARGON);
-    expect(reasons[3]).toBe("Only the MausBot app on this computer can let a bot use it. Open the app here to use it.");
+    expect(reasons[3]).toBe("Only the Lantera app on this computer can let a bot use it. Open the app here to use it.");
     expect(reasons[6]).toBe("Bots can use this computer on Omarchy once its Hyprland add-on is installed and turned on. Open Local control for the steps.");
   });
 
@@ -337,7 +352,6 @@ describe("what the person reads about using this computer", () => {
       key.startsWith("approval.yourComputer.") || key.startsWith("computer.problem.local") || key.startsWith("place.view.") || key.startsWith("place.action."));
     expect(shown.length).toBeGreaterThan(40);
     for (const [key, text] of shown) expect(text, key).not.toMatch(/DevTools|profile[- ]access|grant\b|bind to|\bCUA\b|Cua Driver|Boat key/i);
-    // Boat makes the cloud desktops, and is named where they are offered.
-    expect((en as Record<string, string>)["place.view.ccNeedsKey.line"]).toContain("from Boat");
+    expect((en as Record<string, string>)["place.view.ccNeedsKey.line"]).toContain("Alibaba Cloud Agent Sandbox Express or PPIO");
   });
 });

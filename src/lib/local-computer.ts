@@ -179,3 +179,16 @@ export function autoSelectsLocalComputer({
 }): boolean {
   return platform !== "linux" && computer !== "cloud" && capabilitiesReady && localSelectable;
 }
+
+export function shouldShowLocalHostControls({
+  computer,
+  livePlace,
+  phase,
+}: {
+  computer: Bot["computer"];
+  livePlace: string;
+  phase: string;
+}): boolean {
+  if (phase === "team-boat") return false;
+  return computer === "local" || livePlace === "local";
+}

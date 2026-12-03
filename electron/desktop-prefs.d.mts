@@ -14,6 +14,10 @@ export interface DesktopPrefs {
   language(): string | null;
   /** False for anything that is not a locale code or "". */
   setLanguage(language: unknown): boolean;
+  /** Active skin id persisted by the renderer, or null before first paint. */
+  skin(): string | null;
+  /** False for anything that is not a known skin id. */
+  setSkin(skin: unknown): boolean;
   /** False until the person hides the window's rail of places. */
   railHidden(): boolean;
   setRailHidden(hidden: boolean): void;

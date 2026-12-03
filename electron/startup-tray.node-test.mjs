@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { createDesktopPrefs } from "./desktop-prefs.mjs";
 import nativeText from "./native-text.cjs";
 import { createStartupScreen, startupScreenHtml } from "./startup-screen.mjs";
 import { createLendingIndicator } from "./lending-indicator.mjs";
@@ -156,9 +157,39 @@ test("the tray's menu and the startup screen speak the app's language, and the t
   assert.deepEqual(trayInstance.menu.map(item => item.label), ["打开兰台", undefined, "退出兰台"]);
   assert.equal(trayInstance.tooltip, "兰台");
   const html = startupScreenHtml(iconPath, { t: text.t, lang: text.intlTag() });
-  assert.match(html, /<html lang="zh">/);
-  assert.match(html, /<button aria-label="关闭"/);
-  assert.match(startupScreenHtml(iconPath), /<html lang="en">.*<button aria-label="Close"/s);
+  assert.match(html, /<html lang="zh" data-skin="sheetmate">/);
+  assert.match(html, /<button type="button" aria-label="关闭"/);
+  assert.match(html, /<h1 class="brand" aria-label="Lantera">/);
+  assert.match(html, /class="brand-mark"/);
+  assert.match(html, /class="brand-wordmark"/);
+  assert.doesNotMatch(html, /<img /);
+  assert.match(html, /<div class="status" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"><\/span>正在打开工作空间…<\/div>/);
+  const enHtml = startupScreenHtml(iconPath);
+  assert.match(enHtml, /<html lang="en" data-skin="sheetmate">.*<button type="button" aria-label="Close"/s);
+  assert.match(enHtml, /<div class="status" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"><\/span>Opening your workspace…<\/div>/);
+  const darkHtml = startupScreenHtml(iconPath, { t: text.t, lang: text.intlTag(), skin: "midnight" });
+  assert.match(darkHtml, /<html lang="zh" data-skin="midnight">/);
+  assert.match(darkHtml, /<meta name="color-scheme" content="dark">/);
+  const fallbackHtml = startupScreenHtml(iconPath, { skin: "unknown-skin" });
+  assert.match(fallbackHtml, /data-skin="sheetmate"/);
+  assert.match(fallbackHtml, /<meta name="color-scheme" content="light">/);
+});
+
+test("desktop prefs persist known skins for the startup screen and ignore unknown ones", () => {
+  let saved = null;
+  let writes = 0;
+  const prefs = createDesktopPrefs({ read: () => saved, write: value => { saved = structuredClone(value); writes += 1; } });
+  assert.equal(prefs.skin(), null);
+  assert.equal(prefs.setSkin("unknown"), false);
+  assert.equal(writes, 0);
+  assert.equal(prefs.setSkin("midnight"), true);
+  assert.equal(writes, 1);
+  assert.equal(createDesktopPrefs({ read: () => saved, write: () => {} }).skin(), "midnight");
+  assert.equal(prefs.setSkin("midnight"), true);
+  assert.equal(writes, 1, "unchanged skin does not rewrite disk");
+  assert.equal(prefs.setSkin("sheetmate"), true);
+  assert.equal(createDesktopPrefs({ read: () => saved, write: () => {} }).skin(), "sheetmate");
+  assert.equal(createDesktopPrefs({ read: () => ({ skin: "invalid" }), write: () => {} }).skin(), null);
 });
 
 test("tray restores minimized windows, supports explicit quit, and disposes once", async () => {

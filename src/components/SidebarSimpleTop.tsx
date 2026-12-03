@@ -7,7 +7,7 @@ import { t } from "@/lib/i18n";
 import { useActiveLocale } from "@/lib/use-active-locale";
 import { ChromeRailToggle } from "./ChromeRailToggle";
 import { ELEVATED_CONTROL, ELEVATED_HOVER, ELEVATED_TINT } from "./elevated";
-import { SidebarModeIcon } from "./SidePanelIcon";
+import { SidebarModeIcon, type SidebarMode } from "./SidePanelIcon";
 
 export function LanteraMark({ className }: { className?: string }) {
   return (
@@ -23,6 +23,31 @@ export function LanteraMark({ className }: { className?: string }) {
       <circle cx="12.75" cy="11.25" r="5.8" strokeWidth={1.75} strokeOpacity={0.78} />
       <circle cx="13.5" cy="10.5" r="2.9" strokeWidth={1.45} strokeOpacity={0.58} />
       <circle cx="14.1" cy="9.9" r="1.1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function LanteraWordmark({ label = "Lantera", className }: { label?: string; className?: string }) {
+  return (
+    <svg
+      data-sidebar-brand-title=""
+      viewBox="10.4 8.4 123.2 17.2"
+      role="img"
+      aria-label={label}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2.05}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={cn("w-auto shrink-0 text-ink", className)}
+    >
+      <path d="M 12 10 L 12 24 L 21 24" />
+      <path d="M 28 24 L 34 10 L 40 24 M 32 19.6 L 36 19.6" />
+      <path d="M 48 24 L 48 10 L 58 24 L 58 10" />
+      <path d="M 65 10 L 77 10 M 71 10 L 71 24" />
+      <path d="M 84 10 L 94 10 M 84 17 L 92.2 17 M 84 24 L 94 24" />
+      <path d="M 102 10 L 102 24 M 105.6 10 L 108.5 10 A 3.5 3.5 0 0 1 108.5 17 L 105.6 17 M 108 17 L 112.5 24" />
+      <path d="M 120 24 L 126 10 L 132 24 M 124 19.6 L 128 19.6" />
     </svg>
   );
 }
@@ -52,26 +77,7 @@ export function SidebarBrandHeader({ compact = false }: { compact?: boolean }) {
           {name}
         </span>
       ) : (
-        <svg
-          data-sidebar-brand-title=""
-          viewBox="10.4 8.4 123.2 17.2"
-          role="img"
-          aria-label={name}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2.05}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={cn("w-auto shrink-0 text-ink", svgHeight)}
-        >
-          <path d="M 12 10 L 12 24 L 21 24" />
-          <path d="M 28 24 L 34 10 L 40 24 M 32 19.6 L 36 19.6" />
-          <path d="M 48 24 L 48 10 L 58 24 L 58 10" />
-          <path d="M 65 10 L 77 10 M 71 10 L 71 24" />
-          <path d="M 84 10 L 94 10 M 84 17 L 92.2 17 M 84 24 L 94 24" />
-          <path d="M 102 10 L 102 24 M 105.6 10 L 108.5 10 A 3.5 3.5 0 0 1 108.5 17 L 105.6 17 M 108 17 L 112.5 24" />
-          <path d="M 120 24 L 126 10 L 132 24 M 124 19.6 L 128 19.6" />
-        </svg>
+        <LanteraWordmark label={name} className={svgHeight} />
       )}
     </div>
   );
@@ -175,24 +181,31 @@ export function SidebarSearchToggle({ open, onToggle, corner = false, ref }: { o
   );
 }
 
-export function SidebarModeToggle({ split, onToggle, rail = false }: { split: boolean; onToggle: () => void; rail?: boolean }) {
+export function SidebarModeToggle({ split, mode, onToggle, rail = false }: { split: boolean; mode?: SidebarMode; onToggle: () => void; rail?: boolean }) {
   useActiveLocale();
-  const label = t(split ? "sidebar.expandToList" : "sidebar.collapseToRail");
+  const resolved: SidebarMode = mode ?? (split ? "split" : "single");
+  const label = t(
+    resolved === "collapsed"
+      ? "sidebar.expandConversations"
+      : resolved === "split"
+        ? "sidebar.expandToList"
+        : "sidebar.collapseToRail",
+  );
   return (
     <button
       type="button"
-      data-sidebar-mode-toggle={split ? "split" : "single"}
+      data-sidebar-mode-toggle={resolved}
       onClick={onToggle}
       aria-label={label}
       title={label}
-      aria-pressed={split}
+      aria-pressed={resolved === "split"}
       className={cn(
         rail ? "flex size-9 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors duration-[120ms] hover:bg-ink/[0.06] hover:text-ink" : SIDEBAR_GHOST_BUTTON,
         "text-ink-tertiary hover:text-ink",
         SIMPLE_TOP_FOCUS,
       )}
     >
-      <SidebarModeIcon size={17} split={split} />
+      <SidebarModeIcon size={17} mode={resolved} />
     </button>
   );
 }

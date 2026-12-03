@@ -136,12 +136,16 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect([...lengths].sort()).toEqual([2, 3, 4]);
   });
 
-  it("renders SidebarModeIcon for single and split studio modes", () => {
+  it("renders SidebarModeIcon for single, split, and collapsed modes", () => {
     const single = renderToStaticMarkup(createElement(SidebarModeIcon, { split: false }));
     expect(single).toContain('data-sidebar-mode-icon="single"');
     const split = renderToStaticMarkup(createElement(SidebarModeIcon, { split: true }));
     expect(split).toContain('data-sidebar-mode-icon="split"');
     expect(split).toContain('d="M12.25 7.25v9.5"');
+    const collapsed = renderToStaticMarkup(createElement(SidebarModeIcon, { mode: "collapsed" }));
+    expect(collapsed).toContain('data-sidebar-mode-icon="collapsed"');
+    expect(collapsed).toContain('d="M11.75 9.25 14.5 12l-2.75 2.75"');
+    expect(collapsed).not.toContain('d="M12.25 7.25v9.5"');
   });
 
   it("renders minimal animated ChatHomeStage with clickable mascot, bot name, and composer without extra clutter", () => {
@@ -272,6 +276,7 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
       );
       expect(rail).toContain('data-sidebar-brand-mark=""');
       expect(rail).toContain('data-sidebar-brand-icon=""');
+      expect(rail).toContain("w-[56px]");
       expect(rail).toContain("size-[22px]");
       expect(rail).not.toContain("app-icon.svg");
 

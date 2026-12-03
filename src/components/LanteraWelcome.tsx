@@ -9,6 +9,7 @@ import { DEFAULT_BOT_NAME, myDefaultBot, setWelcomingBot, useViewerEmail } from 
 import { landInSidebar } from "@/lib/lantera-landing";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { welcomeDue, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
+import { profileOnboardingDue } from "@/lib/profile-onboarding";
 import { useStore, type Bot } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { BotAvatar } from "./Avatar";
@@ -47,10 +48,17 @@ export function useLanteraWelcomeDue(viewer: WelcomeViewer | null): { bot: Bot |
   const bot = myDefaultBot(state.bots, useViewerEmail());
   // The app tour runs only when Settings starts it; one never taken does not hold this back.
   const touring = state.tourOpen;
-  const onboardingDue = !viewer || welcomeDue(state.config, {
-    remoteClient: window.ogb?.remoteClient?.active === true, legacyDone: false,
-    hosted: viewer.hosted, canSave: viewer.canSave, cloudHome: viewer.cloudHome,
-  });
+  const remoteClient = window.ogb?.remoteClient?.active === true;
+  const onboardingDue =
+    !viewer ||
+    welcomeDue(state.config, {
+      remoteClient,
+      legacyDone: false,
+      hosted: viewer.hosted,
+      canSave: viewer.canSave,
+      cloudHome: viewer.cloudHome,
+    }) ||
+    profileOnboardingDue(state.config, { viewer, remoteClient, welcomeOpen: state.welcomeOpen });
   const due = Boolean(state.config) && lanteraWelcomeDue({ bot, onboardingDue, welcomeOpen: state.welcomeOpen, tourOpen: touring })
     && !welcomeFinishedThisLaunch() && launchDialogShown() !== "notices";
   return { bot, due };
