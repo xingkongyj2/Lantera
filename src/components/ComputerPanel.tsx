@@ -1,14 +1,15 @@
 import { boatCapableEngine, cloudEngineOf } from "@/lib/remote-desktop";
 import { canWorkOnCloud } from "../../shared/cloud-computer";
 import { Switch } from "./SettingsPrimitives";
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { CalendarClock, ChevronRight, Globe, Hand, Loader2, Maximize2, Monitor, Moon, Power, Settings, X } from "lucide-react";
-import { api, ApiError, currentTaskBot, useStore, type Bot, type ConfigStatus } from "@/state/store";
+import { api, ApiError, currentTaskBot, useStore, visibleMessages, type Bot, type ConfigStatus } from "@/state/store";
+import { useLiveToolIds } from "@/hooks/use-live-tool-ids";
 import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { ComputerFilesPane } from "./ComputerFilesPane";
-import { effectivePlace, isComputerPlace, latestBrowserActivityKey, personPin, placeLabelKey, placeOffered, resolveActiveScreenSurface } from "@/lib/place";
+import { effectivePlace, isComputerPlace, latestBrowserActivityKey, liveScreenSurface, personPin, placeLabelKey, placeOffered, resolveActiveScreenSurface } from "@/lib/place";
 import type { CloudBackend } from "../../shared/wire";
 import { KeyRow } from "./keys/KeyRow"; import { openKeySettings } from "./keys/key-focus";
 import { cn } from "@/lib/cn";
@@ -118,7 +119,9 @@ export function ComputerPanel({
   viewerConnection.current = viewerConnectionKey;
   const desktopJoin = useRef<AbortController | null>(null);
   useEffect(() => () => desktopJoin.current?.abort(), [viewerConnectionKey]);
-  const placeLive = Boolean(bot.busy);
+  const panelMessages = useMemo(() => visibleMessages(bot), [bot.messages, bot.activeLeafId]);
+  const liveTools = useLiveToolIds(panelMessages, bot);
+  const liveSurface = liveScreenSurface(panelMessages, liveTools, bot.computer ?? livePlace);
   const threadPath = useCallback((suffix: string) =>
     `/api/bots/${profileBot.id}/${suffix}?threadId=${encodeURIComponent(profileBot.threadId)}`,
   [profileBot.id, profileBot.threadId]);
@@ -1048,9 +1051,8 @@ export function ComputerPanel({
           <div className="mx-9 flex min-w-0 touch-pan-x gap-0.5 overflow-x-auto whitespace-nowrap rounded-full bg-inset p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-tour="computer-tabs" data-testid="computer-tabs" role="tablist" aria-label={t("computer.tabsAria")} onWheel={scrollTabsWithWheel} onKeyDown={(event) => moveBetweenTabs(event, panelTabs, chooseTab)}>
             {panelTabs.map((view) => {
               const { Icon, label, tour } = PANEL_TABS[view];
-              const live = !placeLive ? undefined
-                : view === "computer" && isComputerPlace(livePlace) ? "computer-tab-live"
-                : view === "browser" && livePlace === "browser" ? "browser-tab-live" : undefined;
+              const live = view === "computer" && liveSurface === "computer" ? "computer-tab-live"
+                : view === "browser" && liveSurface === "browser" ? "browser-tab-live" : undefined;
               return (
                 <button key={view} type="button" data-tour={tour} {...panelTabProps(view, view === panelView)} title={t(label)} onClick={() => chooseTab(view)} className={tabClass(view === panelView)}>
                   <Icon size={13} /> {t(label)}

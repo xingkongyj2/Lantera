@@ -10,6 +10,7 @@ import { greetingName } from "../../shared/greeting-name";
 import { followupText, type HelperFollowupFacts } from "../../shared/helper-followup";
 import { BotAvatar } from "./Avatar";
 import { joinedCorners, SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX } from "./chat-bubble";
+import { CHAT_REPLY_BOX } from "./chat-card";
 import { engineReady } from "./EngineLibrary";
 import { IntroChips } from "./HelperSetup";
 import { usePrefersReducedMotion } from "./mascot-clock";
@@ -150,7 +151,7 @@ export function SimpleHelperIntro({ botId, threadId, message, answered, followup
   });
   const typing = staged && ai !== "none" && shown === 4 && Boolean(bot);
   return (
-    <div data-helper-intro={message.id} className="flex w-full flex-col items-start gap-1">
+    <div data-helper-intro={message.id} className={`${CHAT_REPLY_BOX} flex w-full flex-col items-start gap-1`}>
       {bubbles.map((text, index) => (
         <div
           key={index}

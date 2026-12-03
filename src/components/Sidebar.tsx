@@ -904,10 +904,10 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   );
 }, sameBotRowProps);
 
-export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = false, onExpandFromFold, besidePanel = false, topBar = false, searchOpen = false, inboxPage = false }: {
+export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = false, topBar = false, searchOpen = false, inboxPage = false }: {
   open: boolean;
   onClose: () => void;
-  collapseToIcons?: boolean; onExpandFromFold?: () => void; besidePanel?: boolean; topBar?: boolean; searchOpen?: boolean; inboxPage?: boolean;
+  besidePanel?: boolean; topBar?: boolean; searchOpen?: boolean; inboxPage?: boolean;
 }) {
   useActiveLocale();
   const state = useStoreSelector(sidebarState, sameFields), dispatch = useStoreDispatch();
@@ -961,8 +961,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const [archivedBotsOpen, setArchivedBotsOpen] = useState(false);
   const [teamFeedback, setTeamFeedback] = useState<ArchiveNotice | null>(null);
   const [query, setQuery] = useState("");
-  const storedDensity = useSidebarDensity();
-  const density = collapseToIcons ? "icons" : storedDensity;
+  const density = useSidebarDensity();
   const simple = !advanced && density !== "icons";
   const simpleDesk = simple && !phone;
   const rail = !advanced && density === "icons";
@@ -981,25 +980,21 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
     const observer = new ResizeObserver(sync);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [topBar, density, collapseToIcons, sizing.width]);
+  }, [topBar, density, sizing.width]);
 
   useEffect(() => {
     if (density === "icons") setQuery("");
   }, [density]);
 
   const toggleCollapsed = () => {
-    if (collapseToIcons) {
-      onExpandFromFold?.();
-      return;
-    }
     setSidebarDensity(density === "icons" ? "comfortable" : "icons");
   };
   useEffect(() => {
-    if (phone || (collapseToIcons && !onExpandFromFold)) return;
+    if (phone) return;
     const onKey = (event: KeyboardEvent) => { if (isSidebarToggle(event)) { event.preventDefault(); toggleCollapsed(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [collapseToIcons, onExpandFromFold, phone, density]);
+  }, [phone, density]);
 
   useEffect(() => {
     if (!open || confirm || deletingRoom) return;
@@ -1115,7 +1110,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const managerBots = (simpleDesk || rail) ? [...(primary ? [primary] : []), ...pinnedBots] : [];
   const selectedBot = state.activeView === "chat" ? state.bots.find((candidate) => candidate.id === state.selectedId) : undefined;
   const selectedGroup = state.activeView === "chat" ? state.groups.find((candidate) => candidate.id === state.selectedId) : undefined;
-  const studioOpen = rail && !collapseToIcons && !phone && !inboxPage && Boolean(selectedBot || selectedGroup);
+  const studioOpen = rail && !phone && !inboxPage && Boolean(selectedBot || selectedGroup);
   const railBots = useMemo(() => {
     if (!rail) return [];
     const ordered = [...managerBots, ...(unsectionedChief ? [unsectionedChief] : []), ...unsectionedBots, ...sectionChiefs, ...sectionedBots];
@@ -1132,7 +1127,6 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
   const restoreBot = teamFeedback?.restoreBot, pendingUndo = teamFeedback?.undo ?? (restoreBot ? () => void undoBotArchive(restoreBot) : undefined);
   const botRow = (bot: Bot) => ({ ...botRowProps(state, dispatch, bot, { density, query: q, onMenu: setMenu, renameRequest: renameRequest?.botId === bot.id ? renameRequest.nonce : 0, ...drops.row(bot.id) }), ...(inboxPage ? { selected: false } : {}) });
   const railSearch = () => {
-    if (collapseToIcons) return openCommandPalette();
     toggleCollapsed();
     requestAnimationFrame(() => searchInputRef.current?.focus());
   };
@@ -1246,13 +1240,13 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {rail ? (
         <>
           <SidebarStudioRail
-            lights={lights} phone={phone} framed={framed} topBar={topBar} searchOpen={searchOpen} createOpen={createHubOpen} collapseToIcons={collapseToIcons} inboxRunning={inboxRunning}
+            lights={lights} phone={phone} framed={framed} topBar={topBar} searchOpen={searchOpen} createOpen={createHubOpen} inboxRunning={inboxRunning}
             bots={railBots} groups={railGroups} memberLookupBots={state.bots} selectedId={state.selectedId} activeView={inboxPage ? "inbox" : state.activeView} botRow={botRow}
             onToggleMode={toggleCollapsed} onSearch={topBar ? openCommandPalette : railSearch} onCreate={openCreateModal} onSelectGroup={(groupId) => { const target = state.groups.find((candidate) => candidate.id === groupId); if (target) selectGroupDefaultChat(dispatch, target, state.bots); else dispatch({ type: "select", id: groupId }); }}
             onRoomMenu={setRoomMenu} plusControl={plusControl} archived={archivedEntry} windowDragStyle={windowDragStyle} windowNoDragStyle={windowNoDragStyle}
           />
           {studioOpen && <SidebarStudioPane bot={selectedBot} group={selectedGroup} drafting={state.newChat?.botId === selectedBot?.id} pendingQueued={state.pendingQueued} instances={state.instances} />}
-          {!collapseToIcons && !phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars avatarsWidth={studioOpen ? 316 : 56} onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} style={windowNoDragStyle} />}
+          {!phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars avatarsWidth={studioOpen ? 316 : 56} onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} style={windowNoDragStyle} />}
         </>
       ) : (
       <GlassScrollFrame className="flex-1" fade>
@@ -1260,7 +1254,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {simpleDesk ? (
         topBar
           ? <SidebarSimpleNavTop searchOpen={searchOpen} createOpen={createHubOpen} onSearch={openCommandPalette} onCreate={openCreateModal} />
-          : <SidebarSimpleTopBar lights={lights} framed={framed} collapseToIcons={collapseToIcons} query={query} onQuery={setQuery} inputRef={searchInputRef} plusControl={plusControl} onToggleMode={toggleCollapsed} windowDragStyle={windowDragStyle} windowNoDragStyle={windowNoDragStyle} />
+          : <SidebarSimpleTopBar lights={lights} framed={framed} query={query} onQuery={setQuery} inputRef={searchInputRef} plusControl={plusControl} onToggleMode={toggleCollapsed} windowDragStyle={windowDragStyle} windowNoDragStyle={windowNoDragStyle} />
       ) : (
         <>
           <div
@@ -1348,7 +1342,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
       {simpleDesk && managerBots.length === 0 && <SidebarNoBots />}
       </GlassBar>
 
-      {!collapseToIcons && !phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars={density === "icons"} avatarsWidth={80}
+      {!phone && <SidebarResizeHandle sizing={sizing} sidebarRef={sidebarRef} avatars={density === "icons"} avatarsWidth={80}
         onAvatars={(avatars) => setSidebarDensity(avatars ? "icons" : "comfortable")} style={windowNoDragStyle} />}
 
       <GlassScroller className={simpleDesk ? "ps-3 pe-1 [scrollbar-gutter:stable]" : "ps-2 pe-1 [scrollbar-gutter:stable]"}>

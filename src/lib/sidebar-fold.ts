@@ -21,22 +21,13 @@ export function anySidePanel(panels: OpenSidePanels): boolean {
   return panels.bot || panels.room || panels.inbox || panels.notifications || panels.wide;
 }
 
-/** Whether every open side panel is 320px wide or less, so the open sidebar (280) and a chat of at least 440 fit beside
- * it from SIDEBAR_AND_NARROW_PANEL_FIT up. */
-export function onlyNarrowSidePanels(panels: OpenSidePanels): boolean {
-  if (panels.wide) return false;
-  if (panels.bot && (!panels.simple || panels.remoteClient)) return false;
-  if (panels.inbox && (!panels.simple || panels.inboxWide)) return false;
-  return true;
-}
-
-/** Simple's own bot panel (not a remote client's): the one panel that never moves the sidebar. */
+/** Simple's own bot panel (not a remote client's): the one panel that never caps the sidebar's resized width. */
 function simpleBotPanel(panels: OpenSidePanels): boolean {
   return panels.bot && panels.simple && !panels.remoteClient;
 }
 
-/** The open panels that make room for themselves out of the sidebar. Simple's bot panel is not one: opening or closing
- * it leaves the sidebar's width, and its pinned bots, exactly as they were. */
+/** The open panels that cap an extra-wide resized sidebar back to its default width under 1280px. Simple's bot panel
+ * is not one: opening or closing it leaves the sidebar's width as it was. */
 export function panelsMovingSidebar(panels: OpenSidePanels): OpenSidePanels {
   return simpleBotPanel(panels) ? { ...panels, bot: false } : panels;
 }
@@ -45,12 +36,4 @@ export function panelsMovingSidebar(panels: OpenSidePanels): OpenSidePanels {
  * the open sidebar, a chat of 320 and the panel (`fits`, SIDEBAR_AND_BOT_PANEL_FIT). */
 export function botPanelFloats(panels: OpenSidePanels, fits: boolean): boolean {
   return simpleBotPanel(panels) && !fits;
-}
-
-/** Whether the sidebar folds to its column of avatars: only while a side panel that moves it is open and the window is
- * too narrow for the sidebar, a chat of at least 440 and that panel. */
-export function sidebarFoldsForPanel(open: OpenSidePanels, fits: { wide: boolean; narrow: boolean }): boolean {
-  const panels = panelsMovingSidebar(open);
-  if (!anySidePanel(panels) || fits.wide) return false;
-  return !(fits.narrow && onlyNarrowSidePanels(panels));
 }

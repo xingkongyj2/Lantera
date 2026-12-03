@@ -184,13 +184,7 @@ export function SidebarSearchToggle({ open, onToggle, corner = false, ref }: { o
 export function SidebarModeToggle({ split, mode, onToggle, rail = false }: { split: boolean; mode?: SidebarMode; onToggle: () => void; rail?: boolean }) {
   useActiveLocale();
   const resolved: SidebarMode = mode ?? (split ? "split" : "single");
-  const label = t(
-    resolved === "collapsed"
-      ? "sidebar.expandConversations"
-      : resolved === "split"
-        ? "sidebar.expandToList"
-        : "sidebar.collapseToRail",
-  );
+  const label = t(resolved === "split" ? "sidebar.expandToList" : "sidebar.collapseToRail");
   return (
     <button
       type="button"
@@ -257,7 +251,6 @@ export function SidebarSimpleSearchBar({
 export function SidebarSimpleTopBar({
   lights,
   framed,
-  collapseToIcons,
   query,
   onQuery,
   inputRef,
@@ -268,7 +261,6 @@ export function SidebarSimpleTopBar({
 }: {
   lights: boolean;
   framed: boolean;
-  collapseToIcons: boolean;
   query: string;
   onQuery: (query: string) => void;
   inputRef?: Ref<HTMLInputElement>;
@@ -300,7 +292,7 @@ export function SidebarSimpleTopBar({
         {!lights && !framed && <ChromeRailToggle advanced={false} icons={false} style={windowNoDragStyle} />}
         <SidebarSimpleSearchBar query={query} onQuery={onQuery} inputRef={inputRef} />
         {plusControl}
-        {!collapseToIcons && <SidebarModeToggle split={false} onToggle={onToggleMode} />}
+        <SidebarModeToggle split={false} onToggle={onToggleMode} />
       </div>
     </div>
   );

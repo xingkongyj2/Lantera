@@ -6,6 +6,7 @@ import { clockOptions, namesLocale } from "@/lib/clock-time";
 import { intlLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { api } from "@/state/store";
+import { CHAT_REPLY_BOX } from "./chat-card";
 
 const WEEK = 6 * 24 * 60 * 60_000;
 
@@ -46,7 +47,7 @@ export function CheckBackLine({ line }: { line: Line }) {
   }
   return (
     <div data-check-back={line.status} title={line.why ? `${line.note}\n${line.why}` : line.note}
-      className={cn("flex min-w-0 items-center gap-1.5 py-0.5 pl-0.5 text-[12px]", line.status === "failed" ? "text-danger" : "text-ink-tertiary")}>
+      className={cn(CHAT_REPLY_BOX, "flex min-w-0 items-center gap-1.5 py-0.5 pl-0.5 text-[12px]", line.status === "failed" ? "text-danger" : "text-ink-tertiary")}>
       <Clock size={12} aria-hidden="true" className="shrink-0" />
       <span className="min-w-0 truncate">{checkBackText(line)}</span>
       {pending && (

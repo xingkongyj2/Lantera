@@ -62,6 +62,14 @@ const PAGE_ACTIONS: ReadonlySet<string> = new Set([
   "agent_browser_click", "agent_browser_fill", "agent_browser_type", "agent_browser_press",
   "agent_browser_check", "agent_browser_uncheck", "agent_browser_select", BROWSER_UPLOAD_TOOL, BROWSER_HOVER_TOOL,
 ]);
+const ELEMENT_REF_RE = /^@?e\d+$/u;
+const REF_ARG_KEYS = ["selector", "ref", "source", "target"] as const;
+/** agent-browser clears its in-memory @eN ref map on every `tab <id>` switch, so a ref from before a switch must be refreshed. */
+function usesElementRef(args: unknown): boolean {
+  if (!args || typeof args !== "object" || Array.isArray(args)) return false;
+  const record = args as Record<string, unknown>;
+  return REF_ARG_KEYS.some((key) => typeof record[key] === "string" && ELEMENT_REF_RE.test(record[key].trim()));
+}
 const MAX_REQUEST_BYTES = 1_048_576;
 const MAX_RESPONSE_BYTES = 16_777_216;
 const HANDSHAKE_TIMEOUT_MS = 1_000;
@@ -348,7 +356,7 @@ export class BrowserRuntime {
   private threadTabs?: BrowserThreadTabs;
   private tabCommand?: TabCommand;
   private isThreadWatched?: (session: string, threadId: string) => boolean;
-  private steps?: Pick<BrowserSteps, "before" | "after" | "signIn" | "note" | "forget" | "recentFrame" | "personTook">;
+  private steps?: Pick<BrowserSteps, "before" | "after" | "signIn" | "note" | "forget" | "recentFrame" | "personTook"> & Partial<Pick<BrowserSteps, "replaceRefs">>;
   private lanes = new BrowserLanes();
   /** The page size people's views want; the agent-browser live view sets it, and every bot call applies it first. */
   readonly pageSizes = new PageSizes({
@@ -442,30 +450,34 @@ export class BrowserRuntime {
     }
   }
 
-  private async ensureTabForThread(session: string, spec: BrowserSpawnSpec, threadId: string, timeoutMs: number): Promise<{ daemonRunning: boolean; tabs: BrowserThreadTabInfo[]; activeTabId: string | null }> {
+  private async ensureTabForThread(session: string, spec: BrowserSpawnSpec, threadId: string, timeoutMs: number): Promise<{ daemonRunning: boolean; tabs: BrowserThreadTabInfo[]; activeTabId: string | null; switched: boolean }> {
     const tabs = await this.listSessionTabs(session, spec, timeoutMs);
-    if (!tabs || !this.threadTabs || !this.tabCommand) return { daemonRunning: false, tabs: [], activeTabId: null };
+    if (!tabs || !this.threadTabs || !this.tabCommand) return { daemonRunning: false, tabs: [], activeTabId: null, switched: false };
     this.threadTabs.reconcile(session, tabs);
     const existing = this.threadTabs.activeTabFor(session, threadId);
     if (existing && tabs.some((tab) => tab.tabId === existing)) {
+      let switched = false;
       if (this.threadTabs.daemonActiveTab(session) !== existing) {
         await this.tabCommand(session, spec, ["tab", existing], Math.max(1_000, Math.min(timeoutMs, 10_000)));
         this.threadTabs.setActive(session, threadId, existing);
+        switched = true;
       }
-      return { daemonRunning: true, tabs, activeTabId: existing };
+      return { daemonRunning: true, tabs, activeTabId: existing, switched };
     }
     const candidate = this.threadTabs.unassignedBlankTab(session, tabs)
       ?? this.threadTabs.reclaimableBlankTab(session, tabs, threadId, (other) => this.isThreadWatched?.(session, other) ?? false);
     if (candidate) {
+      let switched = false;
       this.threadTabs.assign(session, candidate, threadId);
       if (this.threadTabs.daemonActiveTab(session) !== candidate) {
         await this.tabCommand(session, spec, ["tab", candidate], Math.max(1_000, Math.min(timeoutMs, 10_000)));
+        switched = true;
       }
       this.threadTabs.setActive(session, threadId, candidate);
-      return { daemonRunning: true, tabs, activeTabId: candidate };
+      return { daemonRunning: true, tabs, activeTabId: candidate, switched };
     }
     const created = await this.openBlankTabForThread(session, spec, threadId, new Set(tabs.map((tab) => tab.tabId)), timeoutMs);
-    return { daemonRunning: true, tabs, activeTabId: created };
+    return { daemonRunning: true, tabs, activeTabId: created, switched: true };
   }
 
   private timed<T>(session: string, tool: string, phases: Partial<BrowserTiming>, fn: () => Promise<T>): Promise<T> {
@@ -527,6 +539,9 @@ export class BrowserRuntime {
   async withSecretInput<T extends { ok: boolean; text: string; host?: string; filled?: string[]; held?: SecretHold }>(session: string, spec: Pick<BrowserSpawnSpec, "command" | "env">, fn: () => Promise<T>, ctx?: StepContext): Promise<T> {
     const outcome = await this.lanes.run(session, async () => {
       const value = await this.withAgentAction(session, async () => {
+        if (ctx?.threadId && this.threadTabs && this.tabCommand) {
+          await this.ensureTabForThread(session, { ...spec, args: [] }, ctx.threadId, Math.min(this.options.requestTimeoutMs, 15_000));
+        }
         const filled = await fn();
         if (filled.held) this.holds.hold(session, filled.held);
         return filled;
@@ -550,7 +565,8 @@ export class BrowserRuntime {
     }
     const phases: Partial<BrowserTiming> = {};
     return this.timed(session, "preview_frame", phases, () => this.agentAction(session, async () => {
-      const frame = (this.steps?.recentFrame(session) as T | null | undefined) ?? await capture();
+      const recent = threadId ? this.steps?.recentFrame(session, threadId) : this.steps?.recentFrame(session);
+      const frame = (recent as T | null | undefined) ?? await capture();
       const png = (frame as { png?: unknown } | null)?.png;
       if (typeof png === "string") phases.chars = png.length;
       return frame;
@@ -724,8 +740,36 @@ export class BrowserRuntime {
               this.threadTabs.beginNewTab(session, threadId);
               pendingNewTab = true;
               refreshThreadTabs = true;
-            } else if (toolName === "agent_browser_open" || toolName === "agent_browser_back" || toolName === "agent_browser_forward" || toolName === "agent_browser_reload" || (toolName === "agent_browser_click" && (args as { newTab?: unknown } | null)?.newTab === true)) {
-              refreshThreadTabs = true;
+            } else {
+              if (ensured.switched && usesElementRef(args)) {
+                beforeDispatch?.();
+                if (this.gate(session).owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);
+                let observation: unknown;
+                const observeStarted = performance.now();
+                try {
+                  observation = followUpMs() <= 0
+                    ? { isError: true, content: [] }
+                    : await entry.client.rpc("tools/call", { name: "agent_browser_snapshot", arguments: { compact: true } }, followUpMs());
+                } catch (error) {
+                  if (error instanceof TransportError) throw error;
+                  observation = { isError: true, content: [] };
+                } finally {
+                  phases.observeMs = (phases.observeMs ?? 0) + performance.now() - observeStarted;
+                }
+                beforeDispatch?.();
+                this.steps?.replaceRefs?.(session, threadId, observation);
+                const page = observation as { content?: unknown[] } | null;
+                return shapeBrowserToolResult({
+                  isError: true,
+                  content: [
+                    { type: "text", text: "Another conversation used its own tab in this browser since your last snapshot, so earlier @eN refs on your tab were cleared. This call was NOT performed. Here is a fresh snapshot of your tab with current refs — repeat your action using the updated ref below:" },
+                    ...(Array.isArray(page?.content) ? page.content : []),
+                  ],
+                }, { toolName: "agent_browser_snapshot", budget: this.options.resultBudget });
+              }
+              if (toolName === "agent_browser_open" || toolName === "agent_browser_back" || toolName === "agent_browser_forward" || toolName === "agent_browser_reload" || (toolName === "agent_browser_click" && (args as { newTab?: unknown } | null)?.newTab === true)) {
+                refreshThreadTabs = true;
+              }
             }
           }
           beforeDispatch?.();

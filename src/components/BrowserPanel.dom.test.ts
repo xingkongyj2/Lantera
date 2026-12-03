@@ -192,4 +192,21 @@ describe("per-conversation browser isolation", () => {
     expect(host.textContent).not.toContain("Bing");
     expect(host.querySelector("[data-stub-surface]")).not.toBe(firstSurface);
   });
+
+  it("shows the default empty browser illustration on about:blank and hides it once a page opens", () => {
+    flushSync(() => surface.props?.onConnectedChange?.(true));
+    flushSync(() => surface.props?.onMessage?.({
+      type: "tabs",
+      tabs: [{ tabId: "t1", title: "", url: "about:blank", active: true }],
+    }));
+    const empty = host.querySelector("[data-browser-empty]");
+    expect(empty).not.toBeNull();
+    expect(empty?.querySelector("svg")).not.toBeNull();
+
+    flushSync(() => surface.props?.onMessage?.({
+      type: "tabs",
+      tabs: [{ tabId: "t1", title: "Bing", url: "https://www.bing.com/", active: true }],
+    }));
+    expect(host.querySelector("[data-browser-empty]")).toBeNull();
+  });
 });

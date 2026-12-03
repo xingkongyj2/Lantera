@@ -4,6 +4,7 @@ import { Check, ChevronRight } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 import { sameItems } from "@/state/store-select";
+import { CHAT_REPLY_BOX } from "./chat-card";
 
 type Props = {
   label: string;
@@ -22,7 +23,7 @@ export const TurnNarrationRun = memo(function TurnNarrationRun({ label, title, f
   }, [forceOpen]);
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className={`${CHAT_REPLY_BOX} flex flex-col gap-2`}>
       <div className="flex justify-start">
         <button
           type="button"

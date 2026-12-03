@@ -35,12 +35,10 @@ export function FirstReplyRescueRow({ rescue, text, at }: { rescue: FirstReplyRe
     if (!advanced) openBotSettings(dispatch, "model", { botId: rescue.botId });
   };
   return (
-    <div role="status" data-first-reply-rescue data-chat-card="notice" className={cn(CHAT_CARD_QUIET_SURFACE, "flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 px-3.5 py-2.5 text-[13px] text-ink-secondary")}>
-      <span className="flex min-w-0 flex-1 items-start gap-2.5">
-        <span aria-hidden="true" className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-ink-secondary">
-          <Info size={13} />
-        </span>
-        <span className="min-w-0 flex-1 pt-0.5 break-words">{bot ? t(rescue.over ? "chat.rescue.over" : "chat.rescue.waiting", { bot: bot.name, ai }) : text}</span>
+    <div role="status" data-first-reply-rescue data-chat-card="notice" className={cn(CHAT_CARD_QUIET_SURFACE, "flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5 px-4 py-2.5 text-[13px] text-ink-secondary")}>
+      <span className="flex min-w-0 flex-1 items-start gap-2">
+        <Info size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-tertiary" />
+        <span className="min-w-0 flex-1 break-words">{bot ? t(rescue.over ? "chat.rescue.over" : "chat.rescue.waiting", { bot: bot.name, ai }) : text}</span>
       </span>
       {live && (
         <span className="flex flex-wrap items-center gap-2">

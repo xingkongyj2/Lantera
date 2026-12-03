@@ -182,4 +182,18 @@ describe("what a waiting computer turn can be told", () => {
     expect(leases.blocker("computer:host", c)).toBeUndefined();
     expect(leases.computerWaitOf(c)).toEqual({ resource: "computer:host", position: 2 });
   });
+
+  it("tracks scoped resource prefixes across concurrent conversations", () => {
+    const leases = new TurnResources();
+    expect(leases.hasPrefix("browser:bot-1:thread:")).toBe(false);
+    expect(leases.holdersWithPrefix("browser:bot-1:thread:")).toEqual([]);
+    leases.claim("browser:bot-1:thread:a", a);
+    leases.claim("browser:bot-1:thread:b", b);
+    expect(leases.hasPrefix("browser:bot-1:thread:")).toBe(true);
+    expect(leases.holdersWithPrefix("browser:bot-1:thread:")).toEqual([a, b]);
+    leases.release(a);
+    expect(leases.holdersWithPrefix("browser:bot-1:thread:")).toEqual([b]);
+    leases.release(b);
+    expect(leases.hasPrefix("browser:bot-1:thread:")).toBe(false);
+  });
 });

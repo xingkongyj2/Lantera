@@ -1,12 +1,5 @@
 import { routineLineText } from "@/lib/activity-text";
-import {
-  CheckCircle2,
-  CircleAlert,
-  Hand,
-  Loader2,
-  Square,
-  XCircle,
-} from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -16,8 +9,9 @@ import type { LocaleKey } from "@/locales";
 import {
   CHAT_CARD_BTN_DANGER,
   CHAT_CARD_SURFACE,
-  chatCardIconBadge,
-  chatCardStatusPill,
+  CHAT_CARD_TRAY,
+  chatCardStatusDot,
+  chatCardStatusText,
   type ChatCardTone,
 } from "./chat-card";
 
@@ -42,33 +36,13 @@ function compact(value: string | undefined, limit: number): string {
   return clean.length > limit ? `${clean.slice(0, limit - 1).trimEnd()}…` : clean;
 }
 
-function StatusIcon({ status }: { status: GroupGoalRunCardData["status"] }) {
-  const className = "size-4 shrink-0";
-  switch (status) {
-    case "working":
-      return <Loader2 aria-hidden="true" className={cn(className, "animate-spin motion-reduce:animate-none")} />;
-    case "completed":
-      return <CheckCircle2 aria-hidden="true" className={className} />;
-    case "needs-input":
-      return <Hand aria-hidden="true" className={className} />;
-    case "blocked":
-    case "limit-reached":
-    case "paused":
-      return <CircleAlert aria-hidden="true" className={className} />;
-    case "stopped":
-      return <Square aria-hidden="true" className={className} />;
-    case "failed":
-      return <XCircle aria-hidden="true" className={className} />;
-  }
-}
-
 /** `solo` is a one-on-one chat's run, where the bot works alone; `onStop` ends a working run from the card. */
 export function GoalRunCard({ message, solo = false, onStop }: { message: Message; solo?: boolean; onStop?: () => void }) {
   const run = message.goalRun;
   if (!run) {
     const fallback = compact(message.text, DETAIL_LIMIT);
     return fallback ? (
-      <div data-chat-card="goal" className={cn(CHAT_CARD_SURFACE, "px-4 py-3 text-[14px] leading-relaxed text-ink")}>
+      <div data-chat-card="goal" className={cn(CHAT_CARD_SURFACE, "px-5 py-3.5 text-[14px] leading-relaxed text-ink")}>
         {fallback}
       </div>
     ) : null;
@@ -84,54 +58,55 @@ export function GoalRunCard({ message, solo = false, onStop }: { message: Messag
   const progressPct = run.maxTurns > 0
     ? Math.max(4, Math.min(100, Math.round((currentTurn / run.maxTurns) * 100)))
     : 0;
+  const canStop = Boolean(onStop && run.status === "working");
 
   return (
     <section
       data-chat-card="goal"
       aria-label={t("routines.goal.runLabel", { status: t(copy.label) })}
-      className={cn(CHAT_CARD_SURFACE, "px-4 py-3.5")}
+      className={cn(CHAT_CARD_SURFACE, "overflow-hidden")}
     >
-      <div className="flex items-start gap-3">
-        <span aria-hidden="true" className={chatCardIconBadge(copy.tone)}>
-          <StatusIcon status={run.status} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 dir="auto" className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5 text-ink">
-              {goal || t("routines.goal.groupGoal")}
-            </h3>
-            <span aria-live="polite" className={chatCardStatusPill(copy.tone)}>
-              {t(copy.label)}
-            </span>
+      <div className="px-5 pb-3.5 pt-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <h3 dir="auto" className="min-w-0 flex-1 truncate text-[15px] font-medium leading-[22px] tracking-[-0.01em] text-ink">
+            {goal || t("routines.goal.groupGoal")}
+          </h3>
+          <span aria-live="polite" className={chatCardStatusText(copy.tone)}>
+            {run.status === "working"
+              ? <Loader2 aria-hidden="true" className="size-3 animate-spin motion-reduce:animate-none" />
+              : <span aria-hidden="true" className={chatCardStatusDot(copy.tone)} />}
+            {t(copy.label)}
+          </span>
+        </div>
+
+        {detail && <p dir="auto" className="mt-1.5 line-clamp-2 text-[13px] leading-[20px] text-ink-secondary">{detail}</p>}
+
+        {run.maxTurns > 0 && (
+          <div aria-hidden="true" className="mt-3.5 h-1 w-full overflow-hidden rounded-full bg-ink/[0.08]">
+            <div
+              className={cn("h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none", copy.bar)}
+              style={{ width: `${progressPct}%` }}
+            />
           </div>
-          {detail && <p dir="auto" className="mt-1.5 line-clamp-2 text-[13px] leading-[20px] text-ink-secondary">{detail}</p>}
-        </div>
-      </div>
+        )}
 
-      {run.maxTurns > 0 && (
-        <div aria-hidden="true" className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-ink/[0.07]">
-          <div
-            className={cn("h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none", copy.bar)}
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-      )}
-
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[12px] leading-4 tabular-nums text-ink-tertiary">
-          {solo ? `${run.coordinatorName} · ${turns}` : t("routines.goal.coordinating", { name: run.coordinatorName, turns })}
-        </p>
-        {onStop && run.status === "working" && (
-          <button
-            type="button"
-            onClick={onStop}
-            className={CHAT_CARD_BTN_DANGER}
-          >
-            <Square size={11} aria-hidden="true" className="fill-current" />
-            {t("chat.stop")}
-          </button>
+        {!canStop && (
+          <p className="mt-2.5 text-[12px] leading-4 tabular-nums text-ink-tertiary">
+            {solo ? `${run.coordinatorName} · ${turns}` : t("routines.goal.coordinating", { name: run.coordinatorName, turns })}
+          </p>
         )}
       </div>
+
+      {canStop && (
+        <div className={cn(CHAT_CARD_TRAY, "justify-between")}>
+          <p className="text-[12px] leading-4 tabular-nums text-ink-tertiary">
+            {solo ? `${run.coordinatorName} · ${turns}` : t("routines.goal.coordinating", { name: run.coordinatorName, turns })}
+          </p>
+          <button type="button" onClick={onStop} className={CHAT_CARD_BTN_DANGER}>
+            {t("chat.stop")}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

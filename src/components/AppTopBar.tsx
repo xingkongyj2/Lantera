@@ -1,17 +1,18 @@
 import { ArrowLeft, ArrowRight, Inbox, Users } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 
 import { sayFrameDrawn } from "@/lib/chrome-rail";
 import { cn } from "@/lib/cn";
+import { useLiveToolIds } from "@/hooks/use-live-tool-ids";
 import { t } from "@/lib/i18n";
 import { useNavigationHistoryControls } from "@/lib/navigation-history";
 import { useActiveLocale } from "@/lib/use-active-locale";
-import { effectivePlace } from "@/lib/place";
+import { effectivePlace, liveScreenSurface } from "@/lib/place";
 import { closeRoomPanel, openRoomPanel } from "@/lib/room-panel";
 import { setSidebarDensity, useSidebarDensity } from "@/lib/sidebar-preferences";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { isNewChatThread } from "@/state/new-chat";
-import { visibleMessages, type Bot, type Group } from "@/state/store";
+import { currentTaskBot, visibleMessages, type Bot, type Group } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { rememberComputerPanelOpen } from "@/lib/computer-panel-focus";
 import { BotAvatar } from "./Avatar";
@@ -73,8 +74,6 @@ export function AppTopBar({
   group,
   activeView,
   inboxOpen = false,
-  collapseToIcons,
-  onExpandSidebar,
   roomPanelOpen,
   notifications = false,
 }: {
@@ -82,8 +81,6 @@ export function AppTopBar({
   group?: Group;
   activeView: string;
   inboxOpen?: boolean;
-  collapseToIcons: boolean;
-  onExpandSidebar?: () => void;
   roomPanelOpen: boolean;
   notifications?: boolean;
 }) {
@@ -91,8 +88,7 @@ export function AppTopBar({
   const dispatch = useStoreDispatch();
   const computerOpen = useStoreSelector((s) => s.computerOpen);
   const settingsOpen = useStoreSelector((s) => s.settingsOpen);
-  const storedDensity = useSidebarDensity();
-  const density = collapseToIcons ? "icons" : storedDensity;
+  const density = useSidebarDensity();
   const split = density === "icons";
 
   const { capabilities } = useDesktopCapabilities();
@@ -106,24 +102,14 @@ export function AppTopBar({
   const macInset = mac && !framed;
   const win = capabilities.windowChrome === "win-caption";
   const { dragProps, noDragStyle } = captionChrome(capabilities.windowChrome);
-  const studioOpen = split && !collapseToIcons && !inboxOpen && activeView === "chat" && Boolean(bot || group);
+  const studioOpen = split && !inboxOpen && activeView === "chat" && Boolean(bot || group);
   const railOnly = split && !studioOpen;
   const macRailOnly = macInset && railOnly;
 
-  const sidebarMode: SidebarMode = collapseToIcons ? "collapsed" : split ? "split" : "single";
-  const sidebarModeLabel = t(
-    sidebarMode === "collapsed"
-      ? "sidebar.expandConversations"
-      : sidebarMode === "split"
-        ? "sidebar.expandToList"
-        : "sidebar.collapseToRail",
-  );
+  const sidebarMode: SidebarMode = split ? "split" : "single";
+  const sidebarModeLabel = t(split ? "sidebar.expandToList" : "sidebar.collapseToRail");
 
   const toggleSidebarMode = () => {
-    if (collapseToIcons) {
-      onExpandSidebar?.();
-      return;
-    }
     setSidebarDensity(split ? "comfortable" : "icons");
   };
 
@@ -134,16 +120,19 @@ export function AppTopBar({
       onClick={toggleSidebarMode}
       aria-label={sidebarModeLabel}
       title={sidebarModeLabel}
-      aria-pressed={sidebarMode === "split"}
+      aria-pressed={split}
       className={TOP_BAR_ICON_BUTTON}
     >
       <SidebarModeIcon size={16} mode={sidebarMode} />
     </button>
   );
 
+  const taskBot = useMemo(() => (bot ? currentTaskBot(bot) : undefined), [bot]);
   const currentTask = bot?.tasks?.find((task) => task.threadId === bot.threadId);
   const place = bot ? effectivePlace(bot, currentTask) : "off";
-  const botBusy = Boolean(bot?.busy);
+  const botMessages = useMemo(() => (taskBot ? visibleMessages(taskBot) : []), [taskBot]);
+  const liveTools = useLiveToolIds(botMessages, taskBot ?? {});
+  const liveSurface = taskBot ? liveScreenSurface(botMessages, liveTools, place) : null;
   const botThreadTitle = bot ? botConversationTitle(bot) : null;
   const groupThreadTitle = group ? groupConversationTitle(group) : null;
 
@@ -283,10 +272,10 @@ export function AppTopBar({
                 computerOpen && "bg-ink/[0.07] text-ink",
               )}
               title={t("chat.computer")}
-              aria-label={botBusy && place === "browser" ? `${t("chat.computer")}, ${t("place.live")}` : t("chat.computer")}
+              aria-label={liveSurface ? `${t("chat.computer")}, ${t("place.live")}` : t("chat.computer")}
             >
               <SidePanelIcon size={17} open={computerOpen} />
-              {botBusy && place === "browser" && (
+              {liveSurface && (
                 <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 animate-pulse rounded-full bg-success" data-testid="computer-button-live" />
               )}
             </button>

@@ -75,10 +75,10 @@ function nodes(value: ReactNode): ReactElement<Props>[] {
     return [child, ...nodes(child.props.children)];
   });
 }
-function render(collapseToIcons = false) {
+function render() {
   fixture.index = 0;
   fixture.effects = [];
-  const root = drawSidebar({ open: false, onClose: () => {}, collapseToIcons }) as ReactElement<Props>;
+  const root = drawSidebar({ open: false, onClose: () => {} }) as ReactElement<Props>;
   return { root, tree: [root, ...nodes(root.props.children)] };
 }
 const sectionOrder = (tree: ReactElement<Props>[]) => tree.map((node) => node.props["data-sidebar-section-id"]).filter(Boolean);
@@ -410,16 +410,6 @@ describe("Simple-mode sidebar layout", () => {
     const { tree } = render();
     expect(tree.some((node) => node.type === SimpleRailFooter)).toBe(false);
     expect(tree.some((node) => node.type === SidebarSearchPill)).toBe(true);
-  });
-
-  it("opens the command palette instead when a side panel holds the sidebar collapsed", () => {
-    const opened = vi.fn();
-    window.addEventListener("omb:open-command-palette", opened);
-    const search = railSearch(render(true).tree);
-    expect(edge(render(true).tree), "no edge to drag while a side panel holds it collapsed").toBeUndefined();
-    search();
-    expect(opened).toHaveBeenCalledOnce();
-    expect(render(true).tree.some((node) => node.type === SimpleRailFooter)).toBe(true);
   });
 });
 

@@ -291,4 +291,58 @@ describe("Computer panel tab", () => {
       fixture.browserLive = false;
     }
   });
+
+  it("shows the live dot on Browser or Screen tabs only while a matching tool is actively running", async () => {
+    fixture.browser = true;
+    await open(makeBot({
+      computer: "browser",
+      busy: true,
+      turnStartedAt: 10,
+      tasks: [{ threadId: "thread", title: "Thread", createdAt: 1, approvalMode: "ask", busy: true, turnStartedAt: 10 }],
+      messages: [
+        { id: "u1", role: "user", kind: "text", at: 10, text: "帮我发送qq邮箱" },
+        { id: "t1", role: "bot", kind: "activity", at: 11, tool: { name: "Bash" } },
+      ],
+    } as Partial<Bot>));
+    expect(document.querySelector('[data-testid="browser-tab-live"]')).toBeNull();
+    expect(document.querySelector('[data-testid="computer-tab-live"]')).toBeNull();
+
+    await open(makeBot({
+      computer: "browser",
+      busy: true,
+      turnStartedAt: 10,
+      tasks: [{ threadId: "thread", title: "Thread", createdAt: 1, approvalMode: "ask", busy: true, turnStartedAt: 10 }],
+      messages: [
+        { id: "u1", role: "user", kind: "text", at: 10, text: "帮我发送qq邮箱" },
+        { id: "b1", role: "bot", kind: "activity", at: 11, tool: { name: "agent_browser_open" } },
+      ],
+    } as Partial<Bot>));
+    expect(document.querySelector('[data-testid="browser-tab-live"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="computer-tab-live"]')).toBeNull();
+
+    await open(makeBot({
+      computer: "browser",
+      busy: true,
+      turnStartedAt: 10,
+      tasks: [{ threadId: "thread", title: "Thread", createdAt: 1, approvalMode: "ask", busy: true, turnStartedAt: 10 }],
+      messages: [
+        { id: "u1", role: "user", kind: "text", at: 10, text: "帮我发送qq邮箱" },
+        { id: "b1", role: "bot", kind: "activity", at: 11, tool: { name: "agent_browser_open", ok: true } },
+      ],
+    } as Partial<Bot>));
+    expect(document.querySelector('[data-testid="browser-tab-live"]')).toBeNull();
+
+    await open(makeBot({
+      computer: "cloud",
+      busy: true,
+      turnStartedAt: 10,
+      tasks: [{ threadId: "thread", title: "Thread", createdAt: 1, approvalMode: "ask", busy: true, turnStartedAt: 10 }],
+      messages: [
+        { id: "u1", role: "user", kind: "text", at: 10, text: "Take a look" },
+        { id: "c1", role: "bot", kind: "activity", at: 11, tool: { name: "mcp__computer__click" } },
+      ],
+    } as Partial<Bot>));
+    expect(document.querySelector('[data-testid="computer-tab-live"]')).not.toBeNull();
+    expect(document.querySelector('[data-testid="browser-tab-live"]')).toBeNull();
+  });
 });

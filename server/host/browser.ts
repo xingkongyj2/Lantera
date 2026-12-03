@@ -35,6 +35,7 @@ import { BrowserSweep, browserIdleMs, type BrowserCleanupWireRequest } from "../
 import type { BrowserSitesTarget } from "../browser-sites.ts";
 import { namedUploadPaths } from "../browser-upload.ts";
 import { createBrowserDaemons } from "./browser-daemons.ts";
+import { browserSessionHolders, isBrowserSessionHeld } from "./browser-seats.ts";
 import type { BrowserSitesRef } from "../routes/browser-sites.ts";
 import { chromeLauncher } from "../browser/chrome/launcher.ts";
 import { LAUNCHER_SECCOMP_FD, browserLanguage, type LauncherBox } from "../browser/chrome/wrapper.ts";
@@ -71,7 +72,7 @@ export interface BrowserHostDeps {
   language?(): string | undefined;
   /** The store is built after this host, so it is read when used. */
   store(): Pick<Store, "bots" | "bot" | "botByThread">;
-  turnResources: Pick<TurnResources, "free" | "holder" | "onClaim">;
+  turnResources: Pick<TurnResources, "free" | "holder" | "onClaim"> & Partial<Pick<TurnResources, "hasPrefix" | "holdersWithPrefix">>;
   activeInternalGenerationByThread: ReadonlyMap<string, string>;
   mintInternalCapability(capability: {
     botId: string; threadId: string; generation: string; browserSession: string; kind: "browser";
@@ -110,7 +111,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   // Only a bot waiting for a slot closes a browser a running turn holds; the idle sweep below never does.
   const browserRoom = new BrowserRoom({
     max: deps.browsersAtOnce ?? (() => defaultBrowserRoomSize()),
-    spare: (session) => spareForRoom(agentBrowserRuntime.spare(session), { holds: !turnResources.free(`browser:${session}`), idleMs: idleMs() }),
+    spare: (session) => spareForRoom(agentBrowserRuntime.spare(session), { holds: isBrowserSessionHeld(turnResources, session), idleMs: idleMs() }),
     close: (session) => agentBrowserRuntime.closeIfIdle(session, 1),
     // Short of room for its processes, an idle engine goes before this browser waits or is refused (session-idle.ts).
     ...(processRoom ? { admit: async (session: string) => {
@@ -163,7 +164,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     idleMs,
     language: deps.language,
     cloudDisplay: () => cloudDisplayWanted(cfg, host),
-    held: (session) => !turnResources.free(`browser:${session}`),
+    held: (session) => isBrowserSessionHeld(turnResources, session),
     log: (line) => console.warn(line),
   });
   const browserRuntime = new RuntimeRouter(agentBrowserRuntime, chromeEngine, {
@@ -193,7 +194,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     engine: () => { const engine = browserEngineStatus(); return engine.kind === "ready" ? engine.binaryPath : null; },
     owns: (session) => belongs(session) || (Boolean(CLOUD_HOME) && BOT_SESSION.test(session)),
     live: (session) => usedBrowserSessions.has(session) && belongs(session),
-    held: (session) => !turnResources.free(`browser:${session}`),
+    held: (session) => isBrowserSessionHeld(turnResources, session),
     closeIdle: (session) => browserRuntime.closeIfIdle(session, idleMs(), usedBrowserSessions.get(session)),
   });
   // A browser that has ended keeps no loopback listener: its gate opens again with it, on the same port where it can, and
@@ -201,7 +202,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const releaseGates = () => releaseEndedGates({ sessions: () => browserEgress.sessions(), release: async (session) => { usedBrowserSessions.delete(session); await browserEgress.release(session); },
     env: (session) => { const spec = usedBrowserSessions.get(session); return spec && !chromeTarget(session, spec) ? spec.env : null; },
     running: (session) => browserRunning(session, usedBrowserSessions.get(session)),
-    inUse: (session) => !turnResources.free(`browser:${session}`) || agentBrowserRuntime.working(session) });
+    inUse: (session) => isBrowserSessionHeld(turnResources, session) || agentBrowserRuntime.working(session) });
   let gateTimer: ReturnType<typeof setInterval> | undefined;
   // Every 15 s, and every 3 s while a browser is large with memory getting short: a browser can take a small home's memory in minutes.
   let ceilingLoop: { stop(): void } | undefined;
@@ -247,7 +248,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       const spec = usedBrowserSessions.get(session);
       if (!spec) return false;
       const working = agentBrowserRuntime.working(session), spare = agentBrowserRuntime.spare(session);
-      const candidate = { session, held: !turnResources.free(`browser:${session}`), working, running: browserRunning(session, spec),
+      const candidate = { session, held: isBrowserSessionHeld(turnResources, session), working, running: browserRunning(session, spec),
         attached: Boolean(chromeTarget(session, spec)) || attachesToChrome(spec.env), watched: spare === null && !working, turnRunning: false,
         savesSignIns: spare?.savesSignIns ?? spec.env.AGENT_BROWSER_RESTORE_SAVE === "auto" };
       return reclaimable(candidate, false) && browserRuntime.closeUnused(session, spec);
@@ -260,8 +261,11 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     forceClose: async (browser) => {
       const spec = usedBrowserSessions.get(browser.session);
       if (!spec || chromeTarget(browser.session, spec) || attachesToChrome(spec.env)) return false;
-      const holder = turnResources.holder(`browser:${browser.session}`);
-      const ending = holder !== undefined && deps.engineMemory?.stopForBrowser?.(holder.threadId) === true;
+      const holders = browserSessionHolders(turnResources, browser.session);
+      let ending = false;
+      for (const holder of holders) {
+        if (deps.engineMemory?.stopForBrowser?.(holder.threadId) === true) ending = true;
+      }
       killChrome(browser);
       if (!ending) void closeForMemory(browser.session, spec);
       return true;
@@ -529,7 +533,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   /** Tried until no turn holds the browser and no call runs in it, or for 30 s: the stopped turn may still be settling. */
   async function closeForMemory(session: string, spec: Spec): Promise<void> {
     for (let attempt = 0; attempt < 15 && browserRunning(session, spec); attempt++) {
-      if (turnResources.free(`browser:${session}`) && await browserRuntime.closeUnused(session, spec)) {
+      if (!isBrowserSessionHeld(turnResources, session) && await browserRuntime.closeUnused(session, spec)) {
         console.info(`browser ${session}: closed to free memory after its bot was stopped`);
         return;
       }
@@ -542,7 +546,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       const busySessions = new Set(busy.flatMap((threadId) => threadBrowser(threadId)?.session ?? []));
       return [...usedBrowserSessions].map(([session, spec]) => {
         const working = agentBrowserRuntime.working(session), spare = agentBrowserRuntime.spare(session);
-        return { session, held: !turnResources.free(`browser:${session}`), working, running: browserRunning(session, spec),
+        return { session, held: isBrowserSessionHeld(turnResources, session), working, running: browserRunning(session, spec),
           attached: Boolean(chromeTarget(session, spec)) || attachesToChrome(spec.env), watched: spare === null && !working, turnRunning: busySessions.has(session),
           savesSignIns: spare?.savesSignIns ?? spec.env.AGENT_BROWSER_RESTORE_SAVE === "auto" };
       });

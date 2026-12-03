@@ -91,7 +91,7 @@ export function AskCard({
       data-ask-card="pending" data-look="ask-card" data-chat-card="ask"
       onKeyDown={onKeyDown}
       data-shell={kicker ? "kicker" : undefined}
-      className={cn(CHAT_CARD_WIDTH, "rounded-[18px] text-start", kicker ? "overflow-hidden px-4 pb-4 pt-3.5" : "px-4 pb-4 pt-3.5",
+      className={cn(CHAT_CARD_WIDTH, "rounded-[18px] text-start", kicker ? "overflow-hidden px-5 pb-4 pt-4" : "px-5 pb-4 pt-4",
         stays ? `sticky top-[var(--glass-top,60px)] bottom-[72px] z-10 ${ELEVATED_FLOAT}` : ELEVATED_CARD)}
     >
       {header && <div className="mb-1.5 pe-6">{header}</div>}
@@ -119,7 +119,7 @@ export function AskCard({
       </div>
       {subtitle && <div dir="auto" className="mt-0.5 break-words text-[14px] leading-5 text-ink-secondary">{subtitle}</div>}
       {explanation && <div className="mt-1 text-[14px] leading-5 text-ink-secondary">{explanation}</div>}
-      {media && <div className="-mx-4 mt-4">{media}</div>}
+      {media && <div className="-mx-5 mt-4">{media}</div>}
       {children && <div className="mt-3">{children}</div>}
       {footer && <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2 border-t border-ink/[0.06] pt-3">{footer}</div>}
     </div>
@@ -323,9 +323,9 @@ export function askPrimary(color: MausColor | undefined, shape = ASK_BUTTON_SHAP
 export const ASK_DARK_PRIMARY = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} ui-button-primary bg-ink text-app enabled:hover:bg-ink/90`;
 
 /** A card's other answers: Deny, Cancel, Not now. */
-export const ASK_SECONDARY_BUTTON = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} bg-ink/[0.07] text-ink ring-1 ring-inset ring-ink/[0.09] enabled:hover:bg-ink/[0.12] enabled:active:bg-ink/[0.16]`;
+export const ASK_SECONDARY_BUTTON = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} chat-card-btn-surface bg-ink/[0.07] text-ink ring-1 ring-inset ring-ink/[0.09] enabled:hover:bg-ink/[0.12] enabled:active:bg-ink/[0.16]`;
 /** An extra option that should not compete with the answer: Always allow, Details. */
-export const ASK_QUIET_ANSWER = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} bg-ink/[0.035] text-ink-secondary ring-1 ring-inset ring-ink/[0.07] enabled:hover:bg-ink/[0.08] enabled:hover:text-ink enabled:active:bg-ink/[0.12]`;
+export const ASK_QUIET_ANSWER = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} chat-card-btn-surface bg-ink/[0.035] text-ink-secondary ring-1 ring-inset ring-ink/[0.07] enabled:hover:bg-ink/[0.08] enabled:hover:text-ink enabled:active:bg-ink/[0.12]`;
 
 const ASK_CHOICE = `flex min-h-10 w-full items-center gap-2.5 rounded-[12px] px-3.5 py-2 text-start text-[14px] leading-5 text-ink ring-1 ring-inset ring-ink/[0.11] transition-colors duration-[120ms] motion-reduce:transition-none ${ASK_LOOK} disabled:cursor-default pointer-coarse:min-h-11`;
 

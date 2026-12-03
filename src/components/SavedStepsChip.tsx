@@ -3,6 +3,7 @@ import { Repeat } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { api, type Message } from "@/state/store";
+import { CHAT_REPLY_BOX } from "./chat-card";
 
 export function SavedStepsChip({ botId, message }: { botId: string; message: Message }) {
   const [status, setStatus] = useState<"idle" | "forgotten" | "failed">("idle");
@@ -21,7 +22,7 @@ export function SavedStepsChip({ botId, message }: { botId: string; message: Mes
   };
 
   return (
-    <div className="flex flex-col items-start gap-1" data-testid="saved-steps-chip">
+    <div className={`${CHAT_REPLY_BOX} flex flex-col items-start gap-1`} data-testid="saved-steps-chip">
       <span className="ui-chip max-w-[min(520px,100%)] border border-hairline/40 bg-panel text-ink-secondary">
         <Repeat size={12} />
         <span className="truncate">{t(saved.replayed ? "chat.savedSteps.replayed" : "chat.savedSteps.learned")}</span>

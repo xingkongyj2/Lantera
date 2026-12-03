@@ -4,6 +4,7 @@ import { ZoomIn } from "lucide-react";
 import { AttachmentPreviewDialog, type MessageAttachmentContext, type PreviewImage } from "@/components/AttachmentPreview";
 import { t } from "@/lib/i18n";
 import type { Message } from "@/state/store";
+import { CHAT_REPLY_BOX } from "./chat-card";
 
 export function screenFramePreview(message: MessageAttachmentContext, mime = "image/png"): PreviewImage {
   const src = `/api/threads/${encodeURIComponent(message.threadId)}/messages/${encodeURIComponent(message.messageId)}/image`;
@@ -20,7 +21,7 @@ export function ScreenFrame({ threadId, message }: { threadId: string; message: 
   if (!message.hasImage && !message.png) return null;
   const image = screenFramePreview({ threadId, messageId: message.id }, message.mime);
   return (
-    <div className="flex justify-start">
+    <div className={`${CHAT_REPLY_BOX} flex justify-start`}>
       <button
         type="button"
         onClick={() => setOpen(true)}

@@ -5,6 +5,7 @@ import { describeRun } from "@/lib/activity-runs";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { toolStepLabel } from "@/lib/tool-step-label";
+import { CHAT_REPLY_BOX } from "./chat-card";
 
 export function ActivityRun({
   messages,
@@ -23,7 +24,7 @@ export function ActivityRun({
   }, [forceOpen]);
   if (open) {
     return (
-      <div className="flex flex-col gap-1">
+      <div className={`${CHAT_REPLY_BOX} flex flex-col gap-1`}>
         <div className="flex min-w-0 justify-start">
           <button
             type="button"
@@ -40,7 +41,7 @@ export function ActivityRun({
     );
   }
   return (
-    <div className="flex min-w-0 justify-start">
+    <div className={`${CHAT_REPLY_BOX} flex min-w-0 justify-start`}>
       <button
         type="button"
         onClick={() => setOpen(true)}

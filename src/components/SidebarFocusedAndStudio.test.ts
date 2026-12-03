@@ -136,16 +136,14 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect([...lengths].sort()).toEqual([2, 3, 4]);
   });
 
-  it("renders SidebarModeIcon for single, split, and collapsed modes", () => {
+  it("renders SidebarModeIcon for single and split studio modes only", () => {
     const single = renderToStaticMarkup(createElement(SidebarModeIcon, { split: false }));
     expect(single).toContain('data-sidebar-mode-icon="single"');
+    expect(single).not.toContain('d="M11.75 9.25 14.5 12l-2.75 2.75"');
     const split = renderToStaticMarkup(createElement(SidebarModeIcon, { split: true }));
     expect(split).toContain('data-sidebar-mode-icon="split"');
     expect(split).toContain('d="M12.25 7.25v9.5"');
-    const collapsed = renderToStaticMarkup(createElement(SidebarModeIcon, { mode: "collapsed" }));
-    expect(collapsed).toContain('data-sidebar-mode-icon="collapsed"');
-    expect(collapsed).toContain('d="M11.75 9.25 14.5 12l-2.75 2.75"');
-    expect(collapsed).not.toContain('d="M12.25 7.25v9.5"');
+    expect(split).not.toContain('d="M11.75 9.25 14.5 12l-2.75 2.75"');
   });
 
   it("renders minimal animated ChatHomeStage with clickable mascot, bot name, and composer without extra clutter", () => {
@@ -257,7 +255,6 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
             phone: false,
             framed: false,
             topBar: true,
-            collapseToIcons: false,
             inboxRunning: false,
             bots: [],
             groups: [],
@@ -291,7 +288,6 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
             phone: false,
             framed: false,
             topBar: true,
-            collapseToIcons: false,
             inboxRunning: false,
             bots: [],
             memberLookupBots: [tianshu, yunqi],

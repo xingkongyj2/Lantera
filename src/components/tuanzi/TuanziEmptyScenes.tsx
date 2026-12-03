@@ -9,12 +9,14 @@ import { useId } from "react";
  * - `outputs`: 端托盘等出单
  * - `memory`: 头顶星火看便签
  * - `mapping`: 托举左右字段连线
+ * - `browser`: 趴在迷你浏览器窗口前张望
  */
-export type TuanziEmptyKind = "recipes" | "files" | "data" | "logic" | "outputs" | "memory" | "mapping";
+export type TuanziEmptyKind = "recipes" | "files" | "data" | "logic" | "outputs" | "memory" | "mapping" | "browser";
 
 export function TuanziEmptyScene({ kind, size = "md" }: { kind: TuanziEmptyKind; size?: "sm" | "md" }) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const sheetClipId = `tz-empty-sheet-${uid}`;
+  const browserClipId = `tz-empty-browser-${uid}`;
 
   if (kind === "data") {
     return (
@@ -253,6 +255,79 @@ export function TuanziEmptyScene({ kind, size = "md" }: { kind: TuanziEmptyKind;
               <circle cx="80.7" cy="65.7" r="1.15" fill="#FFFFFF" />
             </g>
             <path d="M69.2 78.5 Q72 81.2 74.8 78.5" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" opacity="0.76" />
+          </g>
+        </g>
+      )}
+      {kind === "browser" && (
+        <g>
+          <defs>
+            <clipPath id={browserClipId}>
+              <rect x="30" y="16" width="84" height="56" rx="11" />
+            </clipPath>
+          </defs>
+          <ellipse cx="72" cy="59" rx="54" ry="34" fill="color-mix(in srgb, var(--color-ink, #18181B) 4.5%, transparent)" />
+          <circle cx="22" cy="30" r="2.3" fill="#DCDAF8" />
+          <circle cx="123" cy="68" r="2.4" fill="color-mix(in srgb, var(--color-ink, #18181B) 12%, transparent)" />
+          <path className="tuanzi-loader-spark" d="M120 20 L121.8 24.4 L126.2 26.2 L121.8 28 L120 32.4 L118.2 28 L113.8 26.2 L118.2 24.4 Z" fill="#6265DC" />
+          <path className="tuanzi-loader-dot-accent" d="M23 56 L24.2 59.1 L27.3 60.3 L24.2 61.5 L23 64.6 L21.8 61.5 L18.7 60.3 L21.8 59.1 Z" fill="#969BF2" />
+
+          {/* Floating mini browser window */}
+          <g className="tuanzi-charm-1">
+            <rect
+              x="30"
+              y="16"
+              width="84"
+              height="56"
+              rx="11"
+              fill="var(--color-card, #FFFFFF)"
+              stroke="color-mix(in srgb, var(--color-ink, #18181B) 13%, transparent)"
+              strokeWidth="1.5"
+            />
+            <g clipPath={`url(#${browserClipId})`}>
+              <rect x="30" y="16" width="84" height="14" fill="color-mix(in srgb, var(--color-ink, #18181B) 4.5%, transparent)" />
+              <line x1="30" y1="30" x2="114" y2="30" stroke="color-mix(in srgb, var(--color-ink, #18181B) 9%, transparent)" strokeWidth="1.2" />
+              <circle cx="39" cy="23" r="1.9" fill="#E5A29B" />
+              <circle cx="45" cy="23" r="1.9" fill="#E8C688" />
+              <circle cx="51" cy="23" r="1.9" fill="#8CCCA9" />
+              <rect x="59" y="20.4" width="44" height="5.2" rx="2.6" fill="var(--color-card, #FFFFFF)" stroke="color-mix(in srgb, var(--color-ink, #18181B) 10%, transparent)" strokeWidth="1" />
+              <circle cx="64" cy="23" r="1.3" fill="#6265DC" opacity="0.85" />
+              <rect x="68" y="22.1" width="22" height="1.8" rx="0.9" fill="color-mix(in srgb, var(--color-ink, #18181B) 18%, transparent)" />
+
+              {/* Crisp globe emblem + skeleton preview inside window */}
+              <circle cx="49" cy="48" r="9.5" fill="#F2F3FD" stroke="#A9AEF6" strokeWidth="1.3" />
+              <ellipse cx="49" cy="48" rx="4.4" ry="9.2" stroke="#6265DC" strokeWidth="1.2" opacity="0.85" />
+              <path d="M40 48 H58 M42 43.4 Q49 45.2 56 43.4 M42 52.6 Q49 50.8 56 52.6" stroke="#6265DC" strokeWidth="1.1" strokeLinecap="round" opacity="0.72" />
+              <rect x="65" y="40.5" width="34" height="4.2" rx="2.1" fill="#6265DC" opacity="0.22" />
+              <rect x="65" y="48" width="28" height="3.2" rx="1.6" fill="color-mix(in srgb, var(--color-ink, #18181B) 11%, transparent)" />
+              <rect x="65" y="54.2" width="20" height="3.2" rx="1.6" fill="color-mix(in srgb, var(--color-ink, #18181B) 7%, transparent)" />
+            </g>
+          </g>
+
+          {/* Tuanzi mascot peeking gently in front */}
+          <ellipse cx="72" cy="96.5" rx="22" ry="3.3" fill="currentColor" opacity="0.09" />
+          <g className="tuanzi-bob">
+            <g transform="rotate(8 72 56)">
+              <path d="M72 56 C72 52.3 72.5 49.4 73.6 46.5" stroke="#159A5D" strokeWidth="2.1" strokeLinecap="round" />
+              <path d="M73.6 48 C76.6 42.6 83.8 43.6 83.4 47.6 C79.8 50.8 75.5 50.6 73.6 48 Z" fill="#22B573" />
+              <path d="M72.8 49.8 C70.2 45.8 64.8 46.5 65.4 49.5 C68 51.8 71.2 51.6 72.8 49.8 Z" fill="#5FD39A" />
+            </g>
+            <ellipse cx="52" cy="79.5" rx="4" ry="5.6" fill="#18181B" stroke="rgb(255 255 255 / 0.18)" strokeWidth="1.1" transform="rotate(-24 52 79.5)" />
+            <ellipse cx="92" cy="79.5" rx="4" ry="5.6" fill="#18181B" stroke="rgb(255 255 255 / 0.18)" strokeWidth="1.1" transform="rotate(24 92 79.5)" />
+            <path
+              d="M72 55.5 C86 55.5 94 64.5 94 76.5 C94 87 85.8 92.8 72 92.8 C58.2 92.8 50 87 50 76.5 C50 64.5 58 55.5 72 55.5 Z"
+              fill="#18181B"
+              stroke="rgb(255 255 255 / 0.18)"
+              strokeWidth="1.2"
+            />
+            <g className="tuanzi-blink">
+              <ellipse cx="65" cy="74" rx="5.3" ry="6.3" fill="#FFFFFF" />
+              <ellipse cx="79" cy="74" rx="5.3" ry="6.3" fill="#FFFFFF" />
+              <circle cx="65.8" cy="72.3" r="2.7" fill="#18181B" />
+              <circle cx="79.8" cy="72.3" r="2.7" fill="#18181B" />
+              <circle cx="66.9" cy="71" r="1.05" fill="#FFFFFF" />
+              <circle cx="80.9" cy="71" r="1.05" fill="#FFFFFF" />
+            </g>
+            <path d="M69.6 82.4 Q72 84.6 74.4 82.4" stroke="#FFFFFF" strokeWidth="1.55" strokeLinecap="round" opacity="0.78" />
           </g>
         </g>
       )}

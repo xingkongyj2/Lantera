@@ -5,6 +5,7 @@ import {
   isRealBrowserPageUrl,
   latestBrowserActivityKey,
   liveScreenPlace,
+  liveScreenSurface,
   PLACES,
   placeLabelKey,
   placeOffered,
@@ -68,6 +69,16 @@ describe("where a conversation works", () => {
     expect(liveScreenPlace(messages, new Set(["shot"]), "auto")).toBeNull();
     expect(liveScreenPlace(messages, new Set(["text"]), "cloud")).toBeNull();
     expect(liveScreenPlace(messages, new Set(["done", "bash"]), "cloud")).toBeNull();
+
+    expect(liveScreenSurface(messages, new Set(), "browser")).toBeNull();
+    expect(liveScreenSurface(messages, new Set(["bash"]), "browser")).toBeNull();
+    expect(liveScreenSurface(messages, new Set(["bash", "snap"]), "auto")).toBe("browser");
+    expect(liveScreenSurface(messages, new Set(["snap"]), "browser")).toBe("browser");
+    expect(liveScreenSurface(messages, new Set(["shot"]), "auto")).toBe("computer");
+    expect(liveScreenSurface(messages, new Set(["shot"]), "cloud")).toBe("computer");
+    expect(liveScreenSurface(messages, new Set(["shot"]), "browser")).toBeNull();
+    expect(liveScreenSurface(messages, new Set(["snap"]), "off")).toBeNull();
+    expect(liveScreenSurface(messages, new Set(["done", "bash"]), "browser")).toBeNull();
   });
 
   it("classifies tool names without guessing computer for unrelated tools", () => {

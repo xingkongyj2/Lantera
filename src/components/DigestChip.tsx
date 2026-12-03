@@ -8,6 +8,7 @@ import { formatDuration } from "@/lib/usage-trace";
 import type { Message } from "@/state/store";
 import { traceRootId } from "../../shared/usage-trace";
 import { EXCERPT_SUMMARY_HEADER } from "../../shared/wire";
+import { CHAT_REPLY_BOX } from "./chat-card";
 import { TraceDialog } from "./lazy-screens";
 
 const WORK_KEY: Record<"noFiles" | "oneFile" | "files", Record<"oneTool" | "tools", LocaleKey>> = {
@@ -30,7 +31,7 @@ export const DigestChip = memoInLocale(function DigestChip({ message }: { messag
   ].filter(Boolean).join(" · ");
   if (!label) return null;
   return (
-    <div className="flex justify-start" data-testid="digest-chip">
+    <div className={`${CHAT_REPLY_BOX} flex justify-start`} data-testid="digest-chip">
       <span
         title={message.text ?? t("chat.digestTitle")}
         className="ui-chip max-w-[min(520px,100%)] border border-hairline/40 bg-panel text-ink-secondary"
@@ -71,14 +72,16 @@ export function CompactionChip({ message, onNewChat }: { message: Message; onNew
       <p className="mt-1">{t("chat.engineCompactionHint")}</p>
     </div>
   ) : null;
-  if (!chip || !onNewChat) return chip;
+  if (!chip) return null;
   return (
-    <div>
+    <div className={CHAT_REPLY_BOX}>
       {chip}
-      <p className="mt-1 flex flex-wrap items-center gap-x-2 px-3 text-[12px] text-ink-secondary" data-testid="new-chat-hint">
-        {t("chat.newChatHint")}
-        <button type="button" onClick={onNewChat} className="font-medium text-accent hover:underline">{t("chat.newChatHintButton")}</button>
-      </p>
+      {onNewChat && (
+        <p className="mt-1 flex flex-wrap items-center gap-x-2 px-3 text-[12px] text-ink-secondary" data-testid="new-chat-hint">
+          {t("chat.newChatHint")}
+          <button type="button" onClick={onNewChat} className="font-medium text-accent hover:underline">{t("chat.newChatHintButton")}</button>
+        </p>
+      )}
     </div>
   );
 }

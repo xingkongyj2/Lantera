@@ -84,7 +84,7 @@ import { ChatHeaderMenu, ChatMoreMenu } from "./ChatMoreMenu";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
 import { CitationSelectionToolbar, SentCitations } from "./CitationUI";
 import { BotExchangeLine } from "./BotExchangeLine";
-import { effectivePlace, type EffectivePlace } from "@/lib/place";
+import { effectivePlace, liveScreenSurface, type EffectivePlace } from "@/lib/place";
 import { cn } from "@/lib/cn";
 import { activeLocale, intlLocale, t } from "@/lib/i18n";
 import { COMPACT_BUBBLE } from "@/lib/compact-chip";
@@ -118,7 +118,7 @@ import { pendingApprovals } from "./PendingApproval";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
 import { JumpToLatestButton } from "./JumpToLatestButton";
 import { isBotTextRow, joinedCorners, needsStamp, quietRow, simpleRowLayout, SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX, SIMPLE_BUBBLE_TEXT, SIMPLE_STACKED, SIMPLE_USER_BUBBLE, type BubbleJoin } from "./chat-bubble";
-import { CHAT_CARD_BTN_DANGER, CHAT_CARD_WIDTH, chatCardIconBadge } from "./chat-card";
+import { CHAT_CARD_BTN_DANGER, CHAT_CARD_WIDTH, CHAT_REPLY_BOX } from "./chat-card";
 
 const USER_COLLAPSE_CHARS = 600;
 const USER_COLLAPSE_LINES = 8;
@@ -149,17 +149,15 @@ export function ErrorRow({
   const usageUrl = action ? null : message.includes("subscription_sharing_usage_limit_exceeded") ? CHATGPT_USAGE_URL : codexUsageLimitReached(message) ? CODEX_USAGE_URL : null;
   return (
     <div className="flex w-full justify-start">
-      <div data-chat-card="alert" className={cn(CHAT_CARD_WIDTH, "rounded-[16px] bg-danger/[0.08] px-4 py-3 text-[13px] text-danger ring-1 ring-inset ring-danger/22")}>
-        <div className="flex items-start gap-3">
-          <span aria-hidden="true" className={chatCardIconBadge("danger", "size-7 rounded-[8px]")}>
-            <AlertTriangle size={14} />
-          </span>
+      <div data-chat-card="alert" data-card-tone="danger" className={cn(CHAT_CARD_WIDTH, "rounded-[16px] bg-danger/[0.08] px-5 py-3.5 text-[13px] text-danger ring-1 ring-inset ring-danger/22")}>
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
           <div className="min-w-0 flex-1">
-            <span className="block pt-0.5 font-medium leading-5 break-words">{headline}</span>
-            {headline !== message && <details className="mt-2 rounded-[10px] bg-ink/[0.04] px-3 py-1.5 text-[12px] text-ink-secondary"><summary className="cursor-pointer select-none font-medium">{macCuaReason ? t("computer.mac.permission.driverDetail") : t("chat.error.details")}</summary><p className="mt-1 break-words leading-relaxed">{message}</p></details>}
+            <span className="block font-medium leading-5 break-words">{headline}</span>
+            {headline !== message && <details className="mt-2 border-t border-danger/15 pt-2 text-[12px] text-ink-secondary"><summary className="cursor-pointer select-none font-medium">{macCuaReason ? t("computer.mac.permission.driverDetail") : t("chat.error.details")}</summary><p className="mt-1 break-words leading-relaxed">{message}</p></details>}
             {macCuaReason && <MacCuaRecoveryActions reason={message} />}
             {usageUrl ? (
-              <ManageUsageLink href={usageUrl} className="ui-button ui-button-md mt-2.5 border-transparent bg-ink text-app hover:brightness-110" />
+              <ManageUsageLink href={usageUrl} className="ui-button ui-button-md mt-3 border-transparent bg-ink text-app hover:brightness-110" />
             ) : isProviderSafetyBlock(message) ? (
               <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
                 {t("chat.providerSafety.guidance")}{" "}
@@ -168,9 +166,9 @@ export function ErrorRow({
             ) : setupInstance && !(setupInstance.snapshot.state === "available" && setupInstance.snapshot.authenticated !== false) ? (
               <EngineSetup instance={setupInstance} className="mt-2 text-ink-secondary" />
             ) : action !== undefined ? (
-              action && <button type="button" onClick={action.onClick} className={cn(CHAT_CARD_BTN_DANGER, "mt-2.5")}>{action.label}</button>
+              action && <button type="button" onClick={action.onClick} className={cn(CHAT_CARD_BTN_DANGER, "mt-3")}>{action.label}</button>
             ) : (
-              onRetry && <button type="button" onClick={onRetry} className={cn(CHAT_CARD_BTN_DANGER, "mt-2.5")}><RefreshCw size={12} aria-hidden="true" /> {t("chat.retry")}</button>
+              onRetry && <button type="button" onClick={onRetry} className={cn(CHAT_CARD_BTN_DANGER, "mt-3")}><RefreshCw size={12} aria-hidden="true" /> {t("chat.retry")}</button>
             )}{control}
           </div>
         </div>
@@ -315,16 +313,15 @@ const Bubble = memo(function Bubble({
 
   if (user && editing && !webhookView && !hasAttachments) {
     return (
-      <div className="flex w-full items-start justify-end gap-2.5">
-        <div className="flex min-w-0 flex-1 justify-end"><BubbleEditor initial={text} bubbleStyle={bubbleStyle} onCancel={onCancelEdit} onSubmit={(edited) => onSubmitEdit(message.id, edited)} /></div>
-        <span aria-hidden="true" className="w-7 shrink-0" />
+      <div className="flex w-full justify-end">
+        <BubbleEditor initial={text} bubbleStyle={bubbleStyle} onCancel={onCancelEdit} onSubmit={(edited) => onSubmitEdit(message.id, edited)} />
       </div>
     );
   }
 
   // A long request from another bot is one line until opened.
   const peerLong = peer ? peerPreview(text) : null;
-  if (peer && peerLong && !expanded && (!focusedSearch || folded)) return <div {...{ [MESSAGE_ROW]: "" }} className="group flex w-full flex-col items-start"><PeerLabel peer={peer} bots={bots} /><PeerCompactRow preview={peerLong} onOpen={() => setExpanded(true)} /></div>; if (earlierRound && !expanded) return <div {...{ [MESSAGE_ROW]: "" }} className="group flex w-full flex-col items-start"><PeerCompactRow label={t("chat.checkWork.earlierAnswer", { round: earlierRound })} preview={flatPreview(text)} testId="earlier-answer" onOpen={() => setExpanded(true)} /></div>;
+  if (peer && peerLong && !expanded && (!focusedSearch || folded)) return <div {...{ [MESSAGE_ROW]: "" }} className="group flex w-full flex-col items-start"><PeerLabel peer={peer} bots={bots} /><PeerCompactRow preview={peerLong} onOpen={() => setExpanded(true)} /></div>; if (earlierRound && !expanded) return <div {...{ [MESSAGE_ROW]: "" }} className={cn(CHAT_REPLY_BOX, "group flex w-full flex-col items-start")}><PeerCompactRow label={t("chat.checkWork.earlierAnswer", { round: earlierRound })} preview={flatPreview(text)} testId="earlier-answer" onOpen={() => setExpanded(true)} /></div>;
   const forks = user && versions ? versions : [message];
   const versionIndex = forks.findIndex((v) => v.id === message.id);
   const switchTo = (v: Message) => {
@@ -386,7 +383,7 @@ const Bubble = memo(function Bubble({
             user && webhookView
               ? cn("overflow-hidden border border-accent/25 bg-card text-ink", simple ? cn("rounded-[18px]", SIMPLE_BUBBLE_TEXT) : "shadow-[0_10px_30px_rgba(0,0,0,0.18)]")
               : attachmentsOnly || split || tabled
-                ? cn("text-ink", simple && SIMPLE_BUBBLE_TEXT)
+                ? cn("text-ink", !user && attachmentsOnly && "px-1", simple && SIMPLE_BUBBLE_TEXT)
                 : user
                   ? cn("whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", simple ? SIMPLE_USER_BUBBLE : "bg-bubble-user px-4 py-2.5", ownBubbleStyle && "user-bubble-colored", simple && ownBubbleStyle && "antialiased")
                   : formatted
@@ -768,7 +765,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     () => ({ botId: bot.id, threadId: bot.threadId, botName: bot.name, botColor: bot.color, hasMore, bots, mentionPeers, mentionPerson: { profileName }, focus, showToolCalls, locale, dispatch, onBranch, bubbleStyle, conversational: isConversational(bot.replyStyle), simple: !advanced, canReact: mayWrite, openedAt, speakerViewer: null, phone }),
     [bot.id, bot.threadId, bot.name, bot.color, hasMore, bots, mentionPeers, profileName, focus, showToolCalls, locale, dispatch, onBranch, bubbleStyle, bot.replyStyle, advanced, mayWrite, openedAt, phone],
   );
-  const currentTask = bot.tasks?.find((task) => task.threadId === bot.threadId), place = effectivePlace(bot, currentTask);
+  const currentTask = bot.tasks?.find((task) => task.threadId === bot.threadId), place = effectivePlace(bot, currentTask), liveSurface = liveScreenSurface(messages, liveTools, place);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   useEffect(() => setEditingId(null), [bot.id, bot.threadId]);
@@ -993,9 +990,9 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               "flex size-9 items-center justify-center rounded-full", ELEVATED_FLOAT, ELEVATED_HOVER,
               state.computerOpen ? "text-ink" : "text-ink-secondary hover:text-ink",
             )}
-            title={t("chat.computer")} aria-label={busy && place === "browser" ? `${t("chat.computer")}, ${t("place.live")}` : t("chat.computer")}
+            title={t("chat.computer")} aria-label={liveSurface ? `${t("chat.computer")}, ${t("place.live")}` : t("chat.computer")}
           >
-            <SidePanelIcon size={18} open={state.computerOpen} />{busy && place === "browser" && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 animate-pulse rounded-full bg-success" data-testid="computer-button-live" />}
+            <SidePanelIcon size={18} open={state.computerOpen} />{liveSurface && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 animate-pulse rounded-full bg-success" data-testid="computer-button-live" />}
           </button>}
           {!inForkPanel && (!simpleHead || phone) && <NewThreadHeaderButton botId={bot.id} />}{phoneMenu ? <ChatMoreMenu bot={bot} phoneHeader /> : (advanced || remoteClient) && <ChatHeaderMenu key={`menu:${bot.threadId}`} bot={bot} />}
         </div>
@@ -1013,7 +1010,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
       <ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} />
       <ChatNotice notice={state.notice} />
       <UnreadContextOverlay messages={chatMessages} windowedMessages={windowedMessages} unreadMessageId={unreadDivider.messageId} scrollRef={scrollRef} visitKey={`${bot.id}:${bot.threadId}:${openedAt}`} onJump={(messageId) => dispatch({ type: "focusMessage", threadId: bot.threadId, messageId })} />
-      <PinnedSignInSlot cards={pinnedSignIns} />
+      <PinnedSignInSlot cards={pinnedSignIns} transcript="bot" />
 
       </GlassBar>
 
@@ -1037,6 +1034,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               ref={transcriptRef}
               // Simple mode spaces groups 16px apart, Advanced 12px.
               data-simple-rows={advanced ? undefined : ""}
+              data-chat-transcript="bot"
               className="glass-scroller-content chat-column relative flex w-full flex-col gap-3 data-[simple-rows]:gap-4"
               style={
                 topBar || inForkPanel
@@ -1096,7 +1094,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
                 </div>
               )}
               {computerStarting && (
-                <div className="flex justify-start">
+                <div className={cn(CHAT_REPLY_BOX, "flex justify-start")}>
                   <div className="ui-pill">
                     <WorkingDots size={3.5} />
                     {computerStarting}

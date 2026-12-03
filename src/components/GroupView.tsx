@@ -80,6 +80,7 @@ import { RoomWorkingFolder } from "./RoomWorkingFolder";
 import { RoomBulletin } from "./RoomBulletin";
 import { RoomHeader } from "./RoomHeader";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
+import { CHAT_REPLY_BOX } from "./chat-card";
 
 export const RoomToolChip = memo(function RoomToolChip({ message, roomId, threadId, live = false }: { message: Message; roomId?: string; threadId?: string; live?: boolean; /** Drawn again in a new language. */ locale?: string }) {
   const bots = useStoreSelector((s) => s.bots), instances = useStoreSelector((s) => s.instances), dispatch = useStoreDispatch(), store = useStoreRef();
@@ -95,7 +96,7 @@ export const RoomToolChip = memo(function RoomToolChip({ message, roomId, thread
   }
   if (!comm) return <ToolActivity tool={tool} live={live} source={threadId ? { threadId, messageId: message.id } : undefined} />;
   return (
-    <div className="flex justify-start">
+    <div className={`${CHAT_REPLY_BOX} flex justify-start`}>
       <div
         className={cn(
           "ui-pill",
@@ -505,7 +506,7 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
           </div>
         </div>
       )}
-      <PinnedSignInSlot cards={pinnedSignIns} />
+      <PinnedSignInSlot cards={pinnedSignIns} transcript="room" />
 
       </GlassBar>
 
@@ -530,6 +531,7 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
             <div
               ref={transcriptRef}
               data-simple-rows={advancedMode ? undefined : ""}
+              data-chat-transcript="room"
               className="glass-scroller-content chat-column relative flex w-full flex-col gap-3 data-[simple-rows]:gap-4"
               style={
                 topBar || inForkPanel

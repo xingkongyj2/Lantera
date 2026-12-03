@@ -12,6 +12,7 @@ import { api, useStore, type Message } from "@/state/store";
 import { failedTurnNotice } from "@/lib/failed-turn";
 import { codexUsageLimitReached } from "../../shared/codex-usage-limit";
 import { openBotSettings } from "./bot-panel/panel-link";
+import { CHAT_REPLY_FIT } from "./chat-card";
 import { threadUpdatedLabel } from "./SidebarThreadRow";
 
 /** The stopped turn's "Continue at 3:40 PM when your limit resets": one click sets up a one-time automation in this
@@ -61,7 +62,7 @@ export function usePastLimitNotice(tool: NonNullable<Message["tool"]>, messageAt
   const { cause, notice } = failedTurnNotice(tool);
   if (!codexUsageLimitReached(cause)) return null;
   return (
-    <details className="my-1 w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-lg border border-hairline/40 bg-raised px-3 py-2 text-[12px] text-ink-secondary">
+    <details className={`${CHAT_REPLY_FIT} my-1 w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-lg border border-hairline/40 bg-raised px-3 py-2 text-[12px] text-ink-secondary`}>
       <summary className="cursor-pointer">{t("chat.error.pastUsageLimit")}</summary>
       <p className="mt-2 break-words">{notice ?? cause}</p>
     </details>

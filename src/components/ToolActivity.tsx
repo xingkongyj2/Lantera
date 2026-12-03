@@ -12,6 +12,7 @@ import { isNoticeCode, routineLineText } from "@/lib/activity-text";
 import type { MessageAttachmentContext } from "./AttachmentPreview";
 import { PlaceIcon } from "./PlaceIcon";
 import { WorkingDots } from "./WorkingIndicator";
+import { CHAT_REPLY_FIT } from "./chat-card";
 
 /** Which stored message a step is: a clipped step (its output cut short in conversation pages) loads the rest from it. */
 export function ToolActivity({ tool, place = null, live = false, source }: { tool: NonNullable<Message["tool"]>; place?: Place | null; live?: boolean; source?: MessageAttachmentContext }) {
@@ -26,7 +27,7 @@ export function ToolActivity({ tool, place = null, live = false, source }: { too
   const label = problem ?? (advanced && !notice ? tool.label ?? tool.name : toolStepLabel(tool));
   const status = tool.ok === undefined ? (live ? t("toolDetail.running") : t("toolDetail.unverified")) : failed ? t("toolDetail.failed") : t("toolDetail.completed");
   return (
-    <details onToggle={(event) => setExpanded(event.currentTarget.open)} className="group/tool w-fit max-w-full rounded-xl border border-hairline/40 bg-panel text-[13px] open:w-[min(38rem,100%)]" data-testid="tool-activity">
+    <details onToggle={(event) => setExpanded(event.currentTarget.open)} className={`${CHAT_REPLY_FIT} group/tool w-fit max-w-full rounded-xl border border-hairline/40 bg-panel text-[13px] open:w-[min(38rem,100%)]`} data-testid="tool-activity">
       <summary
         role="button"
         aria-expanded={expanded}

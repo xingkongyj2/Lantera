@@ -6,6 +6,7 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { BotAvatar } from "./Avatar";
 import { MessageAttachmentGallery } from "./AttachmentGallery";
+import { CHAT_REPLY_BOX } from "./chat-card";
 
 /** The files a hand-off passed to a teammate, or a teammate returned with its result, under the row that says so. */
 function HandoffFiles({ message, threadId }: { message: Message; threadId?: string }) {
@@ -19,7 +20,7 @@ export function HandoffReply({ message, threadId, children }: { message: Message
   const doneWhen = message.doneWhen?.trim();
   if (doneWhen) {
     return (
-      <div className="flex flex-col items-start gap-1">
+      <div className={`${CHAT_REPLY_BOX} flex flex-col items-start gap-1`}>
         {children}
         {files}
         <p data-handoff-done-when className="max-w-[min(38rem,100%)] truncate px-3 text-[12px] text-ink-secondary" title={doneWhen}>
@@ -28,9 +29,9 @@ export function HandoffReply({ message, threadId, children }: { message: Message
       </div>
     );
   }
-  if (!result) return message.attachments?.length ? <div className="flex flex-col items-start gap-1">{children}{files}</div> : <div className="flex justify-start">{children}</div>;
+  if (!result) return message.attachments?.length ? <div className={`${CHAT_REPLY_BOX} flex flex-col items-start gap-1`}>{children}{files}</div> : <div className={`${CHAT_REPLY_BOX} flex justify-start`}>{children}</div>;
   return (
-    <div className="flex flex-col items-start gap-1" data-handoff-reply={message.roomRequest?.id}>
+    <div className={`${CHAT_REPLY_BOX} flex flex-col items-start gap-1`} data-handoff-reply={message.roomRequest?.id}>
       {children}
       {result.more === null
         ? <p className={"max-w-[min(38rem,100%)] rounded-xl border border-hairline/40 bg-panel px-3 py-1.5 text-[13px] break-words text-ink-secondary"}>{result.preview}</p>

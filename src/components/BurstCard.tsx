@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronDown, ChevronRight, CircleAlert, Layers, Loader2, Pencil, Play, RotateCw, Square, X, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronRight, CircleAlert, Loader2, Square, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/cn";
@@ -13,8 +13,7 @@ import {
   CHAT_CARD_BTN_PRIMARY,
   CHAT_CARD_BTN_SECONDARY,
   CHAT_CARD_SURFACE,
-  chatCardIconBadge,
-  type ChatCardTone,
+  CHAT_CARD_TRAY,
 } from "./chat-card";
 
 const STATUS: Record<BurstChildStatus, LocaleKey> = {
@@ -85,11 +84,6 @@ export function BurstCard({ card }: { card: BurstCardData }) {
 
   const preview = card.phase === "preview";
   const failedNames = card.failed?.map((one) => one.title).join(", ");
-  const tone: ChatCardTone = card.phase === "running" || card.phase === "merging"
-    ? "accent"
-    : card.phase === "done"
-      ? card.counts.failed > 0 ? "warning" : "success"
-      : "neutral";
   const donePct = card.total > 0 ? (card.counts.done / card.total) * 100 : 0;
   const runningPct = card.total > 0 ? (card.counts.running / card.total) * 100 : 0;
   const failedPct = card.total > 0 ? (card.counts.failed / card.total) * 100 : 0;
@@ -98,75 +92,66 @@ export function BurstCard({ card }: { card: BurstCardData }) {
     <section
       data-chat-card="burst"
       aria-label={t("burst.statusLabel", { status: headline(card) })}
-      className={cn(CHAT_CARD_SURFACE, "px-4 py-3.5")}
+      className={cn(CHAT_CARD_SURFACE, "relative overflow-hidden")}
     >
-      <div className="flex items-start gap-3">
-        <span aria-hidden="true" className={chatCardIconBadge(tone)}>
-          {card.phase === "running" || card.phase === "merging"
-            ? <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
-            : <Layers className="size-4" />}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h3 dir="auto" className="truncate text-[14px] font-semibold leading-5 text-ink">
+      <span aria-hidden="true" className="chat-card-dots pointer-events-none absolute end-0 top-0 h-20 w-28 text-ink/[0.11]" />
+
+      <div className="relative px-5 pb-3.5 pt-4">
+        <div className="flex items-center gap-2">
+          {(card.phase === "running" || card.phase === "merging") && (
+            <Loader2 aria-hidden="true" className="size-3.5 shrink-0 animate-spin text-accent motion-reduce:animate-none" />
+          )}
+          <h3 dir="auto" className="min-w-0 flex-1 truncate text-[15px] font-medium leading-[22px] tracking-[-0.01em] text-ink">
             {t("burst.title", { task: compact(card.task, 120) })}
           </h3>
-          {preview ? (
-            <p className="mt-1 text-[13px] leading-[18px] text-ink-secondary">
+        </div>
+
+        {preview ? (
+          <>
+            <p className="mt-1 text-[13px] leading-[19px] text-ink-secondary">
               {t("burst.plan", { count: card.total, model: card.modelName, parallel: card.parallel, minutes: card.estimateMinutes })}
             </p>
-          ) : (
-            <p aria-live="polite" className="mt-1 text-[13px] font-medium leading-[18px] text-ink-secondary">
+            <p dir="auto" className="mt-2 truncate text-[12px] leading-[18px] text-ink-tertiary">
+              {card.sample.join(" · ")}{card.total > card.sample.length ? ` · ${t("burst.moreItems", { count: card.total - card.sample.length })}` : ""}
+            </p>
+            {card.taskLimit !== undefined && (
+              <p className="mt-1 text-[12px] leading-[18px] text-ink-secondary">
+                {t("burst.limitCut", { total: card.total, requested: card.requested, limit: card.taskLimit })}{card.smallPlan ? ` ${t("burst.morePlan")}` : ""}
+              </p>
+            )}
+          </>
+        ) : (
+          <div className="mt-1.5 space-y-2">
+            <p aria-live="polite" className="text-[13px] font-medium leading-[19px] text-ink-secondary">
               {headline(card)}
             </p>
-          )}
-        </div>
+            {card.total > 0 && (
+              <div aria-hidden="true" className="flex h-1 w-full overflow-hidden rounded-full bg-ink/[0.08]">
+                {donePct > 0 && <div className="h-full bg-success transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${donePct}%` }} />}
+                {runningPct > 0 && <div className="h-full bg-accent transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${runningPct}%` }} />}
+                {failedPct > 0 && <div className="h-full bg-danger transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${failedPct}%` }} />}
+              </div>
+            )}
+            <BurstCounts card={card} />
+            {failedNames && (
+              <p className="line-clamp-2 text-[12px] leading-[18px] text-danger">
+                {card.failedMore ? t("burst.notFinishedMore", { names: failedNames, count: card.failedMore }) : t("burst.notFinished", { names: failedNames })}
+              </p>
+            )}
+          </div>
+        )}
+
+        {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
+        {editing && view && <BurstEditor view={view} busy={busy} onBack={() => setEditing(false)} onSave={(plan) => { void press("edit", plan).then((ok) => { if (ok) setEditing(false); }); }} />}
       </div>
 
-      {preview ? (
-        <div className="mt-3 space-y-1.5 rounded-[12px] bg-ink/[0.035] px-3 py-2 text-[12px] leading-[18px]">
-          <p dir="auto" className="truncate text-ink-secondary">
-            {card.sample.join(" · ")}{card.total > card.sample.length ? ` · ${t("burst.moreItems", { count: card.total - card.sample.length })}` : ""}
-          </p>
-          {card.taskLimit !== undefined && (
-            <p className="text-ink-tertiary">
-              {t("burst.limitCut", { total: card.total, requested: card.requested, limit: card.taskLimit })}{card.smallPlan ? ` ${t("burst.morePlan")}` : ""}
-            </p>
-          )}
-        </div>
-      ) : (
-        <div className="mt-3 space-y-1.5">
-          {card.total > 0 && (
-            <div aria-hidden="true" className="flex h-1.5 w-full overflow-hidden rounded-full bg-ink/[0.07]">
-              {donePct > 0 && <div className="h-full bg-success transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${donePct}%` }} />}
-              {runningPct > 0 && <div className="h-full bg-accent transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${runningPct}%` }} />}
-              {failedPct > 0 && <div className="h-full bg-danger transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${failedPct}%` }} />}
-            </div>
-          )}
-          <BurstCounts card={card} />
-          {failedNames && (
-            <p className="line-clamp-2 text-[12px] leading-[18px] text-danger">
-              {card.failedMore ? t("burst.notFinishedMore", { names: failedNames, count: card.failedMore }) : t("burst.notFinished", { names: failedNames })}
-            </p>
-          )}
-        </div>
-      )}
-
-      {error && <p role="alert" className="mt-2 rounded-[10px] bg-danger/10 px-3 py-1.5 text-[12px] text-danger">{error}</p>}
-      {editing && view && <BurstEditor view={view} busy={busy} onBack={() => setEditing(false)} onSave={(plan) => { void press("edit", plan).then((ok) => { if (ok) setEditing(false); }); }} />}
-
       {!editing && (
-        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ink/[0.06] pt-2.5">
+        <div className={CHAT_CARD_TRAY}>
           {preview ? (
             <>
-              <button type="button" disabled={busy} onClick={() => { void press("run"); }} className={CHAT_CARD_BTN_PRIMARY}>
-                <Play size={13} aria-hidden="true" />{t("burst.run")}
-              </button>
-              <button type="button" disabled={busy} onClick={() => { setError(undefined); setEditing(true); }} className={CHAT_CARD_BTN_SECONDARY}>
-                <Pencil size={13} aria-hidden="true" />{t("burst.edit")}
-              </button>
-              <button type="button" disabled={busy} onClick={() => { void press("cancel"); }} className={cn(CHAT_CARD_BTN_SECONDARY, "ms-auto")}>
-                <X size={13} aria-hidden="true" />{t("burst.cancel")}
-              </button>
+              <button type="button" disabled={busy} onClick={() => { void press("run"); }} className={CHAT_CARD_BTN_PRIMARY}>{t("burst.run")}</button>
+              <button type="button" disabled={busy} onClick={() => { setError(undefined); setEditing(true); }} className={CHAT_CARD_BTN_SECONDARY}>{t("burst.edit")}</button>
+              <button type="button" disabled={busy} onClick={() => { void press("cancel"); }} className={cn(CHAT_CARD_BTN_SECONDARY, "ms-auto")}>{t("burst.cancel")}</button>
             </>
           ) : (
             <>
@@ -175,20 +160,16 @@ export function BurstCard({ card }: { card: BurstCardData }) {
                 {t(open ? "burst.hideTasks" : "burst.showTasks")}
               </button>
               {card.counts.failed > 0 && (card.phase === "running" || card.phase === "done") && (
-                <button type="button" disabled={busy} onClick={() => { void press("retry"); }} className={CHAT_CARD_BTN_SECONDARY}>
-                  <RotateCw size={13} aria-hidden="true" />{t("burst.retryFailed")}
-                </button>
+                <button type="button" disabled={busy} onClick={() => { void press("retry"); }} className={CHAT_CARD_BTN_SECONDARY}>{t("burst.retryFailed")}</button>
               )}
               {(card.phase === "running" || card.phase === "merging") && (
-                <button type="button" disabled={busy} onClick={() => { void press("cancel"); }} className={cn(CHAT_CARD_BTN_DANGER, "ms-auto")}>
-                  <Square size={11} aria-hidden="true" className="fill-current" />{t("burst.cancelAll")}
-                </button>
+                <button type="button" disabled={busy} onClick={() => { void press("cancel"); }} className={cn(CHAT_CARD_BTN_DANGER, "ms-auto")}>{t("burst.cancelAll")}</button>
               )}
             </>
           )}
         </div>
       )}
-      {open && view && !preview && <BurstRows botId={card.botId} rows={view.children} />}
+      {open && view && !preview && <div className="border-t border-ink/[0.06] px-4 py-2.5"><BurstRows botId={card.botId} rows={view.children} /></div>}
     </section>
   );
 }
@@ -222,7 +203,7 @@ export function BurstRows({ botId, rows }: { botId: string; rows: BurstChildRow[
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   return (
-    <ul className="mt-2.5 max-h-[280px] space-y-1 overflow-y-auto rounded-[12px] bg-ink/[0.025] p-1.5">
+    <ul className="max-h-[280px] space-y-0.5 overflow-y-auto">
       {rows.map((row) => {
         const label = (
           <>

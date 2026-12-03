@@ -1,16 +1,35 @@
-// A bot's browser has one page and one set of refs, so one conversation drives it at a time. Another conversation's call
-// waits for it in plain sight instead of being refused, and a holder that has stopped browsing gives it up to a waiter.
+// Each conversation gets its own isolated tabs within the bot's shared browser session (cookies/sign-ins stay shared),
+// so different conversations never wait on each other; overlapping generations of the same conversation still serialize.
 import { settledWithin } from "../auto-vm-claims.ts";
 import type { ComputerHolder } from "../computer-wait.ts";
 import { serverLine } from "../server-lines.ts";
 import type { TurnOwner, TurnResources } from "../turn-resources.ts";
 
-/** Longer than a model usually thinks between two browser calls. A holder quiet for this long, while another conversation
- * waits, gives the browser up; its next call is refused once, so nothing lands on a page it did not open. */
+/** Longer than a model usually thinks between two browser calls. A holder quiet for this long, while another turn
+ * waits for the same browser seat, gives it up; its next call is refused once, so nothing lands on a changed page. */
 export const BROWSER_IDLE_HANDOVER_MS = 60_000;
 const POLL_MS = 250;
 
-export const browserResource = (session: string) => `browser:${session}`;
+export const browserResource = (session: string, threadId?: string | null) =>
+  threadId ? `browser:${session}:thread:${threadId}` : `browser:${session}`;
+
+export const browserSessionPrefix = (session: string) => `browser:${session}:thread:`;
+
+export function isBrowserSessionHeld(
+  resources: Pick<TurnResources, "free"> & Partial<Pick<TurnResources, "hasPrefix">>,
+  session: string,
+): boolean {
+  return !resources.free(browserResource(session)) || (resources.hasPrefix?.(browserSessionPrefix(session)) ?? false);
+}
+
+export function browserSessionHolders(
+  resources: Pick<TurnResources, "holder"> & Partial<Pick<TurnResources, "holdersWithPrefix">>,
+  session: string,
+): TurnOwner[] {
+  const exact = resources.holder(browserResource(session));
+  const scoped = resources.holdersWithPrefix?.(browserSessionPrefix(session)) ?? [];
+  return exact ? [exact, ...scoped] : scoped;
+}
 
 export const browserBusyText = (waitMs: number) =>
   "Another conversation of this bot is using this browser. This call was NOT performed. This turn gets the browser as soon as it is free: "
@@ -92,7 +111,7 @@ export function createBrowserSeats(deps: BrowserSeatDeps) {
   return {
     /** Null when this call may go ahead; otherwise what the engine reads instead of the call's result. */
     async take(owner: TurnOwner, session: string, signal?: AbortSignal): Promise<string | null> {
-      const resource = browserResource(session), askedAt = now();
+      const resource = browserResource(session, owner.threadId), askedAt = now();
       if (!deps.claim(owner, resource)) {
         await settledWithin(wait(owner, resource, session), deps.callWaitMs, signal);
         if (!deps.resources.owns(resource, owner)) return browserBusyText(deps.callWaitMs);
@@ -103,7 +122,7 @@ export function createBrowserSeats(deps: BrowserSeatDeps) {
     },
     /** The call just answered: the quiet time a holder is allowed starts now. */
     used(owner: TurnOwner, session: string): void {
-      lastUse.set(browserResource(session), { generation: owner.generation, at: now() });
+      lastUse.set(browserResource(session, owner.threadId), { generation: owner.generation, at: now() });
     },
   };
 }

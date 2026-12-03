@@ -163,7 +163,6 @@ export function SidebarStudioRail({
   topBar = false,
   searchOpen = false,
   createOpen = false,
-  collapseToIcons,
   inboxRunning,
   bots,
   groups,
@@ -187,7 +186,6 @@ export function SidebarStudioRail({
   topBar?: boolean;
   searchOpen?: boolean;
   createOpen?: boolean;
-  collapseToIcons: boolean;
   inboxRunning: boolean;
   bots: Bot[];
   groups: Group[];
@@ -237,7 +235,7 @@ export function SidebarStudioRail({
               <LanteraMark className="size-[22px]" />
             )}
           </div>
-          {!topBar && <SidebarModeToggle split={!collapseToIcons} mode={collapseToIcons ? "collapsed" : "split"} rail onToggle={onToggleMode} />}
+          {!topBar && <SidebarModeToggle split rail onToggle={onToggleMode} />}
           <button
             type="button"
             data-sidebar-search-item=""

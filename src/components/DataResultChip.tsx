@@ -3,6 +3,7 @@ import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, Table2 } from "lucide-
 import { useStore, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { InlineDataChart } from "./data/InlineDataChart";
+import { CHAT_REPLY_BOX } from "./chat-card";
 
 export function DataResultChip({ message }: { message: Message }) {
   const { state, dispatch } = useStore();
@@ -15,7 +16,7 @@ export function DataResultChip({ message }: { message: Message }) {
   const companion = window.ogb?.remoteClient?.active === true;
   const available = !companion && state.bots.some((bot) => bot.id === result.botId);
   return (
-    <div data-data-result={result.cardId} className="w-full max-w-[min(var(--chat-prose-max),var(--chat-card-pct))] overflow-hidden rounded-xl border border-hairline/40 bg-panel text-sm">
+    <div data-data-result={result.cardId} className={`${CHAT_REPLY_BOX} w-full max-w-[min(var(--chat-prose-max),var(--chat-card-pct))] overflow-hidden rounded-xl border border-hairline/40 bg-panel text-sm`}>
       <div className="flex items-center gap-3 px-3 py-2">
         <Icon size={16} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
         {result.sql ? <button type="button" aria-expanded={expanded} aria-controls={queryId}

@@ -254,7 +254,7 @@ export function TemplateChatCard({ message, botId, threadId }: { message: Messag
     { key: "delete", label: t("template.delete"), icon: <Trash2 size={16} />, separatorBefore: true, onSelect: () => void actions.remove() },
   ];
   return (
-    <div data-template-card={card.id} data-chat-card="template" className={cn(CHAT_CARD_SURFACE, "overflow-hidden px-4 py-3.5")}>
+    <div data-template-card={card.id} data-chat-card="template" className={cn(CHAT_CARD_SURFACE, "overflow-hidden px-5 py-4")}>
       <TemplateCardBody card={card} />
       <TemplateButtons actions={actions} primary={t("template.publish")} view={{ label: t("template.viewOnGithub"), url: card.link }}
         extra={card.status === "gone" ? null : <>

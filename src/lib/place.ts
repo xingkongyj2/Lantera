@@ -50,6 +50,28 @@ export function liveScreenPlace(messages: readonly { id: string; tool?: { name: 
   return null;
 }
 
+/** Which panel surface a running tool call is actively using right now ("browser" or "computer"), or null while a turn
+ * is only thinking or running non-screen tools. */
+export function liveScreenSurface(
+  messages: readonly { id: string; tool?: { name: string; ok?: boolean } | null }[],
+  liveTools: ReadonlySet<string>,
+  effective: EffectivePlace,
+): ActiveScreenTarget | null {
+  if (effective === "off") return null;
+  let left = liveTools.size;
+  for (let index = messages.length - 1; index >= 0 && left > 0; index--) {
+    const message = messages[index];
+    if (!liveTools.has(message.id)) continue;
+    left--;
+    const tool = message.tool;
+    if (!tool || tool.ok !== undefined) continue;
+    const kind = toolSurfaceKind(tool.name);
+    if (kind === "browser") return "browser";
+    if (kind === "computer" && effective !== "browser") return "computer";
+  }
+  return null;
+}
+
 export type ActiveScreenTarget = "browser" | "computer";
 
 export interface ActiveScreenInput {

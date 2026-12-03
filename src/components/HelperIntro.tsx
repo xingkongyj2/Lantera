@@ -7,6 +7,7 @@ import type { LocaleKey } from "@/locales";
 import { useStore, type Message } from "@/state/store";
 import { HelperSetup } from "./HelperSetup";
 import { SimpleHelperIntro } from "./SimpleHelperIntro";
+import { CHAT_REPLY_BOX } from "./chat-card";
 
 export const HELPER_ASK_KEYS: readonly LocaleKey[] = [
   "helperIntro.ask.overview", "helperIntro.ask.inbox", "helperIntro.ask.routine", "helperIntro.ask.howto",
@@ -35,7 +36,7 @@ function AdvancedHelperIntro({ botId, threadId, message, answered }: IntroProps)
   const name = bot?.name ?? DEFAULT_BOT_NAME;
   const ask = (key: LocaleKey) => dispatch({ type: "answerCard", botId, threadId, messageId: message.id, answer: t(key) });
   return (
-    <div data-helper-intro={message.id} className="flex w-full flex-col items-start gap-2">
+    <div data-helper-intro={message.id} className={`${CHAT_REPLY_BOX} flex w-full flex-col items-start gap-2`}>
       <div className="w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-2xl bg-card px-4 py-2.5 text-[15px] leading-relaxed text-ink">
         <p className="font-medium">{t("helperIntro.title", { name })}</p>
         <p className="mt-1">{t("helperIntro.body")}</p>

@@ -3,6 +3,7 @@ import { Globe, Hand, Loader2, LockKeyhole, Moon, X } from "lucide-react";
 import { browserUnavailableReason } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
+import { isRealBrowserPageUrl } from "@/lib/place";
 import { api, useStore, type Bot } from "@/state/store";
 import { BrowserProfilesManager } from "./BrowserProfilesManager";
 import { BrowserControlPill, ChromeRow, type BrowserNav, type BrowserTab } from "./browser/ChromeRow";
@@ -10,6 +11,7 @@ import { ExtensionsMenu, extensionsOf, type BrowserExtension } from "./browser/E
 import { MoreMenu } from "./browser/MoreMenu";
 import { PasskeyNotice } from "./browser/PasskeyNotice";
 import { StreamSurface, type StreamSurfaceHandle, type SurfaceConnect } from "./browser/StreamSurface";
+import { TuanziEmptyScene } from "./tuanzi/TuanziEmptyScenes";
 import { BrowserViewerPill, usePaneHold } from "./viewer-pill-host";
 import { createBrowserControl, startsInteraction, streamTransport, type BrowserControl, type BrowserTakeStatus } from "@/lib/browser-control";
 import { resolveAddressBarInput } from "@/lib/browser-address";
@@ -371,8 +373,10 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const profile = state.config?.browserProfiles?.find((candidate) => candidate.id === bot.browserProfile);
   const importable = cookieImportAvailable(state.config) && bot.browserProfile !== "guest"
     && !(profile?.browser === "chrome" && state.config?.browserEngine?.myChrome === true);
-  // Show the interactive native pane only while the person explicitly holds control; otherwise watch read-only frames.
-  const paneVisible = paneMode && you && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog;
+  const activeTabUrl = tabs.find((tab) => tab.active)?.url ?? nav.url;
+  const blankPage = connected && !asleep && !heldElsewhere && !gone && !starting && !nav.loading && !isRealBrowserPageUrl(activeTabUrl);
+  // Show the interactive native pane only while the person explicitly holds control on a real page; otherwise watch read-only frames.
+  const paneVisible = paneMode && you && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog && !blankPage;
   const paneShown = useRef(paneVisible);
   const placePane = useRef<() => void>(() => {});
   // While the app shows the pane, the stream underneath sends no frames; it resumes as soon as the pane hides.
@@ -515,6 +519,19 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
               onUnavailable={() => setNoDesktop(true)}
             />
           </Suspense>
+        ) : null}
+        {blankPage ? (
+          <div
+            data-browser-empty
+            className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-card px-6 text-center"
+            style={{
+              backgroundImage: "radial-gradient(color-mix(in srgb, var(--color-ink) 8%, transparent) 1px, transparent 1px)",
+              backgroundSize: "18px 18px",
+            }}
+          >
+            <TuanziEmptyScene kind="browser" size={expanded ? "md" : "sm"} />
+            <div className="text-[13px] font-medium text-ink-secondary">{t("browser.panel.emptyTitle")}</div>
+          </div>
         ) : null}
         {asleep || heldElsewhere || gone || !connected || starting ? (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-card/95 p-6 text-center text-[13px] text-ink-secondary">

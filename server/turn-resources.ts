@@ -129,6 +129,21 @@ export class TurnResources {
   free(resource: string): boolean {
     return !this.owners.has(resource);
   }
+
+  hasPrefix(prefix: string): boolean {
+    for (const key of this.owners.keys()) {
+      if (key.startsWith(prefix)) return true;
+    }
+    return false;
+  }
+
+  holdersWithPrefix(prefix: string): TurnOwner[] {
+    const out: TurnOwner[] = [];
+    for (const [key, owner] of this.owners) {
+      if (key.startsWith(prefix)) out.push(owner);
+    }
+    return out;
+  }
 }
 
 function sameOwner(a: TurnOwner, b: TurnOwner): boolean {

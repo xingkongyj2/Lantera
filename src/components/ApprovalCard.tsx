@@ -23,8 +23,8 @@ import {
   CHAT_CARD_BTN_COMPACT,
   CHAT_CARD_BTN_COMPACT_ACCENT,
   CHAT_CARD_SURFACE,
+  CHAT_CARD_TRAY,
   CHAT_CARD_WIDTH,
-  chatCardIconBadge,
 } from "./chat-card";
 
 interface ToolLabels {
@@ -540,60 +540,53 @@ export function ApprovalCard({
       data-chat-card="approval"
       className={cn(
         CHAT_CARD_SURFACE,
-        "overflow-hidden px-4 py-3.5",
+        "overflow-hidden",
         settled || expired ? "opacity-75" : "ring-accent/35",
       )}
     >
-      <div className="flex items-start gap-3">
-        <span aria-hidden="true" className={chatCardIconBadge(settled || expired ? (settled === "allow" && !expired ? "success" : "neutral") : "accent")}>
-          {outcome
-            ? settled === "allow" && !expired ? <Check size={15} /> : <X size={15} />
-            : <ShieldCheck size={15} />}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-[14px] font-semibold leading-5 text-ink">
-              {titled ? card.title : outbound ? outbound.headline : profileHeader ?? (
-                <>
-                  {bot
-                    ? t("approval.card.namedWantsTo", { name: bot.name, action: toolLabel(displayTool) })
-                    : t("approval.card.wantsTo", { action: toolLabel(displayTool) })}
-                </>
-              )}
-            </div>
-            {displayTool && !titled && !outbound && (
-              <span className="shrink-0 rounded-full bg-ink/[0.06] px-2 py-0.5 font-mono text-[11px] text-ink-secondary">{displayTool}</span>
+      <div className="px-5 pb-3.5 pt-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="text-[15px] font-medium leading-[22px] tracking-[-0.01em] text-ink">
+            {titled ? card.title : outbound ? outbound.headline : profileHeader ?? (
+              <>
+                {bot
+                  ? t("approval.card.namedWantsTo", { name: bot.name, action: toolLabel(displayTool) })
+                  : t("approval.card.wantsTo", { action: toolLabel(displayTool) })}
+              </>
             )}
           </div>
-          {outbound?.summary && <div className="mt-1 text-[13px] leading-5 text-ink-secondary">{outbound.summary}</div>}
+          {displayTool && !titled && !outbound && (
+            <span className="shrink-0 font-mono text-[11px] text-ink-tertiary">{displayTool}</span>
+          )}
         </div>
+        {outbound?.summary && <div className="mt-1 text-[13px] leading-5 text-ink-secondary">{outbound.summary}</div>}
+
+        <pre
+          tabIndex={0}
+          aria-label={
+            isRoutineRequest
+              ? t("approval.aria.routineDetails")
+              : isSkillRequest
+                ? t("approval.aria.skillDetails")
+                : isProfileRequest
+                  ? t("approval.aria.profileChange")
+                  : t("approval.aria.details")
+          }
+          className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-[12px] bg-ink/[0.04] px-3.5 py-2.5 font-mono text-[12px] leading-relaxed text-ink"
+        >
+          {approvalDetailText(card)}
+        </pre>
+
+        {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}
+
+        {heldNote && (
+          <div className="mt-2.5 rounded-[10px] bg-warning/10 px-3 py-2 text-[12px] leading-5 text-warning">
+            {heldNote}
+          </div>
+        )}
       </div>
 
-      <pre
-        tabIndex={0}
-        aria-label={
-          isRoutineRequest
-            ? t("approval.aria.routineDetails")
-            : isSkillRequest
-              ? t("approval.aria.skillDetails")
-              : isProfileRequest
-                ? t("approval.aria.profileChange")
-                : t("approval.aria.details")
-        }
-        className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-[12px] bg-ink/[0.035] px-3.5 py-2.5 font-mono text-[12px] leading-relaxed text-ink"
-      >
-        {approvalDetailText(card)}
-      </pre>
-
-      {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}
-
-      {heldNote && (
-        <div className="mt-2.5 rounded-[12px] bg-warning/10 px-3 py-2 text-[13px] text-warning ring-1 ring-inset ring-warning/25">
-          {heldNote}
-        </div>
-      )}
-
-      <div className="mt-3 flex items-center gap-1.5 border-t border-ink/[0.06] pt-2.5 text-[12px] font-medium text-ink-secondary">
+      <div className={cn(CHAT_CARD_TRAY, "text-[12px] font-medium text-ink-secondary")}>
         {outcome ? (
           <>
             {settled === "allow" && !expired ? <Check size={14} className="text-success" aria-hidden="true" /> : <X size={14} aria-hidden="true" />} {outcome}
@@ -608,7 +601,7 @@ export function ApprovalCard({
           </>
         )}
       </div>
-      {!outcome && <CloudGuestApprovalNote className="mt-2" />}
+      {!outcome && <CloudGuestApprovalNote className="px-5 pb-3" />}
     </div>
   );
 }

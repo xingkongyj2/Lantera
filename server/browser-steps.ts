@@ -350,12 +350,14 @@ function labelFocus(before: Focus | null, after: Focus | null): Focus | null {
 interface SessionSteps {
   running: boolean;
   refs: RefIndex;
+  refsByThread: Map<string, RefIndex>;
+  lastThreadId: string | null;
   /** After fill_login typed a one-time code: no screenshot until this time or until the page leaves `codeUrl`. */
   codeUntil: number;
   codeUrl: string | null;
   /** Typed into a secret-looking field in a cross-origin frame (a card field): no screenshot until the page leaves this address. */
   secretPage: string | null;
-  image: { path: string; at: number } | null;
+  image: { path: string; at: number; threadId: string | null } | null;
 }
 
 /** Held secrets and key-shaped text out of every text in a step: a title, console line or label can echo them. */
@@ -396,17 +398,35 @@ export class BrowserSteps {
   private session(session: string): SessionSteps {
     let state = this.sessions.get(session);
     if (!state) {
-      state = { running: false, refs: new RefIndex(), codeUntil: 0, codeUrl: null, secretPage: null, image: null };
+      state = { running: false, refs: new RefIndex(), refsByThread: new Map(), lastThreadId: null, codeUntil: 0, codeUrl: null, secretPage: null, image: null };
       this.sessions.set(session, state);
     }
     return state;
   }
 
-  refs(session: string): RefIndex { return this.session(session).refs; }
+  refs(session: string, threadId?: string | null): RefIndex {
+    const state = this.session(session);
+    if (threadId) {
+      let scoped = state.refsByThread.get(threadId);
+      if (!scoped) {
+        scoped = new RefIndex();
+        state.refsByThread.set(threadId, scoped);
+      }
+      return scoped;
+    }
+    return (state.lastThreadId ? state.refsByThread.get(state.lastThreadId) : undefined) ?? state.refs;
+  }
 
-  recentFrame(session: string): { png: string; format: "jpeg" } | null {
+  replaceRefs(session: string, threadId: string | null | undefined, result: unknown): void {
+    const state = this.session(session);
+    if (threadId) state.lastThreadId = threadId;
+    this.refs(session, threadId).replace(textsOf(result), engineData(result)?.refs);
+  }
+
+  recentFrame(session: string, threadId?: string | null): { png: string; format: "jpeg" } | null {
     const image = this.sessions.get(session)?.image;
     if (!image || this.now() - image.at >= FRESH_IMAGE_MS) return null;
+    if (threadId && image.threadId && image.threadId !== threadId) return null;
     try { return { png: readFileSync(image.path).toString("base64"), format: "jpeg" }; } catch { return null; }
   }
 
@@ -455,7 +475,7 @@ export class BrowserSteps {
       state.geometry = parseGeometry((await read({ action: "evaluate", script: GEOMETRY_SCRIPT }))?.data?.result);
       const selector = typeof call.args.selector === "string" ? call.args.selector : "";
       if (selector) {
-        const ref = steps.refs.get(selector);
+        const ref = this.refs(call.session, call.ctx?.threadId).get(selector);
         state.target = { selector: sanitizePageText(selector, 200), ...(ref ? { role: ref.role, name: sanitizePageText(ref.name, 120) } : {}), inFrame: ref?.inFrame ?? false };
         const box = (await read({ action: "boundingbox", selector }))?.data;
         const x = finite(box?.x), y = finite(box?.y), w = finite(box?.width), h = finite(box?.height);
@@ -476,10 +496,12 @@ export class BrowserSteps {
     const tool = call.tool;
     const halted = (facts: { settleMs?: number } = {}) => state.recorded
       ? this.write(call, state, { ok, imageSkipped: call.alive() ? "person-took-control" : "turn-ended", engineMs, ...facts }) : null;
+    if (call.ctx?.threadId) steps.lastThreadId = call.ctx.threadId;
+    const threadRefs = this.refs(call.session, call.ctx?.threadId);
     try {
-      if (ok && (REFS_RESET.has(tool) || (tool === "agent_browser_click" && call.args.newTab === true))) steps.refs.clear();
-      if (ok && (tool === "agent_browser_snapshot" || tool === "agent_browser_open")) steps.refs.replace(textsOf(result), engineData(result)?.refs);
-      if (ok && tool === "agent_browser_screenshot" && call.args.annotate === true) steps.refs.clear();
+      if (ok && (REFS_RESET.has(tool) || (tool === "agent_browser_click" && call.args.newTab === true))) threadRefs.clear();
+      if (ok && (tool === "agent_browser_snapshot" || tool === "agent_browser_open")) threadRefs.replace(textsOf(result), engineData(result)?.refs);
+      if (ok && tool === "agent_browser_screenshot" && call.args.annotate === true) threadRefs.clear();
       if (ok && tool === "agent_browser_close") {
         steps.running = false;
         browserEgress.takeNotice(call.session);
@@ -561,6 +583,7 @@ export class BrowserSteps {
     if (out.launched) return;
     out.launched = true;
     steps.refs.clear();
+    steps.refsByThread.clear();
     await call.resize();
     if (news) out.parts.push({ type: "text", text: RELAUNCHED });
   }
@@ -668,7 +691,7 @@ export class BrowserSteps {
       return null;
     }
     const file = kept.image ? this.evidence.imageFile(ctx.threadId, ctx.generation, kept.image) : null;
-    if (file) steps.image = { path: file, at: this.now() };
+    if (file) steps.image = { path: file, at: this.now(), threadId: ctx.threadId };
     return step;
   }
 

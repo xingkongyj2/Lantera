@@ -142,4 +142,29 @@ describe("chat width", () => {
       expect(source, file).toMatch(/CHAT_CARD_(?:WIDTH|SURFACE|QUIET_SURFACE)/);
     }
   });
+
+  it("aligns screenshots and all non-card AI reply rows to the bot text content rail, excluding the AI avatar", () => {
+    expect(css).toMatch(/\.chat-column\[data-chat-transcript="bot"\]\s*\{[^}]*--chat-reply-inset:\s*42px;/);
+    expect(css).toMatch(/\.chat-column\[data-chat-transcript="room"\]\s*\{[^}]*--chat-reply-inset:\s*4px;/);
+    expect(css).toMatch(/\.chat-column\[data-chat-transcript\]\s*:is\(\.chat-card-box,\s*\.chat-reply-box\)\s*\{[^}]*margin-inline-start:\s*var\(--chat-reply-inset\);/);
+    expect(css).toMatch(/\.chat-column\[data-chat-transcript\]\s*\.chat-reply-fit\s*\{[^}]*margin-inline-start:\s*var\(--chat-reply-inset\);/);
+    const replyRows = [
+      "ScreenFrame",
+      "DataResultChip",
+      "ActivityRun",
+      "TurnNarrationRun",
+      "ToolActivity",
+      "HandoffReply",
+      "CheckBackLine",
+      "DigestChip",
+      "CancelledTurnRow",
+      "SavedStepsChip",
+      "HelperIntro",
+      "SimpleHelperIntro",
+    ];
+    for (const file of replyRows) {
+      const source = readFileSync(join(root, "components", `${file}.tsx`), "utf8");
+      expect(source, file).toMatch(/CHAT_REPLY_(?:BOX|FIT)/);
+    }
+  });
 });

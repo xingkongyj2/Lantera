@@ -10,6 +10,7 @@ import { BrowserRoom } from "./browser-room.ts";
 import { HARNESS_CALL_BUDGET_MS, HARNESS_PROXY_TIMEOUT_MS } from "./harness-budget.ts";
 import { RelayPorts } from "./browser-relay.ts";
 import { BrowserSteps, type StepCall, type StepContext } from "./browser-steps.ts";
+import { BrowserThreadTabs } from "./browser-thread-tabs.ts";
 import { FakeRelay } from "./testing/fake-relay.ts";
 
 const runtimes: BrowserRuntime[] = [];
@@ -1554,6 +1555,72 @@ describe("one time budget per bot call", () => {
       expect(elapsed).toBeLessThan(1_500);
       expect(value.interrupted("s")).toBe(true);
       await holding;
+    } finally {
+      await value.closeAll();
+      daemon.cleanup();
+    }
+  });
+});
+
+describe("concurrent per-thread tabs on agent-browser", () => {
+  it("refreshes stale @eN refs automatically after another conversation used its tab, while direct calls and same-tab retries proceed", async () => {
+    const threadTabs = new BrowserThreadTabs();
+    const tabs = [
+      { tabId: "t1", title: "Mail", url: "https://mail.example/", active: true },
+      { tabId: "t2", title: "Video", url: "https://video.example/", active: false },
+    ];
+    threadTabs.reconcile("shared", tabs);
+    threadTabs.assign("shared", "t1", "thread-a");
+    threadTabs.assign("shared", "t2", "thread-b");
+
+    const tabCommands: string[][] = [];
+    const tabCommand = vi.fn(async (_session: string, _spec: BrowserSpawnSpec, args: string[]) => {
+      tabCommands.push(args);
+      if (args[0] === "tab" && args[1] === "list") return { tabs: tabs.map((tab) => ({ ...tab })) };
+      if (args[0] === "tab" && args[1]) {
+        for (const tab of tabs) tab.active = tab.tabId === args[1];
+        return { tabId: args[1] };
+      }
+      return null;
+    });
+
+    const value = runtime({ threadTabs, tabCommand });
+    const daemon = daemonSpec();
+    const ctxOf = (threadId: string): StepContext => ({
+      botId: "b1", botName: "Tianshu", threadId, generation: `g-${threadId}`, turnId: () => null, record: false,
+    });
+
+    try {
+      // Conversation B runs on t2, moving the daemon away from t1.
+      const openB = await value.agentRpc("shared", daemon.spec, "tools/call", { name: "agent_browser_snapshot", arguments: {} }, undefined, ctxOf("thread-b")) as { isError?: boolean };
+      expect(openB.isError).not.toBe(true);
+      expect(tabs.find((tab) => tab.tabId === "t2")?.active).toBe(true);
+
+      // Conversation A tries to click an old @e1 ref: switches back to t1 and returns a fresh snapshot instead of executing the stale click.
+      const refreshed = await value.agentRpc("shared", daemon.spec, "tools/call", { name: "agent_browser_click", arguments: { selector: "@e1" } }, undefined, ctxOf("thread-a")) as { isError?: boolean; content: Array<{ text?: string }> };
+      expect(refreshed.isError).toBe(true);
+      expect(refreshed.content[0]?.text).toContain("earlier @eN refs on your tab were cleared");
+      expect(tabs.find((tab) => tab.tabId === "t1")?.active).toBe(true);
+      expect(daemon.calls().filter((call) => call === "agent_browser_click")).toHaveLength(0);
+      expect(daemon.calls().filter((call) => call === "agent_browser_snapshot")).toHaveLength(2);
+
+      // Retrying @e1 immediately while t1 is already active goes straight through.
+      const clicked = await value.agentRpc("shared", daemon.spec, "tools/call", { name: "agent_browser_click", arguments: { selector: "@e1" } }, undefined, ctxOf("thread-a")) as { isError?: boolean };
+      expect(clicked.isError).not.toBe(true);
+      expect(daemon.calls().filter((call) => call === "agent_browser_click")).toHaveLength(1);
+
+      // Switching back to B with a CSS selector (not @eN) succeeds on the first call without refreshing refs.
+      const cssClickB = await value.agentRpc("shared", daemon.spec, "tools/call", { name: "agent_browser_click", arguments: { selector: "#play" } }, undefined, ctxOf("thread-b")) as { isError?: boolean };
+      expect(cssClickB.isError).not.toBe(true);
+      expect(tabs.find((tab) => tab.tabId === "t2")?.active).toBe(true);
+      expect(daemon.calls().filter((call) => call === "agent_browser_click")).toHaveLength(2);
+
+      // fill_login via withSecretInput switches to the calling conversation's tab first.
+      await value.withSecretInput("shared", daemon.spec, async () => {
+        expect(tabs.find((tab) => tab.tabId === "t1")?.active).toBe(true);
+        return { ok: true, text: "filled" };
+      }, ctxOf("thread-a"));
+      expect(tabCommands).toContainEqual(["tab", "t1"]);
     } finally {
       await value.closeAll();
       daemon.cleanup();

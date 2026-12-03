@@ -22,7 +22,10 @@ export interface BrowserNav {
   canGoForward: boolean;
 }
 
-const button = "rounded-md p-1.5 text-ink-secondary hover:bg-inset hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
+const iconButtonBase = "inline-flex h-7 w-7 shrink-0 items-center justify-center text-ink-secondary hover:bg-inset hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
+const button = `${iconButtonBase} rounded-md`;
+const profileButton = `${iconButtonBase} rounded-xl bg-inset`;
+const tabCloseButton = "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.06] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
 
 export type PillState = "connecting" | "watching" | "bot" | "yours" | "held" | "elsewhere" | "taking" | "waiting";
 
@@ -167,16 +170,25 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   const shown = nav.url === "about:blank" ? "" : nav.url;
   return (
     <div className="shrink-0 border-b border-hairline/40">
-      <div className="flex min-h-10 items-center gap-1 px-2 pt-1">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto" role="tablist" aria-label={t("browser.panel.tabs")}>
+      <div className="flex h-10 items-center gap-1 px-2">
+        <div
+          className="flex h-7 min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          role="tablist"
+          aria-label={t("browser.panel.tabs")}
+          onWheel={(event) => {
+            if (Math.abs(event.deltaY) > Math.abs(event.deltaX) && event.currentTarget.scrollWidth > event.currentTarget.clientWidth) {
+              event.currentTarget.scrollLeft += event.deltaY;
+            }
+          }}
+        >
           {tabs.length ? tabs.map((tab) => (
-            <div key={tab.tabId} className={`flex max-w-52 shrink-0 items-center gap-1 rounded-xl px-1 text-[12px] ${tab.active ? "bg-inset text-ink" : "text-ink-secondary"}`}>
-              <Globe size={13} className="ml-1.5 shrink-0 opacity-60" aria-hidden="true" />
-              <button role="tab" aria-selected={tab.active} className="truncate px-1 py-1.5 text-left disabled:cursor-default" disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabSelect", tabId: tab.tabId })} title={tab.title || tab.url}>{tab.title || t("browser.panel.newTab")}</button>
-              <button className={button} aria-label={t("browser.panel.closeTab", { title: tab.title || t("browser.panel.tab") })} disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabClose", tabId: tab.tabId })}><X size={13} /></button>
+            <div key={tab.tabId} className={`flex h-7 max-w-52 shrink-0 items-center gap-1 rounded-xl px-1.5 text-[12px] ${tab.active ? "bg-inset text-ink" : "text-ink-secondary"}`}>
+              <Globe size={13} className="ml-0.5 shrink-0 opacity-60" aria-hidden="true" />
+              <button type="button" role="tab" aria-selected={tab.active} className="truncate px-1 leading-none text-left disabled:cursor-default" disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabSelect", tabId: tab.tabId })} title={tab.title || tab.url}>{tab.title || t("browser.panel.newTab")}</button>
+              <button type="button" className={tabCloseButton} aria-label={t("browser.panel.closeTab", { title: tab.title || t("browser.panel.tab") })} disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabClose", tabId: tab.tabId })}><X size={13} /></button>
             </div>
-          )) : <div className="flex items-center gap-2 rounded-xl bg-inset px-3 py-1.5 text-[12px] text-ink-secondary"><Globe size={13} aria-hidden="true" />{t("browser.panel.newTab")}</div>}
-          <button className={`${button} shrink-0`} disabled={!commandsReady} aria-label={t("browser.panel.newTab")} title={t("browser.panel.newTab")} onClick={() => props.onCommand({ type: "tabNew" })}><Plus size={16} /></button>
+          )) : <div className="flex h-7 items-center gap-2 rounded-xl bg-inset px-3 text-[12px] text-ink-secondary"><Globe size={13} aria-hidden="true" />{t("browser.panel.newTab")}</div>}
+          <button type="button" className={button} disabled={!commandsReady} aria-label={t("browser.panel.newTab")} title={t("browser.panel.newTab")} onClick={() => props.onCommand({ type: "tabNew" })}><Plus size={16} /></button>
         </div>
         {!props.pillBelow && (
           <BrowserControlPill
@@ -189,9 +201,9 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
             onHandBack={props.onHandBack}
           />
         )}
-        <button className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <Shrink size={15} /> : <AppWindow size={15} />}</button>
-        <button className={button} title={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")} aria-label={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")} onClick={props.onFullscreen}>{props.fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}</button>
-        <button className={`${button} rounded-xl bg-inset p-1.5`} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><UserRound size={15} /></button>
+        <button type="button" className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <Shrink size={15} /> : <AppWindow size={15} />}</button>
+        <button type="button" className={button} title={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")} aria-label={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")} onClick={props.onFullscreen}>{props.fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}</button>
+        <button type="button" className={profileButton} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><UserRound size={15} /></button>
       </div>
       <form
         className="relative flex h-10 items-center gap-1 px-2"
@@ -228,7 +240,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           }}
           placeholder={t(connected ? "browser.panel.searchOrAddress" : "browser.panel.connecting")}
           spellCheck={false}
-          className="mx-1 min-w-0 flex-1 rounded-lg bg-transparent px-2 py-1.5 text-center text-[12px] outline-none placeholder:text-ink-secondary focus:bg-inset focus:text-left"
+          className="mx-1 min-w-0 flex-1 rounded-lg bg-inset px-2 py-1.5 text-left text-[12px] outline-none placeholder:text-ink-secondary"
         />
         {props.menu}
         <div aria-hidden="true" data-loading={nav.loading} className={`pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent transition-[width,opacity] duration-500 ${nav.loading ? "w-2/3 opacity-100" : "w-full opacity-0"}`} />

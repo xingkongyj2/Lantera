@@ -7,6 +7,7 @@ import { fillLogin, type FillLoginDeps, type FillLoginOutcome } from "../login-f
 import { redactSecretsInText } from "../redact.ts";
 import type { BotRecord } from "../store.ts";
 import { surfaceLabel } from "../surface.ts";
+import { browserResource } from "./browser-seats.ts";
 
 type Spec = { command: string; env: Record<string, string> };
 type Turn = { botId: string; threadId: string; generation: string };
@@ -74,7 +75,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     const browser = await deps.target(current, threadId);
     if (!browser) return { ok: false, text: "The browser is not available on this computer right now. Call request_sign_in instead." };
     const { session, spec, env } = browser;
-    if (!deps.claim(capability, `browser:${session}`)) {
+    if (!deps.claim(capability, browserResource(session, threadId))) {
       return { ok: false, text: "Another conversation is using this browser. Wait until it finishes, then call fill_login again." };
     }
     const username = typeof rawUsername === "string" ? rawUsername.slice(0, 512) : undefined;

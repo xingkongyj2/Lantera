@@ -17,11 +17,11 @@ export type PinnedSignInCard = {
   threadId: string;
 };
 
-export function PinnedSignInSlot({ cards }: { cards: readonly PinnedSignInCard[] }) {
+export function PinnedSignInSlot({ cards, transcript }: { cards: readonly PinnedSignInCard[]; transcript?: "bot" | "room" }) {
   if (cards.length === 0) return null;
   return (
     <div data-pinned-sign-in-slot className="px-4 pb-3">
-      <div className="chat-column flex flex-col gap-3">
+      <div data-chat-transcript={transcript} className="chat-column flex flex-col gap-3">
         {cards.map((card) => (
           <SignInRequestCard key={card.message.id} botId={card.botId} botName={card.botName} color={card.color} threadId={card.threadId} message={card.message} stays={false} />
         ))}
