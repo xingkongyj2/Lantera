@@ -10,7 +10,7 @@ import { api, ApiError, currentTaskBot, useStore, type Bot, type ConfigStatus } 
 import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { ComputerFilesPane } from "./ComputerFilesPane";
-import { effectivePlace, isComputerPlace, personPin, placeLabelKey, placeOffered } from "@/lib/place";
+import { effectivePlace, isComputerPlace, latestBrowserActivityKey, personPin, placeLabelKey, placeOffered, resolveActiveScreenSurface } from "@/lib/place";
 import type { CloudBackend } from "../../shared/wire";
 import { KeyRow } from "./keys/KeyRow"; import { openKeySettings } from "./keys/key-focus";
 import { cn } from "@/lib/cn";
@@ -27,6 +27,7 @@ import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { routineRunLabel, routineRunTone } from "@/lib/routine-display";
 import { AndroidDevicePanel, useAndroidUsbDevices } from "./AndroidDevicePanel";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel";
+import { ScreenBrowserPreview, useScreenBrowserPreview } from "./ScreenBrowserPreview";
 import { usePanelPage, type PanelPage } from "@/lib/page-open";
 const DataPanel = lazy(() => import("./data/DataPanel").then((module) => ({ default: module.DataPanel })));
 const loadLiveDesktop = () => import("./LiveDesktop").then((module) => ({ default: module.LiveDesktop }));
@@ -815,6 +816,23 @@ export function ComputerPanel({
 
   const signInHelp = control.help ?? null;
   const signInAsker = signInHelp ? state.bots.find((candidate) => candidate.id === signInHelp.botId)?.name ?? bot.name : bot.name;
+  const hasDesktopSurface = Boolean(bot.computer && isComputerPlace(bot.computer));
+  const activeScreenTarget = resolveActiveScreenSurface({
+    messages: bot.messages,
+    browserEnabled,
+    hasDesktopSurface,
+    helpPlace: signInHelp?.place ?? null,
+    resolvedPlace: bot.computer,
+    liveDesktopHeld: liveHere,
+  });
+  const browserPreviewWanted = panelView === "computer" && activeScreenTarget === "browser" && browserEnabled && !liveHere;
+  const browserActivityKey = latestBrowserActivityKey(bot.messages, signInHelp?.place ?? null);
+  const browserPreview = useScreenBrowserPreview({
+    botId: bot.id,
+    active: browserPreviewWanted,
+    activityKey: browserActivityKey,
+  });
+  const showingLiveBrowser = browserPreviewWanted && browserPreview.visible;
   useEffect(() => {
     let alive = true;
     api(threadPath("computer/control"))
@@ -1314,17 +1332,41 @@ export function ComputerPanel({
       <div {...tabPanelProps("computer")} className={cn("flex-1 overflow-y-auto px-5 pb-5", TAB_PANEL_FOCUS)}>
           <div className="mb-1.5 mt-2 flex items-center justify-between text-[13px] text-ink-secondary">
             <span>{t("computer.screenOf", { name: bot.name })}</span>
-            {currentTeamComputer && <span className="text-[11px]">{autoView.short}</span>}
-            {phase === "local" && <span className="text-[11px]">{t("computer.badge.local")}</span>}
-            {liveHere && <span className="flex items-center gap-1.5 text-[11px] font-medium text-ink"><span className="size-1.5 rounded-full bg-success" />{t("computer.inControl")}</span>}
-            {phase === "vm" && !liveHere && <span className="text-[11px]">{t("vm.dest.vm")}</span>}
-            {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
-              <span className="text-[11px]">{t("computer.badge.autoBoat")}</span>
+            {showingLiveBrowser ? (
+              <span data-screen-active-badge="browser" className="flex items-center gap-1.5 text-[11px] font-medium text-ink-secondary">
+                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                {t("vm.dest.browser")}
+              </span>
+            ) : (
+              <>
+                {currentTeamComputer && <span className="text-[11px]">{autoView.short}</span>}
+                {phase === "local" && <span className="text-[11px]">{t("computer.badge.local")}</span>}
+                {liveHere && <span className="flex items-center gap-1.5 text-[11px] font-medium text-ink"><span className="size-1.5 rounded-full bg-success" />{t("computer.inControl")}</span>}
+                {phase === "vm" && !liveHere && <span className="text-[11px]">{t("vm.dest.vm")}</span>}
+                {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
+                  <span className="text-[11px]">{t("computer.badge.autoBoat")}</span>
+                )}
+                {computerStatusCurrent && bot.computer === "cloud" && cloudBackend === "vps" && (phase === "ready" || phase === "starting") && !liveHere && <span className="text-[11px]">{t("computer.badge.vps")}</span>}
+              </>
             )}
-            {computerStatusCurrent && bot.computer === "cloud" && cloudBackend === "vps" && (phase === "ready" || phase === "starting") && !liveHere && <span className="text-[11px]">{t("computer.badge.vps")}</span>}
         </div>
-        <div className={cn("relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-xl bg-card", liveHere && "ring-2 ring-accent")}>
-          {liveHere && liveTarget ? (
+        <div
+          className={cn(
+            "relative flex w-full items-center justify-center overflow-hidden rounded-xl bg-card",
+            !(showingLiveBrowser && browserPreview.aspect) && "aspect-[16/10]",
+            liveHere && "ring-2 ring-accent",
+          )}
+          style={showingLiveBrowser && browserPreview.aspect ? { aspectRatio: browserPreview.aspect } : undefined}
+        >
+          {browserPreviewWanted && (
+            <ScreenBrowserPreview
+              canvasRef={browserPreview.canvasRef}
+              visible={showingLiveBrowser}
+              botName={bot.name}
+              onOpen={() => selectPanelView("browser")}
+            />
+          )}
+          {!showingLiveBrowser && (liveHere && liveTarget ? (
             <Suspense fallback={<Loader2 size={18} className="animate-spin text-ink-secondary" />}>
               <LiveDesktop
                 target={liveTarget} threadId={bot.threadId} name={bot.name} poster={frameSrc} botId={bot.id}
@@ -1516,7 +1558,7 @@ export function ComputerPanel({
                 </button>
               )}
             </div>
-          )}
+          ))}
         </div>
 
         {errorText && !cloudRefused && (

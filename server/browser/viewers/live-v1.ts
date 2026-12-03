@@ -31,6 +31,8 @@ export interface LiveOpenOptions {
   res: ServerResponse;
   /** The panel's size in CSS pixels, which the page fills from the start. */
   size?: { width: number; height: number } | null;
+  /** Passive watch-only preview: never starts a stopped browser. */
+  peek?: boolean;
 }
 
 interface V1Viewer {
@@ -189,6 +191,12 @@ export class LiveV1 {
     if (!target) throw new BrowserLiveError("The browser could not start on this server. Reconnect to retry with a fresh browser session.", 503);
     const viewer: V1Viewer = { ...options, person: options.person ?? options.owner, id: "", core: null, closed: false, blocked: false, ready: false, seq: 0, sent: null, pending: null, pendingActions: 0, restarting: false };
     if (!this.#current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
+    if (options.peek && !this.#service.isRunning(target)) {
+      this.#startEvents(viewer);
+      this.#send(viewer, BROWSER_ASLEEP_ERROR);
+      this.#close(viewer, true, true);
+      return;
+    }
     options.res.once("close", () => this.#close(viewer));
     options.res.once("error", () => this.#close(viewer));
     const waiting = setTimeout(() => {
@@ -198,7 +206,7 @@ export class LiveV1 {
     }, WAITING_AFTER_MS);
     waiting.unref?.();
     try {
-      const core = await this.#service.attachViewer(target, { owner: options.owner, person: viewer.person, canOperate: true, ...LO_TIER, pace: "lo", pointer: false, ...(options.size ? { size: options.size } : {}) }, (output) => this.#output(viewer, output));
+      const core = await this.#service.attachViewer(target, { owner: options.owner, person: viewer.person, canOperate: !options.peek, ...LO_TIER, pace: "lo", pointer: false, ...(!options.peek && options.size ? { size: options.size } : {}) }, (output) => this.#output(viewer, output));
       (viewer as { id: string }).id = core.id;
       viewer.core = core;
       if (!this.#current(viewer)) {

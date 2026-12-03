@@ -1,5 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { effectivePlace, isComputerPlace, PLACES, placeLabelKey, placeOffered, liveScreenPlace, toolPlace } from "./place";
+import {
+  effectivePlace,
+  isComputerPlace,
+  isRealBrowserPageUrl,
+  latestBrowserActivityKey,
+  liveScreenPlace,
+  PLACES,
+  placeLabelKey,
+  placeOffered,
+  resolveActiveScreenSurface,
+  toolPlace,
+} from "./place";
 import { toolSurfaceKind } from "../../shared/tool-surface";
 
 describe("where a conversation works", () => {
@@ -66,5 +77,87 @@ describe("where a conversation works", () => {
     expect(toolSurfaceKind("hotkey")).toBe("computer");
     expect(toolSurfaceKind("Bash")).toBeNull();
     expect(toolSurfaceKind("mcp__agents__list_bots")).toBeNull();
+  });
+
+  it("follows whichever environment the bot is actively using when both desktop and browser are available", () => {
+    const browserThenDesktopLive = [
+      { id: "m1", tool: { name: "agent_browser_open", ok: true } },
+      { id: "m2", tool: { name: "launch_app" } },
+    ];
+    expect(resolveActiveScreenSurface({
+      messages: browserThenDesktopLive,
+      browserEnabled: true,
+      hasDesktopSurface: true,
+      resolvedPlace: "local",
+    })).toBe("computer");
+
+    const desktopThenBrowserLive = [
+      { id: "m1", tool: { name: "launch_app", ok: true } },
+      { id: "m2", tool: { name: "agent_browser_click" } },
+    ];
+    expect(resolveActiveScreenSurface({
+      messages: desktopThenBrowserLive,
+      browserEnabled: true,
+      hasDesktopSurface: true,
+      resolvedPlace: "local",
+    })).toBe("browser");
+
+    const browserFinishedLatest = [
+      { id: "m1", tool: { name: "click", ok: true } },
+      { id: "m2", tool: { name: "agent_browser_open", ok: true } },
+      { id: "m3", tool: { name: "Bash", ok: true } },
+    ];
+    expect(resolveActiveScreenSurface({
+      messages: browserFinishedLatest,
+      browserEnabled: true,
+      hasDesktopSurface: true,
+      resolvedPlace: "local",
+    })).toBe("browser");
+
+    expect(resolveActiveScreenSurface({
+      messages: browserFinishedLatest,
+      browserEnabled: true,
+      hasDesktopSurface: true,
+      resolvedPlace: "local",
+      liveDesktopHeld: true,
+    }), "interactive desktop takeover is never yanked away").toBe("computer");
+
+    expect(resolveActiveScreenSurface({
+      messages: [{ id: "m1", tool: { name: "click", ok: true } }],
+      browserEnabled: true,
+      hasDesktopSurface: true,
+      helpPlace: "browser",
+      resolvedPlace: "local",
+    })).toBe("browser");
+
+    expect(resolveActiveScreenSurface({
+      messages: [],
+      browserEnabled: true,
+      hasDesktopSurface: false,
+      resolvedPlace: "browser",
+    })).toBe("browser");
+
+    expect(resolveActiveScreenSurface({
+      messages: [{ id: "m1", tool: { name: "agent_browser_open", ok: true } }],
+      browserEnabled: true,
+      hasDesktopSurface: false,
+      resolvedPlace: "off",
+    })).toBe("computer");
+  });
+
+  it("tracks browser activity tokens and filters blank browser URLs", () => {
+    expect(latestBrowserActivityKey([
+      { id: "m1", tool: { name: "agent_browser_open" } },
+    ])).toBe("m1:live:");
+    expect(latestBrowserActivityKey([
+      { id: "m1", tool: { name: "agent_browser_open", ok: true } },
+    ], "browser")).toBe("m1:ok:help");
+    expect(latestBrowserActivityKey([{ id: "m1", tool: { name: "click", ok: true } }])).toBe("");
+
+    expect(isRealBrowserPageUrl("https://mail.qq.com/")).toBe(true);
+    expect(isRealBrowserPageUrl("about:blank")).toBe(false);
+    expect(isRealBrowserPageUrl("about:newtab")).toBe(false);
+    expect(isRealBrowserPageUrl("chrome://newtab")).toBe(false);
+    expect(isRealBrowserPageUrl("")).toBe(false);
   });
 });

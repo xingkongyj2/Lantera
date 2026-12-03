@@ -300,11 +300,18 @@ export class StreamV2 {
       session.ended(code === ABNORMAL_CLOSE);
     });
     const params = request.params;
+    const peek = params.get("peek") === "1";
+    if (peek && !this.#service.isRunning(request.target)) {
+      try { ws.send(JSON.stringify({ type: "asleep" })); } catch {}
+      session.close(STREAM_CLOSE.gone, "asleep");
+      return;
+    }
     const size = requestedSize(Number(params.get("width")), Number(params.get("height")));
+    const canOperate = peek ? false : request.canOperate;
     const options: ViewerOptions = {
       owner: request.owner,
       ...(request.person ? { person: request.person } : {}),
-      canOperate: request.canOperate,
+      canOperate,
       maxWidth: intParam(params, "maxWidth", 1280, FRAME_CAP_LIMITS.maxWidth),
       maxHeight: intParam(params, "maxHeight", 800, FRAME_CAP_LIMITS.maxHeight),
       quality: intParam(params, "quality", DEFAULT_QUALITY, 100),
@@ -313,7 +320,7 @@ export class StreamV2 {
       pagePopups: true,
       // The panel shows this browser's window on a remote desktop instead: the stream still carries its hold and tabs.
       ...(params.get("frames") === "0" ? { frames: false } : {}),
-      ...(size && request.canOperate ? { size } : {}),
+      ...(size && canOperate ? { size } : {}),
     };
     try {
       const viewer = await this.#service.attachViewer(request.target, options, (output) => session.push(output));

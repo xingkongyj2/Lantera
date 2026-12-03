@@ -696,6 +696,12 @@ export class BrowserService {
 
   // People.
 
+  /** True when this profile already has a live or starting browser, without launching one. */
+  isRunning(target: BrowserTarget): boolean {
+    const profile = this.#profiles.get(target.key);
+    return Boolean(profile && ((profile.run && !profile.run.closing) || profile.starting));
+  }
+
   async attachViewer(target: BrowserTarget, options: ViewerOptions, push: (output: ViewerOutput) => void): Promise<Viewer> {
     const profile = this.profile(target);
     return profile.hub.attach(options, push);

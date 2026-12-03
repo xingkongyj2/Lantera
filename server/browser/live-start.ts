@@ -27,6 +27,13 @@ export function engineDaemonAlive(env: NodeJS.ProcessEnv): boolean {
   return Number.isSafeInteger(pid) && pid > 0 && processAlive(pid);
 }
 
+/** True only when the session's daemon pid file already exists and its process is alive. */
+export function engineDaemonRunning(env: NodeJS.ProcessEnv): boolean {
+  let pid: number;
+  try { pid = Number(readFileSync(browserDaemonFile(env, ".pid"), "utf8").trim()); } catch { return false; }
+  return Number.isSafeInteger(pid) && pid > 0 && processAlive(pid);
+}
+
 export type EngineVerdict = "slow" | "hung";
 
 /** When each session's engine last answered anything, and since when it has been slow. */

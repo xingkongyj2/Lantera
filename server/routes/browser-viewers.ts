@@ -143,8 +143,9 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
     if (live) {
       if (method === "GET" && live[2] === "live") {
         req.socket.setTimeout(0);
-        const size = requestedSize(Number(url.searchParams.get("width")), Number(url.searchParams.get("height")));
-        return await deps.viewers.open({ botId: browser.botId, session: browser.session, spec: browser.spec, owner, person, isCurrent, res, resume: url.searchParams.get("resume"), size, drawsSelects: url.searchParams.get("selects") === "1" });
+        const peek = url.searchParams.get("peek") === "1";
+        const size = peek ? null : requestedSize(Number(url.searchParams.get("width")), Number(url.searchParams.get("height")));
+        return await deps.viewers.open({ botId: browser.botId, session: browser.session, spec: browser.spec, owner, person, isCurrent, res, resume: peek ? null : url.searchParams.get("resume"), size, drawsSelects: !peek && url.searchParams.get("selects") === "1", peek });
       }
       if (method === "POST" && live[2] === "action") {
         const body = await readBody(req, 32_768);

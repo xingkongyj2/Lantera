@@ -11,7 +11,7 @@ import type { Cdp, CdpListeners } from "./browser-sites.ts";
 import { relay } from "./browser-relay.ts";
 import { HOLD_LIMITS, HoldClock, type HoldLimits } from "./browser/hold.ts";
 import { BrowserLiveError, INPUT_BATCH_LIMIT, integer, number, object, parseBrowserLiveAction, RequestOnce, text, type ObjectValue } from "./browser/live-action.ts";
-import { EngineProgress, engineDaemonAlive, statusReadMs } from "./browser/live-start.ts";
+import { EngineProgress, engineDaemonAlive, engineDaemonRunning, statusReadMs } from "./browser/live-start.ts";
 import { activeTargetOf, keyEvent, LivePage, pressChord, pressedAtOnce, type OpenSelect } from "./browser/live-page.ts";
 import type { PersonReason } from "./browser/input-log.ts";
 import { BROWSER_HELD_ELSEWHERE } from "../shared/browser-held.ts";
@@ -174,6 +174,8 @@ interface OpenOptions {
   size?: PageSize | null;
   /** The view draws a page's dropdown lists itself (selectPopup, select_choose); an older one leaves the press to the page. */
   drawsSelects?: boolean;
+  /** Passive watch-only preview: attaches only when the session's browser is already running, never launches a stopped one. */
+  peek?: boolean;
 }
 interface Viewer extends OpenOptions {
   id: string;
@@ -240,14 +242,16 @@ export class BrowserLive {
   private readonly requests = new RequestOnce();
   private readonly progress: EngineProgress;
   private readonly engineAlive: (env: NodeJS.ProcessEnv) => boolean;
+  private readonly engineRunning: (env: NodeJS.ProcessEnv) => boolean;
   private readonly statusReadMs: () => number;
   private order = 0;
   constructor({ runtime, devTools, holdLimits = HOLD_LIMITS, engine = {} }: { runtime: BrowserRuntime; devTools?: BrowserLiveDevTools; holdLimits?: HoldLimits;
     /** How a slow engine is told from a hung one: the clock, whether its daemon still runs, and the status read's limit. */
-    engine?: { now?: () => number; alive?: (env: NodeJS.ProcessEnv) => boolean; statusReadMs?: () => number } }) {
+    engine?: { now?: () => number; alive?: (env: NodeJS.ProcessEnv) => boolean; running?: (env: NodeJS.ProcessEnv) => boolean; statusReadMs?: () => number } }) {
     this.runtime = runtime;
     this.progress = new EngineProgress(engine.now);
     this.engineAlive = engine.alive ?? engineDaemonAlive;
+    this.engineRunning = engine.running ?? engineDaemonRunning;
     this.statusReadMs = engine.statusReadMs ?? statusReadMs;
     this.devTools = devTools;
     this.holdLimits = holdLimits;
@@ -737,21 +741,34 @@ export class BrowserLive {
     const viewer: Viewer = { ...options, id: randomUUID(), person: options.person ?? options.owner, closed: false, blocked: false, pendingActions: 0, restarting: false, pressedKeys: new Map(), pressedButtons: new Set(), pointer: { x: 0, y: 0 }, unacked: new Map(), waiting: false, abort: new AbortController(), unwatch: () => {}, target: null,
       page: new LivePage(() => this.dialogs.get(options.session)?.watch, () => viewer.target) };
     if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
+    if (options.peek) {
+      const env = browserRuntimeEnv({ ...options.spec.env, AGENT_BROWSER_SESSION: options.session });
+      const active = this.runtime.working(options.session)
+        || Boolean(this.runtime.heldBy(options.session))
+        || this.engineRunning(env)
+        || [...this.viewers.values()].some((existing) => existing.session === options.session);
+      if (!active) {
+        this.startEvents(viewer);
+        this.send(viewer, BROWSER_ASLEEP_ERROR);
+        this.close(viewer, true, true);
+        return;
+      }
+    }
     // A view that opens while another holds the browser leaves the holder's page as it is.
-    if (options.size && !this.runtime.heldBy(options.session)) viewer.requested = { ...options.size, order: ++this.order };
+    if (!options.peek && options.size && !this.runtime.heldBy(options.session)) viewer.requested = { ...options.size, order: ++this.order };
     viewer.unwatch = this.runtime.watch(viewer.session, viewer.spec);
     this.viewers.set(viewer.id, viewer);
-    if (this.ownedBy(viewer)) this.clock(viewer.session).watched(true);
+    if (!options.peek && this.ownedBy(viewer)) this.clock(viewer.session).watched(true);
     options.res.once("close", () => this.close(viewer, true, true));
     options.res.once("error", () => this.close(viewer, true, true));
     try {
       const port = await this.connectWhenFree(viewer);
       if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
       // Before its frames flow: the person's next view carries on with their hold, after a dropped stream or a reopened app.
-      await this.carryOn(viewer);
+      if (!options.peek) await this.carryOn(viewer);
       if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
       viewer.port = port;
-      this.fit(viewer.session, true);
+      if (!options.peek) this.fit(viewer.session, true);
       await this.watchDialogs(viewer);
       if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
       const socket = new WebSocket(`ws://127.0.0.1:${port}/?pacing=ack&maxFps=15`);

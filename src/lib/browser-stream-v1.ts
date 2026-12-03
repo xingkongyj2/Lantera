@@ -186,7 +186,7 @@ export function liveControl(value: { held?: unknown; owned?: unknown; controllin
  * The panel's size (`initialSize`, then each resize) goes with every connection and to the open view, so the page fills
  * the panel; a server without resizing refuses the action and its page keeps its own size.
  */
-export function createLiveStreamClient(botId: string, events: PreviewStreamEvents, post: LivePost, resume: LiveResume = { viewer: "" }, _scope: Readonly<Record<string, string>> = {}, initialSize: { width: number; height: number } | null = null): LiveStreamClient {
+export function createLiveStreamClient(botId: string, events: PreviewStreamEvents, post: LivePost, resume: LiveResume = { viewer: "" }, scope: Readonly<Record<string, string>> = {}, initialSize: { width: number; height: number } | null = null): LiveStreamClient {
   let stopped = false;
   /** Stopped because its retries ran out, not refused for good: coming back to the window tries again. */
   let revivable = false;
@@ -258,6 +258,7 @@ export function createLiveStreamClient(botId: string, events: PreviewStreamEvent
     retry = null;
     if (stopped) return;
     const params = new URLSearchParams(resume.viewer ? { resume: resume.viewer } : {});
+    for (const [key, value] of Object.entries(scope)) params.set(key, value);
     params.set("selects", "1");
     const opening = size;
     if (size) {

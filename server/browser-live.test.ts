@@ -1434,4 +1434,44 @@ describe("opening a view while the bot holds the browser", () => {
     execute.mockRejectedValueOnce(Object.assign(new Error("spawn /engine ENOENT"), { code: "ENOENT" }));
     await expect(a.action({ type: "reload" })).rejects.toThrow(/browser engine is installed/);
   });
+
+  it("returns asleep without launching a stopped browser when opened with peek=true", async () => {
+    (runtime.working as ReturnType<typeof vi.fn>).mockReturnValue(false);
+    const passive = new BrowserLive({ runtime, engine: { running: () => false, statusReadMs: () => 10_000 } });
+    const res = new ResponseFixture();
+    await passive.open({
+      botId: "bot-a",
+      session: "profile-a",
+      owner: "admin-a",
+      isCurrent: () => true,
+      res: res as unknown as ServerResponse,
+      peek: true,
+      spec: { command: "/trusted/agent-browser", args: ["mcp", "--tools", "core"], env: { AGENT_BROWSER_SESSION: "profile-a", AGENT_BROWSER_SOCKET_DIR: "/isolated/socket" } },
+    });
+    expect(execute).not.toHaveBeenCalled();
+    expect(SocketFixture.instances).toHaveLength(0);
+    expect(res.events("error")).toEqual([expect.objectContaining({ asleep: true, retryable: false })]);
+    expect(res.writableEnded).toBe(true);
+    passive.closeAll();
+  });
+
+  it("attaches passively to an already-running browser when opened with peek=true without resizing", async () => {
+    (runtime.working as ReturnType<typeof vi.fn>).mockReturnValue(false);
+    const passive = new BrowserLive({ runtime, engine: { running: () => true, statusReadMs: () => 10_000 } });
+    const res = new ResponseFixture();
+    await passive.open({
+      botId: "bot-a",
+      session: "profile-a",
+      owner: "admin-a",
+      isCurrent: () => true,
+      res: res as unknown as ServerResponse,
+      size: { width: 900, height: 600 },
+      peek: true,
+      spec: { command: "/trusted/agent-browser", args: ["mcp", "--tools", "core"], env: { AGENT_BROWSER_SESSION: "profile-a", AGENT_BROWSER_SOCKET_DIR: "/isolated/socket" } },
+    });
+    expect(res.id).toBeTruthy();
+    expect(runtime.pageSizes.resize).not.toHaveBeenCalled();
+    expect(SocketFixture.instances).toHaveLength(1);
+    passive.closeAll();
+  });
 });
