@@ -260,6 +260,12 @@ test("shows the bot's tab in front over the panel's rectangle and hides it under
 
   assert.deepEqual(await panes.show({ botId: "a", threadId: null, bounds: { x: 300, y: 120, width: 900, height: 700 }, visible: false }), { shown: false });
   assert.equal(back.visible, false);
+  assert.deepEqual(back.bounds, { x: 300, y: 120, width: 900, height: 700 });
+
+  // Unmounting the Browser panel clears panel bounds and restores the standard 1280x800 hidden viewport for Screen previews.
+  assert.deepEqual(await panes.show({ botId: "a", threadId: null, bounds: null, visible: false }), { shown: false });
+  assert.equal(back.visible, false);
+  assert.deepEqual(back.bounds, { x: 0, y: 0, width: 1280, height: 800 });
   await assert.rejects(panes.show({ botId: "../a", visible: true }), /invalid/);
 });
 

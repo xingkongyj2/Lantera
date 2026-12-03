@@ -14,17 +14,9 @@ type PageState = "unknown" | "real" | "blank";
 const LIVE_TOOL_RETRY_MS = 1_500;
 const LIVE_TOOL_MAX_RETRIES = 6;
 
-function aspectFromSize(width: number, height: number): string | null {
-  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null;
-  const ratio = width / height;
-  if (ratio < 0.5 || ratio > 2.5) return `${Math.min(2.5, Math.max(0.5, ratio))} / 1`;
-  return `${width} / ${height}`;
-}
-
 export interface ScreenBrowserPreviewState {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   visible: boolean;
-  aspect: string | null;
 }
 
 /** Passively peeks at a bot's already-running built-in browser without cold-launching it or stealing control. */
@@ -54,7 +46,6 @@ export function useScreenBrowserPreview({
 
   const [hasFrame, setHasFrame] = useState(false);
   const [pageState, setPageState] = useState<PageState>("unknown");
-  const [aspect, setAspect] = useState<string | null>(null);
   const [peekNonce, setPeekNonce] = useState(0);
 
   const shouldConnect = active && pageVisible && (streams || liveV1);
@@ -78,27 +69,19 @@ export function useScreenBrowserPreview({
       asleepRef.current = false;
       setHasFrame(false);
       setPageState("unknown");
-      setAspect(null);
       return;
     }
 
     const target = canvasRef.current;
-    let hasViewport = false;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     connectedRef.current = false;
     asleepRef.current = false;
-
-    const updateAspect = (width: number, height: number) => {
-      const next = aspectFromSize(width, height);
-      if (next) setAspect(next);
-    };
 
     const markUnavailable = () => {
       connectedRef.current = false;
       asleepRef.current = true;
       setHasFrame(false);
       setPageState("unknown");
-      setAspect(null);
       if (liveToolActiveRef.current && liveRetriesRef.current < LIVE_TOOL_MAX_RETRIES && !retryTimer) {
         liveRetriesRef.current += 1;
         retryTimer = setTimeout(() => {
@@ -113,17 +96,11 @@ export function useScreenBrowserPreview({
       asleepRef.current = false;
       liveRetriesRef.current = 0;
       setHasFrame(true);
-      if (!hasViewport || target.width !== 300 || target.height !== 150) {
-        updateAspect(target.width, target.height);
-      }
     });
 
     const events = {
       onFrame: (jpeg: ArrayBuffer) => painter.paint(jpeg),
-      onViewport: (size: { width: number; height: number }) => {
-        if (size.width > 0 && size.height > 0) hasViewport = true;
-        updateAspect(size.width, size.height);
-      },
+      onViewport: () => {},
       onConnectedChange: (connected: boolean) => {
         connectedRef.current = connected;
       },
@@ -180,7 +157,6 @@ export function useScreenBrowserPreview({
   return {
     canvasRef,
     visible: shouldConnect && hasFrame && pageState !== "blank",
-    aspect,
   };
 }
 
@@ -205,7 +181,7 @@ export function ScreenBrowserPreview({
       tabIndex={visible ? 0 : -1}
       aria-hidden={!visible || undefined}
       className={visible
-        ? "group relative flex h-full w-full cursor-pointer items-center justify-center bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        ? "group absolute inset-0 flex h-full w-full cursor-pointer items-center justify-center bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         : "hidden"}
     >
       <canvas

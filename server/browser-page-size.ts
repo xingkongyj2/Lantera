@@ -61,6 +61,12 @@ export class PageSizes {
     return this.#sessions.get(session)?.wanted ?? BROWSER_VIEWPORT;
   }
 
+  /** True when an earlier viewer resized this session away from its current wanted size and nothing has restored it yet. */
+  needsResize(session: string): boolean {
+    const entry = this.#sessions.get(session);
+    return entry !== undefined && entry.applied !== null && entry.applied !== key(entry.wanted);
+  }
+
   /** The browser may be a new one, sized as Chrome chose: the next call sizes it again. */
   forget(session: string): void {
     const entry = this.#sessions.get(session);

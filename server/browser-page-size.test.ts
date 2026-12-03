@@ -57,7 +57,9 @@ describe("the page size of a watched agent-browser page", () => {
     expect(await sizes.beforeCall("s")).toBe(true);
     expect(applied).toEqual([{ width: 1280, height: 2400 }]);
     await sizes.resize("s", null);
+    expect(sizes.needsResize("s")).toBe(true);
     expect(await sizes.beforeCall("s")).toBe(true);
+    expect(sizes.needsResize("s")).toBe(false);
     expect(applied.at(-1)).toEqual(BROWSER_VIEWPORT);
     sizes.forget("s");
     expect(await sizes.beforeCall("s")).toBe(true);

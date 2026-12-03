@@ -170,6 +170,8 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
             entry.view.setBounds(panel.bounds);
             if (entry.window !== shownIn) place(entry, shownIn);
             else if (!entry.visible) shownIn.contentView.addChildView(entry.view);
+          } else if (!panel.bounds) {
+            entry.view.setBounds({ x: 0, y: 0, ...HIDDEN_SIZE });
           }
           entry.view.setVisible(visible);
         } catch (error) {
@@ -638,7 +640,9 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       const win = owner();
       if (win && !win.isDestroyed()) watchRenderer(win);
       const wanted = input.visible === true && Boolean(win) && !win.isDestroyed();
-      const bounds = wanted ? normalizeDesktopWorkspaceBounds(input.bounds, win.getContentSize()) : panel.bounds;
+      const bounds = wanted
+        ? normalizeDesktopWorkspaceBounds(input.bounds, win.getContentSize())
+        : input.bounds === null ? null : panel.bounds;
       const next = { botId: input.botId, threadId, profile };
       panel = samePanel(next, panel) ? { ...panel, wanted, bounds } : { ...next, wanted, bounds, browser: null };
       layout();

@@ -1138,12 +1138,11 @@ export function ComputerPanel({
             )}
         </div>
         <div
+          data-screen-frame
           className={cn(
-            "relative flex w-full items-center justify-center overflow-hidden rounded-xl bg-card",
-            !(showingLiveBrowser && browserPreview.aspect) && "aspect-[16/10]",
+            "relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-xl bg-card",
             liveHere && "ring-2 ring-accent",
           )}
-          style={showingLiveBrowser && browserPreview.aspect ? { aspectRatio: browserPreview.aspect } : undefined}
         >
           {browserPreviewWanted && (
             <ScreenBrowserPreview

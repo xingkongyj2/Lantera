@@ -769,6 +769,7 @@ export class BrowserLive {
       if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
       viewer.port = port;
       if (!options.peek) this.fit(viewer.session, true);
+      else if (this.runtime.pageSizes.needsResize?.(viewer.session)) this.fit(viewer.session, false);
       await this.watchDialogs(viewer);
       if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
       const socket = new WebSocket(`ws://127.0.0.1:${port}/?pacing=ack&maxFps=15`);

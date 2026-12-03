@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { AppState, Bot, InstanceInfo } from "@/state/store";
 import { setLocale, t } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ advanced: true, android: false, browser: false, surface: "cloud", page: undefined as unknown }));
+const fixture = vi.hoisted(() => ({ advanced: true, android: false, browser: false, browserLive: false, surface: "cloud", page: undefined as unknown }));
 
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -28,8 +28,8 @@ vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
 vi.mock("./AndroidDevicePanel", () => ({ AndroidDevicePanel: () => null, useAndroidUsbDevices: () => ({ devices: fixture.android ? [{ serial: "p1" }] : [] }) }));
 vi.mock("./BrowserPanel", () => ({ BrowserPanel: ({ page }: { page?: unknown }) => { fixture.page = page; return null; } }));
 vi.mock("./ScreenBrowserPreview", () => ({
-  ScreenBrowserPreview: () => null,
-  useScreenBrowserPreview: () => ({ canvasRef: { current: null }, visible: false, aspect: null }),
+  ScreenBrowserPreview: ({ visible }: { visible: boolean }) => createElement("div", { "data-screen-browser-preview": visible ? "live" : "idle" }),
+  useScreenBrowserPreview: () => ({ canvasRef: { current: null }, visible: fixture.browserLive }),
 }));
 vi.mock("./CloudBackendPicker", () => ({ CloudBackendPicker: () => null }));
 vi.mock("./bot-settings/RoutinesSection", () => ({ RoutinesSection: () => null }));
@@ -120,7 +120,7 @@ afterEach(() => {
 
 describe("Computer panel tab", () => {
   it("names the tablist from the active catalog", async () => {
-    setLocale("de");
+    setLocale("zh");
     await open(makeBot());
     expect(document.querySelector('[data-testid="computer-tabs"]')?.getAttribute("role")).toBe("tablist");
     expect(tabListName()).toBe(t("computer.tabsAria"));
@@ -274,6 +274,21 @@ describe("Computer panel tab", () => {
       await settle();
       const panel = document.getElementById(tab(label).getAttribute("aria-controls")!);
       expect(panel?.getAttribute("tabindex"), label).toBe("0");
+    }
+  });
+
+  it("keeps the default 16/10 screen ratio when showing the live browser preview", async () => {
+    fixture.browser = true;
+    fixture.browserLive = true;
+    try {
+      await open(makeBot({ computer: "browser" }));
+      const frame = document.querySelector<HTMLElement>("[data-screen-frame]")!;
+      expect(frame).not.toBeNull();
+      expect(frame.className).toContain("aspect-[16/10]");
+      expect(frame.style.aspectRatio).toBe("");
+      expect(frame.querySelector('[data-screen-browser-preview="live"]')).not.toBeNull();
+    } finally {
+      fixture.browserLive = false;
     }
   });
 });
