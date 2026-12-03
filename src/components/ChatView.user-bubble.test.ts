@@ -86,3 +86,10 @@ it.each([["Simple", false], ["Advanced", true]] as const)("draws the bot's reply
   expect(classOf("bot-bubble")).not.toContain("bubble-finish");
   expect(classOf("user-bubble")).not.toContain("bubble-finish");
 });
+
+it.each([["Simple", false], ["Advanced", true]] as const)("omits the user avatar next to user bubbles in %s mode while keeping the bot avatar", (_mode, advanced) => {
+  fixture.advanced = advanced;
+  const html = renderToStaticMarkup(createElement(ChatView, { bot }));
+  expect(html).not.toContain('data-avatar-kind="person"');
+  expect(html).toContain('data-avatar-kind="bot"');
+});

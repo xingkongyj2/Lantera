@@ -9,9 +9,8 @@ import { splitTranscriptCitations, type CitationAttachment } from "@/lib/citatio
 import { highlightCitationSource } from "@/lib/citations-dom";
 import { cn } from "@/lib/cn";
 import { formatTime, type Bot, type Message } from "@/state/store";
-import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useStoreRef } from "@/state/store-ref";
-import { SenderAvatarButton } from "./SenderAvatar";
 import { isLiveReply, streamedReply, useLiveRow } from "@/state/live-reply";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
 import { ThreadRefText } from "./ThreadRefs";
@@ -78,16 +77,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
     const focus = state.focusMessage;
     return focus?.messageId === m.id && focus.matchText && focus.threadId === threadId ? focus.nonce : null;
   });
-  const userProfile = useStoreSelector(
-    (state) => ({
-      name: state.config?.profile?.name,
-      email: state.config?.profile?.email,
-      avatarUrl: state.config?.profile?.avatarUrl,
-      aboutMe: state.config?.profile?.aboutMe,
-    }),
-    sameFields,
-  );
-  const profileName = userProfile.name;
+  const profileName = useStoreSelector((state) => state.config?.profile?.name);
   const mentionPerson = useMemo(() => ({ profileName }), [profileName]);
   const user = m.role === "user";
   const speaker = otherSpeaker(m, null);
@@ -226,19 +216,8 @@ export const RoomTextMessage = memo(function RoomTextMessage({
     </>
   );
   return (
-    <div {...{ [MESSAGE_ROW]: "" }} data-look={user ? "message-user" : "message-bot"} className={cn("group flex w-full", user ? "items-start justify-end gap-2.5" : "flex-col items-start")}>
-      {user ? (
-        <>
-          <div className="flex min-w-0 flex-1 flex-col items-end">{body}</div>
-          <SenderAvatarButton
-            size={28}
-            className="mt-1 shrink-0"
-            target={speaker
-              ? { kind: "user", name: m.sender?.name ?? speaker, isSelf: false }
-              : { kind: "user", ...userProfile, isSelf: true }}
-          />
-        </>
-      ) : body}
+    <div {...{ [MESSAGE_ROW]: "" }} data-look={user ? "message-user" : "message-bot"} className={cn("group flex w-full flex-col", user ? "items-end" : "items-start")}>
+      {body}
     </div>
   );
 }, sameRow);

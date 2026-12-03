@@ -268,7 +268,7 @@ const Bubble = memo(function Bubble({
   replyTarget?: Message;
   onReply: (message: Message) => void;
 }) {
-  const { botId, threadId, botName, botColor, bots, mentionPeers, mentionPerson, userProfile, focus, dispatch, onBranch, bubbleStyle, conversational, simple, canReact, openedAt, speakerViewer, phone } = useChatRows();
+  const { botId, threadId, botName, botColor, bots, mentionPeers, mentionPerson, focus, dispatch, onBranch, bubbleStyle, conversational, simple, canReact, openedAt, speakerViewer, phone } = useChatRows();
   const message = useLiveRow(threadId, row);
   const forkAction = !phone && message.kind === "text" && !message.id.startsWith("optimistic-")
     ? [{ ...forkMessageItem({ kind: "bot", ownerId: botId, threadId, messageId: message.id }, dispatch, false), disabledWhileBusy: true }] : [];
@@ -378,9 +378,9 @@ const Bubble = memo(function Bubble({
     forks.length > 1,
   );
 
-  const senderAvatar = peer ? null
+  const senderAvatar = peer || user ? null
     : simple && join?.above ? <span aria-hidden="true" className="w-7 shrink-0" />
-    : <SenderAvatarButton size={28} className={user ? "mt-1 shrink-0" : "mt-[1px] shrink-0"} target={user ? (speaker ? { kind: "user", name: message.sender?.name ?? speaker, isSelf: false } : { kind: "user", name: userProfile?.name, email: userProfile?.email, avatarUrl: userProfile?.avatarUrl, aboutMe: userProfile?.aboutMe, isSelf: true }) : { kind: "bot", bot: bots.find((candidate) => candidate.id === botId), botId, name: botName, color: botColor }} />;
+    : <SenderAvatarButton size={28} className="mt-[1px] shrink-0" target={{ kind: "bot", bot: bots.find((candidate) => candidate.id === botId), botId, name: botName, color: botColor }} />;
 
   return (
     <div {...{ [MESSAGE_ROW]: "" }} data-look={user ? "message-user" : "message-bot"} className={cn("group relative flex w-full items-start gap-2.5", user ? "animate-msg-in justify-end" : "justify-start", simple && join?.above && SIMPLE_STACKED)}>
@@ -517,7 +517,6 @@ const Bubble = memo(function Bubble({
       {forked && <ForkLinks kind="bot" ownerId={botId} threadId={threadId} messageId={message.id} phone={phone} />}
       {forks.length > 1 && <VersionSwitch versions={forks} index={versionIndex} onSwitch={switchTo} />}
       </div>
-      {user && senderAvatar}
     </div>
   );
 });
@@ -776,9 +775,10 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   // Simple mode draws your bubble in one flat tone of the bot's colour.
   const bubbleStyle = useMemo(() => (colorMine ? userBubbleStyle(bot.color, { flat: !advanced }) : undefined), [colorMine, bot.color, advanced]);
   const hasMore = Boolean(bot.hasMore);
+  const profileName = state.config?.profile?.name;
   const rows = useMemo<ChatRows>(
-    () => ({ botId: bot.id, threadId: bot.threadId, botName: bot.name, botColor: bot.color, hasMore, bots, mentionPeers, mentionPerson: { profileName: state.config?.profile?.name }, userProfile: state.config?.profile, focus, showToolCalls, locale, dispatch, onBranch, bubbleStyle, conversational: isConversational(bot.replyStyle), simple: !advanced, canReact: mayWrite, openedAt, speakerViewer: null, phone }),
-    [bot.id, bot.threadId, bot.name, bot.color, hasMore, bots, mentionPeers, state.config?.profile, focus, showToolCalls, locale, dispatch, onBranch, bubbleStyle, bot.replyStyle, advanced, mayWrite, openedAt, phone],
+    () => ({ botId: bot.id, threadId: bot.threadId, botName: bot.name, botColor: bot.color, hasMore, bots, mentionPeers, mentionPerson: { profileName }, focus, showToolCalls, locale, dispatch, onBranch, bubbleStyle, conversational: isConversational(bot.replyStyle), simple: !advanced, canReact: mayWrite, openedAt, speakerViewer: null, phone }),
+    [bot.id, bot.threadId, bot.name, bot.color, hasMore, bots, mentionPeers, profileName, focus, showToolCalls, locale, dispatch, onBranch, bubbleStyle, bot.replyStyle, advanced, mayWrite, openedAt, phone],
   );
   const currentTask = bot.tasks?.find((task) => task.threadId === bot.threadId), place = effectivePlace(bot, currentTask);
 
