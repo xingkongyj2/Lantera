@@ -3,6 +3,7 @@ import { linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "no
 import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
+import { E2B_SANDBOX_ID } from "./e2b-desktop.ts";
 import { DATA_DIR } from "./config.ts";
 
 const FILE = join(DATA_DIR, "box-create-requests.json");
@@ -14,7 +15,7 @@ const LOCK_RETRY_MS = 20;
 const MAX_REAPER_GENERATIONS = 128;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const BOT_ID = /^[A-Za-z0-9_-]{1,120}$/;
-const BOAT_ID = /^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/;
+const BOAT_ID = E2B_SANDBOX_ID;
 
 export interface BoatCreateRequest {
   botId: string;
@@ -79,7 +80,7 @@ function recoveryStateError(detail: string, cause?: unknown): Error & { status: 
   return Object.assign(
     new Error(
       `Cloud computer creation is paused because its recovery state is ${detail}. `
-      + "Check boat.dev for an unnamed Boat before repairing OpenMausBot's local state.",
+      + "Check the cloud sandbox console before repairing local recovery state.",
     ),
     { status: 503, cause },
   );
@@ -377,7 +378,7 @@ export function beginBoatCreate(botId: string, requestBody: string): BoatCreateA
 
 /** Persist the returned identity before the caller attempts to rename it. */
 export function rememberCreatedBoat(request: BoatCreateRequest, boxId: string): BoatCreateRequest {
-  if (!BOAT_ID.test(boxId)) throw new Error("boat.dev returned an invalid cloud computer id");
+  if (!BOAT_ID.test(boxId)) throw new Error("Cloud sandbox returned an invalid id");
   return withJournalLock((requests) => {
     const current = requests.find((candidate) => (
       candidate.botId === request.botId

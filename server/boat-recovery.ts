@@ -259,8 +259,7 @@ export function createBoatRecovery(deps: BoatRecoveryDeps) {
     restarts.set(boxId, now());
     const started = now();
     try {
-      const stopped = await boat.boatFetch(cfg, `/sandboxes/${boxId}/stop`, { method: "POST", signal: AbortSignal.timeout(30_000) });
-      await stopped.body?.cancel().catch(() => undefined);
+      const stopped = await boat.stopBoatSession(cfg, boxId);
       if (!stopped.ok && stopped.status !== 409) return "refused";
     } catch {
       return "refused";
@@ -287,9 +286,7 @@ export function createBoatRecovery(deps: BoatRecoveryDeps) {
 
   const listWorks = async (cfg: AppConfig) => {
     try {
-      const listed = await boat.boatFetch(cfg, "/sandboxes?limit=1", { signal: AbortSignal.timeout(20_000) });
-      await listed.body?.cancel().catch(() => undefined);
-      return listed.ok;
+      return await boat.probeBoatService(cfg);
     } catch {
       return false;
     }

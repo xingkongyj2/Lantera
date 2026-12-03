@@ -5,10 +5,10 @@
  */
 export const CREDENTIAL_TARGETS = {
   boxToken: {
-    label: "Boat API key",
-    description: "Gives bots an isolated cloud computer when Boat is selected.",
-    placeholder: "Paste your Boat API key",
-    helpUrl: "https://docs.boat.dev/api-keys",
+    label: "Cloud Desktop API key",
+    description: "Gives bots an isolated cloud desktop via Alibaba Cloud Agent Sandbox Express, PPIO Sandbox, or any E2B-compatible service.",
+    placeholder: "e2b_… / sk_…",
+    helpUrl: "https://console.aliyun.com/sandbox",
   },
   openaiImageApiKey: {
     label: "OpenAI API key",

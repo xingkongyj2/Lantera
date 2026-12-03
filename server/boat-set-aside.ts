@@ -39,21 +39,16 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const rename = async (cfg: AppConfig, boxId: string, name: string): Promise<boolean> => {
   try {
-    const renamed = await boat.boatFetch(cfg, `/sandboxes/${boxId}`, { method: "PATCH", body: JSON.stringify({ name }), signal: AbortSignal.timeout(30_000) });
-    await renamed.body?.cancel().catch(() => undefined);
-    return renamed.ok;
+    return await boat.renameBoatSession(cfg, boxId, name);
   } catch {
     return false;
   }
 };
 
-/** Stop, rename, then make the new computer. Never sends a DELETE for `target`. */
 export async function setAsideBoat(cfg: AppConfig, owner: string, target: { boxId: string; name: string }, setAsideName: string, deps: SetAsideDeps): Promise<SetAsideOutcome> {
   const provision = deps.provision ?? (async (config: AppConfig, bot: string) => ({ boxId: String((await boat.provisionBoat(config, bot, "")).boxId) }));
   try {
-    const stopped = await boat.boatFetch(cfg, `/sandboxes/${target.boxId}/stop`, { method: "POST", signal: AbortSignal.timeout(30_000) });
-    await stopped.body?.cancel().catch(() => undefined);
-    // 409: already stopping or stopped.
+    const stopped = await boat.stopBoatSession(cfg, target.boxId);
     if (!stopped.ok && stopped.status !== 409) return { kind: "stop-refused" };
   } catch {
     return { kind: "stop-refused" };

@@ -220,7 +220,15 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       if (patch.box?.token !== undefined) patch.box.token = patch.box.token.trim();
       const currentBoatToken = cfg.box?.token?.trim() ?? "";
       const nextBoatToken = patch.box?.token === undefined ? currentBoatToken : patch.box.token;
-      const changingBoatToken = patch.box?.token !== undefined && nextBoatToken !== currentBoatToken;
+      const currentBoxCfg: Partial<AppConfig> = { box: { ...cfg.box, token: currentBoatToken } };
+      const nextBoxCfg: Partial<AppConfig> = { box: { ...cfg.box, ...patch.box, token: nextBoatToken } };
+      const changingBoatEndpoint = patch.box !== undefined && (
+        (patch.box.provider !== undefined && patch.box.provider !== cfg.box?.provider)
+        || (patch.box.region !== undefined && patch.box.region !== cfg.box?.region)
+        || (patch.box.domain !== undefined && patch.box.domain !== cfg.box?.domain)
+      );
+      const changingBoatToken = (patch.box?.token !== undefined && nextBoatToken !== currentBoatToken)
+        || (changingBoatEndpoint && Boolean(currentBoatToken || nextBoatToken));
       const currentVpsAlias = vpsSshAlias(cfg);
       const nextVpsAlias = patch.vps === undefined
         ? currentVpsAlias
@@ -264,13 +272,13 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         let boatDeletions = changingBoatToken ? boatDeletionSnapshot() : [];
         if (changingBoatToken && boatDeletions.length > 0 && !nextBoatToken) {
           return json(res, 409, {
-            error: "finish or retry pending cloud computer deletion before removing the Boat account",
+            error: "请先完成正在清理中的云端桌面删除，再移除云端桌面密钥",
           });
         }
         let replacementProvedByDeletion = false;
         if (changingBoatToken && boatDeletions.length > 0 && nextBoatToken) {
           try {
-            await boat.verifyBoatDeletionCredential({ box: { token: nextBoatToken } });
+            await boat.verifyBoatDeletionCredential(nextBoxCfg as AppConfig);
             replacementProvedByDeletion = true;
             // Re-snapshot: verification may have retired the deletion fence and its create receipt.
             boatRecovery = boatCreateRecoverySnapshot();
@@ -288,14 +296,14 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         const deletingBoatIds = new Set(boatDeletions.map((entry) => entry.boxId));
         if (changingBoatToken && currentBoatToken) {
           currentBoatInventory = await boat.listManagedBoats(
-            { box: { token: currentBoatToken } },
+            currentBoxCfg as AppConfig,
             managedBoatOwners(),
           );
           if (!currentBoatInventory.available) {
             replacingRejectedBoatToken = currentBoatInventory.credentialRejected === true && Boolean(nextBoatToken);
             if (!replacementProvedByDeletion && !replacingRejectedBoatToken) {
               return json(res, 503, {
-                error: `${currentBoatInventory.problem ?? "cloud computer inventory is unavailable"}. Keep the current Boat account and retry`,
+                error: `${currentBoatInventory.problem ?? "云端桌面列表暂不可用"}，请保留当前云端桌面密钥后重试`,
               });
             }
             // A rejected old key cannot authorize its own rotation.
@@ -309,20 +317,19 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
               if (!recovery.boxId) continue;
               // The replacement credential already proved this exact deletion target.
               if (replacementProvedByDeletion && deletingBoatIds.has(recovery.boxId)) continue;
-              const inspected = await boat.inspectBoatIdentity({ box: { token: currentBoatToken } }, recovery.boxId);
+              const inspected = await boat.inspectBoatIdentity(currentBoxCfg as AppConfig, recovery.boxId);
               if (!inspected.available) {
                 return json(res, 503, {
-                  error: `${inspected.problem ?? "a remembered cloud computer could not be verified"}. Keep the current Boat account and retry`,
+                  error: `${inspected.problem ?? "无法校验已记录的云端桌面"}，请保留当前云端桌面密钥后重试`,
                 });
               }
               if (!inspected.identity) {
-                // Reconcile stale receipts while the current credential still works.
                 retireDeletedBoatCreate(recovery.boxId);
                 continue;
               }
               const listed = currentById.get(inspected.identity.boxId);
               if (listed && listed.name !== inspected.identity.name) {
-                return json(res, 503, { error: "boat.dev returned conflicting cloud computer identities; keep the current Boat account and retry" });
+                return json(res, 503, { error: "云端桌面服务返回了冲突的桌面标识，请保留当前密钥后重试" });
               }
               currentById.set(inspected.identity.boxId, inspected.identity);
               journalBoatResources.push(inspected.identity);
@@ -349,35 +356,36 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
             }
           }
         }
-      const newBoatToken = patch.box?.token;
-      if (newBoatToken?.trim()) {
-        const check = await boat.verifyToken(newBoatToken);
+      const tokenToVerify = patch.box?.token !== undefined
+        ? patch.box.token
+        : changingBoatEndpoint ? nextBoatToken : undefined;
+      if (tokenToVerify?.trim()) {
+        const check = await boat.verifyToken(tokenToVerify, nextBoxCfg.box);
         if (!check.ok) return json(res, 400, { error: check.message, ...(check.rejected ? { code: "key_rejected" } : {}) });
       }
       if (replacingRejectedBoatToken) {
-        // An expired credential cannot authorize its own replacement: probe without adopting or retiring identities.
         const replacement = await boat.listManagedBoats(
-          { box: { token: nextBoatToken } }, managedBoatOwners(), { adoptLegacy: false },
+          nextBoxCfg as AppConfig, managedBoatOwners(), { adoptLegacy: false },
         );
-        if (!replacement.available) return json(res, 503, { error: replacement.problem ?? "Could not verify the replacement Boat key. Your saved key and computers are unchanged." });
+        if (!replacement.available) return json(res, 503, { error: replacement.problem ?? "无法校验新的云端桌面密钥，已保留原配置。" });
       }
       if (changingBoatToken && (!currentBoatToken || replacementProvedByDeletion || replacingRejectedBoatToken) && boatRecovery.length > 0) {
         if (!nextBoatToken) {
-          return json(res, 409, { error: "restore the Boat account that owns the remembered cloud computers before clearing it" });
+          return json(res, 409, { error: "请先恢复拥有已记录云端桌面的账号，再清空密钥" });
         }
         for (const recovery of boatRecovery) {
           if (!recovery.boxId) {
-            return json(res, 409, { error: "finish reconciling pending cloud computer creation before changing the Boat account" });
+            return json(res, 409, { error: "请等待云端桌面创建状态同步完成后，再切换账号" });
           }
           if (replacementProvedByDeletion && deletingBoatIds.has(recovery.boxId)) continue;
-          const inspected = await boat.inspectBoatIdentity({ box: { token: nextBoatToken } }, recovery.boxId);
+          const inspected = await boat.inspectBoatIdentity(nextBoxCfg as AppConfig, recovery.boxId);
           if (!inspected.available) {
             return json(res, 503, {
-              error: `${inspected.problem ?? "a remembered cloud computer could not be verified"}. Retry with the Boat account that created it`,
+              error: `${inspected.problem ?? "无法校验已记录的云端桌面"}，请使用原云端桌面账号重试`,
             });
           }
           if (!inspected.identity || !(await boat.boatNameMatchesBot(recovery.botId, inspected.identity.name))) {
-            return json(res, 409, { error: "that Boat token cannot access the remembered cloud computers from this installation" });
+            return json(res, 409, { error: "该云端桌面密钥无法访问当前安装已记录的云端桌面" });
           }
         }
       }
@@ -385,13 +393,13 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         let replacementResources: Array<{ boxId: string; name: string }> | null = null;
         if (nextBoatToken) {
           const replacementInventory = await boat.listManagedBoats(
-            { box: { token: nextBoatToken } },
+            nextBoxCfg as AppConfig,
             managedBoatOwners(),
             { adoptLegacy: false },
           );
           if (!replacementInventory.available) {
             return json(res, 503, {
-              error: `${replacementInventory.problem ?? "cloud computer inventory is unavailable"}. Keep the current Boat account and retry`,
+              error: `${replacementInventory.problem ?? "云端桌面列表暂不可用"}，请保留当前云端桌面密钥后重试`,
             });
           }
           replacementResources = replacementInventory.instances.map((instance) => ({
@@ -402,14 +410,14 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
             replacementResources.map((instance) => [instance.boxId, { boxId: instance.boxId, name: instance.name }]),
           );
           for (const identity of journalBoatResources) {
-            const inspected = await boat.inspectBoatIdentity({ box: { token: nextBoatToken } }, identity.boxId);
+            const inspected = await boat.inspectBoatIdentity(nextBoxCfg as AppConfig, identity.boxId);
             if (!inspected.available) {
               return json(res, 503, {
-                error: `${inspected.problem ?? "a remembered cloud computer could not be verified"}. Keep the current Boat account and retry`,
+                error: `${inspected.problem ?? "无法校验已记录的云端桌面"}，请保留当前云端桌面密钥后重试`,
               });
             }
             if (!inspected.identity || inspected.identity.name !== identity.name) {
-              return json(res, 409, { error: "the replacement Boat token does not access the same cloud computers" });
+              return json(res, 409, { error: "新的云端桌面密钥无法访问现有的云端桌面" });
             }
             replacementById.set(inspected.identity.boxId, inspected.identity);
           }

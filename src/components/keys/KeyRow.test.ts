@@ -36,8 +36,13 @@ describe("an empty key row", () => {
     expect(html).not.toContain("data-key-masked");
   });
 
-  it("keeps a key's warning in view before it is added", () => {
-    expect(render({ id: "box" })).toContain("Boat is a paid service after its trial.");
+  it("shows the unified cloud desktop provider switcher, 3-step guide, and billing note before the key is added", () => {
+    const html = render({ id: "box" });
+    expect(html).toContain("data-cloud-sandbox-config");
+    expect(html).toContain('data-cloud-sandbox-guide="aliyun"');
+    expect(html).toContain('placeholder="e2b_…"');
+    expect(html).toContain("https://console.aliyun.com/sandbox/cn-beijing/sandbox-instances");
+    expect(html).toContain("Billing &amp; sleep:");
   });
 });
 

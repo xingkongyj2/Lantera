@@ -332,7 +332,13 @@ const appConfigSchema = z.object({
     thinkingProtocol: z.enum(["auto", "deepseek", "qwen", "none"]).optional(),
     structuredOutput: z.enum(["auto", "json_schema", "json_object", "prompt"]).optional(),
   }).optional(),
-  box: z.object({ token: secretText }).optional(),
+  box: z.object({
+    token: secretText,
+    provider: z.enum(["aliyun", "ppio", "custom"]).optional(),
+    region: optionalText,
+    domain: optionalText,
+    template: optionalText,
+  }).optional(),
   vps: vpsConfigSchema.optional(),
   vpsServers: vpsServersSchema.optional(),
   decider: deciderConfigSchema.optional(),
@@ -413,8 +419,14 @@ export interface AppConfig extends HelperConfig {
   loopGuard?: LoopGuardConfig;
   safetyFloor?: { enabled?: boolean };
   openaiCompat?: ApiProviderConfig;
-  /** Boat token (ascii.dev renamed Box to Boat); config key "box", env BOX_TOKEN. */
-  box?: { token?: string };
+  /** Unified E2B Desktop cloud sandbox config (Aliyun Agent Sandbox Express / PPIO / Custom E2B). */
+  box?: {
+    token?: string;
+    provider?: "aliyun" | "ppio" | "custom";
+    region?: string;
+    domain?: string;
+    template?: string;
+  };
   vps?: VpsConfig;
   vpsServers?: VpsServer[];
   decider?: DeciderConfig;
@@ -684,7 +696,15 @@ export function loadConfig(): AppConfig {
   if (process.env.OPENAI_COMPAT_MODEL !== undefined) cfg.openaiCompat.model = process.env.OPENAI_COMPAT_MODEL;
   if (process.env.OPENAI_COMPAT_PROVIDER !== undefined) cfg.openaiCompat.provider = process.env.OPENAI_COMPAT_PROVIDER;
   cfg.box = { ...cfg.box };
-  if (process.env.BOX_TOKEN !== undefined) cfg.box.token = process.env.BOX_TOKEN;
+  if (process.env.E2B_API_KEY !== undefined) cfg.box.token = process.env.E2B_API_KEY;
+  else if (process.env.PPIO_API_KEY !== undefined) cfg.box.token = process.env.PPIO_API_KEY;
+  else if (process.env.BOX_TOKEN !== undefined) cfg.box.token = process.env.BOX_TOKEN;
+  if (process.env.E2B_PROVIDER === "aliyun" || process.env.E2B_PROVIDER === "ppio" || process.env.E2B_PROVIDER === "custom") {
+    cfg.box.provider = process.env.E2B_PROVIDER;
+  }
+  if (process.env.E2B_REGION_ID !== undefined) cfg.box.region = process.env.E2B_REGION_ID;
+  if (process.env.E2B_DOMAIN !== undefined) cfg.box.domain = process.env.E2B_DOMAIN;
+  if (process.env.E2B_DESKTOP_TEMPLATE !== undefined) cfg.box.template = process.env.E2B_DESKTOP_TEMPLATE;
   cfg.decider = { ...cfg.decider };
   if (process.env.OMB_JEV_API_KEY !== undefined) cfg.decider.key = process.env.OMB_JEV_API_KEY; if (process.env.OMB_CUSTOM_DECIDER_KEY !== undefined) cfg.decider.customKey = process.env.OMB_CUSTOM_DECIDER_KEY;
   if (process.env.OMB_OPENROUTER_DECIDER_KEY !== undefined) cfg.decider.openrouterKey = process.env.OMB_OPENROUTER_DECIDER_KEY; if (process.env.OMB_WORKERS_AI_TOKEN !== undefined) cfg.decider.workersAiToken = process.env.OMB_WORKERS_AI_TOKEN;
@@ -716,6 +736,8 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
     [patch.deepseek?.key, "OMB_DEEPSEEK_API_KEY"],
     [patch.qwenApi?.key, "OMB_QWEN_API_KEY"],
     [patch.openaiCompat?.key, "OPENAI_COMPAT_API_KEY"],
+    [patch.box?.token, "E2B_API_KEY"],
+    [patch.box?.token, "PPIO_API_KEY"],
     [patch.box?.token, "BOX_TOKEN"],
     [patch.decider?.key, "OMB_JEV_API_KEY"], [patch.decider?.customKey, "OMB_CUSTOM_DECIDER_KEY"],
     [patch.decider?.openrouterKey, "OMB_OPENROUTER_DECIDER_KEY"], [patch.decider?.workersAiToken, "OMB_WORKERS_AI_TOKEN"],
@@ -734,6 +756,10 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
     [patch.openaiCompat?.url, "OPENAI_COMPAT_URL"],
     [patch.openaiCompat?.model, "OPENAI_COMPAT_MODEL"],
     [patch.openaiCompat?.provider, "OPENAI_COMPAT_PROVIDER"],
+    [patch.box?.provider, "E2B_PROVIDER"],
+    [patch.box?.region, "E2B_REGION_ID"],
+    [patch.box?.domain, "E2B_DOMAIN"],
+    [patch.box?.template, "E2B_DESKTOP_TEMPLATE"],
   ];
   for (const [value, name] of settings) {
     if (value === undefined) continue;

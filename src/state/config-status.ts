@@ -31,7 +31,12 @@ export interface ConfigStatus {
   openaiCompat?: ApiProviderStatus;
   budgets?: { monthlyUsd?: number; warnAtPercent?: number };
   billing?: { currency?: string; prices?: Record<string, { inputPerMillion: number; outputPerMillion: number; cachedInputPerMillion?: number }> };
-  box: SavedKey;
+  box: SavedKey & {
+    provider?: import("../../shared/cloud-sandbox").CloudSandboxProvider;
+    region?: string;
+    domain?: string;
+    template?: string;
+  };
   vps: { configured: boolean; sshAlias: string; servers?: { name: string; sshAlias: string; memoryGb?: number; cpus?: number }[]; memoryGb?: number; cpus?: number };
   rooms: { turnTimeoutMinutes: number };
   mcp?: { callTimeoutMinutes: number };

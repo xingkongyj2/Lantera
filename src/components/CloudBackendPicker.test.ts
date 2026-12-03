@@ -16,19 +16,14 @@ const picker = (value: "box" | "vps" = "box") => renderToStaticMarkup(createElem
 describe("CloudBackendPicker", () => {
   afterEach(() => { fixture.config = null; });
 
-  it("offers Boat or a self-hosted VPS on a desktop or self-hosted server", () => {
+  it("offers Aliyun / PPIO Sandbox or a self-hosted VPS on a desktop or self-hosted server", () => {
     fixture.config = { cloudHome: false };
     expect(picker()).toContain("Self-hosted VPS");
   });
 
-  it("is hidden on My Cloud", () => {
-    fixture.config = { cloudHome: true };
-    expect(picker()).toBe("");
-  });
-
   it.each(["box", "vps"] as const)("offers both backends whichever is chosen (%s)", (value) => {
     const markup = picker(value);
-    expect(markup).toContain("Boat");
+    expect(markup).toContain("Aliyun / PPIO Sandbox");
     expect(markup).toContain("Self-hosted VPS");
     expect(markup).not.toContain("disabled");
     expect(markup).not.toMatch(/ACP model provider/);

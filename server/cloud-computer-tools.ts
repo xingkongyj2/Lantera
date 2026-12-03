@@ -1,6 +1,7 @@
-// Served at POST /api/internal/computer/mcp behind a turn-scoped capability, so the Boat credential never leaves this server.
+// Served at POST /api/internal/computer/mcp behind a turn-scoped capability, so the cloud sandbox credential never leaves this server.
 import type { ValidateFunction } from "ajv";
-import { isolatedRemoteCommand, screenshotBoat } from "./boat.ts";
+import { classifyE2bError, connectE2bDesktop, normalizeE2bKeys } from "./e2b-desktop.ts";
+import { boatConnection, isolatedRemoteCommand, screenshotBoat } from "./boat.ts";
 import { isRedditAddress, REDDIT_REFUSAL } from "./browser/egress/reddit.ts";
 import {
   backgroundStatus, commandLateText, EXEC_LATE, PROCESS_ID_PATTERN, processIdOn, startInBackground, STATUS_WAIT_MAX_SECONDS, STDERR_TAIL_CHARS, STDOUT_TAIL_CHARS,
@@ -71,8 +72,6 @@ const LOOKS = new Set(["screenshot", "get_screen_size"]);
 export const cloudComputerCallBudgetMs = (name: unknown): number =>
   typeof name === "string" && COPY_TOOLS.has(name) ? COMPUTER_COPY_BUDGET_MS : HARNESS_CALL_BUDGET_MS;
 const quote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
-const buttons: Record<string, number> = { left: 1, middle: 2, right: 3 };
-const scrollButtons: Record<string, number> = { up: 4, down: 5, left: 6, right: 7 };
 
 let validators: Map<string, ValidateFunction> | undefined;
 
@@ -130,24 +129,80 @@ export async function runCloudComputerTool(
       (error) => error instanceof Error && error.message === CLOUD_COMPUTER_NO_ANSWER, { signal, deadline });
     signal.throwIfAborted();
     if ("phase" in shot) return unansweredResult(shot.phase);
-    return { content: [{ type: "image", mimeType: "image/jpeg", data: shot.value.png }] };
+    return { content: [{ type: "image", mimeType: shot.value.format === "png" ? "image/png" : "image/jpeg", data: shot.value.png }] };
   }
   const a = args;
-  const mouse = `xdotool mousemove --sync ${a.x} ${a.y}`;
-  let command: string;
+  const conn = boatConnection(cfg);
+  const runDesktopGui = async (action: (desktop: Awaited<ReturnType<typeof connectE2bDesktop>>) => Promise<unknown>): Promise<CloudComputerResult> => {
+    if (!conn) return { isError: true, content: [{ type: "text", text: "未配置云端桌面 API 密钥" }] };
+    try {
+      const desktop = await connectE2bDesktop(conn, boxId);
+      const out = await action(desktop);
+      return { content: [{ type: "text", text: typeof out === "string" ? out : JSON.stringify(out ?? { ok: true }) }] };
+    } catch (error) {
+      signal.throwIfAborted();
+      const info = classifyE2bError(error);
+      if (info.unanswered) return unansweredResult("unreachable");
+      return { isError: true, content: [{ type: "text", text: info.message || `${name} failed` }] };
+    }
+  };
   switch (name) {
-    case "get_screen_size": command = "xdotool getdisplaygeometry"; break;
-    case "click": command = `${mouse} click --repeat ${a.count ?? 1} --delay 100 ${buttons[String(a.button ?? "left")]}`; break;
-    case "move": command = mouse; break;
-    case "drag": command = `${mouse} mousedown 1 mousemove --sync ${a.to_x} ${a.to_y} mouseup 1`; break;
-    case "type_text": command = `printf %s ${quote(Buffer.from(String(a.text)).toString("base64"))} | base64 -d | xclip -selection clipboard && xdotool key --clearmodifiers ctrl+v`; break;
-    case "key_press": command = `xdotool key --clearmodifiers ${quote(String(a.key))}`; break;
-    case "scroll": command = `${mouse} click --repeat ${a.amount ?? 3} --delay 80 ${scrollButtons[String(a.direction)]}`; break;
-    case "open_url": command = `nohup xdg-open ${quote(String(a.url))} >/dev/null 2>&1 </dev/null &`; break;
-    case "exec": if (a.background === true) return startInBackground(cfg, boxId, String(a.command), signal); command = String(a.command); break;
+    case "get_screen_size":
+      return runDesktopGui((desktop) => desktop.getScreenSize());
+    case "click": {
+      const x = Number(a.x);
+      const y = Number(a.y);
+      const btn = String(a.button ?? "left");
+      const count = Number(a.count ?? 1);
+      return runDesktopGui(async (desktop) => {
+        if (btn === "left" && count === 2) {
+          await desktop.doubleClick(x, y);
+        } else if (btn === "right") {
+          for (let i = 0; i < count; i += 1) await desktop.rightClick(x, y);
+        } else if (btn === "middle") {
+          for (let i = 0; i < count; i += 1) await desktop.middleClick(x, y);
+        } else {
+          for (let i = 0; i < count; i += 1) await desktop.leftClick(x, y);
+        }
+        return { ok: true };
+      });
+    }
+    case "move":
+      return runDesktopGui(async (desktop) => { await desktop.moveMouse(Number(a.x), Number(a.y)); return { ok: true }; });
+    case "drag":
+      return runDesktopGui(async (desktop) => { await desktop.drag([Number(a.x), Number(a.y)], [Number(a.to_x), Number(a.to_y)]); return { ok: true }; });
+    case "type_text":
+      return runDesktopGui(async (desktop) => { await desktop.write(String(a.text)); return { ok: true }; });
+    case "key_press":
+      return runDesktopGui(async (desktop) => {
+        const keys = normalizeE2bKeys(String(a.key));
+        await desktop.press(keys.length === 1 ? keys[0]! : keys);
+        return { ok: true };
+      });
+    case "scroll": {
+      const x = Number(a.x);
+      const y = Number(a.y);
+      const dir = String(a.direction);
+      const amount = Number(a.amount ?? 3);
+      return runDesktopGui(async (desktop) => {
+        await desktop.moveMouse(x, y);
+        if (dir === "up" || dir === "down") {
+          await desktop.scroll(dir, amount);
+        } else {
+          const button = dir === "left" ? "6" : "7";
+          await desktop.commands.run(`xdotool click --repeat ${amount} ${button}`, { envs: { DISPLAY: ":0" } });
+        }
+        return { ok: true };
+      });
+    }
+    case "open_url": break;
+    case "exec": if (a.background === true) return startInBackground(cfg, boxId, String(a.command), signal); break;
     case "exec_status": return backgroundStatus(cfg, boxId, a as { process_id: string; wait_seconds?: number }, signal);
     default: return { isError: true, content: [{ type: "text", text: "Unknown cloud computer tool." }] };
   }
+  const command = name === "open_url"
+    ? `nohup xdg-open ${quote(String(a.url))} >/dev/null 2>&1 </dev/null &`
+    : String(a.command);
   // Only exec may run long. Every other call is a quick one, sent the direct way so it answers in one round trip.
   const sent = await runOnce(cfg, boxId, isolatedRemoteCommand(command), { signal, deadline, ...(stopped ? { stopped } : {}), ...(name === "exec" ? {} : { timeoutMs: QUICK_CALL_MS }) });
   signal.throwIfAborted();

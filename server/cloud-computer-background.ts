@@ -1,10 +1,16 @@
-// Boat (docs.boat.dev/openapi/boat-v1.yaml): POST /sandboxes/{id}/commands with `detached: true` answers at once with an
-// integer processId; GET /sandboxes/{id}/commands/{processId} answers `running`, `status` (running, exited or lost),
-// `exitCode` and the end of each log, cut to `tailBytes`. A processId means something only on the sandbox that started it.
+// Background shell commands on E2B Desktop sandboxes, tracked under /tmp/.lantera-bg/<pid> via boat-command.ts.
 import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { assertBoatNotDeleting, boatAccount, boatErrorMessage, boatFetch, isolatedRemoteCommand } from "./boat.ts";
-import { processMayStillRun, trackedProcesses, trackProcess, untrackProcess } from "./boat-command.ts";
+import { assertBoatNotDeleting, boatErrorMessage, isolatedRemoteCommand } from "./boat.ts";
+import {
+  processMayStillRun,
+  readDetachedCommand,
+  startDetachedCommand,
+  trackedProcesses,
+  trackProcess,
+  untrackProcess,
+  type DetachedStatusSnapshot,
+} from "./boat-command.ts";
 import type { CloudComputerResult } from "./cloud-computer-tools.ts";
 import type { AppConfig } from "./config.ts";
 
@@ -15,7 +21,6 @@ export const STDOUT_TAIL_CHARS = 4_000;
 export const STDERR_TAIL_CHARS = 2_000;
 const POLL_MS = 2_000;
 const MAX_LAST_READ_WINDOW_MS = 1_000;
-/** Bounds what a forgotten background server can cost: Boat bills while a computer is on. */
 export const BACKGROUND_KEEPS_AWAKE_MS = 2 * 60 * 60_000;
 const AWAKE_CHECK_MS = 20_000;
 const MAX_UTF8_BYTES_PER_UTF16_UNIT = 3;
@@ -42,14 +47,11 @@ type StatusClock = {
 const statusClock: StatusClock = {
   now: Date.now,
   sleep: (ms, signal) => delay(ms, undefined, { signal }),
-  timeout: ms => AbortSignal.timeout(ms),
+  timeout: (ms) => AbortSignal.timeout(ms),
 };
 
 const text = (value: string, isError = false): CloudComputerResult => ({ ...(isError ? { isError } : {}), content: [{ type: "text", text: value }] });
-const included = (cfg: AppConfig) => boatAccount(cfg)?.included === true;
 
-/** Security: a process_id names the computer it was started on, so one read through another computer is refused rather
- * than answered with whatever process holds that number there. */
 const computerTag = (boxId: string) => createHash("sha256").update(boxId).digest("hex").slice(0, 8);
 export const processIdOn = (boxId: string, processId: number) => `bg-${processId}-${computerTag(boxId)}`;
 
@@ -59,7 +61,6 @@ function processIdFrom(boxId: string, value: string): number | null {
   return match && match[2] === computerTag(boxId) && Number.isSafeInteger(processId) ? processId : null;
 }
 
-/** Never starts on a lone low surrogate: half a character is an invalid string some providers reject. */
 function tail(value: unknown, chars: number): { text: string; cut: boolean } {
   const whole = typeof value === "string" ? value : "";
   if (whole.length <= chars) return { text: whole, cut: false };
@@ -68,64 +69,58 @@ function tail(value: unknown, chars: number): { text: string; cut: boolean } {
   return { text: first >= 0xdc00 && first <= 0xdfff ? kept.slice(1) : kept, cut: true };
 }
 
-/** An Admin relay that does not forward `detached` has Boat run the command to the end and answer with its result. */
-function ranInForeground(body: any): CloudComputerResult {
-  const stdout = tail(body.stdout, STDOUT_TAIL_CHARS), stderr = tail(body.stderr, STDERR_TAIL_CHARS);
-  return text(JSON.stringify({
-    status: "finished", exitCode: body.exitCode, stdout: stdout.text, stderr: stderr.text,
-    ...(stdout.cut || stderr.cut ? { outputCut: CUT } : {}), note: "The cloud computer ran this command to the end instead of in the background.",
-  }), body.exitCode !== 0);
-}
-
-const track = trackProcess, untrack = untrackProcess;
-
 export async function backgroundCommandRunning(cfg: AppConfig, boxId: string): Promise<boolean> {
   for (const [processId, at] of trackedProcesses(boxId)) {
     if (Date.now() - at < BACKGROUND_KEEPS_AWAKE_MS && await processMayStillRun(cfg, boxId, processId, AWAKE_CHECK_MS)) return true;
-    untrack(boxId, processId);
+    untrackProcess(boxId, processId);
   }
   return false;
 }
 
 export async function startInBackground(cfg: AppConfig, boxId: string, command: string, signal: AbortSignal): Promise<CloudComputerResult> {
   assertBoatNotDeleting(boxId);
-  const response = await boatFetch(cfg, `/sandboxes/${boxId}/commands`, {
-    method: "POST", body: JSON.stringify({ command: isolatedRemoteCommand(command), detached: true }), signal,
-  });
-  const body: any = await response.json().catch(() => null);
-  if (!response.ok) {
-    const refusal = boatErrorMessage(response.status, "Starting the command", body, included(cfg));
-    return text(response.status >= 500 ? `${refusal} The command may have started. ${CHECK_BEFORE_RERUN}.` : refusal, true);
+  const started = await startDetachedCommand(cfg, boxId, isolatedRemoteCommand(command), signal);
+  if (!started.ok) {
+    const refusal = boatErrorMessage(started.status, "启动后台命令", { message: started.message });
+    return text(started.status >= 500 ? `${refusal} The command may have started. ${CHECK_BEFORE_RERUN}.` : refusal, true);
   }
-  const processId = body?.processId;
-  if (Number.isInteger(body?.exitCode) && processId === undefined) return ranInForeground(body);
-  if (!Number.isSafeInteger(processId) || processId < 1) return text(`The cloud computer did not say which process it started. The command may have started. ${CHECK_BEFORE_RERUN}.`, true);
-  track(boxId, processId);
-  return text(JSON.stringify({ processId: processIdOn(boxId, processId), status: "running", next: "It keeps running after this call, but its completion will not automatically resume this turn or notify a delegator. If its result is needed for this task, use exec_status with wait_seconds in this turn until it finishes, then check its exit code and output. If you cannot finish checking in this turn, report it as unfinished with the process_id; do not start another copy blindly." }));
+  trackProcess(boxId, started.processId);
+  return text(JSON.stringify({
+    processId: processIdOn(boxId, started.processId),
+    status: "running",
+    next: "It keeps running after this call, but its completion will not automatically resume this turn or notify a delegator. If its result is needed for this task, use exec_status with wait_seconds in this turn until it finishes, then check its exit code and output. If you cannot finish checking in this turn, report it as unfinished with the process_id; do not start another copy blindly.",
+  }));
 }
 
-function describeStatus(processId: string, body: any, observedAt?: number): CloudComputerResult {
-  const stdout = tail(body.stdout, STDOUT_TAIL_CHARS), stderr = tail(body.stderr, STDERR_TAIL_CHARS);
-  const status = body.running ? "running" : body.status === "lost" ? "lost" : "finished";
+function describeStatus(processId: string, snap: DetachedStatusSnapshot, observedAt?: number): CloudComputerResult {
+  const stdout = tail(snap.stdout, STDOUT_TAIL_CHARS);
+  const stderr = tail(snap.stderr, STDERR_TAIL_CHARS);
+  const status = snap.running ? "running" : snap.status === "lost" ? "lost" : "finished";
   return text(JSON.stringify({
-    processId, status, exitCode: body.running ? null : (Number.isInteger(body.exitCode) ? body.exitCode : null),
-    ...(!body.running && typeof body.signal === "string" && body.signal ? { signal: body.signal } : {}),
-    ...(body.oomKilled === true ? { outOfMemory: true } : {}),
-    stdout: stdout.text, stderr: stderr.text,
-    ...(stdout.cut || stderr.cut || body.stdoutTruncated === true || body.stderrTruncated === true ? { outputCut: CUT } : {}),
+    processId,
+    status,
+    exitCode: snap.running ? null : snap.exitCode,
+    stdout: stdout.text,
+    stderr: stderr.text,
+    ...(stdout.cut || stderr.cut || snap.stdoutTruncated || snap.stderrTruncated ? { outputCut: CUT } : {}),
     ...(status === "lost" ? { note: LOST } : {}),
     ...(observedAt === undefined ? {} : { observedAt: new Date(observedAt).toISOString(), note: STALE }),
   }));
 }
 
-function statusError(message: string, processId: string, last?: { body: any; observedAt: number }): CloudComputerResult {
+function statusError(message: string, processId: string, last?: { snap: DetachedStatusSnapshot; observedAt: number }): CloudComputerResult {
   if (!last) return text(message, true);
-  const stdout = tail(last.body.stdout, STDOUT_TAIL_CHARS), stderr = tail(last.body.stderr, STDERR_TAIL_CHARS);
+  const stdout = tail(last.snap.stdout, STDOUT_TAIL_CHARS);
+  const stderr = tail(last.snap.stderr, STDERR_TAIL_CHARS);
   return text(JSON.stringify({
     error: message,
     lastObserved: {
-      processId, status: "running", observedAt: new Date(last.observedAt).toISOString(), stdout: stdout.text, stderr: stderr.text,
-      ...(stdout.cut || stderr.cut || last.body.stdoutTruncated === true || last.body.stderrTruncated === true ? { outputCut: CUT } : {}),
+      processId,
+      status: "running",
+      observedAt: new Date(last.observedAt).toISOString(),
+      stdout: stdout.text,
+      stderr: stderr.text,
+      ...(stdout.cut || stderr.cut || last.snap.stdoutTruncated || last.snap.stderrTruncated ? { outputCut: CUT } : {}),
       note: "This status and output were last observed at this time and may have changed.",
     },
   }), true);
@@ -143,37 +138,35 @@ export async function backgroundStatus(
   const waitMs = Math.min(args.wait_seconds ?? 0, STATUS_WAIT_MAX_SECONDS) * 1_000;
   const until = clock.now() + waitMs;
   const lastReadWindow = Math.min(MAX_LAST_READ_WINDOW_MS, waitMs / 2);
-  let last: { body: any; observedAt: number } | undefined;
+  let last: { snap: DetachedStatusSnapshot; observedAt: number } | undefined;
   let finalRead = false;
   for (;;) {
     signal.throwIfAborted();
     assertBoatNotDeleting(boxId);
-    if (last && clock.now() >= until) return describeStatus(args.process_id, last.body, last.observedAt);
+    if (last && clock.now() >= until) return describeStatus(args.process_id, last.snap, last.observedAt);
     const deadline = waitMs && last ? clock.timeout(Math.max(1, until - clock.now())) : null;
     const readSignal = deadline ? AbortSignal.any([signal, deadline]) : signal;
-    let response: Response, body: any;
+    let res: Awaited<ReturnType<typeof readDetachedCommand>>;
     try {
-      response = await boatFetch(cfg, `/sandboxes/${boxId}/commands/${processId}?tailBytes=${TAIL_BYTES}`, { signal: readSignal });
-      body = await response.json().catch(() => null);
+      res = await readDetachedCommand(cfg, boxId, processId, TAIL_BYTES, readSignal);
       readSignal.throwIfAborted();
     } catch (error) {
       signal.throwIfAborted();
-      if (deadline?.aborted) return last ? describeStatus(args.process_id, last.body, last.observedAt) : text(STATUS_LATE, true);
+      if (deadline?.aborted) return last ? describeStatus(args.process_id, last.snap, last.observedAt) : text(STATUS_LATE, true);
       throw error;
     }
-    if (response.status === 404) return statusError(UNKNOWN_PROCESS, args.process_id, last);
-    if (!response.ok) return statusError(boatErrorMessage(response.status, "Reading the command's status", body, included(cfg)), args.process_id, last);
-    if (typeof body?.running !== "boolean") return statusError("The cloud computer gave an unreadable answer about this command. Call exec_status again.", args.process_id, last);
-    if (!body.running) untrack(boxId, processId);
+    if (!res.ok) return statusError(boatErrorMessage(res.status, "读取后台命令状态", { message: res.message }), args.process_id, last);
+    if (!res.snapshot.known) return statusError(UNKNOWN_PROCESS, args.process_id, last);
+    if (!res.snapshot.running) untrackProcess(boxId, processId);
     const observedAt = clock.now();
-    last = { body, observedAt };
+    last = { snap: res.snapshot, observedAt };
     const remaining = until - observedAt;
-    if (!body.running || remaining <= 0 || finalRead) return describeStatus(args.process_id, body);
+    if (!res.snapshot.running || remaining <= 0 || finalRead) return describeStatus(args.process_id, res.snapshot);
     const inLastWindow = remaining <= lastReadWindow;
     finalRead = inLastWindow;
     await clock.sleep(inLastWindow ? Math.max(1, Math.floor(remaining / 2)) : Math.min(POLL_MS, remaining - lastReadWindow), signal);
     signal.throwIfAborted();
-    if (clock.now() >= until) return describeStatus(args.process_id, body, observedAt);
+    if (clock.now() >= until) return describeStatus(args.process_id, res.snapshot, observedAt);
   }
 }
 

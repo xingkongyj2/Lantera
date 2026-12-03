@@ -294,38 +294,31 @@ export function ComputerPanel({
   const selectedInstance = state.instances.find(
     (instance) => instance.instanceId === bot.modelSelection.instanceId,
   );
-  const explicitPanelView = useRef(false);
   const pendingSignInView = useRef<{ threadId: string; view: ComputerPanelView } | null>(null);
   const selectPanelView = (view: ComputerPanelView) => {
-    explicitPanelView.current = true;
     pendingSignInView.current = null;
     setPanelView(view);
     writeComputerPanelView(bot.id, view);
   };
 
   const previousPanelTarget = useRef<string | null>(null);
-  // Excludes the model and Auto's resolved surface: neither may move the tab.
-  const panelTargetKey = `${profileBot.id}:${profileBot.threadId}:${livePlace}:${profileBot.cloudBackend ?? "box"}`;
+  const panelTargetKey = `${profileBot.id}:${profileBot.threadId}`;
   useEffect(() => {
     const previous = previousPanelTarget.current;
-    if (previous === panelTargetKey && (explicitPanelView.current || !(bot.computer === "browser" && browserEnabled))) return;
+    if (previous === panelTargetKey) return;
     previousPanelTarget.current = panelTargetKey;
     const preserved = pendingSignInView.current;
     if (preserved && preserved.threadId === profileBot.threadId) {
       pendingSignInView.current = null;
-      explicitPanelView.current = true;
       setPanelView(preserved.view);
       writeComputerPanelView(bot.id, preserved.view);
       return;
     }
-    if (previous !== panelTargetKey) explicitPanelView.current = false;
-    setPanelView(bot.computer === "browser" && browserEnabled ? "browser"
-      : previous === null ? readComputerPanelView(bot.id) : "computer");
-  }, [panelTargetKey, bot.id, bot.computer, browserEnabled, profileBot.threadId]);
+    setPanelView(previous === null ? readComputerPanelView(bot.id) : "computer");
+  }, [panelTargetKey, bot.id, profileBot.threadId]);
 
   useEffect(() => {
     if (!requestedDataResult || requestedDataResult.consumed) return;
-    explicitPanelView.current = true;
     setDataRequest(requestedDataResult);
     setPanelView("data");
     writeComputerPanelView(bot.id, "data");
@@ -344,7 +337,7 @@ export function ComputerPanel({
     pendingSignInView.current = requestedSignIn.threadId && requestedSignIn.threadId !== profileBot.threadId
       ? { threadId: requestedSignIn.threadId, view }
       : null;
-    explicitPanelView.current = true; setPanelView(view); writeComputerPanelView(bot.id, view);
+    setPanelView(view); writeComputerPanelView(bot.id, view);
     if (view === "browser") setSignInRequest({ url: requestedSignIn.url, site: requestedSignIn.site, nonce: requestedSignIn.requestId, ...(requestedSignIn.expand ? { expand: true } : {}) });
     else if (requestedSignIn.expand) queueMicrotask(() => void takeControlNow.current(true));
     dispatch({ type: "signInFocusConsumed", requestId: requestedSignIn.requestId });

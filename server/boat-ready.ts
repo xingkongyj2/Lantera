@@ -6,8 +6,9 @@
 // only lengthen the wait when present; absent, the wait is the short one.
 import { setTimeout as delay } from "node:timers/promises";
 
+import { getE2bSandbox } from "./e2b-desktop.ts";
 import { transientClaimFailure } from "./auto-vm-claims.ts";
-import { boatFetch, runCommand } from "./boat.ts";
+import { boatConnection, runCommand } from "./boat.ts";
 import { boatHealth, type BoatHealth } from "./boat-health.ts";
 import { cloudComputerCounters, type CloudComputerCounters } from "./cloud-computer-counters.ts";
 import { cloudComputerDisk } from "./cloud-computer-disk.ts";
@@ -95,10 +96,11 @@ async function probeOnce(cfg: AppConfig, boxId: string, signal?: AbortSignal): P
 
 /** The provider's own object for one sandbox, or null when it could not be read. */
 export async function readBoat(cfg: AppConfig, boxId: string): Promise<unknown> {
+  const conn = boatConnection(cfg);
+  if (!conn) return null;
   try {
-    const res = await boatFetch(cfg, `/sandboxes/${boxId}`, { signal: AbortSignal.timeout(READY_WAIT.readTimeoutMs) });
-    const body = await res.json().catch(() => null) as { sandbox?: unknown } | null;
-    return res.ok ? body?.sandbox ?? null : null;
+    const res = await getE2bSandbox(conn, boxId);
+    return res.ok ? res.sandbox : null;
   } catch {
     return null;
   }

@@ -3,6 +3,7 @@ import { linkSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "no
 import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
+import { E2B_SANDBOX_ID } from "./e2b-desktop.ts";
 import { DATA_DIR } from "./config.ts";
 
 const FILE = join(DATA_DIR, "box-delete-requests.json");
@@ -13,7 +14,7 @@ const LOCK_RETRY_MS = 20;
 const MAX_REAPER_GENERATIONS = 128;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const BOT_ID = /^[A-Za-z0-9_-]{1,120}$/;
-const BOAT_ID = /^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/;
+const BOAT_ID = E2B_SANDBOX_ID;
 const OPERATION_ID = /^bdop_[a-f0-9]{32}$/;
 const PROVIDER_STATUSES = new Set(["pending", "processing", "blocked", "completed"]);
 
@@ -109,7 +110,7 @@ function stateError(detail: string, cause?: unknown): Error & { status: number }
   return Object.assign(
     new Error(
       `Cloud computer deletion is paused because its recovery state is ${detail}. `
-      + "Check the Boat provider before repairing OpenMausBot's local state.",
+      + "Check the cloud sandbox console before repairing local recovery state.",
     ),
     { status: 503, cause },
   );

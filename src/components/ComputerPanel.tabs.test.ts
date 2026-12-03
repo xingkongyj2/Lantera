@@ -6,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import type { AppState, Bot, InstanceInfo } from "@/state/store";
 import { setLocale, t } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ advanced: true, android: false, browser: false, page: undefined as unknown }));
+const fixture = vi.hoisted(() => ({ advanced: true, android: false, browser: false, surface: "cloud", page: undefined as unknown }));
 
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -27,6 +27,10 @@ vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
 vi.mock("./AndroidDevicePanel", () => ({ AndroidDevicePanel: () => null, useAndroidUsbDevices: () => ({ devices: fixture.android ? [{ serial: "p1" }] : [] }) }));
 vi.mock("./BrowserPanel", () => ({ BrowserPanel: ({ page }: { page?: unknown }) => { fixture.page = page; return null; } }));
+vi.mock("./ScreenBrowserPreview", () => ({
+  ScreenBrowserPreview: () => null,
+  useScreenBrowserPreview: () => ({ canvasRef: { current: null }, visible: false, aspect: null }),
+}));
 vi.mock("./CloudBackendPicker", () => ({ CloudBackendPicker: () => null }));
 vi.mock("./bot-settings/RoutinesSection", () => ({ RoutinesSection: () => null }));
 vi.mock("./data/DataPanel", () => ({ DataPanel: () => createElement("div", { "data-testid": "data-panel" }) }));
@@ -34,7 +38,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: async (path: string) => {
     if (path.startsWith("/api/bots/scout/computer/control")) return { held: false, helpReason: null };
-    if (path.startsWith("/api/bots/scout/computer?")) return { surface: "cloud", backend: "box", configured: true, box: { boxId: "bx_23456789", state: "ready" } };
+    if (path.startsWith("/api/bots/scout/computer?")) return { surface: fixture.surface, backend: "box", configured: true, box: { boxId: "bx_23456789", state: "ready" } };
     return {};
   },
 }));
@@ -104,6 +108,7 @@ beforeEach(() => {
   fixture.advanced = true;
   fixture.android = false;
   fixture.browser = false;
+  fixture.surface = "cloud";
   fixture.page = undefined;
 });
 afterEach(() => {
@@ -135,6 +140,19 @@ describe("Computer panel tab", () => {
     expect(document.querySelector('[data-testid="data-panel"]')).not.toBeNull();
 
     await open(makeBot({ threadId: "thread-2", tasks: [{ threadId: "thread-2", title: "Second", createdAt: 2, approvalMode: "ask" }] } as Partial<Bot>));
+    expect(selected()).toBe("Screen");
+  });
+
+  it("stays on Screen when switching place between Auto (browser) and Browser", async () => {
+    fixture.browser = true;
+    fixture.surface = "browser";
+    await open(makeBot({ computer: undefined }));
+    expect(selected()).toBe("Screen");
+
+    await open(makeBot({ computer: "browser" }));
+    expect(selected()).toBe("Screen");
+
+    await open(makeBot({ computer: undefined }));
     expect(selected()).toBe("Screen");
   });
 
