@@ -52,8 +52,9 @@ function heldUntilReleased(input: PreviewStreamInput): boolean {
 }
 
 /**
- * A person's input takes the browser on its first press and hands it back after a few idle seconds, unless they keep
- * it. Never hands back while a key or button is held down: the server would then need a browser restart.
+ * Routes browser input while this viewer holds control. Taking control requires an explicit `takeControl()` call
+ * unless `autoTake` is enabled. Never hands back while a key or button is held down: the server would then need a
+ * browser restart.
  */
 export function createBrowserControl(options: {
   transport: ControlTransport;
@@ -61,11 +62,14 @@ export function createBrowserControl(options: {
   owned: () => boolean;
   /** The person holds the browser, from this view or another of theirs. */
   mine?: () => boolean;
+  /** Legacy opt-in: allow the first page/toolbar interaction to trigger takeover automatically. */
+  autoTake?: boolean;
   onTakeStatus: (status: BrowserTakeStatus) => void;
   onError: (message: string) => void;
 }) {
   const transport = options.transport;
-  let state: "bot" | "taking" | "held" | "releasing" = "bot";
+  const autoTake = options.autoTake === true;
+  let state: "bot" | "taking" | "held" | "releasing" = !autoTake && options.owned() ? "held" : "bot";
   let status: BrowserTakeStatus = "";
   let buffer: PreviewStreamInput[] = [];
   let flushing = false;
@@ -157,8 +161,9 @@ export function createBrowserControl(options: {
       if (isRelease(input) && dropped.delete(id)) return;
       if (isPress(input)) dropped.delete(id);
       const waiting = state === "taking" || flushing;
-      // A take also brings a halted v1 queue back, so a press after a halt takes the browser again.
-      if (state !== "held" && !waiting && !startsInteraction(input)) return;
+      if (state !== "held" && !waiting) {
+        if (!autoTake || !startsInteraction(input)) return;
+      }
       if (COMMANDS.has(input.type) && waiting && buffer.some((queued) => COMMANDS.has(queued.type))) return;
       if (startsInteraction(input)) {
         soon = false;
@@ -177,6 +182,7 @@ export function createBrowserControl(options: {
     observe() {
       if (closed) return;
       const owned = options.owned();
+      if (!autoTake && owned && state === "bot") state = "held";
       if (ownedBefore && !owned && state === "held" && !flushing) {
         state = "bot"; held.clear(); dropped.clear(); clearTimeout(idle); idle = undefined;
       }

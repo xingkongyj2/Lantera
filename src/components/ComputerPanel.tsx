@@ -55,6 +55,8 @@ import type { PlaceActionId, PlaceFacts, PlaceView } from "../../shared/place-vi
 import { t } from "@/lib/i18n";
 import { LocalizedPanelError, panelErrorText } from "@/lib/computer-messages";
 
+const SECTION_TITLE = "text-[15px] font-medium leading-6 text-ink";
+
 interface VpsComputerStatus {
   configured: boolean;
   imageMatches: boolean;
@@ -895,7 +897,7 @@ export function ComputerPanel({
     dispatch({ type: "updateBot", botId: profileBot.id, patch: { browser: false } });
   };
   const browserSwitchRow = (
-    <div data-testid="browser-switch-row" className="mb-3 flex items-center gap-3 rounded-xl bg-card px-3 py-2.5">
+    <div data-testid="browser-switch-row" className="mb-3 flex items-center gap-3 rounded-xl bg-card px-3.5 py-2.5">
       <Globe size={15} className="shrink-0 text-ink-secondary" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-ink">{t("computer.browserSwitch.title", { name: bot.name })}</div>
@@ -1076,7 +1078,7 @@ export function ComputerPanel({
           <RoutinesSection key={bot.id} bot={bot} routines={botRoutines} runs={state.routineRuns} defaultRunOn={cloudRoutineReady ? "cloud" : "maus"} />
         </div>
       ) : panelView === "browser" && browserEnabled ? (
-        <div {...tabPanelProps("browser")} className={cn("flex min-h-0 flex-1 flex-col px-4 pb-4", TAB_PANEL_FOCUS)}>
+        <div {...tabPanelProps("browser")} className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4", TAB_PANEL_FOCUS)}>
           {browserSwitchRow}
           {signInHelp?.place === "browser" && <div className="-mt-1 mb-3">{signInBanner()}</div>}
           <BrowserPanel bot={bot} signIn={signInRequest} page={pageRequest} />
@@ -1118,25 +1120,27 @@ export function ComputerPanel({
         </div>
       ) : (
       <div {...tabPanelProps("computer")} className={cn("flex-1 overflow-y-auto px-5 pb-5", TAB_PANEL_FOCUS)}>
-          <div className="mb-1.5 mt-2 flex items-center justify-between text-[13px] text-ink-secondary">
-            <span>{t("computer.screenOf", { name: bot.name })}</span>
-            {showingLiveBrowser ? (
-              <span data-screen-active-badge="browser" className="flex items-center gap-1.5 text-[11px] font-medium text-ink-secondary">
-                <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                {t("vm.dest.browser")}
-              </span>
-            ) : (
-              <>
-                {currentTeamComputer && <span className="text-[11px]">{autoView.short}</span>}
-                {phase === "local" && <span className="text-[11px]">{t("computer.badge.local")}</span>}
-                {liveHere && <span className="flex items-center gap-1.5 text-[11px] font-medium text-ink"><span className="size-1.5 rounded-full bg-success" />{t("computer.inControl")}</span>}
-                {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
-                  <span className="text-[11px]">{t("computer.badge.autoBoat")}</span>
-                )}
-                {computerStatusCurrent && bot.computer === "cloud" && cloudBackend === "vps" && (phase === "ready" || phase === "starting") && !liveHere && <span className="text-[11px]">{t("computer.badge.vps")}</span>}
-              </>
-            )}
-        </div>
+          <div className="mb-2 mt-2 flex items-center justify-between gap-2">
+            <div className={SECTION_TITLE}>{t("computer.screenOf", { name: bot.name })}</div>
+            <div className="flex items-center gap-1.5 text-[11px] text-ink-secondary">
+              {showingLiveBrowser ? (
+                <span data-screen-active-badge="browser" className="flex items-center gap-1.5 font-medium text-ink-secondary">
+                  <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                  {t("vm.dest.browser")}
+                </span>
+              ) : (
+                <>
+                  {currentTeamComputer && <span>{autoView.short}</span>}
+                  {phase === "local" && <span>{t("computer.badge.local")}</span>}
+                  {liveHere && <span className="flex items-center gap-1.5 font-medium text-ink"><span className="size-1.5 rounded-full bg-success" />{t("computer.inControl")}</span>}
+                  {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
+                    <span>{t("computer.badge.autoBoat")}</span>
+                  )}
+                  {computerStatusCurrent && bot.computer === "cloud" && cloudBackend === "vps" && (phase === "ready" || phase === "starting") && !liveHere && <span>{t("computer.badge.vps")}</span>}
+                </>
+              )}
+            </div>
+          </div>
         <div
           data-screen-frame
           className={cn(
@@ -1427,29 +1431,31 @@ export function ComputerPanel({
         </>}
 
         {advanced ? <>
-          <div className="mt-4 rounded-xl bg-card p-4">
-            <div className="text-[15px] font-medium text-ink">{t("computer.worksOn")}</div>
-            <p className="mt-1 text-[12px] leading-5 text-ink-secondary">
-              {t(worksOnHintKey(state.config, capabilities))}
-            </p>
-          <WorksOnGrid options={placeOptions} onSelect={selectPlace} />
-          {livePin && (
-            <p className="mt-2 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
-              {t("place.pinnedNote", { place: t(placeLabelKey(livePin)) })}
-            </p>
-          )}
-          <div className="mt-3 border-t border-hairline/40 pt-3 text-[12px] leading-5 text-ink-secondary" aria-live="polite" data-testid="place-line">
-            {worksOnView.line}
-            {placeActionButton(worksOnView, "mt-1 block font-medium text-accent hover:underline")}
+          <div className="mt-5">
+            <div className={cn("mb-2", SECTION_TITLE)}>{t("computer.worksOn")}</div>
+            <div className="rounded-xl bg-card p-4">
+              <p className="text-[12px] leading-5 text-ink-secondary">
+                {t(worksOnHintKey(state.config, capabilities))}
+              </p>
+              <WorksOnGrid options={placeOptions} onSelect={selectPlace} />
+              {livePin && (
+                <p className="mt-2 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
+                  {t("place.pinnedNote", { place: t(placeLabelKey(livePin)) })}
+                </p>
+              )}
+              <div className="mt-3 border-t border-hairline/40 pt-3 text-[12px] leading-5 text-ink-secondary" aria-live="polite" data-testid="place-line">
+                {worksOnView.line}
+                {placeActionButton(worksOnView, "mt-1 block font-medium text-accent hover:underline")}
+              </div>
+              {profileBot.computer === "cloud" && (
+                <CloudBackendPicker
+                  compact
+                  value={cloudBackend}
+                  onChange={(backend) => updateComputerSelection({ cloudBackend: backend })}
+                />
+              )}
+            </div>
           </div>
-          {profileBot.computer === "cloud" && (
-            <CloudBackendPicker
-              compact
-              value={cloudBackend}
-              onChange={(backend) => updateComputerSelection({ cloudBackend: backend })}
-            />
-          )}
-        </div>
 
         <button type="button" onClick={() => selectPanelView("routines")} className="mt-4 flex w-full items-start gap-3 rounded-xl bg-card p-4 text-left hover:bg-raised">
           <CalendarClock size={17} className="mt-0.5 shrink-0 text-accent" />
@@ -1460,58 +1466,60 @@ export function ComputerPanel({
           <ChevronRight size={14} className="shrink-0 text-ink-secondary rtl:-scale-x-100" aria-hidden="true" />
         </button>
         </> : (
-          <div className="mt-4 rounded-xl bg-card p-4" data-testid="where-works">
-            <div className="text-[15px] font-medium text-ink">{t("computer.simple.whereWorks", { name: bot.name })}</div>
-            <div role="group" aria-label={t("computer.destinationAria")} className="mt-3 grid grid-cols-3 gap-2">
-              {placeOptions.map(({ mode, Icon, selected, disabled, unavailableTitle, simpleLabel, issue, view }) => (
-                <button
-                  key={mode ?? "auto"}
-                  type="button"
-                  disabled={disabled}
-                  title={unavailableTitle}
-                  aria-pressed={selected}
-                  onClick={() => selectPlace(mode)}
-                  className={cn(
-                    "flex min-w-0 flex-col items-center gap-1.5 rounded-lg border px-1.5 py-2.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card",
-                    selected
-                      ? "border-accent/60 bg-accent/10 text-ink"
-                      : "border-hairline/50 bg-panel/30 text-ink-secondary",
-                    disabled ? "cursor-not-allowed opacity-50" : "hover:border-accent/40 hover:bg-control/60",
-                  )}
-                >
-                  <Icon size={16} className={cn("shrink-0", selected ? "text-accent" : "text-ink-secondary")} aria-hidden="true" />
-                  <span className="w-full truncate text-[12px] font-medium leading-4">{simpleLabel}</span>
-                  {issue && <span className="w-full truncate text-[11px] leading-3 text-ink-secondary">{view.short}</span>}
-                </button>
-              ))}
-            </div>
-            <div className="mt-3 text-[12px] leading-5 text-ink-secondary" data-testid="place-line">
-              {worksOnView.line}
-              {placeActionButton(worksOnView, "mt-1 block font-medium text-accent hover:underline")}
-            </div>
-            {heldPin && (
-              <div className="mt-2 flex items-center gap-2">
-                <p className="min-w-0 flex-1 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
-                  {t("place.pinnedNoteSimple", {
-                    place: placeOptions.find(({ mode }) => mode === heldPin)?.simpleLabel ?? t(placeLabelKey(heldPin)),
-                  })}
-                </p>
-                <button
-                  type="button"
-                  disabled={Boolean(bot.busy)}
-                  title={bot.busy ? t("place.busy") : undefined}
-                  onClick={unpinToWorksOn}
-                  className="shrink-0 rounded-md px-2 py-0.5 text-[12px] font-medium leading-5 text-accent-text transition-colors hover:bg-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent"
-                  data-testid="place-unpin"
-                >
-                  {t("place.unpinSimple", {
-                    place: placeOptions.find(({ selected }) => selected)?.simpleLabel ?? t(placeLabelKey(profileBot.computer ?? "auto")),
-                  })}
-                </button>
+          <div className="mt-5" data-testid="where-works">
+            <div className={cn("mb-2", SECTION_TITLE)}>{t("computer.simple.whereWorks", { name: bot.name })}</div>
+            <div className="rounded-xl bg-card p-4">
+              <div role="group" aria-label={t("computer.destinationAria")} className="grid grid-cols-3 gap-2">
+                {placeOptions.map(({ mode, Icon, selected, disabled, unavailableTitle, simpleLabel, issue, view }) => (
+                  <button
+                    key={mode ?? "auto"}
+                    type="button"
+                    disabled={disabled}
+                    title={unavailableTitle}
+                    aria-pressed={selected}
+                    onClick={() => selectPlace(mode)}
+                    className={cn(
+                      "flex min-w-0 flex-col items-center gap-1.5 rounded-lg border px-1.5 py-2.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+                      selected
+                        ? "border-accent/60 bg-accent/10 text-ink"
+                        : "border-hairline/50 bg-panel/30 text-ink-secondary",
+                      disabled ? "cursor-not-allowed opacity-50" : "hover:border-accent/40 hover:bg-control/60",
+                    )}
+                  >
+                    <Icon size={16} className={cn("shrink-0", selected ? "text-accent" : "text-ink-secondary")} aria-hidden="true" />
+                    <span className="w-full truncate text-[12px] font-medium leading-4">{simpleLabel}</span>
+                    {issue && <span className="w-full truncate text-[11px] leading-3 text-ink-secondary">{view.short}</span>}
+                  </button>
+                ))}
               </div>
-            )}
-            {vpsPhase && <SimpleVpsChoices bot={bot} backend={cloudBackend} onBackend={(backend) => updateComputerSelection({ cloudBackend: backend })}
-              onAutoStart={() => dispatch({ type: "updateBot", botId: bot.id, patch: { autoStartVps: !bot.autoStartVps } })} />}
+              <div className="mt-3 text-[12px] leading-5 text-ink-secondary" data-testid="place-line">
+                {worksOnView.line}
+                {placeActionButton(worksOnView, "mt-1 block font-medium text-accent hover:underline")}
+              </div>
+              {heldPin && (
+                <div className="mt-2 flex items-center gap-2">
+                  <p className="min-w-0 flex-1 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
+                    {t("place.pinnedNoteSimple", {
+                      place: placeOptions.find(({ mode }) => mode === heldPin)?.simpleLabel ?? t(placeLabelKey(heldPin)),
+                    })}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={Boolean(bot.busy)}
+                    title={bot.busy ? t("place.busy") : undefined}
+                    onClick={unpinToWorksOn}
+                    className="shrink-0 rounded-md px-2 py-0.5 text-[12px] font-medium leading-5 text-accent-text transition-colors hover:bg-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent"
+                    data-testid="place-unpin"
+                  >
+                    {t("place.unpinSimple", {
+                      place: placeOptions.find(({ selected }) => selected)?.simpleLabel ?? t(placeLabelKey(profileBot.computer ?? "auto")),
+                    })}
+                  </button>
+                </div>
+              )}
+              {vpsPhase && <SimpleVpsChoices bot={bot} backend={cloudBackend} onBackend={(backend) => updateComputerSelection({ cloudBackend: backend })}
+                onAutoStart={() => dispatch({ type: "updateBot", botId: bot.id, patch: { autoStartVps: !bot.autoStartVps } })} />}
+            </div>
           </div>
         )}
       </div>

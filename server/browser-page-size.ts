@@ -6,7 +6,7 @@ export type PageSize = { width: number; height: number };
 
 /** Page size in CSS pixels. agent-browser sizes the Chrome window, and headless full Chrome (Chrome for Testing) takes its
  * emulated UI out of it (page 1280×577, screencast 1280×720); `set viewport` is agent-browser's only page-size control. */
-export const BROWSER_VIEWPORT: PageSize = { width: 1280, height: 720 };
+export const BROWSER_VIEWPORT: PageSize = { width: 1280, height: 800 };
 
 export const viewportArgs = (size: PageSize): string[] => ["set", "viewport", String(size.width), String(size.height)];
 

@@ -143,9 +143,13 @@ describe("the picture and the page", () => {
     expect(client.send).toHaveBeenCalledWith({ type: "resize", width: 1600, height: 1000 });
   });
 
-  it("sends a watcher's press in page pixels to the panel's control rules, but nothing while another viewer holds the browser", async () => {
+  it("sends presses only while this viewer holds control, and ignores presses while the bot or another viewer holds it", async () => {
     const { input, canvas, page, show } = await mount();
     await show(control("agent"));
+    await pointer(canvas, "pointerdown", 400, 250);
+    expect(input).not.toHaveBeenCalled();
+    expect(page.disabled).toBe(true);
+    await show(control("you"));
     await pointer(canvas, "pointerdown", 400, 250);
     expect(input).toHaveBeenCalledWith(expect.objectContaining({ type: "mouse", action: "down", x: 400, y: 250, button: "left" }));
     expect(page.disabled).toBe(false);
@@ -291,9 +295,9 @@ describe("what the page asks of the person", () => {
 });
 
 describe("who has the browser", () => {
-  it("names each state from this viewer's side", () => {
+  it("names each state from this viewer's side, defaulting to bot control", () => {
     expect(controlPill(false, null, "")).toBe("connecting");
-    expect(controlPill(true, control("unclaimed"), "")).toBe("watching");
+    expect(controlPill(true, control("unclaimed"), "")).toBe("bot");
     expect(controlPill(true, control("agent"), "")).toBe("bot");
     expect(controlPill(true, control("you"), "")).toBe("yours");
     expect(controlPill(true, control("another-viewer"), "")).toBe("elsewhere");
@@ -325,7 +329,7 @@ describe("a host that cannot run the browser yet", () => {
 
 describe("a press before the view can place it", () => {
   /** The view's first frame, page size and control, in the order a slow start delivers them. */
-  const ready = (events: PreviewStreamEvents, controller: PreviewStreamControl["controller"] = "agent") => act(async () => {
+  const ready = (events: PreviewStreamEvents, controller: PreviewStreamControl["controller"] = "you") => act(async () => {
     events.onConnectedChange(true);
     events.onControl?.(control(controller));
     events.onViewport({ width: 1600, height: 1000 });
@@ -361,7 +365,7 @@ describe("a press before the view can place it", () => {
     const { input, canvas, events } = await mount();
     await act(async () => {
       events().onConnectedChange(true);
-      events().onControl?.(control("agent"));
+      events().onControl?.(control("you"));
       events().onViewport({ width: 1600, height: 500 });
       events().onFrame(new ArrayBuffer(8));
     });

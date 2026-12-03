@@ -17,7 +17,7 @@ const press = mouse("mousePressed"), lift = mouse("mouseReleased"), hover = mous
 const back: PreviewStreamInput = { type: "history", delta: -1 };
 const refused = "Another browser view or bot action is using this browser. Try again shortly.";
 
-function harness() {
+function harness(extra?: { autoTake?: boolean }) {
   const sent: PreviewStreamInput[] = [];
   const server = { owned: false };
   const transport = {
@@ -32,6 +32,7 @@ function harness() {
   const options = {
     transport,
     owned: () => server.owned,
+    autoTake: extra?.autoTake ?? true,
     onTakeStatus: vi.fn(),
     onError: vi.fn(),
   };
@@ -41,6 +42,30 @@ function harness() {
 }
 
 afterEach(() => { vi.useRealTimers(); });
+
+describe("explicit browser control takeover (default)", () => {
+  it("ignores clicks, scrolls, keys and toolbar commands until takeControl is explicitly called", async () => {
+    const h = harness({ autoTake: false });
+    h.interact(
+      press,
+      lift,
+      { type: "wheel", x: 1, y: 2, deltaX: 0, deltaY: 40, modifiers: 0 },
+      key("keyDown"),
+      { type: "text", text: "hello" },
+      back,
+      { type: "reload" },
+    );
+    await settle();
+    expect(h.transport.take).not.toHaveBeenCalled();
+    expect(h.sent).toEqual([]);
+
+    h.control.takeControl();
+    await settle();
+    expect(h.transport.take).toHaveBeenCalledOnce();
+    h.interact(press, lift);
+    expect(h.sent).toEqual([press, lift]);
+  });
+});
 
 describe("taking browser control implicitly", () => {
   it("takes control on the first click and sends that click exactly once after the take", async () => {

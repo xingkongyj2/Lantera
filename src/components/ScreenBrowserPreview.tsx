@@ -187,7 +187,7 @@ export function ScreenBrowserPreview({
       <canvas
         ref={canvasRef}
         aria-label={t("browser.panel.pageLabel", { name: botName })}
-        className="block h-full w-full object-contain transition group-hover:brightness-95 group-focus-visible:brightness-95"
+        className="block h-full w-full object-cover object-top transition group-hover:brightness-95 group-focus-visible:brightness-95"
       />
       <span className="pointer-events-none absolute right-2 top-2 flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-[11px] font-medium text-white opacity-85 shadow-sm transition group-hover:opacity-100 group-focus-visible:opacity-100">
         <Maximize2 size={12} aria-hidden="true" />

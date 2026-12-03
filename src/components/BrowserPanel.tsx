@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { api, useStore, type Bot } from "@/state/store";
 import { BrowserProfilesManager } from "./BrowserProfilesManager";
-import { ChromeRow, type BrowserNav, type BrowserTab } from "./browser/ChromeRow";
+import { BrowserControlPill, ChromeRow, type BrowserNav, type BrowserTab } from "./browser/ChromeRow";
 import { ExtensionsMenu, extensionsOf, type BrowserExtension } from "./browser/ExtensionsMenu";
 import { MoreMenu } from "./browser/MoreMenu";
 import { PasskeyNotice } from "./browser/PasskeyNotice";
@@ -102,6 +102,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const signInPage = useRef<string | null>(null);
   const pageNow = useRef<string | null>(null);
   const latest = useRef({ openSignInPage: () => {}, takeControl: () => {} });
+  const paneHoldSet = useRef<(want: boolean) => void>(() => {});
   const signInOpen = state.computerControl?.[bot.id]?.help?.place === "browser";
   const scopedThread: string | undefined = undefined;
   keepNow.current = kept || signInOpen;
@@ -179,7 +180,10 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
     const previous = controlRef.current;
     controlRef.current = next;
     setControl(next);
-    if (previous?.controller === "you" && next?.controller !== "you") setKept(false);
+    if (previous?.controller === "you" && next?.controller !== "you") {
+      setKept(false);
+      paneHoldSet.current(false);
+    }
     if (next === null) setTakeStatus("");
     for (const listener of controlListeners.current) listener(next);
     browserControl.current?.observe();
@@ -222,6 +226,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
 
   useEffect(() => { browserControl.current?.keep(kept || signInOpen); }, [kept, signInOpen]);
   const paneHold = usePaneHold(bot.id, scopedThread ?? null, paneMode, signInOpen);
+  paneHoldSet.current = paneHold.set;
   const takeControl = () => { setKept(true); browserControl.current?.keep(true); browserControl.current?.takeControl(); paneHold.set(true); };
   const handBack = () => { setKept(false); browserControl.current?.handBack(); paneHold.set(false); };
   const openSignInPage = () => {
@@ -269,6 +274,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
       return;
     }
     pageHandled.current = page.nonce;
+    latest.current.takeControl();
     interact({ type: "tabNew", url: page.url });
   }, [page, connected, asleep, interact]);
 
@@ -323,8 +329,8 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   };
 
   const heldElsewhere = control?.controller === "another-viewer";
-  const commandsReady = connected && !heldElsewhere;
   const you = control?.controller === "you";
+  const commandsReady = connected && you;
   // A page nobody can see keeps the stream off. A viewer holding the browser keeps it: their hold pauses the bot, so
   // closing the view to save frames would hand the browser over while nobody watches.
   const shown = pageVisible || you;
@@ -338,8 +344,8 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const profile = state.config?.browserProfiles?.find((candidate) => candidate.id === bot.browserProfile);
   const importable = cookieImportAvailable(state.config) && bot.browserProfile !== "guest"
     && !(profile?.browser === "chrome" && state.config?.browserEngine?.myChrome === true);
-  // A page's alert, confirm or prompt is answered in the panel's own card, under where the native pane would be.
-  const paneVisible = paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog;
+  // Show the interactive native pane only while the person explicitly holds control; otherwise watch read-only frames.
+  const paneVisible = paneMode && you && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog;
   const paneShown = useRef(paneVisible);
   const placePane = useRef<() => void>(() => {});
   // While the app shows the pane, the stream underneath sends no frames; it resumes as soon as the pane hides.
@@ -360,9 +366,10 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
     let placed = 0;
     const place = () => {
       const rect = pageArea.current?.getBoundingClientRect();
-      const bounds = rect && rect.width >= 1 && rect.height >= 1
+      const measured = rect && rect.width >= 1 && rect.height >= 1
         ? { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) } : null;
-      const visible = paneShown.current && bounds !== null;
+      const visible = paneShown.current && measured !== null;
+      const bounds = visible ? measured : null;
       const asked = ++placed;
       void bridge.show({ botId: bot.id, threadId, profile, bounds, visible }).then((answer) => { if (asked === placed) setPaneUp(visible && answer?.shown === true); }, () => { if (asked === placed) setPaneUp(false); });
     };
@@ -379,100 +386,138 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, tabs]);
   const pipSupported = stream && supportsBrowserPictureInPicture();
   const passkeyWall = passkeyWallAt(nav.url);
+  const expanded = maximized || fullscreen;
+  const controlHint = t(kept || signInOpen ? "browser.control.keptHint" : "browser.control.yoursHint", { name: bot.name });
   return <div ref={panel} className={maximized
     ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-card text-ink"
-    : "flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-hairline/40 bg-card text-ink"} data-browser-transport={stream ? "stream" : "live"}>
-    <ChromeRow
-      ref={address}
-      botName={bot.name}
-      tabs={tabs}
-      nav={nav}
-      connected={connected}
-      control={control}
-      takeStatus={takeStatus}
-      hint={t(kept || signInOpen ? "browser.control.keptHint" : "browser.control.yoursHint", { name: bot.name })}
-      commandsReady={commandsReady}
-      profileName={profileName}
-      fullscreen={fullscreen}
-      maximized={maximized}
-      pillBelow={maximized}
-      onCommand={interact}
-      onAddress={(text) => {
-        const url = resolveAddressBarInput(text);
-        if (commandsReady && url) interact({ type: "navigate", url });
-        else if (text.trim()) setError(t("browser.panel.enterAddress"));
-      }}
-      onTake={takeControl}
-      onHandBack={handBack}
-      onFullscreen={toggleFullscreen}
-      onMaximize={toggleMaximize}
-      onProfiles={() => { browserControl.current?.handBack(); setShowProfiles(true); }}
-      menu={<>{stream ? <ExtensionsMenu
-        ready={connected && you}
-        extensions={extensions}
-        onList={() => clientRef.current?.send({ type: "extensions" })}
-        onOpen={(id) => clientRef.current?.send({ type: "openExtension", id })}
-      /> : null}<MoreMenu
-        stream={stream}
-        ready={connected && you}
-        typing={typingReady}
-        setting={setting}
-        zoom={zoom}
-        pip={pipSupported ? { open: floating === bot.id } : null}
-        onViewport={(next) => clientRef.current?.send({ type: "viewport", setting: next })}
-        onZoom={(factor) => clientRef.current?.send({ type: "zoom", factor })}
-        onPip={togglePip}
-        onType={() => { setMasked(false); setShowTyping(true); }}
-        onSecret={() => { setMasked(true); setShowTyping(true); }}
-        {...(importable ? { onImport: () => setShowImport(true) } : {})}
-        onReconnect={reconnect}
-        onRestart={restart}
-      /></>}
-    />
-    {(error || (notReaching && connected)) && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline/30 px-3 py-2 text-[12px] text-danger"><span>{notReaching && connected ? t("browser.input.notReaching") : error}</span>{(!connected || notReaching) && <button className="shrink-0 underline" onClick={reconnect}>{t("browser.panel.reconnect")}</button>}</div>}
-    {takeStatus === "stale" && <div role="status" className="shrink-0 border-b border-hairline/30 px-3 py-1.5 text-[12px] text-accent-text">{t("browser.control.stale", { name: bot.name })}</div>}
-    {passkeyWall && passkeyDismissed !== nav.url && <PasskeyNotice wall={passkeyWall} botName={bot.name} onDismiss={() => setPasskeyDismissed(nav.url)} />}
-    <div ref={pageArea} {...(paneMode ? { "data-native-view-host": "" } : {})} className="relative flex min-h-0 flex-1 flex-col bg-inset/40">
-      {shown ? (
-        <StreamSurface
-          key={`${attempt}:${stream ? "stream" : "live"}:${bot.browserProfile ?? ""}${desktopView ? ":desktop" : ""}`}
-          ref={surface}
-          connect={connect}
-          input={interact}
-          label={t("browser.panel.pageLabel", { name: bot.name })}
-          onClient={onClient}
-          onControl={onControl}
-          onMessage={onMessage}
-          onConnectedChange={(next) => { setConnected(next); if (next) { setStarting(false); setGone(false); setError(""); } }}
-          onFirstFrame={() => setStarting(false)}
-          onUnauthorized={() => { if (stream) setFallback(true); else setGone(true); }}
-          onGone={() => setGone(true)}
-          onClose={(code, reason) => { if (code === 1013 && reason) setError(reason); }}
-          onLeave={() => address.current?.focus()}
-        />
-      ) : null}
-      {shown && desktopView && connected && !starting && !asleep && !gone && !heldElsewhere ? (
-        <Suspense fallback={null}>
-          <BrowserDesktop
-            key={`${attempt}:${bot.browserProfile ?? ""}`}
-            botId={bot.id}
-            scope={scopedThread ? { threadId: scopedThread } : {}}
-            controlling={you}
-            label={t("browser.panel.pageLabel", { name: bot.name })}
-            onUnavailable={() => setNoDesktop(true)}
-          />
-        </Suspense>
-      ) : null}
-      {asleep || heldElsewhere || gone || !connected || starting ? (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-card/95 p-6 text-center text-[13px] text-ink-secondary">
-          {asleep ? <Moon size={24} /> : heldElsewhere ? <Hand size={24} /> : gone ? <Globe size={24} /> : <Loader2 size={24} className="animate-spin" />}
-          <span>{asleep ? t("browser.panel.asleep") : heldElsewhere ? BROWSER_HELD_ELSEWHERE : gone ? t("browser.panel.disconnected") : !starting ? t("browser.panel.opening") : stream ? t("browser.panel.starting") : t("browser.live.botBusy", { name: bot.name })}</span>
-          {asleep ? <button type="button" disabled={asleep === "waking"} className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink hover:bg-inset disabled:opacity-60" onClick={wake}>{t(asleep === "waking" ? "browser.panel.waking" : "browser.panel.wake")}</button>
-            : gone ? <button type="button" className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink hover:bg-inset" onClick={reconnect}>{t("browser.panel.reconnect")}</button> : null}
-        </div>
-      ) : null}
+    : fullscreen
+      ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-card text-ink"
+      : "flex shrink-0 flex-col gap-3 text-ink"} data-browser-transport={stream ? "stream" : "live"}>
+    <div
+      data-browser-card
+      className={expanded
+        ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-card"
+        : "flex shrink-0 flex-col overflow-hidden rounded-2xl border border-hairline/40 bg-card"}
+    >
+      <ChromeRow
+        ref={address}
+        botName={bot.name}
+        tabs={tabs}
+        nav={nav}
+        connected={connected}
+        control={control}
+        takeStatus={takeStatus}
+        hint={controlHint}
+        commandsReady={commandsReady}
+        profileName={profileName}
+        fullscreen={fullscreen}
+        maximized={maximized}
+        pillBelow
+        onCommand={interact}
+        onAddress={(text) => {
+          const url = resolveAddressBarInput(text);
+          if (commandsReady && url) interact({ type: "navigate", url });
+          else if (text.trim()) setError(t("browser.panel.enterAddress"));
+        }}
+        onTake={takeControl}
+        onHandBack={handBack}
+        onFullscreen={toggleFullscreen}
+        onMaximize={toggleMaximize}
+        onProfiles={() => { browserControl.current?.handBack(); setShowProfiles(true); }}
+        menu={<>{stream ? <ExtensionsMenu
+          ready={connected && you}
+          extensions={extensions}
+          onList={() => clientRef.current?.send({ type: "extensions" })}
+          onOpen={(id) => clientRef.current?.send({ type: "openExtension", id })}
+        /> : null}<MoreMenu
+          stream={stream}
+          ready={connected && you}
+          typing={typingReady}
+          setting={setting}
+          zoom={zoom}
+          pip={pipSupported ? { open: floating === bot.id } : null}
+          onViewport={(next) => clientRef.current?.send({ type: "viewport", setting: next })}
+          onZoom={(factor) => clientRef.current?.send({ type: "zoom", factor })}
+          onPip={togglePip}
+          onType={() => { setMasked(false); setShowTyping(true); }}
+          onSecret={() => { setMasked(true); setShowTyping(true); }}
+          {...(importable ? { onImport: () => setShowImport(true) } : {})}
+          onReconnect={reconnect}
+          onRestart={restart}
+        /></>}
+      />
+      {(error || (notReaching && connected)) && <div role="alert" className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline/30 px-3 py-2 text-[12px] text-danger"><span>{notReaching && connected ? t("browser.input.notReaching") : error}</span>{(!connected || notReaching) && <button className="shrink-0 underline" onClick={reconnect}>{t("browser.panel.reconnect")}</button>}</div>}
+      {takeStatus === "stale" && <div role="status" className="shrink-0 border-b border-hairline/30 px-3 py-1.5 text-[12px] text-accent-text">{t("browser.control.stale", { name: bot.name })}</div>}
+      {passkeyWall && passkeyDismissed !== nav.url && <PasskeyNotice wall={passkeyWall} botName={bot.name} onDismiss={() => setPasskeyDismissed(nav.url)} />}
+      <div
+        ref={pageArea}
+        {...(paneMode ? { "data-native-view-host": "" } : {})}
+        data-browser-page-area
+        className={expanded
+          ? "relative flex min-h-0 flex-1 flex-col bg-inset/40"
+          : "relative aspect-[16/10] w-full shrink-0 overflow-hidden bg-inset/40"}
+      >
+        {shown ? (
+          <div className="absolute inset-0 flex flex-col">
+            <StreamSurface
+              key={`${attempt}:${stream ? "stream" : "live"}:${bot.browserProfile ?? ""}${desktopView ? ":desktop" : ""}`}
+              ref={surface}
+              connect={connect}
+              input={interact}
+              label={t("browser.panel.pageLabel", { name: bot.name })}
+              onClient={onClient}
+              onControl={onControl}
+              onMessage={onMessage}
+              onConnectedChange={(next) => { setConnected(next); if (next) { setStarting(false); setGone(false); setError(""); } }}
+              onFirstFrame={() => setStarting(false)}
+              onUnauthorized={() => { if (stream) setFallback(true); else setGone(true); }}
+              onGone={() => setGone(true)}
+              onClose={(code, reason) => { if (code === 1013 && reason) setError(reason); }}
+              onLeave={() => address.current?.focus()}
+            />
+          </div>
+        ) : null}
+        {shown && desktopView && connected && !starting && !asleep && !gone && !heldElsewhere ? (
+          <Suspense fallback={null}>
+            <BrowserDesktop
+              key={`${attempt}:${bot.browserProfile ?? ""}`}
+              botId={bot.id}
+              scope={scopedThread ? { threadId: scopedThread } : {}}
+              controlling={you}
+              label={t("browser.panel.pageLabel", { name: bot.name })}
+              onUnavailable={() => setNoDesktop(true)}
+            />
+          </Suspense>
+        ) : null}
+        {asleep || heldElsewhere || gone || !connected || starting ? (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-card/95 p-6 text-center text-[13px] text-ink-secondary">
+            {asleep ? <Moon size={24} /> : heldElsewhere ? <Hand size={24} /> : gone ? <Globe size={24} /> : <Loader2 size={24} className="animate-spin" />}
+            <span>{asleep ? t("browser.panel.asleep") : heldElsewhere ? BROWSER_HELD_ELSEWHERE : gone ? t("browser.panel.disconnected") : !starting ? t("browser.panel.opening") : stream ? t("browser.panel.starting") : t("browser.live.botBusy", { name: bot.name })}</span>
+            {asleep ? <button type="button" disabled={asleep === "waking"} className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink hover:bg-inset disabled:opacity-60" onClick={wake}>{t(asleep === "waking" ? "browser.panel.waking" : "browser.panel.wake")}</button>
+              : gone ? <button type="button" className="rounded-lg border border-hairline px-3 py-1.5 text-[12px] text-ink hover:bg-inset" onClick={reconnect}>{t("browser.panel.reconnect")}</button> : null}
+          </div>
+        ) : null}
+      </div>
     </div>
-    {maximized && <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />}
+    {maximized ? (
+      <BrowserViewerPill bot={bot} you={paneMode ? paneHold.held : you} pending={takeStatus === "pending" || takeStatus === "slow"} onTake={takeControl} onStop={handBack} onDone={() => paneHold.set(false)} onCollapse={() => setMaximized(false)} />
+    ) : (
+      <div
+        data-browser-control-bar
+        className={fullscreen ? "shrink-0 border-t border-hairline/30 bg-panel px-4 py-2.5" : "shrink-0"}
+      >
+        <BrowserControlPill
+          botName={bot.name}
+          connected={connected}
+          control={control}
+          takeStatus={takeStatus}
+          hint={controlHint}
+          variant="bar"
+          onTake={takeControl}
+          onHandBack={handBack}
+        />
+      </div>
+    )}
     <dialog ref={profilesDialog} onClose={() => setShowProfiles(false)} onClick={(e) => { if (e.target === e.currentTarget) setShowProfiles(false); }} className="m-auto w-[min(420px,calc(100%-32px))] max-h-[80vh] overflow-auto rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
       <div className="mb-4 flex items-center justify-between"><h2 className="text-[15px] font-medium">{t("browser.panel.profiles")}</h2><button className={button} aria-label={t("browser.panel.closeProfiles")} onClick={() => setShowProfiles(false)}><X size={16} /></button></div>
       {(heldElsewhere || (you && takeStatus !== "")) && <p className="mb-3 text-[12px] text-ink-secondary">{t(heldElsewhere ? "browser.profiles.heldElsewhere" : "browser.profiles.busy")}</p>}

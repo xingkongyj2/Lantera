@@ -170,7 +170,7 @@ describe("the v1 live client", () => {
     const { client, post, handlers, source } = open();
     let controller = "you";
     vi.mocked(handlers.onControl!).mockImplementation((next) => { controller = next?.controller ?? ""; browser.observe(); });
-    const browser = createBrowserControl({ transport: client.transport, owned: () => controller === "you", onTakeStatus: vi.fn(), onError: vi.fn() });
+    const browser = createBrowserControl({ transport: client.transport, owned: () => controller === "you", autoTake: true, onTakeStatus: vi.fn(), onError: vi.fn() });
     source.emit("ready", { viewerId: "v1" });
     source.emit("control", { held: true, owned: true, controlling: true });
     const down = { type: "mouse", action: "down", x: 4, y: 5, button: "left", buttons: 1, clickCount: 1, modifiers: 0 } as const;

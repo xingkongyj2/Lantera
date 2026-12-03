@@ -156,3 +156,24 @@ describe("input that does not reach the page", () => {
     expect(status()).toBeNull();
   });
 });
+
+describe("standard browser panel aspect ratio", () => {
+  it("uses 16:10 in the side panel and expands to fill when maximized", () => {
+    const area = () => host.querySelector<HTMLElement>("[data-browser-page-area]")!;
+    expect(area().className).toContain("aspect-[16/10]");
+    expect(panel().className).not.toContain("flex-1");
+
+    click(maximizeButton());
+    expect(area().className).toContain("flex-1");
+    expect(area().className).not.toContain("aspect-[16/10]");
+  });
+
+  it("renders the takeover control outside the browser card instead of inside the tab strip", () => {
+    const card = host.querySelector<HTMLElement>("[data-browser-card]")!;
+    const controlBar = host.querySelector<HTMLElement>("[data-browser-control-bar]")!;
+    const pill = controlBar.querySelector<HTMLButtonElement>("[data-pill]");
+    expect(pill).not.toBeNull();
+    expect(card.contains(pill)).toBe(false);
+    expect(panel().contains(controlBar)).toBe(true);
+  });
+});

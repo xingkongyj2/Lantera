@@ -26,7 +26,7 @@ const button = "rounded-md p-1.5 text-ink-secondary hover:bg-inset hover:text-in
 
 export type PillState = "connecting" | "watching" | "bot" | "yours" | "held" | "elsewhere" | "taking" | "waiting";
 
-/** What the pill says: who has the browser now, from this viewer's side. */
+/** What the pill says: who has the browser now, from this viewer's side. AI holds control by default until taken. */
 export function controlPill(connected: boolean, control: PreviewStreamControl | null, takeStatus: BrowserTakeStatus): PillState {
   if (!connected || !control) return "connecting";
   if (takeStatus === "pending") return "taking";
@@ -35,7 +35,7 @@ export function controlPill(connected: boolean, control: PreviewStreamControl | 
   // The person's hold, used from another view of theirs or not granted yet: they can hand it back from here.
   if (control.owned) return "held";
   if (control.controller === "another-viewer") return "elsewhere";
-  return control.controller === "agent" ? "bot" : "watching";
+  return "bot";
 }
 
 const PILL_TEXT: Record<PillState, (bot: string) => string> = {
@@ -48,6 +48,92 @@ const PILL_TEXT: Record<PillState, (bot: string) => string> = {
   taking: () => t("browser.control.taking"),
   waiting: (bot) => t("browser.control.waiting", { name: bot }),
 };
+
+export function BrowserControlPill({
+  botName,
+  connected,
+  control,
+  takeStatus,
+  hint,
+  variant = "inline",
+  onTake,
+  onHandBack,
+}: {
+  botName: string;
+  connected: boolean;
+  control: PreviewStreamControl | null;
+  takeStatus: BrowserTakeStatus;
+  hint?: string;
+  variant?: "inline" | "bar";
+  onTake: () => void;
+  onHandBack: () => void;
+}) {
+  const pill = controlPill(connected, control, takeStatus);
+  const yours = pill === "yours";
+  // Whenever the person holds the browser, from this view or another, the pill hands it back.
+  const handsBack = yours || pill === "held";
+  const busy = pill === "taking" || pill === "waiting" || pill === "connecting";
+  const canTake = pill === "bot" || pill === "watching";
+  const disabled = !connected || pill === "elsewhere" || busy;
+
+  if (variant === "bar") {
+    const buttonLabel = t(handsBack ? "browser.control.handBack" : "browser.control.take");
+    return (
+      <div
+        data-control-status={pill}
+        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 ${
+          handsBack
+            ? "bg-accent/10 text-accent-text ring-1 ring-inset ring-accent-border/40"
+            : "bg-card text-ink-secondary"
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2 text-[13px]">
+          {busy ? (
+            <Loader2 size={15} className="shrink-0 animate-spin text-ink-secondary" aria-hidden="true" />
+          ) : (
+            <Hand size={15} className={handsBack ? "shrink-0 text-accent-text" : "shrink-0 text-ink-secondary"} aria-hidden="true" />
+          )}
+          <span className="truncate font-medium text-ink">{PILL_TEXT[pill](botName)}</span>
+        </span>
+        <button
+          type="button"
+          aria-pressed={handsBack}
+          aria-label={`${PILL_TEXT[pill](botName)}. ${buttonLabel}`}
+          aria-description={yours ? hint : undefined}
+          title={yours && hint ? hint : buttonLabel}
+          disabled={disabled}
+          onClick={handsBack ? onHandBack : onTake}
+          data-pill={pill}
+          className={`shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 ${
+            handsBack
+              ? "bg-accent text-accent-ink hover:brightness-110"
+              : "bg-ink text-app hover:bg-ink/90"
+          }`}
+        >
+          {buttonLabel}
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      aria-pressed={handsBack}
+      aria-label={`${PILL_TEXT[pill](botName)}. ${t(handsBack ? "browser.control.handBack" : "browser.control.take")}`}
+      aria-description={yours ? hint : undefined}
+      title={yours && hint ? hint : t(handsBack ? "browser.control.handBack" : "browser.control.take")}
+      disabled={disabled}
+      onClick={handsBack ? onHandBack : onTake}
+      className={`flex max-w-56 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] disabled:cursor-default ${handsBack ? "border-accent-border bg-accent/15 text-accent-text" : "border-hairline text-ink-secondary hover:bg-inset hover:text-ink"}`}
+      data-pill={pill}
+    >
+      {busy ? <Loader2 size={12} className="shrink-0 animate-spin" aria-hidden="true" /> : <Hand size={12} className="shrink-0" aria-hidden="true" />}
+      <span className="truncate">{PILL_TEXT[pill](botName)}</span>
+      {canTake ? <span className="shrink-0 text-ink">· {t("browser.control.take")}</span> : handsBack ? <span className="shrink-0">· {t("browser.control.handBack")}</span> : null}
+    </button>
+  );
+}
 
 export const ChromeRow = forwardRef<HTMLInputElement, {
   botName: string;
@@ -64,7 +150,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   fullscreen: boolean;
   /** Maximized: the panel overlays the whole window, instead of its usual share of it. */
   maximized: boolean;
-  /** The full-size viewer's own pill, under the page, says who drives it; this row then shows no second one. */
+  /** When the control pill renders outside the browser card, this row hides its inline copy. */
   pillBelow?: boolean;
   menu: ReactNode;
   onCommand: (command: { type: "navigate"; url: string } | { type: "history"; delta: -1 | 1 } | { type: "reload" } | { type: "tabSelect"; tabId: string } | { type: "tabClose"; tabId: string } | { type: "tabNew" }) => void;
@@ -78,10 +164,6 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   const { botName, tabs, nav, connected, control, takeStatus, commandsReady } = props;
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
-  const pill = controlPill(connected, control, takeStatus);
-  const yours = pill === "yours";
-  // Whenever the person holds the browser, from this view or another, the pill hands it back.
-  const handsBack = yours || pill === "held";
   const shown = nav.url === "about:blank" ? "" : nav.url;
   return (
     <div className="shrink-0 border-b border-hairline/40">
@@ -96,21 +178,17 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           )) : <div className="flex items-center gap-2 rounded-xl bg-inset px-3 py-1.5 text-[12px] text-ink-secondary"><Globe size={13} aria-hidden="true" />{t("browser.panel.newTab")}</div>}
           <button className={`${button} shrink-0`} disabled={!commandsReady} aria-label={t("browser.panel.newTab")} title={t("browser.panel.newTab")} onClick={() => props.onCommand({ type: "tabNew" })}><Plus size={16} /></button>
         </div>
-        {!props.pillBelow && <button
-          type="button"
-          aria-pressed={handsBack}
-          aria-label={`${PILL_TEXT[pill](botName)}. ${t(handsBack ? "browser.control.handBack" : "browser.control.take")}`}
-          aria-description={yours ? props.hint : undefined}
-          title={yours && props.hint ? props.hint : t(handsBack ? "browser.control.handBack" : "browser.control.take")}
-          disabled={!connected || pill === "elsewhere" || pill === "connecting" || pill === "taking" || pill === "waiting"}
-          onClick={handsBack ? props.onHandBack : props.onTake}
-          className={`flex max-w-56 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] disabled:cursor-default ${handsBack ? "border-accent-border bg-accent/15 text-accent-text" : "border-hairline text-ink-secondary hover:bg-inset hover:text-ink"}`}
-          data-pill={pill}
-        >
-          {pill === "taking" || pill === "waiting" || pill === "connecting" ? <Loader2 size={12} className="shrink-0 animate-spin" aria-hidden="true" /> : <Hand size={12} className="shrink-0" aria-hidden="true" />}
-          <span className="truncate">{PILL_TEXT[pill](botName)}</span>
-          {pill === "bot" || pill === "watching" ? <span className="shrink-0 text-ink">· {t("browser.control.take")}</span> : handsBack ? <span className="shrink-0">· {t("browser.control.handBack")}</span> : null}
-        </button>}
+        {!props.pillBelow && (
+          <BrowserControlPill
+            botName={botName}
+            connected={connected}
+            control={control}
+            takeStatus={takeStatus}
+            hint={props.hint}
+            onTake={props.onTake}
+            onHandBack={props.onHandBack}
+          />
+        )}
         <button className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <Shrink size={15} /> : <AppWindow size={15} />}</button>
         <button className={button} title={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")} aria-label={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")} onClick={props.onFullscreen}>{props.fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}</button>
         <button className={`${button} rounded-xl bg-inset p-1.5`} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><UserRound size={15} /></button>

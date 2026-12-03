@@ -178,12 +178,15 @@ describe("the browser panel's connection", () => {
     expect(FakeSocket.instances).toHaveLength(1);
   });
 
-  it("shows the tab's address and enables history from what the stream says", async () => {
+  it("shows the tab's address and enables history once the person controls the browser", async () => {
     const socket = await streaming();
     expect((host.querySelector<HTMLInputElement>('input[aria-label="Browser address"]')!).value).toBe("https://example.com/");
     expect(button("Back").disabled).toBe(true);
     await act(async () => socket.message({ type: "nav", tabId: "t1", url: "https://example.com/two", loading: true, canGoBack: true, canGoForward: false }));
     expect((host.querySelector<HTMLInputElement>('input[aria-label="Browser address"]')!).value).toBe("https://example.com/two");
+    expect(button("Back").disabled).toBe(true);
+    await act(async () => socket.control("you"));
+    await flush();
     expect(button("Back").disabled).toBe(false);
     expect(button("Forward").disabled).toBe(true);
   });
@@ -276,16 +279,17 @@ describe("a v1 live view whose stream dropped", () => {
 });
 
 describe("who holds the browser", () => {
-  it("says the bot has it, takes it on Take control, and hands it back", async () => {
-    const socket = await streaming("agent");
-    expect(pill().textContent).toContain("Pepper has control");
+  it("says the bot has it by default, takes it on Take control, and hands it back", async () => {
+    const socket = await streaming("unclaimed");
+    const controlBar = () => host.querySelector<HTMLElement>("[data-browser-control-bar]")!;
+    expect(controlBar().textContent).toContain("Pepper has control");
     await act(async () => pill().click());
     await flush();
     expect(socket.sent).toContainEqual({ type: "takeControl" });
     expect(pill().dataset.pill).toBe("taking");
     await act(async () => socket.control("you"));
     await flush();
-    expect(pill().textContent).toContain("You have control");
+    expect(controlBar().textContent).toContain("You have control");
     await act(async () => pill().click());
     await flush();
     expect(socket.sent.at(-1)).toEqual({ type: "releaseControl" });
@@ -305,7 +309,7 @@ describe("who holds the browser", () => {
     await act(async () => socket.control("agent", { owned: true }));
     await flush();
     expect(pill().dataset.pill).toBe("held");
-    expect(pill().textContent).toContain("Pepper is paused for you");
+    expect(host.querySelector("[data-browser-control-bar]")!.textContent).toContain("Pepper is paused for you");
     expect(pill().textContent).toContain(t("browser.control.handBack"));
     expect(pill().disabled).toBe(false);
     expect(host.textContent).not.toContain(BROWSER_HELD_ELSEWHERE);
@@ -314,7 +318,7 @@ describe("who holds the browser", () => {
     expect(socket.sent).toEqual([{ type: "releaseControl" }]);
   });
 
-  it("takes the browser on the first click and then sends that click, once", async () => {
+  it("ignores page clicks until Take control is explicitly clicked, then sends clicks once controlled", async () => {
     const socket = await streaming("unclaimed");
     const canvas = host.querySelector("canvas")!;
     await act(async () => {
@@ -322,8 +326,18 @@ describe("who holds the browser", () => {
       canvas.dispatchEvent(new PointerEvent("pointerup", { clientX: 400, clientY: 250, button: 0, buttons: 0, pointerId: 1, pointerType: "mouse", bubbles: true }));
     });
     await flush();
+    expect(socket.sent).toEqual([]);
+
+    await act(async () => pill().click());
+    await flush();
     expect(socket.sent).toEqual([{ type: "takeControl" }]);
     await act(async () => socket.control("you"));
+    await flush();
+
+    await act(async () => {
+      canvas.dispatchEvent(new PointerEvent("pointerdown", { clientX: 400, clientY: 250, button: 0, buttons: 1, pointerId: 1, pointerType: "mouse", bubbles: true }));
+      canvas.dispatchEvent(new PointerEvent("pointerup", { clientX: 400, clientY: 250, button: 0, buttons: 0, pointerId: 1, pointerType: "mouse", bubbles: true }));
+    });
     await flush();
     const mouse = socket.sent.filter((message) => message.type === "mouse");
     expect(mouse.map((message) => [message.action, message.x, message.y])).toEqual([["down", 400, 250], ["up", 400, 250]]);
@@ -361,9 +375,18 @@ describe("who holds the browser", () => {
 });
 
 describe("what the person does in the panel", () => {
-  it("navigates from the address bar, taking the browser first", async () => {
+  it("keeps the address bar read-only while the bot controls, and navigates after Take control", async () => {
     const socket = await streaming("agent");
     const address = host.querySelector<HTMLInputElement>('input[aria-label="Browser address"]')!;
+    expect(address.readOnly).toBe(true);
+    await act(async () => { address.form!.requestSubmit(); });
+    await flush();
+    expect(socket.sent).toEqual([]);
+
+    await act(async () => pill().click());
+    await act(async () => socket.control("you"));
+    await flush();
+    expect(address.readOnly).toBe(false);
     await act(async () => { address.focus(); });
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -371,9 +394,6 @@ describe("what the person does in the panel", () => {
       address.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => { address.form!.requestSubmit(); });
-    await flush();
-    expect(socket.sent).toEqual([{ type: "takeControl" }]);
-    await act(async () => socket.control("you"));
     await flush();
     expect(socket.sent.at(-1)).toEqual({ type: "navigate", url: "https://example.org/docs" });
   });

@@ -131,9 +131,9 @@ const buttonOf = (button: number): PreviewStreamMouseButton =>
 const pressedButtonOf = (buttons: number): PreviewStreamMouseButton =>
   buttons & 1 ? "left" : buttons & 2 ? "right" : buttons & 4 ? "middle" : "none";
 
-/** A viewer that may act, unless another viewer holds the browser; its first press takes it. */
+/** Input reaches the page only after this viewer explicitly holds control. */
 export const operable = (control: PreviewStreamControl | null): boolean =>
-  control !== null && control.canOperate && control.controller !== "another-viewer";
+  control !== null && control.canOperate && control.controller === "you";
 
 /** How a frame of `canvas` px sits in a box of `box` px: scaled to fit and centred, as `object-contain` draws it. */
 export function letterbox(box: { width: number; height: number }, canvas: { width: number; height: number }) {
@@ -688,7 +688,13 @@ export function StreamSurface(props: {
           ref={canvasRef}
           aria-hidden="true"
           className="block size-full touch-none object-contain"
-          style={{ cursor: operable(control) ? (you ? cursor : "default") : "not-allowed" }}
+          style={{
+            cursor: operable(control)
+              ? cursor
+              : control && (!control.canOperate || control.controller === "another-viewer")
+                ? "not-allowed"
+                : "default",
+          }}
           onPointerDown={handlePointer}
           onPointerMove={handlePointer}
           onPointerUp={handlePointer}
