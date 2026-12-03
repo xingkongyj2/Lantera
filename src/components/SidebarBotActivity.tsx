@@ -12,6 +12,7 @@ import { endedOnFailure } from "@/lib/mascot";
 import { MainThreadMark, rowSelectedSurface } from "./SidebarRowMarkers";
 import { handoffStatusText } from "./HandoffStatusChip";
 import { BotAvatar, type BotAvatarProps } from "./Avatar";
+import { WorkspaceAvatar } from "./WorkspaceAvatar";
 import { threadRowCloser } from "@/lib/room-thread-close";
 
 export function sidebarBotActivityTasks(bot: Bot, queued: Record<string, unknown[]>, archivedApprovals = false): Array<Task & { queued: boolean }> {
@@ -79,7 +80,7 @@ export function sidebarGroupActivityTasks(group: Group, bots: Bot[], queued: Rec
 
 export type AttentionThread =
   | { kind: "bot"; botId: string; botName: string; task: Task & { queued: boolean } }
-  | { kind: "group"; groupId: string; groupName: string; groupThreadId: string; task: Task & { queued: boolean } };
+  | { kind: "group"; groupId: string; groupName: string; groupThreadId: string; memberIds?: readonly string[]; task: Task & { queued: boolean } };
 
 /** The conversation the chat window has open, matched against the rows these lists render. */
 export type OpenThread =
@@ -157,7 +158,7 @@ export function attentionRowStatus(task: AttentionThread["task"]): { active: boo
 }
 
 type FlatAttentionEntry = Task & {
-  queued: boolean; botId?: string; botName?: string; groupId?: string; groupName?: string; groupThreadId?: string;
+  queued: boolean; botId?: string; botName?: string; groupId?: string; groupName?: string; groupThreadId?: string; groupMemberIds?: readonly string[];
 };
 
 export function crossBotAttentionThreads(
@@ -170,11 +171,11 @@ export function crossBotAttentionThreads(
         .map((task) => ({ ...task, botId: bot.id, botName: bot.name }))),
     ...groups
       .flatMap((group): FlatAttentionEntry[] => sidebarGroupActivityTasks(group, bots, queued)
-        .map((task) => ({ ...task, groupId: group.id, groupName: group.name, groupThreadId: group.threadId }))),
+        .map((task) => ({ ...task, groupId: group.id, groupName: group.name, groupThreadId: group.threadId, groupMemberIds: group.memberIds }))),
   ];
-  return orderedSidebarThreads(flat, "").map(({ botId, botName, groupId, groupName, groupThreadId, ...task }): AttentionThread =>
+  return orderedSidebarThreads(flat, "").map(({ botId, botName, groupId, groupName, groupThreadId, groupMemberIds, ...task }): AttentionThread =>
     groupId !== undefined
-      ? { kind: "group", groupId, groupName: groupName!, groupThreadId: groupThreadId!, task }
+      ? { kind: "group", groupId, groupName: groupName!, groupThreadId: groupThreadId!, memberIds: groupMemberIds ?? [], task }
       : { kind: "bot", botId: botId!, botName: botName!, task });
 }
 
@@ -190,12 +191,12 @@ export function crossBotPinnedThreads(bots: Bot[], groups: Group[], queued: Reco
         const activity = new Map(sidebarGroupActivityTasks(group, bots, queued).map((task) => [task.threadId, task]));
         return (group.tasks ?? [])
           .filter((task) => task.pinned === true)
-          .map((task) => ({ ...task, ...activity.get(task.threadId), closedBy: threadRowCloser(task), queued: Boolean(queued[task.threadId]?.length), groupId: group.id, groupName: group.name, groupThreadId: group.threadId }));
+          .map((task) => ({ ...task, ...activity.get(task.threadId), closedBy: threadRowCloser(task), queued: Boolean(queued[task.threadId]?.length), groupId: group.id, groupName: group.name, groupThreadId: group.threadId, groupMemberIds: group.memberIds }));
       }),
   ];
-  return orderedThreadList(flat).map(({ botId, botName, groupId, groupName, groupThreadId, ...task }): AttentionThread =>
+  return orderedThreadList(flat).map(({ botId, botName, groupId, groupName, groupThreadId, groupMemberIds, ...task }): AttentionThread =>
     groupId !== undefined
-      ? { kind: "group", groupId, groupName: groupName!, groupThreadId: groupThreadId!, task }
+      ? { kind: "group", groupId, groupName: groupName!, groupThreadId: groupThreadId!, memberIds: groupMemberIds ?? [], task }
       : { kind: "bot", botId: botId!, botName: botName!, task });
 }
 
@@ -208,16 +209,26 @@ export function botFaces(bots: readonly Bot[]): BotFace[] {
     ({ id, name, color, avatarUrl, avatarCrop, avatarZoom, avatarFocusX, avatarFocusY, mascotBody, mascotFaceColor, mascotBodyColor, mascotMaterial }));
 }
 
-/** Whose conversation a row is, at a glance: the bot's own picture, or the room mark for a room, with the row's status
+export function groupMemberFaces(memberIds: readonly string[] | undefined, faces: readonly BotFace[]): BotFace[] {
+  if (!memberIds?.length) return [];
+  return memberIds
+    .map((id) => faces.find((face) => face.id === id))
+    .filter((face): face is BotFace => Boolean(face));
+}
+
+/** Whose conversation a row is, at a glance: the bot's own picture, or the room's member avatars (or room mark when empty), with the row's status
  * icon on its corner. */
 export function AttentionFace({ entry, faces, Icon, iconClass }: { entry: AttentionThread; faces: readonly BotFace[]; Icon: LucideIcon; iconClass?: string }) {
   const bot = entry.kind === "bot" ? faces.find((face) => face.id === entry.botId) : undefined;
+  const groupMembers = entry.kind === "group" ? groupMemberFaces(entry.memberIds, faces) : [];
   return (
     <span data-attention-face={entry.kind} className="relative flex size-5 shrink-0">
       {entry.kind === "bot"
         ? <BotAvatar bot={bot ?? { name: entry.botName, color: "blue" }} state="happy" size={20} motion="none" motionKey={0} animated={false} />
-        : <span className="flex size-5 items-center justify-center rounded-full bg-raised"><Users size={12} aria-hidden="true" className="text-ink-secondary" /></span>}
-      <span className="absolute -bottom-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-panel">
+        : groupMembers.length > 0
+          ? <WorkspaceAvatar members={groupMembers} size="xs" state="happy" />
+          : <span className="flex size-5 items-center justify-center rounded-full bg-raised"><Users size={12} aria-hidden="true" className="text-ink-secondary" /></span>}
+      <span className="absolute -bottom-1 -end-1 z-10 flex size-3.5 items-center justify-center rounded-full bg-panel">
         <Icon size={10} aria-hidden="true" className={cn("shrink-0", iconClass)} />
       </span>
     </span>

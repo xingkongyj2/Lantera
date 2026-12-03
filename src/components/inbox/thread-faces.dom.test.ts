@@ -13,10 +13,12 @@ import { PinnedThreads, pinnedThreadRows } from "./PinnedThreads";
 
 const NOW = Date.parse("2026-11-25T08:00:00Z");
 const PICTURE = "/api/attachments/eli-face.png";
+const PICTURE_TWO = "/api/attachments/ada-face.png";
 const task = (threadId: string, patch: Partial<Task> = {}): Task => ({ threadId, title: threadId, createdAt: 0, updatedAt: NOW, ...patch });
 const eli = (tasks: Task[]): Bot => ({ id: "eli", name: "Eli", color: "blue", avatarUrl: PICTURE, avatarCrop: "circle", tasks } as unknown as Bot);
-const room = (tasks: GroupTask[]): Group =>
-  ({ id: "room", threadId: "room-main", name: "Room", memberIds: [], unread: false, createdAt: 0, tasks } as unknown as Group);
+const ada = (tasks: Task[]): Bot => ({ id: "ada", name: "Ada", color: "green", avatarUrl: PICTURE_TWO, avatarCrop: "circle", tasks } as unknown as Bot);
+const room = (tasks: GroupTask[], memberIds: string[] = []): Group =>
+  ({ id: "room", threadId: "room-main", name: "Room", memberIds, unread: false, createdAt: 0, tasks } as unknown as Group);
 const roomTask = (patch: Partial<GroupTask> = {}): GroupTask => ({ threadId: "room-main", title: "room chat", createdAt: 0, updatedAt: NOW - 60_000, ...patch });
 const working = (botId: string, botName: string): AttentionThread =>
   ({ kind: "bot", botId, botName, task: { ...task("working", { busy: true }), queued: false } });
@@ -25,6 +27,7 @@ let root: Root;
 const render = (element: ReturnType<typeof createElement>) => act(async () => { root.render(element); });
 const faces = (rowSelector: string) => [...document.querySelectorAll<HTMLElement>(`${rowSelector} [data-attention-face]`)];
 const pictureOf = (face: HTMLElement) => face.querySelector("img")?.getAttribute("src");
+const picturesOf = (face: HTMLElement) => [...face.querySelectorAll("img")].map((img) => img.getAttribute("src"));
 
 beforeEach(() => { root = createRoot(document.body.appendChild(document.createElement("div"))); });
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ""; });
@@ -63,5 +66,34 @@ describe("faces on the Inbox's conversation rows", () => {
   it("still draws a face for a bot it has no picture details for", async () => {
     await render(createElement(AttentionThreadRows, { entries: [working("gone", "Gone")], faces: [], inset: true, onJump: vi.fn() }));
     expect(faces("button")).toHaveLength(1);
+  });
+
+  it("draws stacked member avatars for rooms that have members across pinned, finished and active rows", async () => {
+    const bots = [eli([]), ada([])];
+    const groups = [room([roomTask({ pinned: true, lastReadMessageId: "m2" })], ["eli", "ada"])];
+    const allFaces = botFaces(bots);
+
+    await render(createElement(PinnedThreads, { rows: pinnedThreadRows(bots, groups, {}), faces: allFaces, now: NOW, onOpen: vi.fn(), onUnpin: vi.fn() }));
+    const pinnedFace = faces("[data-pinned-row]")[0]!;
+    expect(pinnedFace.querySelector('[data-workspace-avatar="paired"]')).not.toBeNull();
+    expect(picturesOf(pinnedFace)).toEqual([PICTURE, PICTURE_TWO]);
+
+    await render(createElement(FinishedThreads, { rows: finishedThreads(bots, groups, {}), faces: allFaces, now: NOW, onOpen: vi.fn() }));
+    const finishedFace = faces("[data-inbox-finished] button")[0]!;
+    expect(finishedFace.querySelector('[data-workspace-avatar="paired"]')).not.toBeNull();
+    expect(picturesOf(finishedFace)).toEqual([PICTURE, PICTURE_TWO]);
+
+    const activeGroup: AttentionThread = {
+      kind: "group",
+      groupId: "room",
+      groupName: "Room",
+      groupThreadId: "room-main",
+      memberIds: ["eli", "ada"],
+      task: { ...task("room-main", { busy: true }), queued: false },
+    };
+    await render(createElement(AttentionThreadRows, { entries: [activeGroup], faces: allFaces, inset: true, onJump: vi.fn() }));
+    const activeFace = faces("button")[0]!;
+    expect(activeFace.querySelector('[data-workspace-avatar="paired"]')).not.toBeNull();
+    expect(picturesOf(activeFace)).toEqual([PICTURE, PICTURE_TWO]);
   });
 });

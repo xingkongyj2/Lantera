@@ -20,11 +20,13 @@ import {
 } from "./inbox-workbench";
 import { Select } from "../Select";
 import { BotAvatar } from "../Avatar";
+import { WorkspaceAvatar } from "../WorkspaceAvatar";
 import { InboxStatusEmblem, TuanziEmptyScene, type InboxEmblemKind } from "../tuanzi";
 import { formatUpdatedAt, threadRecency, threadUpdatedLabel } from "../SidebarThreadRow";
 import {
   attentionOwnerName,
   attentionRowStatus,
+  groupMemberFaces,
   isOpenThread,
   type AttentionThread,
   type BotFace,
@@ -38,6 +40,8 @@ interface SourceBucket {
   name: string;
   kind: "bot" | "group";
   botId?: string;
+  groupId?: string;
+  memberIds?: readonly string[];
   count: number;
 }
 
@@ -48,12 +52,17 @@ function buildSourceBuckets(threads: readonly AttentionThread[], rows: readonly 
     const existing = map.get(key);
     if (existing) {
       existing.count += 1;
+      if (entry.kind === "group" && !existing.memberIds?.length && entry.memberIds?.length) {
+        existing.memberIds = entry.memberIds;
+      }
     } else {
       map.set(key, {
         key,
         name: attentionOwnerName(entry),
         kind: entry.kind,
-        ...(entry.kind === "bot" ? { botId: entry.botId } : {}),
+        ...(entry.kind === "bot"
+          ? { botId: entry.botId }
+          : { groupId: entry.groupId, memberIds: entry.memberIds }),
         count: 1,
       });
     }
@@ -79,17 +88,23 @@ function buildSourceBuckets(threads: readonly AttentionThread[], rows: readonly 
 
 function EntryAvatar({ entry, faces }: { entry: AttentionThread; faces: readonly BotFace[] }) {
   const bot = entry.kind === "bot" ? faces.find((face) => face.id === entry.botId) : undefined;
+  const groupMembers = entry.kind === "group" ? groupMemberFaces(entry.memberIds, faces) : [];
   const { Icon, colorClass } = attentionRowStatus(entry.task);
   const finished = threadStatus(entry.task) === "finished" && !entry.task.unread;
   return (
-    <span className="relative flex size-8 shrink-0 items-center justify-center rounded-xl bg-ink/[0.04]">
+    <span
+      data-workbench-avatar={entry.kind}
+      className="relative flex size-8 shrink-0 items-center justify-center rounded-xl bg-ink/[0.04]"
+    >
       {entry.kind === "bot" ? (
         <BotAvatar bot={bot ?? { name: entry.botName, color: "blue" }} state="happy" size={24} motion="none" motionKey={0} animated={false} />
+      ) : groupMembers.length > 0 ? (
+        <WorkspaceAvatar members={groupMembers} size="sm" state="happy" />
       ) : (
         <Users size={15} aria-hidden="true" className="text-ink-secondary" />
       )}
       {!finished && (
-        <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-menu shadow-xs">
+        <span className="absolute -bottom-0.5 -end-0.5 z-10 flex size-4 items-center justify-center rounded-full bg-menu shadow-xs">
           <Icon size={10} aria-hidden="true" className={colorClass} />
         </span>
       )}
@@ -714,7 +729,9 @@ export function InboxWorkbench({
                                   !filter.owner ? "bg-ink/[0.08] font-semibold text-ink" : "text-ink-secondary hover:bg-ink/[0.04] hover:text-ink",
                                 )}
                               >
-                                <Layers size={14} aria-hidden="true" className="shrink-0" />
+                                <span className="flex size-5 shrink-0 items-center justify-center">
+                                  <Layers size={14} aria-hidden="true" />
+                                </span>
                                 <span className="min-w-0 flex-1 truncate">{t("inbox.workbench.allSources")}</span>
                                 <span className={cn("text-[11px] tabular-nums", !filter.owner ? "font-semibold text-ink" : "text-ink-tertiary")}>
                                   {totalSourceCount}
@@ -723,6 +740,7 @@ export function InboxWorkbench({
                               {ownerBuckets.map((bucket) => {
                                 const selected = filter.owner?.key === bucket.key;
                                 const face = bucket.botId ? faces.find((item) => item.id === bucket.botId) : undefined;
+                                const groupMembers = bucket.kind === "group" ? groupMemberFaces(bucket.memberIds, faces) : [];
                                 return (
                                   <button
                                     key={bucket.key}
@@ -735,16 +753,22 @@ export function InboxWorkbench({
                                     )}
                                   >
                                     {bucket.kind === "bot" ? (
-                                      <BotAvatar
-                                        bot={face ?? { name: bucket.name, color: "blue" }}
-                                        state="happy"
-                                        size={18}
-                                        motion="none"
-                                        motionKey={0}
-                                        animated={false}
-                                      />
+                                      <span className="flex size-5 shrink-0 items-center justify-center">
+                                        <BotAvatar
+                                          bot={face ?? { name: bucket.name, color: "blue" }}
+                                          state="happy"
+                                          size={18}
+                                          motion="none"
+                                          motionKey={0}
+                                          animated={false}
+                                        />
+                                      </span>
+                                    ) : groupMembers.length > 0 ? (
+                                      <WorkspaceAvatar members={groupMembers} size="xs" state="happy" />
                                     ) : (
-                                      <Users size={14} aria-hidden="true" className="shrink-0" />
+                                      <span className="flex size-5 shrink-0 items-center justify-center">
+                                        <Users size={14} aria-hidden="true" />
+                                      </span>
                                     )}
                                     <span className="min-w-0 flex-1 truncate">{bucket.name}</span>
                                     <span className={cn("text-[11px] tabular-nums", selected ? "font-semibold text-ink" : "text-ink-tertiary")}>

@@ -48,7 +48,7 @@ export function finishedThreads(bots: readonly Bot[], groups: readonly Group[] =
       const waiting = Boolean(speaker) && bots.find((bot) => bot.id === speaker)?.activity === "waiting-on-you";
       if (waiting || task.activity === "waiting-on-you") continue;
       if (queued[task.threadId]?.length) continue;
-      found.push({ kind: "group", groupId: group.id, groupName: group.name, groupThreadId: group.threadId,
+      found.push({ kind: "group", groupId: group.id, groupName: group.name, groupThreadId: group.threadId, memberIds: group.memberIds,
         task: { ...task, queued: false } as Task & { queued: boolean }, at: threadRecency(task) });
     }
   }

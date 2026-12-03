@@ -17,7 +17,7 @@ vi.mock("../../state/api", () => ({
   }),
 }));
 
-import { initialState, StoreContext, type AppState, type Bot } from "@/state/store";
+import { initialState, StoreContext, type AppState, type Bot, type Group } from "@/state/store";
 import { BOT_BUTTON, botButtonTone } from "@/lib/bot-button";
 import { closeInbox, currentInbox, currentInboxPanel, inboxVersion, openInbox, setInboxView, useInboxLoader } from "@/state/inbox";
 import { approvalRow, INBOX_NOW, inboxView, messageRow, questionRow, reportRow, settledRow } from "@/testing/inbox-fixture";
@@ -29,9 +29,9 @@ import { InboxPanel } from "./InboxPanel";
 
 let root: Root;
 const dispatch = vi.fn();
-const mount = (child: ReactElement, bots: Bot[] = []) => act(async () => {
+const mount = (child: ReactElement, bots: Bot[] = [], groups: Group[] = []) => act(async () => {
   root.render(createElement(StoreContext.Provider,
-    { value: { state: { ...initialState, bots } as AppState, dispatch, flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn() } as never }, child));
+    { value: { state: { ...initialState, bots, groups } as AppState, dispatch, flushBotPatches: vi.fn(), refreshInstances: vi.fn(), refreshModels: vi.fn() } as never }, child));
 });
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 const click = (selector: string) => act(async () => { document.querySelector<HTMLElement>(selector)!.click(); });
@@ -385,5 +385,67 @@ describe("the inbox's bot and status filters", () => {
     expect(document.querySelector('[data-workbench-scope="all"]')?.getAttribute("aria-selected")).toBe("true");
     expect(document.querySelector(`[data-inbox-row="${approvalRow.id}"]`)).not.toBeNull();
     expect(document.querySelector(`[data-inbox-row="${questionRow.id}"]`)).not.toBeNull();
+  });
+
+  it("renders stacked group member avatars in workbench thread rows and the source rail, with fallback for empty rooms", async () => {
+    const devA = { id: "dev-a", name: "Dev A", color: "blue", avatarUrl: "/api/attachments/dev-a.png", avatarCrop: "circle", threadId: "a-main", tasks: [] } as unknown as Bot;
+    const devB = { id: "dev-b", name: "Dev B", color: "green", avatarUrl: "/api/attachments/dev-b.png", avatarCrop: "circle", threadId: "b-main", tasks: [] } as unknown as Bot;
+    const teamRoom = {
+      id: "python-team",
+      threadId: "py-main",
+      name: "Python 研发协作群",
+      memberIds: ["dev-a", "dev-b"],
+      unread: false,
+      createdAt: 0,
+      tasks: [{ threadId: "py-main", title: "Capabilities inquiry", createdAt: 0, updatedAt: minutes(18), lastReadMessageId: "m1" }],
+    } as unknown as Group;
+    const soloRoom = {
+      id: "solo-room",
+      threadId: "solo-main",
+      name: "Solo room",
+      memberIds: ["dev-a"],
+      unread: false,
+      createdAt: 0,
+      tasks: [{ threadId: "solo-main", title: "Solo topic", createdAt: 0, updatedAt: minutes(20), lastReadMessageId: "m2" }],
+    } as unknown as Group;
+    const emptyRoom = {
+      id: "empty-room",
+      threadId: "empty-main",
+      name: "Empty room",
+      memberIds: [],
+      unread: false,
+      createdAt: 0,
+      tasks: [{ threadId: "empty-main", title: "Empty topic", createdAt: 0, updatedAt: minutes(25), lastReadMessageId: "m3" }],
+    } as unknown as Group;
+
+    shown(inboxView([]));
+    openInbox();
+    await mount(createElement(InboxPanel, { fullPage: true }), [devA, devB], [teamRoom, soloRoom, emptyRoom]);
+
+    const teamRow = document.querySelector<HTMLElement>('[data-workbench-thread="py-main"]')!;
+    expect(teamRow.querySelector('[data-workbench-avatar="group"] [data-workspace-avatar="paired"]')).not.toBeNull();
+    expect([...teamRow.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+      "/api/attachments/dev-a.png",
+      "/api/attachments/dev-b.png",
+    ]);
+
+    const teamSource = document.querySelector<HTMLElement>('[data-workbench-source="group:python-team"]')!;
+    expect(teamSource.querySelector('[data-workspace-avatar="paired"]')).not.toBeNull();
+    expect([...teamSource.querySelectorAll("img")].map((img) => img.getAttribute("src"))).toEqual([
+      "/api/attachments/dev-a.png",
+      "/api/attachments/dev-b.png",
+    ]);
+
+    const soloRow = document.querySelector<HTMLElement>('[data-workbench-thread="solo-main"]')!;
+    expect(soloRow.querySelector('[data-workspace-avatar="single"]')).not.toBeNull();
+    const soloSource = document.querySelector<HTMLElement>('[data-workbench-source="group:solo-room"]')!;
+    expect(soloSource.querySelector('[data-workspace-avatar="single"]')).not.toBeNull();
+
+    const emptyRow = document.querySelector<HTMLElement>('[data-workbench-thread="empty-main"]')!;
+    expect(emptyRow.querySelector("[data-workspace-avatar]")).toBeNull();
+    expect(emptyRow.querySelector('[data-workbench-avatar="group"] svg')).not.toBeNull();
+    const emptySource = document.querySelector<HTMLElement>('[data-workbench-source="group:empty-room"]')!;
+    expect(emptySource.querySelector("[data-workspace-avatar]")).toBeNull();
+    expect(emptySource.querySelector("svg")).not.toBeNull();
   });
 });
