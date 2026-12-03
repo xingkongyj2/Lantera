@@ -13,21 +13,28 @@ import { t } from "@/lib/i18n";
 import { useStore, type Message } from "@/state/store";
 import type { GroupGoalRunCardData } from "../../shared/group-goal-run";
 import type { LocaleKey } from "@/locales";
+import {
+  CHAT_CARD_BTN_DANGER,
+  CHAT_CARD_SURFACE,
+  chatCardIconBadge,
+  chatCardStatusPill,
+  type ChatCardTone,
+} from "./chat-card";
 
 const DETAIL_LIMIT = 280;
 
 const COPY = {
-  working: { label: "routines.goal.working", tone: "text-accent", border: "border-accent/30" },
-  completed: { label: "routines.goal.completed", tone: "text-success", border: "border-success/30" },
-  "needs-input": { label: "routines.goal.needs-input", tone: "text-warning", border: "border-warning/35" },
-  blocked: { label: "routines.goal.blocked", tone: "text-warning", border: "border-warning/35" },
-  "limit-reached": { label: "routines.goal.limit-reached", tone: "text-warning", border: "border-warning/35" },
-  paused: { label: "routines.goal.paused", tone: "text-warning", border: "border-warning/35" },
-  stopped: { label: "routines.goal.stopped", tone: "text-ink-secondary", border: "border-hairline/45" },
-  failed: { label: "routines.goal.failed", tone: "text-danger", border: "border-danger/35" },
+  working: { label: "routines.goal.working", tone: "accent", bar: "bg-accent" },
+  completed: { label: "routines.goal.completed", tone: "success", bar: "bg-success" },
+  "needs-input": { label: "routines.goal.needs-input", tone: "warning", bar: "bg-warning" },
+  blocked: { label: "routines.goal.blocked", tone: "warning", bar: "bg-warning" },
+  "limit-reached": { label: "routines.goal.limit-reached", tone: "warning", bar: "bg-warning" },
+  paused: { label: "routines.goal.paused", tone: "warning", bar: "bg-warning" },
+  stopped: { label: "routines.goal.stopped", tone: "neutral", bar: "bg-ink/35" },
+  failed: { label: "routines.goal.failed", tone: "danger", bar: "bg-danger" },
 } satisfies Record<
   GroupGoalRunCardData["status"],
-  { label: LocaleKey; tone: string; border: string }
+  { label: LocaleKey; tone: ChatCardTone; bar: string }
 >;
 
 function compact(value: string | undefined, limit: number): string {
@@ -39,19 +46,19 @@ function StatusIcon({ status }: { status: GroupGoalRunCardData["status"] }) {
   const className = "size-4 shrink-0";
   switch (status) {
     case "working":
-      return <Loader2 aria-hidden="true" className={cn(className, "animate-spin text-accent")} />;
+      return <Loader2 aria-hidden="true" className={cn(className, "animate-spin motion-reduce:animate-none")} />;
     case "completed":
-      return <CheckCircle2 aria-hidden="true" className={cn(className, "text-success")} />;
+      return <CheckCircle2 aria-hidden="true" className={className} />;
     case "needs-input":
-      return <Hand aria-hidden="true" className={cn(className, "text-warning")} />;
+      return <Hand aria-hidden="true" className={className} />;
     case "blocked":
     case "limit-reached":
     case "paused":
-      return <CircleAlert aria-hidden="true" className={cn(className, "text-warning")} />;
+      return <CircleAlert aria-hidden="true" className={className} />;
     case "stopped":
-      return <Square aria-hidden="true" className={cn(className, "text-ink-secondary")} />;
+      return <Square aria-hidden="true" className={className} />;
     case "failed":
-      return <XCircle aria-hidden="true" className={cn(className, "text-danger")} />;
+      return <XCircle aria-hidden="true" className={className} />;
   }
 }
 
@@ -61,7 +68,7 @@ export function GoalRunCard({ message, solo = false, onStop }: { message: Messag
   if (!run) {
     const fallback = compact(message.text, DETAIL_LIMIT);
     return fallback ? (
-      <div className="w-fit max-w-[min(var(--chat-bubble-max),var(--chat-card-pct))] rounded-2xl bg-card px-4 py-2.5 text-[14px] leading-relaxed text-ink">
+      <div data-chat-card="goal" className={cn(CHAT_CARD_SURFACE, "px-4 py-3 text-[14px] leading-relaxed text-ink")}>
         {fallback}
       </div>
     ) : null;
@@ -70,37 +77,57 @@ export function GoalRunCard({ message, solo = false, onStop }: { message: Messag
   const copy = COPY[run.status];
   const goal = compact(run.goal, 180);
   const detail = compact(routineLineText(run.detailCode, run.detail ?? "", run.detailParams), DETAIL_LIMIT);
+  const currentTurn = run.status === "working" ? Math.min(run.turnCount + 1, run.maxTurns) : run.turnCount;
   const turns = run.status === "working"
-    ? t("routines.goal.turnOf", { turn: Math.min(run.turnCount + 1, run.maxTurns), max: run.maxTurns })
+    ? t("routines.goal.turnOf", { turn: currentTurn, max: run.maxTurns })
     : run.turnCount === 1 ? t("routines.goal.turnsOne") : t("routines.goal.turnsMany", { count: run.turnCount });
+  const progressPct = run.maxTurns > 0
+    ? Math.max(4, Math.min(100, Math.round((currentTurn / run.maxTurns) * 100)))
+    : 0;
 
   return (
     <section
+      data-chat-card="goal"
       aria-label={t("routines.goal.runLabel", { status: t(copy.label) })}
-      className={cn("w-full max-w-[680px] rounded-2xl border bg-card px-3.5 py-3 shadow-sm", copy.border)}
+      className={cn(CHAT_CARD_SURFACE, "px-4 py-3.5")}
     >
       <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl bg-inset">
+        <span aria-hidden="true" className={chatCardIconBadge(copy.tone)}>
           <StatusIcon status={run.status} />
-        </div>
+        </span>
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="truncate text-[14px] font-semibold text-ink">{goal || t("routines.goal.groupGoal")}</h3>
-            <span aria-live="polite" className={cn("text-[12px] font-medium", copy.tone)}>
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 dir="auto" className="min-w-0 flex-1 truncate text-[14px] font-semibold leading-5 text-ink">
+              {goal || t("routines.goal.groupGoal")}
+            </h3>
+            <span aria-live="polite" className={chatCardStatusPill(copy.tone)}>
               {t(copy.label)}
             </span>
           </div>
-          {detail && <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-ink-secondary">{detail}</p>}
-          <p className="mt-1 text-[12px] text-ink-tertiary">
-            {solo ? `${run.coordinatorName} · ${turns}` : t("routines.goal.coordinating", { name: run.coordinatorName, turns })}
-          </p>
+          {detail && <p dir="auto" className="mt-1.5 line-clamp-2 text-[13px] leading-[20px] text-ink-secondary">{detail}</p>}
         </div>
+      </div>
+
+      {run.maxTurns > 0 && (
+        <div aria-hidden="true" className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-ink/[0.07]">
+          <div
+            className={cn("h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none", copy.bar)}
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+      )}
+
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[12px] leading-4 tabular-nums text-ink-tertiary">
+          {solo ? `${run.coordinatorName} · ${turns}` : t("routines.goal.coordinating", { name: run.coordinatorName, turns })}
+        </p>
         {onStop && run.status === "working" && (
           <button
             type="button"
             onClick={onStop}
-            className="shrink-0 rounded-lg border border-hairline/50 px-2.5 py-1 text-[12px] font-medium text-ink-secondary hover:bg-raised hover:text-ink"
+            className={CHAT_CARD_BTN_DANGER}
           >
+            <Square size={11} aria-hidden="true" className="fill-current" />
             {t("chat.stop")}
           </button>
         )}
@@ -112,7 +139,7 @@ export function GoalRunCard({ message, solo = false, onStop }: { message: Messag
 export function GoalRunRow({ botId, threadId, message }: { botId: string; threadId?: string; message: Message }) {
   const { dispatch } = useStore();
   return (
-    <div className="flex justify-start">
+    <div className="flex w-full justify-start">
       <GoalRunCard message={message} solo onStop={() => dispatch({ type: "interrupt", botId, threadId })} />
     </div>
   );

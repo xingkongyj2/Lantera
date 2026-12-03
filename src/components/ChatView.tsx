@@ -118,6 +118,7 @@ import { pendingApprovals } from "./PendingApproval";
 import { TranscriptAnnouncer } from "./TranscriptAnnouncer";
 import { JumpToLatestButton } from "./JumpToLatestButton";
 import { isBotTextRow, joinedCorners, needsStamp, quietRow, simpleRowLayout, SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX, SIMPLE_BUBBLE_TEXT, SIMPLE_STACKED, SIMPLE_USER_BUBBLE, type BubbleJoin } from "./chat-bubble";
+import { CHAT_CARD_BTN_DANGER, CHAT_CARD_WIDTH, chatCardIconBadge } from "./chat-card";
 
 const USER_COLLAPSE_CHARS = 600;
 const USER_COLLAPSE_LINES = 8;
@@ -147,45 +148,32 @@ export function ErrorRow({
   const headline = macCuaReason ?? plainHeadline ?? message;
   const usageUrl = action ? null : message.includes("subscription_sharing_usage_limit_exceeded") ? CHATGPT_USAGE_URL : codexUsageLimitReached(message) ? CODEX_USAGE_URL : null;
   return (
-    <div className="flex justify-start">
-      <div className="w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[14px] text-danger">
-        <div className="flex items-start gap-2">
-          <AlertTriangle size={15} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 break-words">{headline}</span>
+    <div className="flex w-full justify-start">
+      <div data-chat-card="alert" className={cn(CHAT_CARD_WIDTH, "rounded-[16px] bg-danger/[0.08] px-4 py-3 text-[13px] text-danger ring-1 ring-inset ring-danger/22")}>
+        <div className="flex items-start gap-3">
+          <span aria-hidden="true" className={chatCardIconBadge("danger", "size-7 rounded-[8px]")}>
+            <AlertTriangle size={14} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <span className="block pt-0.5 font-medium leading-5 break-words">{headline}</span>
+            {headline !== message && <details className="mt-2 rounded-[10px] bg-ink/[0.04] px-3 py-1.5 text-[12px] text-ink-secondary"><summary className="cursor-pointer select-none font-medium">{macCuaReason ? t("computer.mac.permission.driverDetail") : t("chat.error.details")}</summary><p className="mt-1 break-words leading-relaxed">{message}</p></details>}
+            {macCuaReason && <MacCuaRecoveryActions reason={message} />}
+            {usageUrl ? (
+              <ManageUsageLink href={usageUrl} className="ui-button ui-button-md mt-2.5 border-transparent bg-ink text-app hover:brightness-110" />
+            ) : isProviderSafetyBlock(message) ? (
+              <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
+                {t("chat.providerSafety.guidance")}{" "}
+                <a href={PROVIDER_SAFETY_HELP_URL} target="_blank" rel="noreferrer" className="underline">{t("chat.providerSafety.about")}</a>
+              </p>
+            ) : setupInstance && !(setupInstance.snapshot.state === "available" && setupInstance.snapshot.authenticated !== false) ? (
+              <EngineSetup instance={setupInstance} className="mt-2 text-ink-secondary" />
+            ) : action !== undefined ? (
+              action && <button type="button" onClick={action.onClick} className={cn(CHAT_CARD_BTN_DANGER, "mt-2.5")}>{action.label}</button>
+            ) : (
+              onRetry && <button type="button" onClick={onRetry} className={cn(CHAT_CARD_BTN_DANGER, "mt-2.5")}><RefreshCw size={12} aria-hidden="true" /> {t("chat.retry")}</button>
+            )}{control}
+          </div>
         </div>
-        {headline !== message && <details className="mt-2 text-[12px] text-ink-secondary"><summary className="cursor-pointer">{macCuaReason ? t("computer.mac.permission.driverDetail") : t("chat.error.details")}</summary><p className="mt-1 break-words">{message}</p></details>}
-        {macCuaReason &&
-          <MacCuaRecoveryActions reason={message} />}
-        {usageUrl ? (
-          <ManageUsageLink href={usageUrl} className="ui-button ui-button-md mt-2 border-transparent bg-ink text-app hover:brightness-110" />
-        ) : isProviderSafetyBlock(message) ? (
-          <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
-            {t("chat.providerSafety.guidance")}{" "}
-            <a href={PROVIDER_SAFETY_HELP_URL} target="_blank" rel="noreferrer" className="underline">{t("chat.providerSafety.about")}</a>
-          </p>
-        ) : setupInstance &&
-        !(setupInstance.snapshot.state === "available" && setupInstance.snapshot.authenticated !== false) ? (
-          <EngineSetup instance={setupInstance} className="mt-2 text-ink-secondary" />
-        ) : action !== undefined ? (
-          action && (
-            <button
-              type="button"
-              onClick={action.onClick}
-              className="ui-button ui-button-md mt-1.5 rounded-full border-danger/30 bg-transparent text-danger hover:bg-danger/15"
-            >
-              {action.label}
-            </button>
-          )
-        ) : (
-          onRetry && (
-            <button
-              onClick={onRetry}
-              className="ui-button ui-button-md mt-1.5 rounded-full border-danger/30 bg-transparent text-danger hover:bg-danger/15"
-            >
-              <RefreshCw size={12} /> {t("chat.retry")}
-            </button>
-          )
-        )}{control}
       </div>
     </div>
   );

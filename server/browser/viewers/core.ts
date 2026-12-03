@@ -75,6 +75,8 @@ export interface ViewerOptions {
   owner: string;
   /** Whose hold this view shares, on any device: their account's key, the owner when unset. */
   person?: string;
+  /** Conversation this view is scoped to; null shows the whole profile's tabs. */
+  threadId?: string | null;
   canOperate: boolean;
   /** The largest frame this viewer can use, in device pixels. */
   maxWidth: number;
@@ -97,9 +99,10 @@ export interface HubHost {
   readonly control: ProfileControl<Tab>;
   readonly holdLimits?: HoldLimits;
   browser(): CdpBrowser | null;
-  active(): Tab | null;
-  tabs(): Tab[];
-  tab(id: string): Tab | undefined;
+  active(threadId?: string | null): Tab | null;
+  tabs(threadId?: string | null): Tab[];
+  tab(id: string, threadId?: string | null): Tab | undefined;
+  ensureTab?(threadId: string | null, origin: Tab["origin"]): Promise<Tab | null>;
   running(): Promise<void>;
   /** A person used the browser: its idle time starts again. */
   used(): void;
@@ -107,9 +110,9 @@ export interface HubHost {
   pageLimit(): { width: number; height: number } | null;
   take(owner: string): Promise<TakeResult>;
   release(owner: string, releaseInput: (tab: Tab) => Promise<boolean>): Promise<void>;
-  openTab(url: string | null, owner: string): Promise<Tab>;
-  closeTab(tab: Tab): Promise<void>;
-  showTab(tab: Tab): Promise<void>;
+  openTab(url: string | null, owner: string, threadId?: string | null): Promise<Tab>;
+  closeTab(tab: Tab, threadId?: string | null): Promise<void>;
+  showTab(tab: Tab, threadId?: string | null): Promise<void>;
   download(id: string): Download | undefined;
   extensions(): InstalledExtension[]; // installed in this browser's profile with a page to open; empty where OMB keeps none
   desktop?(): boolean; // its window fills a display the person sees as it is, so no viewer sizes it
@@ -160,6 +163,7 @@ export class Viewer {
     this.options = {
       owner: options.owner,
       person: options.person ?? options.owner,
+      threadId: options.threadId ?? null,
       canOperate: options.canOperate,
       maxWidth: Math.max(1, Math.round(options.maxWidth)),
       maxHeight: Math.max(1, Math.round(options.maxHeight)),
@@ -448,7 +452,19 @@ export class ViewerHub {
   handBack(): Promise<void> { return this.#hold.handBack(); }
 
   get size(): number { return this.viewers.size; }
+  hasViewerFor(threadId: string): boolean {
+    for (const viewer of this.viewers) if (viewer.options.threadId === threadId) return true;
+    return false;
+  }
   personUsed(): void { this.host.used(); this.#hold.used(); } // input from a remote desktop of the browser's window
+
+  #activeFor(viewer: Viewer): Tab | null {
+    return this.host.active(viewer.options.threadId);
+  }
+
+  #tabsFor(viewer: Viewer): Tab[] {
+    return this.host.tabs(viewer.options.threadId);
+  }
 
   /** Someone watching could answer a site's HTTP sign-in. */
   answersAuth(): boolean {
@@ -532,6 +548,15 @@ export class ViewerHub {
       viewer.push({ type: "starting" });
       await this.host.running();
       if (viewer.closed) return viewer;
+      if (viewer.options.threadId !== null) {
+        if (viewer.options.canOperate) {
+          await this.host.ensureTab?.(viewer.options.threadId, "person");
+          if (viewer.closed) return viewer;
+        } else if (!this.#activeFor(viewer)) {
+          viewer.push({ type: "asleep" });
+          return viewer;
+        }
+      }
       await this.#hold.carryOn(viewer);
       await viewer.hide(this.#hold.hides(viewer) || covered(viewer));
       void this.#resizeForViewers().catch(() => undefined);
@@ -539,8 +564,8 @@ export class ViewerHub {
       viewer.push({ type: "viewport", ...(this.#shown ?? { ...zoomedLayout(this.viewport(), this.zoom), zoom: this.zoom }), setting: this.setting });
       this.pushTabs(viewer);
       viewer.push(this.statusFor());
-      await viewer.bind(this.host.active());
-      const active = this.host.active();
+      const active = this.#activeFor(viewer);
+      await viewer.bind(active);
       if (active) this.navChanged(active);
       return viewer;
     } catch (error) {
@@ -571,8 +596,9 @@ export class ViewerHub {
     const owner = control.owner;
     const owned = this.#hold.owns(viewer);
     const controlling = this.#hold.controls(viewer);
+    const active = this.#activeFor(viewer);
     // Security: a dialog's text can be a code meant for the person holding the browser.
-    const dialog = owner === null || owned ? this.host.active()?.page.dialogs.pending ?? null : null;
+    const dialog = owner === null || owned ? active?.page.dialogs.pending ?? null : null;
     return {
       type: "control",
       canOperate: viewer.options.canOperate,
@@ -582,7 +608,7 @@ export class ViewerHub {
       owned,
       controlling,
       stale: control.stale,
-      generation: this.host.active()?.control.generation ?? 0,
+      generation: active?.control.generation ?? 0,
       dialog: dialog ? { type: dialog.type, message: dialog.message, defaultValue: dialog.defaultPrompt } : null,
     };
   }
@@ -599,7 +625,7 @@ export class ViewerHub {
   /** The newest HTTP sign-in a tab waits on goes to the person holding the browser, named by tab and challenge, so their answer reaches that one only. */
   offerAuthPrompt(): void {
     const holder = this.#hold.driver?.options.authPrompts ? this.#hold.driver : undefined;
-    const asking = holder ? newestChallenge(this.host.tabs()) : null;
+    const asking = holder ? newestChallenge(this.#tabsFor(holder)) : null;
     const offered = this.#authOffered;
     if (offered && offered.viewer === holder && offered.id === asking?.challenge.id) return;
     if (offered) offered.viewer.push({ type: "authPromptClosed", id: offered.id });
@@ -615,7 +641,7 @@ export class ViewerHub {
 
   async #offer(): Promise<void> {
     const holder = this.#hold.driver;
-    const tab = this.host.active();
+    const tab = holder ? this.#activeFor(holder) : null;
     const open = tab?.page.fileChoosers.open ?? null;
     const offered = this.#chooser;
     if (offered && offered.viewer === holder && offered.tab === tab && offered.open === open) return;
@@ -647,15 +673,15 @@ export class ViewerHub {
     return true;
   }
 
-  tabsMessage(): ViewerOutput {
-    const active = this.host.active();
-    return { type: "tabs", tabs: this.host.tabs().slice(0, 100).map((tab) => ({ tabId: tab.id, title: tab.page.title().slice(0, 512), url: tab.page.url(), active: tab === active })) };
+  tabsMessage(threadId: string | null = null): ViewerOutput {
+    const active = this.host.active(threadId);
+    return { type: "tabs", tabs: this.host.tabs(threadId).slice(0, 100).map((tab) => ({ tabId: tab.id, title: tab.page.title().slice(0, 512), url: tab.page.url(), active: tab === active })) };
   }
 
   pushTabs(viewer: Viewer): void {
     if (this.#hold.hides(viewer)) return;
-    viewer.push(this.tabsMessage());
-    const active = this.host.active();
+    viewer.push(this.tabsMessage(viewer.options.threadId));
+    const active = this.#activeFor(viewer);
     if (active) viewer.push({ type: "url", url: active.page.url() });
   }
 
@@ -670,13 +696,20 @@ export class ViewerHub {
   }
 
   /** The tab in front, or the tabs, changed. A zoom, or a page narrower than any window, is emulated on every tab, new ones too. */
-  tabsChanged(): void {
-    const active = this.host.active();
-    this.broadcast(this.tabsMessage());
-    if (active) this.broadcast({ type: "url", url: active.page.url() });
-    for (const viewer of this.viewers) void viewer.bind(active);
+  tabsChanged(threadId?: string | null): void {
+    const navTabs = new Set<Tab>();
+    for (const viewer of this.viewers) {
+      if (threadId !== undefined && viewer.options.threadId !== null && viewer.options.threadId !== threadId) continue;
+      const active = this.#activeFor(viewer);
+      if (!this.#hold.hides(viewer)) {
+        viewer.push(this.tabsMessage(viewer.options.threadId));
+        if (active) viewer.push({ type: "url", url: active.page.url() });
+      }
+      void viewer.bind(active);
+      if (active) navTabs.add(active);
+    }
     if (this.#emulated) void this.#emulateTabs().catch(() => undefined);
-    if (active) this.navChanged(active);
+    for (const active of navTabs) this.navChanged(active);
     void this.offerFileChooser();
     this.offerAuthPrompt();
   }
@@ -688,25 +721,37 @@ export class ViewerHub {
 
   /** The address bar of the tab in front: where it is, whether it loads, and where its history goes. */
   navChanged(tab: Tab): void {
-    if (tab !== this.host.active() || !this.viewers.size) return;
+    const matching = [...this.viewers].filter((viewer) => this.#activeFor(viewer) === tab);
+    if (!matching.length) return;
     void tab.page.session.send<{ currentIndex: number; entries: unknown[] }>("Page.getNavigationHistory").then((history) => {
-      if (tab !== this.host.active()) return;
-      this.broadcast({
+      const output: ViewerOutput = {
         type: "nav", tabId: tab.id, url: tab.page.url(), loading: this.#loading.get(tab) === true,
         canGoBack: history.currentIndex > 0, canGoForward: history.currentIndex < history.entries.length - 1,
-      });
+      };
+      for (const viewer of this.viewers) {
+        if (this.#activeFor(viewer) !== tab || this.#hold.hides(viewer)) continue;
+        viewer.push(output);
+      }
     }, () => undefined);
   }
 
   titlesChanged(): void {
-    this.broadcast(this.tabsMessage());
+    for (const viewer of this.viewers) {
+      if (this.#hold.hides(viewer)) continue;
+      viewer.push(this.tabsMessage(viewer.options.threadId));
+    }
   }
 
   urlChanged(tab: Tab): void {
-    if (tab !== this.host.active()) return;
-    this.broadcast({ type: "url", url: tab.page.url() });
-    this.broadcast(this.tabsMessage());
-    this.navChanged(tab);
+    let matched = false;
+    for (const viewer of this.viewers) {
+      if (this.#activeFor(viewer) !== tab) continue;
+      matched = true;
+      if (this.#hold.hides(viewer)) continue;
+      viewer.push({ type: "url", url: tab.page.url() });
+      viewer.push(this.tabsMessage(viewer.options.threadId));
+    }
+    if (matched) this.navChanged(tab);
   }
 
   started(): void {
@@ -729,7 +774,10 @@ export class ViewerHub {
   }
 
   popup(tab: Tab): void {
-    this.broadcast({ type: "popup", tabId: tab.id }, { holderOnly: true });
+    const holder = this.#hold.driver;
+    if (!holder) return;
+    if (holder.options.threadId !== null && holder.options.threadId !== tab.threadId) return;
+    holder.push({ type: "popup", tabId: tab.id });
   }
 
   /** The agent's pointer glides to where it acts and pulses before a press, for people watching the tab who can see it. */
@@ -782,7 +830,15 @@ export class ViewerHub {
       case "takeControl": {
         const taking = this.host.take(viewer.options.person);
         this.broadcastControl();
-        await taking.then(() => this.#hold.took(viewer)).finally(() => this.broadcastControl());
+        await taking.then(async () => {
+          await this.#hold.took(viewer);
+          if (viewer.options.threadId !== null) {
+            const active = this.#activeFor(viewer) ?? await this.host.ensureTab?.(viewer.options.threadId, "person") ?? null;
+            if (active && this.host.browser()?.activePage !== active.page) {
+              await this.host.showTab(active, viewer.options.threadId).catch(() => undefined);
+            }
+          }
+        }).finally(() => this.broadcastControl());
         return;
       }
       case "releaseControl": {
@@ -817,12 +873,13 @@ export class ViewerHub {
         await viewer.setFrameCap(message.maxWidth, message.maxHeight);
         return;
     }
-    const tab = this.host.active();
+    const tab = this.#activeFor(viewer);
     if (!tab || !this.#hold.controls(viewer)) {
       this.broadcastControl();
       return;
     }
     this.#hold.used();
+    const threadId = viewer.options.threadId;
     switch (message.type) {
       case "dialog":
         if (typeof message.accept === "boolean") await tab.page.answerDialog({ accept: message.accept, ...(typeof message.promptText === "string" ? { promptText: message.promptText.slice(0, 4_000) } : {}) });
@@ -830,7 +887,7 @@ export class ViewerHub {
         return;
       case "authAnswer": {
         // Security: what the person typed goes only to the challenge they were shown, and only while it is still open.
-        const asking = typeof message.tabId === "string" ? this.host.tab(message.tabId) : undefined;
+        const asking = typeof message.tabId === "string" ? this.host.tab(message.tabId, threadId) : undefined;
         if (!asking || asking.page.auth.pending?.id !== message.id) {
           this.#authOffered = null;
           this.offerAuthPrompt();
@@ -841,16 +898,16 @@ export class ViewerHub {
         return;
       }
       case "tabSelect": {
-        const next = typeof message.tabId === "string" ? this.host.tab(message.tabId) : undefined;
-        if (next) await control.human(viewer.options.person, next, () => this.host.showTab(next));
+        const next = typeof message.tabId === "string" ? this.host.tab(message.tabId, threadId) : undefined;
+        if (next) await control.human(viewer.options.person, next, () => this.host.showTab(next, threadId));
         return;
       }
       case "tabNew":
-        await this.host.openTab(typeof message.url === "string" ? message.url : null, viewer.options.person);
+        await this.host.openTab(typeof message.url === "string" ? message.url : null, viewer.options.person, threadId);
         return;
       case "tabClose": {
-        const closing = typeof message.tabId === "string" ? this.host.tab(message.tabId) : undefined;
-        if (closing) await this.host.closeTab(closing);
+        const closing = typeof message.tabId === "string" ? this.host.tab(message.tabId, threadId) : undefined;
+        if (closing) await this.host.closeTab(closing, threadId);
         return;
       }
       case "selectChoose": {

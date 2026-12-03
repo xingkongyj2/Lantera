@@ -13,6 +13,7 @@ import { closeInbox, currentInboxPanel } from "@/state/inbox";
 import type { Bot, Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { ASK_DARK_PRIMARY, ASK_QUIET_BUTTON, ASK_SECONDARY_BUTTON, AskCard, AskError, returnFocusToComposer } from "./AskCard";
+import { CHAT_CARD_WIDTH } from "./chat-card";
 import { ELEVATED_CARD } from "./elevated";
 import { CookieImportDialog } from "./browser/cookie-import";
 import { HandoffPreview } from "./HandoffPreview";
@@ -23,8 +24,8 @@ export const placeIcon = (place: Surface) => place === "browser" ? <Globe /> : <
 /** The handed-off step once it ended: one row with the place, how it ended and the step. */
 export function HandoffSettledRow({ place, summary, action, error }: { place: Surface; summary: string; action?: ReactNode; error?: string }) {
   return (
-    <div role="group" aria-label={handoffPlaceLabel(place)} data-ask-card="settled" data-look="handoff"
-      className={cn("w-full max-w-[560px] rounded-[18px] px-4 py-3 text-start", ELEVATED_CARD)}>
+    <div role="group" aria-label={handoffPlaceLabel(place)} data-ask-card="settled" data-look="handoff" data-chat-card="ask"
+      className={cn(CHAT_CARD_WIDTH, "rounded-[18px] px-4 py-3 text-start", ELEVATED_CARD)}>
       <div className="flex min-w-0 items-center gap-2 text-[13px] leading-5">
         <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-md bg-ink/[0.06] text-ink-secondary ring-[0.5px] ring-inset ring-ink/[0.06] [&>svg]:size-3">
           {placeIcon(place)}

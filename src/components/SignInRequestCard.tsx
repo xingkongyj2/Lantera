@@ -11,7 +11,7 @@ import { answerSignIn, signInHostIsHere } from "@/lib/sign-in";
 import { UiCopyText } from "@/lib/ui-copy-zh";
 import { closeInbox, currentInboxPanel } from "@/state/inbox";
 import { useStore, type Bot, type Message } from "@/state/store";
-import { ASK_CHIP, ASK_CHIP_IDLE, askPrimary, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
+import { ASK_SECONDARY_BUTTON, askPrimary, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
 import { HandoffCard } from "./HandoffCard";
 import { LoginForm } from "./LoginForm";
 import { VaultChoices } from "./VaultChoices";
@@ -142,16 +142,16 @@ export function SiteSignInCard({ botId, botName, color, threadId, message, stays
       icon={<LogIn size={15} />}
       title={t("signIn.title")}
       footer={saving ? undefined : <>
-        <button type="button" onClick={() => void answer("cancel")} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+        <button type="button" onClick={() => void answer("cancel")} disabled={pending !== null} className={ASK_SECONDARY_BUTTON}>
           {pending === "cancel" ? <Loader2 size={14} className="animate-spin" /> : <X size={14} />}
           {t("signIn.cancel")}
         </button>
-        <button type="button" onClick={open} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+        <button type="button" onClick={open} disabled={pending !== null} className={ASK_SECONDARY_BUTTON}>
           <LogIn size={14} />
           {t("signIn.open")}
         </button>
         {canSave && (
-          <button type="button" onClick={startSaving} disabled={pending !== null} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+          <button type="button" onClick={startSaving} disabled={pending !== null} className={ASK_SECONDARY_BUTTON}>
             <KeyRound size={14} />
             {t("signIn.saveLogin")}
           </button>

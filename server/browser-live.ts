@@ -7,6 +7,7 @@ import type { PageSize } from "./browser-page-size.ts";
 import { attachesToChrome, browserRuntimeEnv, type BrowserRuntime } from "./browser-runtime.ts";
 import { closeBrowserSession } from "./browser-engine.ts";
 import { DialogWatch, localDevToolsUrl } from "./browser-dialogs.ts";
+import { BrowserThreadTabs, parseTabList, tabIdFromResult, type BrowserThreadTabInfo } from "./browser-thread-tabs.ts";
 import type { Cdp, CdpListeners } from "./browser-sites.ts";
 import { relay } from "./browser-relay.ts";
 import { HOLD_LIMITS, HoldClock, type HoldLimits } from "./browser/hold.ts";
@@ -166,6 +167,8 @@ interface OpenOptions {
   owner: string;
   /** The person watching: whose hold this view shares. Their account's key; the owner when there is none. */
   person?: string;
+  /** Conversation this view is scoped to; null shows the whole session's tabs. */
+  threadId?: string | null;
   isCurrent: () => boolean;
   res: ServerResponse;
   /** The id of the view this panel had before its stream dropped: that view, if the server still has it open, is replaced. */
@@ -180,6 +183,10 @@ interface OpenOptions {
 interface Viewer extends OpenOptions {
   id: string;
   person: string;
+  threadId: string | null;
+  /** True when the daemon's active tab belongs to this viewer's conversation (or the viewer is unscoped). */
+  showingOwnTab: boolean;
+  switchingBack: boolean;
   socket?: WebSocket;
   closed: boolean;
   blocked: boolean;
@@ -239,16 +246,18 @@ export class BrowserLive {
   /** Each watched browser's page dialogs, and the views that watch them. */
   private readonly dialogs = new Map<string, { watch: DialogWatch; views: Set<string> }>();
   private readonly devTools?: BrowserLiveDevTools;
+  private readonly threadTabs: BrowserThreadTabs;
   private readonly requests = new RequestOnce();
   private readonly progress: EngineProgress;
   private readonly engineAlive: (env: NodeJS.ProcessEnv) => boolean;
   private readonly engineRunning: (env: NodeJS.ProcessEnv) => boolean;
   private readonly statusReadMs: () => number;
   private order = 0;
-  constructor({ runtime, devTools, holdLimits = HOLD_LIMITS, engine = {} }: { runtime: BrowserRuntime; devTools?: BrowserLiveDevTools; holdLimits?: HoldLimits;
+  constructor({ runtime, devTools, threadTabs, holdLimits = HOLD_LIMITS, engine = {} }: { runtime: BrowserRuntime; devTools?: BrowserLiveDevTools; threadTabs?: BrowserThreadTabs; holdLimits?: HoldLimits;
     /** How a slow engine is told from a hung one: the clock, whether its daemon still runs, and the status read's limit. */
     engine?: { now?: () => number; alive?: (env: NodeJS.ProcessEnv) => boolean; running?: (env: NodeJS.ProcessEnv) => boolean; statusReadMs?: () => number } }) {
     this.runtime = runtime;
+    this.threadTabs = threadTabs ?? new BrowserThreadTabs();
     this.progress = new EngineProgress(engine.now);
     this.engineAlive = engine.alive ?? engineDaemonAlive;
     this.engineRunning = engine.running ?? engineDaemonRunning;
@@ -256,6 +265,13 @@ export class BrowserLive {
     this.devTools = devTools;
     this.holdLimits = holdLimits;
     runtime.onIdleClose((session) => this.asleep(session));
+  }
+
+  hasViewerFor(session: string, threadId: string): boolean {
+    for (const viewer of this.viewers.values()) {
+      if (viewer.session === session && viewer.threadId === threadId && !viewer.closed) return true;
+    }
+    return false;
   }
 
   private current(viewer: Viewer): boolean {
@@ -461,7 +477,12 @@ export class BrowserLive {
     const session = viewer.session;
     const free = () => this.ownedBy(viewer) && !this.viewers.has(this.drivers.get(session) ?? "");
     if (!free()) return;
-    await this.left.get(session)?.settled;
+    const left = this.left.get(session);
+    if (viewer.threadId && left?.viewer.threadId && viewer.threadId !== left.viewer.threadId) {
+      this.end(session, viewer.person);
+      return;
+    }
+    await left?.settled;
     if (!this.current(viewer) || !free()) return;
     this.drivers.set(session, viewer.id);
     this.left.delete(session);
@@ -527,6 +548,7 @@ export class BrowserLive {
   /** Discards the session's daemon once; connecting waits for it, then starts a fresh one. */
   private resetSession(viewer: Viewer, why: string): void {
     if (this.sessionResets.has(viewer.session)) return;
+    this.threadTabs.forgetSession(viewer.session);
     const env = browserRuntimeEnv({ ...viewer.spec.env, AGENT_BROWSER_SESSION: viewer.session });
     const reset = closeBrowserSession(viewer.spec.command, env).then((closed) => {
       if (closed) console.warn(`browser-live: reset ${viewer.session} after ${why}; reconnecting starts a fresh session`);
@@ -535,6 +557,122 @@ export class BrowserLive {
     }, () => false);
     this.sessionResets.set(viewer.session, reset);
     void reset.finally(() => { if (this.sessionResets.get(viewer.session) === reset) this.sessionResets.delete(viewer.session); });
+  }
+
+  private async ensureThreadTab(viewer: Viewer, direct = false): Promise<void> {
+    const threadId = viewer.threadId;
+    if (!threadId) return;
+    const run = async () => {
+      if (!this.current(viewer)) return;
+      const data = await this.command(viewer, ["tab", "list"], COMMAND_TIMEOUT_MS).catch(() => null);
+      const tabs = parseTabList(data);
+      if (!tabs) return;
+      this.threadTabs.reconcile(viewer.session, tabs);
+      const existing = this.threadTabs.activeTabFor(viewer.session, threadId);
+      if (existing && tabs.some((tab) => tab.tabId === existing)) {
+        if (this.threadTabs.daemonActiveTab(viewer.session) !== existing) {
+          await this.command(viewer, ["tab", existing], COMMAND_TIMEOUT_MS).catch(() => null);
+          this.threadTabs.setActive(viewer.session, threadId, existing);
+        }
+        viewer.showingOwnTab = true;
+        return;
+      }
+      if (viewer.peek) {
+        viewer.showingOwnTab = false;
+        return;
+      }
+      const candidate = this.threadTabs.unassignedBlankTab(viewer.session, tabs)
+        ?? this.threadTabs.reclaimableBlankTab(viewer.session, tabs, threadId, (other) => this.hasViewerFor(viewer.session, other));
+      if (candidate) {
+        this.threadTabs.assign(viewer.session, candidate, threadId);
+        if (this.threadTabs.daemonActiveTab(viewer.session) !== candidate) {
+          await this.command(viewer, ["tab", candidate], COMMAND_TIMEOUT_MS).catch(() => null);
+        }
+        this.threadTabs.setActive(viewer.session, threadId, candidate);
+        viewer.showingOwnTab = true;
+        return;
+      }
+      await this.openBlankTabForViewer(viewer, new Set(tabs.map((tab) => tab.tabId)), false);
+    };
+    if (direct) {
+      await run();
+      return;
+    }
+    if (this.runtime.heldBy(viewer.session)) return;
+    await this.runtime.runInSessionLane(viewer.session, async () => {
+      if (!this.runtime.heldBy(viewer.session)) await run();
+    });
+  }
+
+  private async openBlankTabForViewer(viewer: Viewer, beforeIds: ReadonlySet<string>, person: boolean, args: string[] = ["tab", "new"]): Promise<string | null> {
+    const threadId = viewer.threadId;
+    if (!threadId) return null;
+    this.threadTabs.beginNewTab(viewer.session, threadId);
+    try {
+      const created = await this.command(viewer, args, COMMAND_TIMEOUT_MS, person);
+      let tabId = tabIdFromResult(created);
+      if (!tabId) {
+        const after = parseTabList(await this.command(viewer, ["tab", "list"], COMMAND_TIMEOUT_MS).catch(() => null));
+        if (after) {
+          this.threadTabs.reconcile(viewer.session, after);
+          tabId = after.find((tab) => !beforeIds.has(tab.tabId))?.tabId ?? after.find((tab) => tab.active)?.tabId ?? null;
+        }
+      }
+      if (tabId) {
+        this.threadTabs.assign(viewer.session, tabId, threadId);
+        this.threadTabs.setActive(viewer.session, threadId, tabId);
+        viewer.showingOwnTab = true;
+      }
+      return tabId;
+    } finally {
+      this.threadTabs.endNewTab(viewer.session);
+    }
+  }
+
+  private async runHumanCommand(viewer: Viewer, args: string[]): Promise<void> {
+    const threadId = viewer.threadId;
+    if (!threadId) {
+      await this.command(viewer, args, COMMAND_TIMEOUT_MS, true);
+      return;
+    }
+    if (args[0] === "tab" && args[1] === "new") {
+      const tabs = parseTabList(await this.command(viewer, ["tab", "list"], COMMAND_TIMEOUT_MS).catch(() => null)) ?? [];
+      if (tabs.length) this.threadTabs.reconcile(viewer.session, tabs);
+      await this.openBlankTabForViewer(viewer, new Set(tabs.map((tab) => tab.tabId)), true, args);
+      return;
+    }
+    if (args[0] === "tab" && args[1] === "close" && typeof args[2] === "string") {
+      const closing = args[2];
+      if (!this.threadTabs.ownsTab(viewer.session, threadId, closing)) {
+        throw new BrowserLiveError("That tab belongs to another conversation.", 404);
+      }
+      const tabs = parseTabList(await this.command(viewer, ["tab", "list"], COMMAND_TIMEOUT_MS).catch(() => null)) ?? [];
+      if (tabs.length) this.threadTabs.reconcile(viewer.session, tabs);
+      if (this.threadTabs.tabsOfThread(viewer.session, threadId).length <= 1) {
+        await this.openBlankTabForViewer(viewer, new Set(tabs.map((tab) => tab.tabId)), true);
+      }
+      await this.command(viewer, args, COMMAND_TIMEOUT_MS, true);
+      this.threadTabs.removeTab(viewer.session, closing);
+      const next = this.threadTabs.activeTabFor(viewer.session, threadId);
+      if (next && this.threadTabs.daemonActiveTab(viewer.session) !== next) {
+        await this.command(viewer, ["tab", next], COMMAND_TIMEOUT_MS).catch(() => null);
+        this.threadTabs.setActive(viewer.session, threadId, next);
+      }
+      viewer.showingOwnTab = true;
+      return;
+    }
+    if (args[0] === "tab" && typeof args[1] === "string" && args[1] !== "list") {
+      const target = args[1];
+      if (!this.threadTabs.ownsTab(viewer.session, threadId, target)) {
+        throw new BrowserLiveError("That tab belongs to another conversation.", 404);
+      }
+      await this.command(viewer, args, COMMAND_TIMEOUT_MS, true);
+      this.threadTabs.setActive(viewer.session, threadId, target);
+      viewer.showingOwnTab = true;
+      return;
+    }
+    if (!viewer.showingOwnTab) await this.ensureThreadTab(viewer, true);
+    await this.command(viewer, args, COMMAND_TIMEOUT_MS, true);
   }
 
   private async connect(viewer: Viewer): Promise<number> {
@@ -738,7 +876,8 @@ export class BrowserLive {
     if (this.viewers.size >= 8 || [...this.viewers.values()].filter((v) => v.session === options.session).length >= 2) {
       throw new BrowserLiveError("Too many browser views are open. Close another browser panel first.", 429);
     }
-    const viewer: Viewer = { ...options, id: randomUUID(), person: options.person ?? options.owner, closed: false, blocked: false, pendingActions: 0, restarting: false, pressedKeys: new Map(), pressedButtons: new Set(), pointer: { x: 0, y: 0 }, unacked: new Map(), waiting: false, abort: new AbortController(), unwatch: () => {}, target: null,
+    const threadId = options.threadId?.trim() || null;
+    const viewer: Viewer = { ...options, id: randomUUID(), person: options.person ?? options.owner, threadId, showingOwnTab: threadId === null, switchingBack: false, closed: false, blocked: false, pendingActions: 0, restarting: false, pressedKeys: new Map(), pressedButtons: new Set(), pointer: { x: 0, y: 0 }, unacked: new Map(), waiting: false, abort: new AbortController(), unwatch: () => {}, target: null,
       page: new LivePage(() => this.dialogs.get(options.session)?.watch, () => viewer.target) };
     if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
     if (options.peek) {
@@ -747,7 +886,7 @@ export class BrowserLive {
         || Boolean(this.runtime.heldBy(options.session))
         || this.engineRunning(env)
         || [...this.viewers.values()].some((existing) => existing.session === options.session);
-      if (!active) {
+      if (!active || (threadId !== null && !this.threadTabs.hasRealPage(options.session, threadId))) {
         this.startEvents(viewer);
         this.send(viewer, BROWSER_ASLEEP_ERROR);
         this.close(viewer, true, true);
@@ -768,6 +907,10 @@ export class BrowserLive {
       if (!options.peek) await this.carryOn(viewer);
       if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
       viewer.port = port;
+      if (threadId && (!options.peek || !this.runtime.working(viewer.session))) {
+        await this.ensureThreadTab(viewer).catch(() => undefined);
+      }
+      if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
       if (!options.peek) this.fit(viewer.session, true);
       else if (this.runtime.pageSizes.needsResize?.(viewer.session)) this.fit(viewer.session, false);
       await this.watchDialogs(viewer);
@@ -789,7 +932,38 @@ export class BrowserLive {
         if (target !== undefined) viewer.target = target;
         if (!message) { if (raw?.type === "frame") this.close(viewer); return; }
         const heldBy = this.runtime.heldBy(viewer.session);
+        if (message.type === "tabs" && Array.isArray(message.tabs)) {
+          const allTabs = message.tabs as BrowserThreadTabInfo[];
+          this.threadTabs.reconcile(viewer.session, allTabs);
+          if (viewer.threadId) {
+            const daemonActive = allTabs.find((tab) => tab.active)?.tabId ?? null;
+            viewer.showingOwnTab = daemonActive !== null && this.threadTabs.ownsTab(viewer.session, viewer.threadId, daemonActive);
+            if (!(heldBy && heldBy !== viewer.person)) {
+              const scoped = this.threadTabs.tabsFor(viewer.session, allTabs, viewer.threadId);
+              this.send(viewer, { type: "tabs", tabs: scoped });
+              const activeTab = scoped.find((tab) => tab.active);
+              if (activeTab) this.send(viewer, { type: "url", url: activeTab.url });
+            }
+            if (!viewer.showingOwnTab && !viewer.peek && !viewer.switchingBack
+                && !this.runtime.working(viewer.session) && !this.runtime.heldBy(viewer.session)
+                && this.threadTabs.activeTabFor(viewer.session, viewer.threadId)) {
+              viewer.switchingBack = true;
+              void this.ensureThreadTab(viewer).catch(() => undefined).finally(() => { viewer.switchingBack = false; });
+            }
+            return;
+          }
+        }
         if (heldBy && heldBy !== viewer.person && ["tabs", "url"].includes(String(message.type))) return;
+        if (viewer.threadId && !viewer.showingOwnTab) {
+          if (message.type === "url") return;
+          if (message.type === "frame") {
+            try { this.sendSocket(viewer, { type: "ack", seq: message.seq }); } catch { this.close(viewer); }
+            return;
+          }
+        }
+        if (message.type === "url" && typeof message.url === "string") {
+          this.threadTabs.updateActiveUrl(viewer.session, viewer.threadId, message.url);
+        }
         if (message.type === "frame") this.frame(viewer, message);
         else this.send(viewer, message);
       });
@@ -892,6 +1066,9 @@ export class BrowserLive {
           this.left.delete(viewer.session);
           this.clock(viewer.session).used();
           this.clock(viewer.session).watched(true);
+          if (viewer.threadId) {
+            await this.runtime.withHumanAction(viewer.session, viewer.person, () => this.ensureThreadTab(viewer, true)).catch(() => undefined);
+          }
         }
         return { ok: true, waited: waited === true };
       } catch { throw this.refusal(viewer, "Another browser view or bot action is using this browser. Try again shortly.", "take_refused"); }
@@ -911,6 +1088,9 @@ export class BrowserLive {
     try {
       await this.runtime.withHumanAction(viewer.session, viewer.person, async () => {
         if (!this.current(viewer)) throw new BrowserLiveError("This browser view closed.", 409, "view_gone");
+        if (viewer.threadId && !viewer.showingOwnTab && !(action.type === "command" && action.args[0] === "tab")) {
+          await this.ensureThreadTab(viewer, true);
+        }
         const take = async (message: ObjectValue) => {
           try { await this.input(viewer, message); }
           catch (error) { if (!(error instanceof BrowserInputRefusedError)) throw error; refused = true; }
@@ -922,7 +1102,7 @@ export class BrowserLive {
           viewer.select = undefined;
           refused = open?.id !== action.id || !await viewer.page.choose(open, action.index);
         }
-        else if (action.type === "command") await this.command(viewer, action.args, COMMAND_TIMEOUT_MS, true).catch(async (error: unknown) => {
+        else if (action.type === "command") await this.runHumanCommand(viewer, action.args).catch(async (error: unknown) => {
           throw error instanceof BrowserBusyError && viewer.port && await this.ended(viewer.port) ? new BrowserSlowActionError() : error;
         });
       });
@@ -954,6 +1134,7 @@ export class BrowserLive {
 
   /** Every view of a browser about to close unused stops, while its stream still answers. */
   private asleep(session: string): void {
+    this.threadTabs.forgetSession(session);
     for (const viewer of this.viewers.values()) {
       if (viewer.session !== session) continue;
       this.send(viewer, BROWSER_ASLEEP_ERROR);
@@ -964,6 +1145,7 @@ export class BrowserLive {
   closeForSession(session: string): void { this.closeWhere((viewer) => viewer.session === session); }
   closeForOwner(owner: string): void { this.closeWhere((viewer) => viewer.owner === owner); }
   closeForBot(botId: string): void { this.closeWhere((viewer) => viewer.botId === botId); }
+  closeForThread(threadId: string): void { this.closeWhere((viewer) => viewer.threadId === threadId); }
   closeAll(): void { this.closeWhere(() => true); }
 
   /** Closed on purpose: a hold none of its person's views still has ends now, a dropped view's included. */

@@ -214,7 +214,7 @@ export function SecretRequestCard({
       ) : (<>
         {custom && <VaultChoices kind="secret" botId={botId} botName={authorName} threadId={threadId} messageId={message.id} />}
         <form onSubmit={(event) => void save(event)}>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <input
               type="password"
               autoComplete="new-password"

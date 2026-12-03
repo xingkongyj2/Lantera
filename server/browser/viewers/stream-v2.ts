@@ -301,16 +301,23 @@ export class StreamV2 {
     });
     const params = request.params;
     const peek = params.get("peek") === "1";
-    if (peek && !this.#service.isRunning(request.target)) {
-      try { ws.send(JSON.stringify({ type: "asleep" })); } catch {}
-      session.close(STREAM_CLOSE.gone, "asleep");
-      return;
+    const threadId = params.get("threadId")?.trim() || null;
+    if (peek) {
+      const runningForPeek = typeof this.#service.isRunningForThread === "function"
+        ? this.#service.isRunningForThread(request.target, threadId)
+        : this.#service.isRunning(request.target);
+      if (!runningForPeek) {
+        try { ws.send(JSON.stringify({ type: "asleep" })); } catch {}
+        session.close(STREAM_CLOSE.gone, "asleep");
+        return;
+      }
     }
     const size = requestedSize(Number(params.get("width")), Number(params.get("height")));
     const canOperate = peek ? false : request.canOperate;
     const options: ViewerOptions = {
       owner: request.owner,
       ...(request.person ? { person: request.person } : {}),
+      ...(threadId ? { threadId } : {}),
       canOperate,
       maxWidth: intParam(params, "maxWidth", 1280, FRAME_CAP_LIMITS.maxWidth),
       maxHeight: intParam(params, "maxHeight", 800, FRAME_CAP_LIMITS.maxHeight),
@@ -341,6 +348,7 @@ export class StreamV2 {
   closeForSession(session: string): void { this.#closeWhere((request) => request.target.session === session); }
   closeForOwner(owner: string): void { this.#closeWhere((request) => request.owner === owner); }
   closeForBot(botId: string): void { this.#closeWhere((request) => request.botId === botId); }
+  closeForThread(threadId: string): void { this.#closeWhere((request) => request.params.get("threadId")?.trim() === threadId); }
   /** Every view closes: for good, or, as the server stops (`stopping`), with the close that has panels reconnect. */
   closeAll({ stopping = false }: { stopping?: boolean } = {}): void {
     if (!stopping) return this.#closeWhere(() => true);

@@ -7,6 +7,7 @@ import type { MausColor } from "@/lib/mascot";
 import { imeComposing } from "@/lib/send-key";
 import type { Bot } from "@/state/store";
 import { BotAvatar } from "./Avatar";
+import { CHAT_CARD_WIDTH } from "./chat-card";
 import { ELEVATED_CARD, ELEVATED_FLOAT } from "./elevated";
 
 /** The bot a card asks for: its face and name lead the card. */
@@ -87,10 +88,10 @@ export function AskCard({
       role="group"
       aria-label={ariaLabel}
       data-tour={tour}
-      data-ask-card="pending" data-look="ask-card"
+      data-ask-card="pending" data-look="ask-card" data-chat-card="ask"
       onKeyDown={onKeyDown}
       data-shell={kicker ? "kicker" : undefined}
-      className={cn("w-full max-w-[560px] rounded-[18px] text-start", kicker ? "overflow-hidden px-4 pb-4 pt-3.5" : "px-4 pb-3.5 pt-3",
+      className={cn(CHAT_CARD_WIDTH, "rounded-[18px] text-start", kicker ? "overflow-hidden px-4 pb-4 pt-3.5" : "px-4 pb-4 pt-3.5",
         stays ? `sticky top-[var(--glass-top,60px)] bottom-[72px] z-10 ${ELEVATED_FLOAT}` : ELEVATED_CARD)}
     >
       {header && <div className="mb-1.5 pe-6">{header}</div>}
@@ -120,7 +121,7 @@ export function AskCard({
       {explanation && <div className="mt-1 text-[14px] leading-5 text-ink-secondary">{explanation}</div>}
       {media && <div className="-mx-4 mt-4">{media}</div>}
       {children && <div className="mt-3">{children}</div>}
-      {footer && <div className="mt-3 flex flex-wrap items-center justify-end gap-2">{footer}</div>}
+      {footer && <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2 border-t border-ink/[0.06] pt-3">{footer}</div>}
     </div>
   );
 }
@@ -182,7 +183,7 @@ export function AskChoices({ choices, label, onPick, sending = null, picked = []
             aria-busy={sending === choice.label || undefined}
             disabled={disabled || (sending !== null && sending !== choice.label)}
             onClick={() => onPick(choice.label)}
-            className={cn(ASK_CHOICE, on ? "bg-ink/[0.08] ring-ink/25" : "enabled:hover:bg-ink/[0.045]", quiet && !on && "text-ink-secondary")}
+            className={cn(ASK_CHOICE, on ? "bg-ink/[0.09] ring-ink/30" : "bg-ink/[0.025] enabled:hover:bg-ink/[0.06] enabled:hover:ring-ink/[0.2]", quiet && !on && "text-ink-secondary")}
           >
             <span className="min-w-0 flex-1">
               <span dir="auto" className="block break-words [unicode-bidi:plaintext]">{choice.label}</span>
@@ -277,7 +278,7 @@ export function AskSettledLine({
       aria-label={ariaLabel}
       data-ask-card="settled" data-look="ask-card"
       data-tone={tone}
-      className="w-full max-w-[560px] text-start text-[13px] leading-[18px] text-ink-tertiary"
+      className={cn(CHAT_CARD_WIDTH, "text-start text-[13px] leading-[18px] text-ink-tertiary")}
     >
       <div className="flex min-w-0 items-center gap-1.5">
         <span aria-hidden="true" className="flex size-4 shrink-0 items-center justify-center">
@@ -322,21 +323,21 @@ export function askPrimary(color: MausColor | undefined, shape = ASK_BUTTON_SHAP
 export const ASK_DARK_PRIMARY = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} ui-button-primary bg-ink text-app enabled:hover:bg-ink/90`;
 
 /** A card's other answers: Deny, Cancel, Not now. */
-export const ASK_SECONDARY_BUTTON = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} bg-ink/[0.07] text-ink enabled:hover:bg-ink/[0.11] enabled:active:bg-ink/[0.15]`;
+export const ASK_SECONDARY_BUTTON = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} bg-ink/[0.07] text-ink ring-1 ring-inset ring-ink/[0.09] enabled:hover:bg-ink/[0.12] enabled:active:bg-ink/[0.16]`;
 /** An extra option that should not compete with the answer: Always allow, Details. */
-export const ASK_QUIET_ANSWER = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} text-ink-secondary enabled:hover:bg-ink/[0.06] enabled:hover:text-ink enabled:active:bg-ink/[0.1]`;
+export const ASK_QUIET_ANSWER = `${ASK_BUTTON_SHAPE} ${ASK_LOOK} bg-ink/[0.035] text-ink-secondary ring-1 ring-inset ring-ink/[0.07] enabled:hover:bg-ink/[0.08] enabled:hover:text-ink enabled:active:bg-ink/[0.12]`;
 
-const ASK_CHOICE = `flex min-h-10 w-full items-center gap-2.5 rounded-[12px] px-3.5 py-2 text-start text-[14px] leading-5 text-ink ring-[0.5px] ring-ink/[0.14] transition-colors ${ASK_LOOK} disabled:cursor-default pointer-coarse:min-h-11`;
+const ASK_CHOICE = `flex min-h-10 w-full items-center gap-2.5 rounded-[12px] px-3.5 py-2 text-start text-[14px] leading-5 text-ink ring-1 ring-inset ring-ink/[0.11] transition-colors duration-[120ms] motion-reduce:transition-none ${ASK_LOOK} disabled:cursor-default pointer-coarse:min-h-11`;
 
 export const ASK_CHIP = `${ASK_CONTROL} max-w-full border`;
-export const ASK_CHIP_IDLE = "border-transparent bg-ink/[0.07] text-ink hover:bg-ink/[0.12]";
+export const ASK_CHIP_IDLE = "border-ink/[0.09] bg-ink/[0.06] text-ink hover:bg-ink/[0.11]";
 export const ASK_CHIP_PICKED = "border-accent bg-accent/15 text-ink";
 
 export const ASK_SMALL_PILL = ASK_CONTROL;
-export const ASK_QUIET_BUTTON = `${ASK_SMALL_PILL} -my-1 text-ink-tertiary hover:bg-ink/[0.07] hover:text-ink-secondary`;
+export const ASK_QUIET_BUTTON = `${ASK_SMALL_PILL} -my-1 bg-ink/[0.05] text-ink-secondary ring-1 ring-inset ring-ink/[0.07] hover:bg-ink/[0.1] hover:text-ink`;
 
 export const ASK_FIELD =
-  "h-7 rounded-full border border-hairline/60 bg-inset px-3 text-[13px] leading-5 text-ink outline-none placeholder:text-ink-tertiary focus:border-accent disabled:opacity-60 pointer-coarse:h-9";
+  "h-9 rounded-full border border-hairline/60 bg-inset px-3.5 text-[14px] leading-5 text-ink outline-none placeholder:text-ink-tertiary focus:border-accent disabled:opacity-60 pointer-coarse:h-11";
 
 export function returnFocusToComposer(): void {
   if (typeof requestAnimationFrame !== "function") return;

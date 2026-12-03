@@ -25,7 +25,7 @@ export function RichMessageRow({ botId, botName, threadId, message, room }: { bo
         : message.setupSuggestion
         ? <HelperKeySuggestion threadId={threadId} message={message} />
         : message.kind === "burst" && message.burst
-          ? <div className="flex justify-start"><BurstCard card={message.burst} /></div>
+          ? <div className="flex w-full justify-start"><BurstCard card={message.burst} /></div>
         : message.kind === "goal.run"
           ? <GoalRunRow botId={botId} threadId={threadId} message={message} />
           : message.kind === "app"
@@ -37,7 +37,7 @@ export function RichMessageRow({ botId, botName, threadId, message, room }: { bo
 
 export function RoomRichRow({ message, from, threadId }: { message: Message; from: NonNullable<Message["from"]>; threadId: string }) {
   return (
-    <div className="flex justify-start">
+    <div className="flex w-full justify-start">
       <RichMessageRow botId={from.botId} botName={from.name} threadId={threadId} message={message} room />
     </div>
   );

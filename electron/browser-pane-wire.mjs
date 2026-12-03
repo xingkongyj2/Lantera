@@ -3,8 +3,8 @@
 // authentication; every message is still checked here, on both sides, before anything acts on it.
 export const PANE_MESSAGE = "openmausbot:browser-pane";
 
-/** Tabs one profile's browser may have open, as for a launched Chrome. */
-export const PANE_TABS_PER_BROWSER = 8;
+/** Tabs one profile's browser may have open across conversations, as for a launched Chrome. */
+export const PANE_TABS_PER_BROWSER = 24;
 
 /** A profile's partition: persistent per profile, or in memory with a nonce for a temporary one. */
 export const PANE_PARTITION = /^(?:persist:omb-pane-[0-9a-f]{24}|omb-pane-[0-9a-f]{24}-[0-9a-f]{8})$/;

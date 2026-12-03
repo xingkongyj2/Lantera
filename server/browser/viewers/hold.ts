@@ -11,6 +11,8 @@ export class ViewerHold {
   readonly #clock: HoldClock;
   /** The view the hold is used from. */
   #driver: Viewer | null = null;
+  /** The conversation the hold was taken on, so switching threads never inherits an orphaned hold. */
+  #driverThread: string | null = null;
   /** What the view it was used from pressed, being let go after that view went. */
   #letGo: Promise<void> = Promise.resolve();
 
@@ -23,6 +25,7 @@ export class ViewerHold {
     host.control.onChange(() => {
       if (host.control.owner !== null) return;
       this.#driver = null;
+      this.#driverThread = null;
       this.#clock.stop();
     });
   }
@@ -68,8 +71,16 @@ export class ViewerHold {
   async carryOn(viewer: Viewer): Promise<void> {
     const free = () => !viewer.closed && viewer.options.canOperate && this.owns(viewer) && (this.#driver === null || !this.#viewers.has(this.#driver));
     if (!free()) return;
+    if (this.#driverThread !== null && viewer.options.threadId !== null && viewer.options.threadId !== this.#driverThread) {
+      const sameThreadOpen = [...this.#viewers].some((other) => other !== viewer && other.options.person === viewer.options.person && other.options.threadId === this.#driverThread);
+      if (!sameThreadOpen) await this.#end(viewer.options.person).catch(() => undefined);
+      return;
+    }
     await this.#letGo;
-    if (free()) this.#driver = viewer;
+    if (free()) {
+      this.#driver = viewer;
+      this.#driverThread = viewer.options.threadId;
+    }
   }
 
   /** The person's take was granted: their hold is used from this view now, never with what the view before it pressed. */
@@ -80,6 +91,7 @@ export class ViewerHold {
     await this.#letGo;
     if (viewer.closed || !this.owns(viewer)) return;
     this.#driver = viewer;
+    this.#driverThread = viewer.options.threadId;
     this.#clock.used();
     this.#clock.watched(true);
   }

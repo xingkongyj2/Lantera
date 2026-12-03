@@ -2692,14 +2692,59 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
 
   /* Interior content cards: borderless pure white with feather-soft elevation */
   [data-setup-card],
-  [data-panel-card-surface] {
+  [data-panel-card-surface],
+  [data-chat-card="automation"],
+  [data-chat-card="execution"],
+  [data-chat-card="goal"],
+  [data-chat-card="burst"],
+  [data-chat-card="ask"],
+  [data-chat-card="approval"],
+  [data-chat-card="template"],
+  [data-chat-card="inbox"],
+  [data-chat-card="widget"],
+  [data-chat-card="app"] {
     background-color: #ffffff;
     border: 0;
-    border-radius: 16px;
     --tw-ring-color: transparent;
     box-shadow:
-      0 1px 3px rgb(0 0 0 / 0.03),
-      0 4px 18px -2px rgb(60 50 40 / 0.06);
+      0 1px 2px rgb(60 50 40 / 0.04),
+      0 6px 20px -4px rgb(60 50 40 / 0.075),
+      0 0 0 1px rgb(11 11 12 / 0.045);
+  }
+  [data-setup-card],
+  [data-panel-card-surface] {
+    border-radius: 16px;
+  }
+  [data-chat-card="ask"].sticky {
+    box-shadow:
+      0 2px 6px rgb(60 50 40 / 0.06),
+      0 12px 30px -6px rgb(60 50 40 / 0.11),
+      0 0 0 1px rgb(11 11 12 / 0.055);
+  }
+  [data-chat-card="tip"],
+  [data-chat-card="note"],
+  [data-chat-card="notice"] {
+    background-color: #f5f4f2;
+    border: 0;
+    --tw-ring-color: transparent;
+    box-shadow: inset 0 0 0 1px rgb(11 11 12 / 0.045);
+  }
+  [data-chat-card="tip"] button:not(.ui-button-primary),
+  [data-chat-card="note"] button:not(.ui-button-primary),
+  [data-chat-card="notice"] button:not(.ui-button-primary) {
+    background-color: #ffffff;
+    --tw-ring-color: transparent;
+    box-shadow:
+      0 1px 2px rgb(60 50 40 / 0.05),
+      0 0 0 1px rgb(11 11 12 / 0.06);
+  }
+  [data-chat-card="tip"] button:not(.ui-button-primary):enabled:hover,
+  [data-chat-card="note"] button:not(.ui-button-primary):enabled:hover,
+  [data-chat-card="notice"] button:not(.ui-button-primary):enabled:hover {
+    background-color: #faf9f7;
+    box-shadow:
+      0 1px 3px rgb(60 50 40 / 0.08),
+      0 0 0 1px rgb(11 11 12 / 0.1);
   }
 
   /* User messages: crisp ink-black pill card matching SheetMate UserMessage */

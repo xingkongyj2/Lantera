@@ -104,7 +104,22 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   const latest = useRef({ openSignInPage: () => {}, takeControl: () => {} });
   const paneHoldSet = useRef<(want: boolean) => void>(() => {});
   const signInOpen = state.computerControl?.[bot.id]?.help?.place === "browser";
-  const scopedThread: string | undefined = undefined;
+  const scopedThread = bot.threadId?.trim() || undefined;
+  const [activeThread, setActiveThread] = useState(scopedThread);
+  if (activeThread !== scopedThread) {
+    setActiveThread(scopedThread);
+    setTabs([]);
+    setExtensions(null);
+    setNav(stream ? NO_NAV : { ...NO_NAV, canGoBack: true, canGoForward: true });
+    setControl(null);
+    setKept(false);
+    setTakeStatus("");
+    setError("");
+    setStarting(false);
+    setGone(false);
+    setNotReaching(false);
+    setAsleep("");
+  }
   keepNow.current = kept || signInOpen;
   const profileName = bot.browserProfile === "guest" ? t("browser.panel.temporary")
     : state.config?.browserProfiles?.find((profile) => profile.id === bot.browserProfile)?.name ?? t("browser.panel.ownBrowser", { name: bot.name });
@@ -122,10 +137,21 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   }, []);
   // Another profile may run on the other engine: it gets the stream again if it has one.
   useEffect(() => { setFallback(false); setNoDesktop(false); }, [bot.id, bot.browserProfile, scopedThread]);
+  useEffect(() => () => {
+    if (controlRef.current?.controller === "you") {
+      browserControl.current?.handBack();
+      paneHoldSet.current(false);
+    }
+  }, [bot.id, scopedThread]);
   useEffect(() => {
     setTabs([]);
     setExtensions(null);
     setNav(stream ? NO_NAV : { ...NO_NAV, canGoBack: true, canGoForward: true });
+    setControl(null);
+    controlRef.current = null;
+    setKept(false);
+    setTakeStatus("");
+    setError("");
     setStarting(false);
     setGone(false);
     setNotReaching(false);
@@ -139,7 +165,8 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
     if (stream) return createPreviewStreamClient({ access: browserStreamAccess(bot.id, window.location, desktopView ? { ...scope, frames: "0" } : scope), ...target }, events);
     const key = `${bot.id}\n${bot.browserProfile ?? ""}${scopedThread ? `\n${scopedThread}` : ""}`;
     if (resume.current.key !== key) resume.current = { key, viewer: "" };
-    return createLiveStreamClient(bot.id, events, (body, viewerId) => api(`/api/bots/${encodeURIComponent(bot.id)}/browser/action`, {
+    const actionQuery = scopedThread ? `?threadId=${encodeURIComponent(scopedThread)}` : "";
+    return createLiveStreamClient(bot.id, events, (body, viewerId) => api(`/api/bots/${encodeURIComponent(bot.id)}/browser/action${actionQuery}`, {
       // 120 s matches the server's browser requestTimeoutMs.
       method: "POST", body: JSON.stringify({ ...body, viewerId }), timeoutMs: 120_000,
     }), resume.current, scope, { width: target.width, height: target.height });
@@ -325,7 +352,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
   };
   const togglePip = () => {
     if (floating === bot.id) { closeBrowserPictureInPicture(); return; }
-    void openBrowserPictureInPicture({ botId: bot.id, seed: surface.current?.canvas() ?? null }).catch(() => setError(t("browser.panel.pipUnavailable")));
+    void openBrowserPictureInPicture({ botId: bot.id, threadId: scopedThread, seed: surface.current?.canvas() ?? null }).catch(() => setError(t("browser.panel.pipUnavailable")));
   };
 
   const heldElsewhere = control?.controller === "another-viewer";
@@ -460,7 +487,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
         {shown ? (
           <div className="absolute inset-0 flex flex-col">
             <StreamSurface
-              key={`${attempt}:${stream ? "stream" : "live"}:${bot.browserProfile ?? ""}${desktopView ? ":desktop" : ""}`}
+              key={`${attempt}:${stream ? "stream" : "live"}:${bot.browserProfile ?? ""}:${scopedThread ?? ""}${desktopView ? ":desktop" : ""}`}
               ref={surface}
               connect={connect}
               input={interact}
@@ -480,7 +507,7 @@ export function LiveBrowser({ bot, signIn, page }: { bot: Bot; signIn?: BrowserS
         {shown && desktopView && connected && !starting && !asleep && !gone && !heldElsewhere ? (
           <Suspense fallback={null}>
             <BrowserDesktop
-              key={`${attempt}:${bot.browserProfile ?? ""}`}
+              key={`${attempt}:${bot.browserProfile ?? ""}:${scopedThread ?? ""}`}
               botId={bot.id}
               scope={scopedThread ? { threadId: scopedThread } : {}}
               controlling={you}

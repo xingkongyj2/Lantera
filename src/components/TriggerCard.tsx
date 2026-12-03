@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { createPortal } from "react-dom";
-import { Undo2, Zap } from "lucide-react";
+import { Check, ChevronRight, Copy, Pause, Pencil, Play, Radio, Undo2, Zap } from "lucide-react";
 
 import { automationFor, automationSentence, automationStatus, capital, cardAutomation, firstRunLine, lastWhen, latestRun, nextWhen, runLine } from "@/lib/automations";
 import { cn } from "@/lib/cn";
@@ -9,12 +9,18 @@ import { saveWebhookCredential, webhookCredentialStore } from "@/lib/webhook-cre
 import { api, ApiError, useStore, type OptionCardData } from "@/state/store";
 import { useMinuteTick } from "@/lib/minute-tick";
 import { useAutomationActions } from "./automations/actions";
+import {
+  CHAT_CARD_BTN_ACCENT,
+  CHAT_CARD_BTN_SECONDARY,
+  CHAT_CARD_QUIET_SURFACE,
+  CHAT_CARD_SURFACE,
+  chatCardIconBadge,
+  type ChatCardTone,
+} from "./chat-card";
 
 // The editors live with the Automations page; a chat only loads one when Edit is pressed.
 const RoutineEditor = lazy(async () => ({ default: (await import("./RoutinesPage")).RoutineEditor }));
 const WebhookEditor = lazy(async () => ({ default: (await import("./WebhookTrigger")).WebhookEditor }));
-
-const ACTION = "rounded-md px-1.5 py-0.5 font-medium hover:bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
 
 /** What a chat-made automation leaves in the conversation: one sentence, what happens next or what happened last. */
 export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId?: string }) {
@@ -32,9 +38,15 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
   if (card.undone || !automation) {
     if (!card.undone && ref.kind === "schedule" && state.routinesLoadState === "loading") return null;
     return (
-      <div data-trigger-card={ref.id} className="flex w-full max-w-[840px] items-center gap-2 text-[13px] text-ink-tertiary">
-        {card.undone ? <Undo2 size={13} /> : <Zap size={13} />}
-        <span>{card.undone ? t("automations.card.removed") : `${t("automations.card.gone")} · ${fallbackName}`}</span>
+      <div
+        data-trigger-card={ref.id}
+        data-chat-card="note"
+        className={cn(CHAT_CARD_QUIET_SURFACE, "flex items-center gap-2.5 px-3.5 py-2.5 text-[13px] text-ink-tertiary")}
+      >
+        <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-ink-tertiary">
+          {card.undone ? <Undo2 size={13} /> : <Zap size={13} />}
+        </span>
+        <span className="min-w-0 flex-1 break-words">{card.undone ? t("automations.card.removed") : `${t("automations.card.gone")} · ${fallbackName}`}</span>
       </div>
     );
   }
@@ -52,6 +64,11 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
   else if (lastRan) line = [lastRan, next && t("automations.next", { when: next })].filter(Boolean).join(" · ");
   else line = firstRunLine(automation) ?? (next ? t("automations.card.next", { when: next }) : capital(t("automations.notRunYet")));
 
+  const tone: ChatCardTone = status.state === "needs-you" ? "warning" : automation.enabled ? "accent" : "neutral";
+  const railTone = status.state === "needs-you" ? "bg-warning/80" : automation.enabled ? "bg-accent/75" : "bg-ink/20";
+  const dotTone = status.state === "needs-you" ? "bg-warning" : automation.enabled ? "bg-success" : "bg-ink/30";
+  const incomingApp = automation.kind === "webhook";
+
   const undo = () => {
     if (!threadId || !card.requestId || undoing) return;
     setUndoing(true);
@@ -65,23 +82,74 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
   const visibleBots = state.bots.filter((bot) => !bot.hidden);
 
   return (
-    <section data-trigger-card={automation.id} data-automation-status={status.state} aria-label={sentence} className="w-full max-w-[640px] rounded-xl border border-hairline/45 bg-card px-3.5 py-2.5 text-[13px]">
-      <div className="flex items-start gap-2">
-        <Zap size={14} className={cn("mt-0.5 shrink-0", status.state === "needs-you" ? "text-warning" : automation.enabled ? "text-accent" : "text-ink-tertiary")} />
-        <button type="button" onClick={() => dispatch({ type: "showRoutines", view: "list", routineId: automation.id })} className="min-w-0 text-left font-medium leading-snug text-ink hover:text-accent-text">
-          {t("automations.card.setUp", { sentence })}
+    <section
+      data-trigger-card={automation.id}
+      data-automation-status={status.state}
+      data-chat-card="automation"
+      aria-label={sentence}
+      className={cn(CHAT_CARD_SURFACE, "relative overflow-hidden px-4 py-3.5 text-[13px]")}
+    >
+      <span aria-hidden="true" className={cn("pointer-events-none absolute inset-y-3 start-0 w-[3px] rounded-e-full", railTone)} />
+      <div className="flex items-start gap-3">
+        <span aria-hidden="true" className={chatCardIconBadge(tone)}>
+          {incomingApp ? <Radio size={15} /> : <Zap size={15} />}
+        </span>
+        <button
+          type="button"
+          onClick={() => dispatch({ type: "showRoutines", view: "list", routineId: automation.id })}
+          className="group/title flex min-w-0 flex-1 items-start gap-2 rounded-lg text-start text-[14px] font-semibold leading-[21px] text-ink transition-colors duration-[120ms] hover:text-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus motion-reduce:transition-none"
+        >
+          <span dir="auto" className="min-w-0 flex-1 [overflow-wrap:anywhere]">{t("automations.card.setUp", { sentence })}</span>
+          <ChevronRight size={15} aria-hidden="true" className="mt-[3px] shrink-0 text-ink-tertiary transition-transform duration-[120ms] group-hover/title:translate-x-0.5 group-hover/title:text-accent-text rtl:-scale-x-100 motion-reduce:transition-none" />
         </button>
       </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-[22px] text-[12px]">
-        <span className={cn("min-w-0 flex-1 basis-48 truncate", status.state === "needs-you" ? "text-warning" : "text-ink-secondary")} title={line}>{line}</span>
-        <span className="flex shrink-0 items-center gap-0.5 text-ink-secondary">
-          {status.state !== "done" && <><button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.toggle(automation)} className={ACTION}>{automation.enabled ? t("automations.pause") : t("automations.resume")}</button><span aria-hidden="true">·</span></>}
-          <button type="button" onClick={() => setEditing(true)} className={ACTION}>{t("automations.edit")}</button>
-          {automation.kind === "webhook" && <><span aria-hidden="true">·</span><button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.copyAddress(automation.id)} className={ACTION}>{actions.copied === automation.id ? t("automations.address.copied") : t("automations.address.copy")}</button></>}
-          {threadId && card.requestId && <><span aria-hidden="true">·</span><button type="button" onClick={undo} disabled={undoing} className={cn(ACTION, "text-accent")}>{undoing ? t("automations.card.undoing") : t("automations.card.undo")}</button></>}
-        </span>
+
+      <div
+        className={cn(
+          "mt-3 flex items-start gap-2 rounded-[12px] px-3 py-2 text-[12px] leading-[18px]",
+          status.state === "needs-you" ? "bg-warning/10 text-warning" : "bg-ink/[0.035] text-ink-secondary",
+        )}
+      >
+        <span aria-hidden="true" className={cn("mt-[6px] size-1.5 shrink-0 rounded-full", dotTone)} />
+        <span dir="auto" className="min-w-0 flex-1 break-words">{line}</span>
       </div>
-      {(error || actions.error) && <div role="alert" className="mt-1 pl-[22px] text-[12px] text-warning">{error ?? actions.error}</div>}
+
+      {(error || actions.error) && (
+        <div role="alert" className="mt-2 rounded-[10px] bg-warning/10 px-3 py-1.5 text-[12px] leading-5 text-warning">
+          {error ?? actions.error}
+        </div>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ink/[0.06] pt-2.5">
+        {status.state !== "done" && (
+          <button
+            type="button"
+            disabled={Boolean(actions.busy)}
+            onClick={() => void actions.toggle(automation)}
+            className={automation.enabled ? CHAT_CARD_BTN_SECONDARY : CHAT_CARD_BTN_ACCENT}
+          >
+            {automation.enabled ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
+            {automation.enabled ? t("automations.pause") : t("automations.resume")}
+          </button>
+        )}
+        <button type="button" onClick={() => setEditing(true)} className={CHAT_CARD_BTN_SECONDARY}>
+          <Pencil size={13} aria-hidden="true" />
+          {t("automations.edit")}
+        </button>
+        {incomingApp && (
+          <button type="button" disabled={Boolean(actions.busy)} onClick={() => void actions.copyAddress(automation.id)} className={CHAT_CARD_BTN_SECONDARY}>
+            {actions.copied === automation.id ? <Check size={13} aria-hidden="true" /> : <Copy size={13} aria-hidden="true" />}
+            {actions.copied === automation.id ? t("automations.address.copied") : t("automations.address.copy")}
+          </button>
+        )}
+        {threadId && card.requestId && (
+          <button type="button" onClick={undo} disabled={undoing} className={cn(CHAT_CARD_BTN_ACCENT, "ms-auto")}>
+            <Undo2 size={13} aria-hidden="true" />
+            {undoing ? t("automations.card.undoing") : t("automations.card.undo")}
+          </button>
+        )}
+      </div>
+
       {/* On the page, not in the transcript: the transcript's scroller would clip it and the composer would cover Save. */}
       {editing && createPortal(
         <Suspense fallback={null}>

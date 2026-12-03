@@ -177,3 +177,19 @@ describe("standard browser panel aspect ratio", () => {
     expect(panel().contains(controlBar)).toBe(true);
   });
 });
+
+describe("per-conversation browser isolation", () => {
+  it("clears previous conversation tabs and remounts the stream when bot.threadId changes", () => {
+    flushSync(() => surface.props?.onConnectedChange?.(true));
+    flushSync(() => surface.props?.onMessage?.({
+      type: "tabs",
+      tabs: [{ tabId: "t1", title: "Bing", url: "https://www.bing.com/", active: true }],
+    }));
+    expect(host.textContent).toContain("Bing");
+    const firstSurface = host.querySelector("[data-stub-surface]");
+
+    flushSync(() => root.render(createElement(LiveBrowser, { bot: { ...bot, threadId: "thread-second" } })));
+    expect(host.textContent).not.toContain("Bing");
+    expect(host.querySelector("[data-stub-surface]")).not.toBe(firstSurface);
+  });
+});

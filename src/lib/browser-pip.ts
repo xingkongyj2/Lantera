@@ -58,7 +58,7 @@ export function closeBrowserPictureInPicture(): void {
 }
 
 /** Open during user activation, seeding the video with the currently visible frame. */
-export async function openBrowserPictureInPicture(input: { readonly botId: string; readonly seed: HTMLCanvasElement | null }): Promise<void> {
+export async function openBrowserPictureInPicture(input: { readonly botId: string; readonly threadId?: string; readonly seed: HTMLCanvasElement | null }): Promise<void> {
   closeBrowserPictureInPicture();
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("2d");
@@ -88,7 +88,7 @@ export async function openBrowserPictureInPicture(input: { readonly botId: strin
   const connect = () => {
     if (stopped) return;
     client = createPreviewStreamClient(
-      { access: browserStreamAccess(input.botId), maxWidth: 1280, maxHeight: 1280, interactive: false },
+      { access: browserStreamAccess(input.botId, window.location, input.threadId ? { threadId: input.threadId } : {}), maxWidth: 1280, maxHeight: 1280, interactive: false },
       {
         onFrame: (jpeg) => {
           refusals = 0;

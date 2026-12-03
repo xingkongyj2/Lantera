@@ -679,6 +679,7 @@ export function ComputerPanel({
   const browserActivityKey = latestBrowserActivityKey(bot.messages, signInHelp?.place ?? null);
   const browserPreview = useScreenBrowserPreview({
     botId: bot.id,
+    threadId: bot.threadId,
     active: browserPreviewWanted,
     activityKey: browserActivityKey,
   });

@@ -13,6 +13,7 @@ import { BrowserRuntime, TransportError, attachesToChrome, browserRuntimeEnv, fo
 import { RelayTimeout, relay, relayCommand, relayInput } from "../browser-relay.ts";
 import { browserSteps } from "../browser-steps.ts";
 import { BrowserLive } from "../browser-live.ts";
+import { BrowserThreadTabs } from "../browser-thread-tabs.ts";
 import { browserEgress, type EgressSetup } from "../browser/egress/registry.ts";
 import { releaseEndedGates } from "../browser/egress/release-ended.ts";
 import {
@@ -117,6 +118,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       return processRoom.enter(session);
     } } : {}),
   });
+  const agentBrowserThreadTabs = new BrowserThreadTabs();
   const agentBrowserRuntime: BrowserRuntime = new BrowserRuntime({
     closeBrowser: (session, spec) => closeBrowserSession(spec.command, browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session })),
     applyViewport: (spec, size) => setBrowserViewport(spec.command, spec.env, size),
@@ -133,13 +135,16 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     relayCommand: (spec, session, command, timeoutMs) => relayCommand(spec, session, command, timeoutMs).catch((error: unknown) => {
       throw error instanceof RelayTimeout ? new TransportError(error.message) : error;
     }),
+    threadTabs: agentBrowserThreadTabs,
+    tabCommand: (session, spec, args, timeoutMs) => inRunningBrowser(spec.command, browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session }), args, timeoutMs),
+    isThreadWatched: (session, threadId) => agentBrowserLive.hasViewerFor(session, threadId),
     steps: browserSteps,
     onTiming: process.env.OMB_BROWSER_TIMING === "1" ? (timing) => console.info(formatBrowserTiming(timing)) : undefined,
   });
   const browserBox = deps.browserBox;
   const boxed = Boolean(browserBox?.(LAUNCHER_SECCOMP_FD, []));
   if (browserBox) chromeLauncher.boxWith(() => browserBox(LAUNCHER_SECCOMP_FD, []));
-  const agentBrowserLive = new BrowserLive({ runtime: agentBrowserRuntime, devTools: {
+  const agentBrowserLive = new BrowserLive({ runtime: agentBrowserRuntime, threadTabs: agentBrowserThreadTabs, devTools: {
     url: (port) => relay(port, { action: "cdp_url" }, { timeoutMs: 5_000, maxBytes: 65_536 }).then((answer) => answer.data?.cdpUrl),
   } });
   const host: HostKind = DESKTOP_MANAGED ? "desktop" : CLOUD_HOME || existsSync("/.dockerenv") ? "container" : "server";
@@ -457,6 +462,15 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     await chromeEngine.service.close(session);
     return true;
   }
+  function closeThreadBrowserTabs(botId: string, threadId: string): void {
+    browserLive.closeForThread(threadId);
+    const bot = store.bot(botId);
+    if (!bot) return;
+    const session = currentBrowserSession(bot.id, bot.browserProfile);
+    const spec = usedBrowserSessions.get(session);
+    const runtimeSpec = spec ? { command: spec.command, args: [...(spec.args ?? [])], env: spec.env } : undefined;
+    void browserRuntime.closeThreadTabs(session, runtimeSpec, threadId).catch(() => undefined);
+  }
   /** After browserEngine.engine changed: viewers reconnect and each bot's next call starts its browser on the engine now chosen. */
   function browserEngineSwitched(): void {
     browserLive.closeAll();
@@ -656,7 +670,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   return {
     browserRuntime, browserLive, browserRoom, usedBrowserSessions, browserSweep, temporaryBrowserSessions, browserIdleMs: idleMs,
     currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, lentChromeSummary, usesMyChrome, browserSessionSpec, browserIntegration,
-    browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, browserEngineSwitched,
+    browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, closeThreadBrowserTabs, browserEngineSwitched,
     eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, uploadPaths,
     eraseAudienceBrowsers, browserOwners, closeCapBrowsers,
     cloudBrowserBusy: (_owner: string) => false,

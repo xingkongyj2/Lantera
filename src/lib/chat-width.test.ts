@@ -110,8 +110,36 @@ describe("chat width", () => {
   });
 
   it("leaves no hard-coded 42rem bubble cap in the components", () => {
-    for (const f of ["ChatView", "GroupView", "MessageBoundary", "ScreenFrame", "RoutineRunCard", "GoalRunCard", "widget/WidgetMessage"]) {
+    for (const f of ["ChatView", "GroupView", "MessageBoundary", "ScreenFrame", "RoutineRunCard", "GoalRunCard", "widget/WidgetMessage", "app/AppMessage"]) {
       expect(readFileSync(join(root, "components", `${f}.tsx`), "utf8")).not.toMatch(/min\(42rem/);
+    }
+  });
+
+  it("sizes every chat transcript card to the shared chat column width", () => {
+    const cards = [
+      "TriggerCard",
+      "RoutineRunCard",
+      "GoalRunCard",
+      "BurstCard",
+      "AskCard",
+      "QuestionCard",
+      "HandoffCard",
+      "ApprovalCard",
+      "SetupOffer",
+      "AutomationNoteRow",
+      "StatusActivityRow",
+      "FirstReplyRescueRow",
+      "PartlyDoneRow",
+      "HelperKeySuggestion",
+      "TemplateCard",
+      "SettingsCard",
+      "inbox/InboxCard",
+      "widget/WidgetMessage",
+      "app/AppMessage",
+    ];
+    for (const file of cards) {
+      const source = readFileSync(join(root, "components", `${file}.tsx`), "utf8");
+      expect(source, file).toMatch(/CHAT_CARD_(?:WIDTH|SURFACE|QUIET_SURFACE)/);
     }
   });
 });

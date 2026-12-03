@@ -46,11 +46,12 @@ export interface BrowserStatus {
 
 export interface ToolContext {
   readonly control: ProfileControl;
-  readonly tabs: TabRegistry;
+  readonly tabs: Pick<TabRegistry, "get" | "list">;
   readonly browser: CdpBrowser;
   readonly deadline: number;
   active(): Tab | null;
-  openTab(url?: string): Promise<Tab>;
+  setActive?(tab: Tab): void;
+  openTab(url?: string, options?: { reuseBlank?: boolean }): Promise<Tab>;
   closeTab(tab: Tab): Promise<void>;
   closeBrowser(): Promise<void>;
   pointer(tab: Tab): PointerReporter | undefined;
@@ -278,9 +279,10 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
       const { url, tab: which } = call.input;
       const address = url !== undefined && url.trim() !== "" ? agentUrl(url) : null;
       const existing = which === "new" ? null : which ? tabOf(context, which) : context.active();
-      const tab = existing ?? await context.control.agent(null, () => context.openTab());
+      const tab = existing ?? await context.control.agent(null, () => context.openTab(undefined, { reuseBlank: which !== "new" }));
       return context.control.agent(tab, async () => {
         await tab.page.bringToFront();
+        context.setActive?.(tab);
         const dismissed = address ? await leaving(tab) : null;
         const opened = address ? await tab.page.navigate(address, { readiness: "load", timeoutMs: remaining(context) }) : null;
         if (opened?.signInPrompt) return textResult(signInWait(tab, opened.url, opened.signInPrompt));
@@ -309,7 +311,10 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
       const tab = tabOf(context, call.input.tab);
       const read = heldRead(context, tab);
       return context.control.agent(tab, async () => {
-        if (!read) await tab.page.bringToFront();
+        if (!read) {
+          await tab.page.bringToFront();
+          context.setActive?.(tab);
+        }
         return withParts(await snapshotResult(context, tab, call.input), dialogNote(tab));
       }, { read });
     }
@@ -317,7 +322,10 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
       const tab = tabOf(context, call.input.tab);
       const read = readsDuringHold(call) && heldRead(context, tab);
       return act(context, tab, async () => {
-        if (!read) await tab.page.bringToFront();
+        if (!read) {
+          await tab.page.bringToFront();
+          context.setActive?.(tab);
+        }
         const going = call.input.url !== undefined && call.input.url.trim() !== "";
         const dismissed = going ? await leaving(tab) : null;
         if (going) await tab.page.navigate(agentUrl(call.input.url!), { readiness: "load", timeoutMs: remaining(context) });
@@ -329,7 +337,10 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
       const target = call.input.ref !== undefined || call.input.selector !== undefined ? element(call.input, false) : undefined;
       const read = readsDuringHold(call) && heldRead(context, tab);
       return act(context, tab, async () => {
-        if (!read) await tab.page.bringToFront();
+        if (!read) {
+          await tab.page.bringToFront();
+          context.setActive?.(tab);
+        }
         const shot = await context.paused(tab, () => tab.page.screenshot({ fullPage: call.input.fullPage === true, ...(target && !("x" in target) ? { target } : {}) }));
         const note = pictureNote(shot, target ? "element" : call.input.fullPage === true ? "page" : "viewport");
         return { content: [{ type: "text", text: `Screenshot of ${pageLabel(describe(tab))}, ${note}` }, { type: "image", data: shot.data.toString("base64"), mimeType: "image/png" }] };
@@ -462,6 +473,7 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
         const tab = await context.control.agent(null, () => context.openTab());
         return act(context, tab, async () => {
           await tab.page.bringToFront();
+          context.setActive?.(tab);
           if (address) await tab.page.navigate(address, { readiness: "load", timeoutMs: remaining(context) });
           const where = context.personHolds?.() ? "It opened behind the tab the person is using" : "It is in front";
           return textResult(`Opened ${tab.id} at ${sanitizeUrl(tab.page.url()) || tab.page.url()}. ${where}; take a snapshot to act on it.`);
@@ -473,6 +485,7 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
       if (context.personHolds?.()) return errorResult(`The person is using a tab of this browser, so ${tab.id} stays behind it. Act on ${tab.id} by passing tab, or wait until they hand the tab back.`);
       return context.control.agent(tab, async () => {
         await tab.page.bringToFront();
+        context.setActive?.(tab);
         return textResult(`${tab.id} is in front: ${pageLabel(describe(tab))}. Take a snapshot to act on it.`);
       });
     }

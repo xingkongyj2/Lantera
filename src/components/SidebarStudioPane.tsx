@@ -66,7 +66,6 @@ function BotStudioPane({
   }, [needle, groups.open, searchable, recentMessages, instances]);
 
   const activeThreadId = !drafting ? (bot.switchingTo ?? bot.threadId) : "";
-  const subtitle = `${bot.title?.trim() || (bot.chiefOfStaff ? t("sidebar.bot.chiefOfStaff") : t("sidebar.section.myBots"))} · ${t("sidebar.chatCount", { count: groups.totalOpen })}`;
 
   const startRename = (task: BotChatTask) => {
     if (task.sharedChat) return;
@@ -196,7 +195,7 @@ function BotStudioPane({
       data-sidebar-studio-pane="bot"
       className={STUDIO_PANE_CARD}
     >
-      <div className="flex items-start justify-between gap-2 px-3.5 pb-2.5 pt-3.5">
+      <div className="flex items-center justify-between gap-2 px-3.5 pb-2.5 pt-3.5">
         <button
           type="button"
           onClick={() => dispatch({ type: "toggleSettings", open: true })}
@@ -204,7 +203,6 @@ function BotStudioPane({
           className="min-w-0 flex-1 rounded-lg text-left transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-focus"
         >
           <div className="truncate text-[16px] font-semibold leading-6 text-ink">{bot.name}</div>
-          <div className="mt-0.5 truncate text-[11.5px] leading-4 text-ink-tertiary">{subtitle}</div>
         </button>
         <button
           type="button"
@@ -280,19 +278,15 @@ function GroupStudioPane({ group }: { group: Group }) {
   const bots = useStoreSelector((s) => s.bots);
   const now = useRelativeNow();
   const tasks = useMemo(() => groupChatGroups(group, bots).open, [group, bots]);
-  const subtitle = `${t("sidebar.workspace.membersCount", { count: group.memberIds.length })} · ${t("sidebar.chatCount", { count: tasks.length })}`;
 
   return (
     <div
       data-sidebar-studio-pane="group"
       className={STUDIO_PANE_CARD}
     >
-      <div className="flex items-start justify-between gap-2 px-3.5 pb-2.5 pt-3.5">
+      <div className="flex items-center justify-between gap-2 px-3.5 pb-2.5 pt-3.5">
         <div className="min-w-0 flex-1">
           <div className="truncate text-[16px] font-semibold leading-6 text-ink">{group.name}</div>
-          <div className="mt-0.5 truncate text-[11.5px] leading-4 text-ink-tertiary">
-            {subtitle}
-          </div>
         </div>
         {!group.dm && (
           <button

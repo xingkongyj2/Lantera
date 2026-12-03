@@ -27,6 +27,7 @@ import {
   type Asker,
 } from "./AskCard";
 import { ExpandableText } from "./ExpandableText";
+import { CHAT_CARD_WIDTH } from "./chat-card";
 
 export { isQuestionCard } from "@/lib/question-card";
 
@@ -241,7 +242,7 @@ function DecidedQuestion({ threadId, asker, card, questions }: { threadId: strin
     dispatch({ type: "decideRequest", threadId, requestId: card.requestId, behavior: "answer", message: text, onError: () => setState("failed") });
   };
   return (
-    <div className="w-full max-w-[560px]">
+    <div className={CHAT_CARD_WIDTH}>
       <AskSettledLine
         ariaLabel={t("question.aria.card")}
         action={!open ? (

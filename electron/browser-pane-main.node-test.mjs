@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { createBrowserPanes, fromAppWindow } from "./browser-pane-main.mjs";
+import { PANE_TABS_PER_BROWSER } from "./browser-pane-wire.mjs";
 
 const PARTITION = "persist:omb-pane-0123456789abcdef01234567";
 const MSG = "openmausbot:browser-pane";
@@ -387,14 +388,14 @@ test("says no window can host a pane while the app window is closed", async () =
   assert.equal(electron.sessions.size, 0);
 });
 
-test("keeps a browser to eight tabs, popups included, and says why", async () => {
+test("keeps a browser to the per-browser tab cap, popups included, and says why", async () => {
   const { send, last, electron } = await opened();
-  for (let req = 2; req <= 8; req++) send({ op: "create", browser: "bot:a", req, url: "about:blank" });
+  for (let req = 2; req <= PANE_TABS_PER_BROWSER; req++) send({ op: "create", browser: "bot:a", req, url: "about:blank" });
   await tick();
-  assert.equal(electron.views.length, 8);
-  send({ op: "create", browser: "bot:a", req: 9, url: "about:blank" });
+  assert.equal(electron.views.length, PANE_TABS_PER_BROWSER);
+  send({ op: "create", browser: "bot:a", req: PANE_TABS_PER_BROWSER + 1, url: "about:blank" });
   await tick();
-  assert.match(last("answer").error.message, /already has 8 tabs open/);
+  assert.match(last("answer").error.message, new RegExp(`already has ${PANE_TABS_PER_BROWSER} tabs open`));
   assert.deepEqual(electron.views[0].webContents.openHandler({ url: "https://x.example/" }), { action: "deny" });
 });
 

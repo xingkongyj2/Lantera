@@ -13,12 +13,11 @@ import type { AppSelection } from "./app-frame-host";
 import { PageCitationButton } from "../CitationUI";
 import { appendComposerDraft, appendDraftAttachments } from "@/lib/drafts";
 import { returnFocusToComposer } from "../AskCard";
+import { CHAT_CARD_WIDTH } from "../chat-card";
 import { closePage, onPageOpened, openPage, openPageFor } from "@/lib/open-page";
 import { useSaveAsApp } from "./SaveAsApp";
 import { PAGE_HEIGHT, PAGE_PREVIEW_HEIGHT, PageFullScreen, PageNotes, PagePaneContext, PageToolbar, usePagePin, usePagePoint, usePageSave, usePageVersion } from "./PageTools";
 
-const WIDTH = "max-w-[760px]";
-const CARD_WIDTH = "max-w-[560px]";
 const CARD_TITLE = "truncate px-5 pt-5 text-[17px] font-semibold leading-6 text-ink";
 const CARD_TITLE_HEIGHT = 44;
 const DOC_REUSE_MS = 60_000;
@@ -80,7 +79,7 @@ export function AppMessage({ botId, botName, threadId, message, pool, room }: {
   const payload = message.app;
   if (!isAppPayload(payload) || !threadId) {
     return message.text
-      ? <div className="chat-text w-fit max-w-[min(42rem,78%)] rounded-2xl bg-card px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-ink">{message.text}</div>
+      ? <div className={cn("chat-text rounded-2xl bg-card px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-ink", CHAT_CARD_WIDTH)}>{message.text}</div>
       : null;
   }
   return <AppRow botId={botId} botName={botName} threadId={threadId} message={message} payload={payload} pool={pool} room={room} />;
@@ -339,10 +338,10 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
       data-app-source={payload.source}
       {...(page ? { "data-app-rev": rev } : {})}
       {...(room ? { "data-app-room": "" } : {})}
-      className={cn("w-full text-start", compact ? CARD_WIDTH : WIDTH)}
+      className={cn(CHAT_CARD_WIDTH, "text-start")}
     >
       {compact ? (
-        <div className={APP_SURFACE}>
+        <div data-chat-card="app" className={APP_SURFACE}>
           <div className="group/page relative">
             {reopen}
             {body}
@@ -367,7 +366,7 @@ function AppRow({ botId, botName, threadId, message, payload, pool, room }: {
           {strip && <AppStrip text={strip.text} action={strip.action} bordered />}
         </div>
       ) : (
-        <div className={cn(bordered ? APP_SURFACE : "w-full")}>
+        <div data-chat-card={bordered ? "app" : undefined} className={cn(bordered ? APP_SURFACE : "w-full")}>
           <AppHeader
             title={payload.title}
             origin={origin}

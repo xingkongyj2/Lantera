@@ -5104,7 +5104,7 @@
   "automations.empty.title": "你的机器人可以自己做事。",
   "automations.empty.try": "试试：每天早上总结我的收件箱",
   "automations.empty.example": "每天早上总结我的收件箱",
-  "automations.card.setUp": "待设置：{sentence}",
+  "automations.card.setUp": "已设置：{sentence}",
   "automations.card.next": "下次：{when}",
   "automations.card.lastRan": "上次运行：{when}",
   "automations.card.removed": "自动化已移除 · 已撤销",

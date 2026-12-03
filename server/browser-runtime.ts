@@ -5,6 +5,7 @@ import { BrowserLanes } from "./browser-lane.ts";
 import { PageSizes, type PageSize } from "./browser-page-size.ts";
 import { SECRET_ON_PAGE, SecretHolds, type SecretHold } from "./browser-secret-hold.ts";
 import type { BrowserSteps, StepCall, StepContext } from "./browser-steps.ts";
+import { BrowserThreadTabs, parseTabList, tabIdFromResult, type BrowserThreadTabInfo } from "./browser-thread-tabs.ts";
 import { HARNESS_CALL_BUDGET_MS } from "./harness-budget.ts";
 import { launchSettingsKey } from "./browser-launch-key.ts";
 import { refusedSlot, SharedToolLists, slotRefusal, type BrowserRoom } from "./browser-room.ts";
@@ -329,6 +330,8 @@ export type CloseBrowser = (session: string, spec: BrowserSpawnSpec) => Promise<
 /** Sends one command to the session's running agent-browser daemon. Throws TransportError when it does not answer in time. */
 export type RelayCommand = (spec: BrowserSpawnSpec, session: string, command: Record<string, unknown>, timeoutMs: number) =>
   Promise<{ success: boolean; data: Record<string, unknown> | null; error?: string }>;
+/** Runs a tab CLI subcommand (`["tab", ...]`) against a running daemon; null when no daemon is running. */
+export type TabCommand = (session: string, spec: BrowserSpawnSpec, args: string[], timeoutMs: number) => Promise<Record<string, unknown> | null>;
 
 export class BrowserRuntime {
   private gates = new Map<string, Gate>();
@@ -342,6 +345,9 @@ export class BrowserRuntime {
   private room?: BrowserRoom;
   private listings = new SharedToolLists();
   private relayCommand?: RelayCommand;
+  private threadTabs?: BrowserThreadTabs;
+  private tabCommand?: TabCommand;
+  private isThreadWatched?: (session: string, threadId: string) => boolean;
   private steps?: Pick<BrowserSteps, "before" | "after" | "signIn" | "note" | "forget" | "recentFrame" | "personTook">;
   private lanes = new BrowserLanes();
   /** The page size people's views want; the agent-browser live view sets it, and every bot call applies it first. */
@@ -355,15 +361,111 @@ export class BrowserRuntime {
   private scrub: (text: string) => string;
   private onTiming?: (timing: BrowserTiming) => void;
 
-  constructor({ closeBrowser, applyViewport, launch, room, relayCommand, steps, scrub, onTiming, ...options }: Partial<BrowserRuntime["options"]> & { closeBrowser?: CloseBrowser; applyViewport?: ApplyViewport; launch?: BrowserLaunch; room?: BrowserRoom; relayCommand?: RelayCommand; steps?: BrowserRuntime["steps"]; scrub?: (text: string) => string; onTiming?: (timing: BrowserTiming) => void } = {}) {
+  constructor({ closeBrowser, applyViewport, launch, room, relayCommand, threadTabs, tabCommand, isThreadWatched, steps, scrub, onTiming, ...options }: Partial<BrowserRuntime["options"]> & { closeBrowser?: CloseBrowser; applyViewport?: ApplyViewport; launch?: BrowserLaunch; room?: BrowserRoom; relayCommand?: RelayCommand; threadTabs?: BrowserThreadTabs; tabCommand?: TabCommand; isThreadWatched?: (session: string, threadId: string) => boolean; steps?: BrowserRuntime["steps"]; scrub?: (text: string) => string; onTiming?: (timing: BrowserTiming) => void } = {}) {
     this.options = { ...BROWSER_CALL_DEFAULTS, takeoverTimeoutMs: 15_000, idleMs: 60_000, maxPending: 16, resultBudget: DEFAULT_BROWSER_RESULT_BUDGET, recoveryCheckMs: 30_000, ...options };
     this.closeBrowser = closeBrowser ?? (async () => false);
     this.applyViewport = applyViewport;
     this.launch = launch; this.room = room;
     this.relayCommand = relayCommand;
+    this.threadTabs = threadTabs;
+    this.tabCommand = tabCommand;
+    this.isThreadWatched = isThreadWatched;
     this.steps = steps;
     this.scrub = scrub ?? scrubHeldSecrets;
     this.onTiming = onTiming;
+  }
+
+  /** Serializes a viewer's tab switch with agent tool calls on the same session. */
+  runInSessionLane<T>(session: string, fn: () => Promise<T>): Promise<T | null> {
+    return this.lanes.run(session, fn, this.options.laneWaitMs);
+  }
+
+  /** Closes every tab owned by a deleted conversation while leaving other conversations and cookies intact. */
+  async closeThreadTabs(session: string, spec: BrowserSpawnSpec, threadId: string): Promise<void> {
+    if (!this.threadTabs || !this.tabCommand) return;
+    await this.lanes.run(session, async () => {
+      await this.closeOwnedTabs(session, spec, threadId, 10_000);
+    }, this.options.laneWaitMs);
+  }
+
+  private async listSessionTabs(session: string, spec: BrowserSpawnSpec, timeoutMs: number): Promise<BrowserThreadTabInfo[] | null> {
+    if (!this.tabCommand) return null;
+    try {
+      return parseTabList(await this.tabCommand(session, spec, ["tab", "list"], Math.max(1_000, Math.min(timeoutMs, 10_000))));
+    } catch {
+      return null;
+    }
+  }
+
+  private async openBlankTabForThread(session: string, spec: BrowserSpawnSpec, threadId: string | null, beforeIds: ReadonlySet<string>, timeoutMs: number): Promise<string | null> {
+    if (!this.threadTabs || !this.tabCommand) return null;
+    this.threadTabs.beginNewTab(session, threadId);
+    try {
+      const created = await this.tabCommand(session, spec, ["tab", "new"], Math.max(1_000, Math.min(timeoutMs, 15_000)));
+      let tabId = tabIdFromResult(created);
+      if (!tabId) {
+        const after = await this.listSessionTabs(session, spec, timeoutMs);
+        if (after) {
+          this.threadTabs.reconcile(session, after);
+          tabId = after.find((tab) => !beforeIds.has(tab.tabId))?.tabId ?? after.find((tab) => tab.active)?.tabId ?? null;
+        }
+      }
+      if (tabId) {
+        this.threadTabs.assign(session, tabId, threadId);
+        if (threadId !== null) this.threadTabs.setActive(session, threadId, tabId);
+      }
+      return tabId;
+    } finally {
+      this.threadTabs.endNewTab(session);
+    }
+  }
+
+  private async closeOwnedTabs(session: string, spec: BrowserSpawnSpec, threadId: string, timeoutMs: number): Promise<void> {
+    if (!this.threadTabs || !this.tabCommand) return;
+    const tabs = await this.listSessionTabs(session, spec, timeoutMs);
+    if (!tabs) {
+      this.threadTabs.removeThread(session, threadId);
+      return;
+    }
+    this.threadTabs.reconcile(session, tabs);
+    const owned = this.threadTabs.tabsOfThread(session, threadId);
+    if (!owned.length) {
+      this.threadTabs.removeThread(session, threadId);
+      return;
+    }
+    if (owned.length >= tabs.length) {
+      await this.openBlankTabForThread(session, spec, null, new Set(tabs.map((tab) => tab.tabId)), timeoutMs).catch(() => null);
+    }
+    for (const tabId of owned) {
+      await this.tabCommand(session, spec, ["tab", "close", tabId], Math.max(1_000, Math.min(timeoutMs, 10_000))).catch(() => null);
+      this.threadTabs.removeTab(session, tabId);
+    }
+  }
+
+  private async ensureTabForThread(session: string, spec: BrowserSpawnSpec, threadId: string, timeoutMs: number): Promise<{ daemonRunning: boolean; tabs: BrowserThreadTabInfo[]; activeTabId: string | null }> {
+    const tabs = await this.listSessionTabs(session, spec, timeoutMs);
+    if (!tabs || !this.threadTabs || !this.tabCommand) return { daemonRunning: false, tabs: [], activeTabId: null };
+    this.threadTabs.reconcile(session, tabs);
+    const existing = this.threadTabs.activeTabFor(session, threadId);
+    if (existing && tabs.some((tab) => tab.tabId === existing)) {
+      if (this.threadTabs.daemonActiveTab(session) !== existing) {
+        await this.tabCommand(session, spec, ["tab", existing], Math.max(1_000, Math.min(timeoutMs, 10_000)));
+        this.threadTabs.setActive(session, threadId, existing);
+      }
+      return { daemonRunning: true, tabs, activeTabId: existing };
+    }
+    const candidate = this.threadTabs.unassignedBlankTab(session, tabs)
+      ?? this.threadTabs.reclaimableBlankTab(session, tabs, threadId, (other) => this.isThreadWatched?.(session, other) ?? false);
+    if (candidate) {
+      this.threadTabs.assign(session, candidate, threadId);
+      if (this.threadTabs.daemonActiveTab(session) !== candidate) {
+        await this.tabCommand(session, spec, ["tab", candidate], Math.max(1_000, Math.min(timeoutMs, 10_000)));
+      }
+      this.threadTabs.setActive(session, threadId, candidate);
+      return { daemonRunning: true, tabs, activeTabId: candidate };
+    }
+    const created = await this.openBlankTabForThread(session, spec, threadId, new Set(tabs.map((tab) => tab.tabId)), timeoutMs);
+    return { daemonRunning: true, tabs, activeTabId: created };
   }
 
   private timed<T>(session: string, tool: string, phases: Partial<BrowserTiming>, fn: () => Promise<T>): Promise<T> {
@@ -438,8 +540,14 @@ export class BrowserRuntime {
 
   /** agent-browser runs one command at a time, and a frame behind a stuck action stays queued past its own timeout (0.37.0:
    * 27 frames during a 120 s stuck click kept it busy two more minutes), so frames are skipped while an action runs. */
-  async previewFrame<T>(session: string, capture: () => Promise<T>): Promise<T> {
+  async previewFrame<T>(session: string, capture: () => Promise<T>, threadId?: string | null): Promise<T> {
     if (this.gate(session).agents > 0 || this.lanes.held(session)) throw new Error("The browser is busy with an agent action.");
+    if (this.threadTabs && threadId) {
+      const active = this.threadTabs.daemonActiveTab(session);
+      if (!active || !this.threadTabs.ownsTab(session, threadId, active)) {
+        throw new Error("the browser has no open page to picture");
+      }
+    }
     const phases: Partial<BrowserTiming> = {};
     return this.timed(session, "preview_frame", phases, () => this.agentAction(session, async () => {
       const frame = (this.steps?.recentFrame(session) as T | null | undefined) ?? await capture();
@@ -532,13 +640,100 @@ export class BrowserRuntime {
         if (this.gate(session).owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);
       }
       phases.launchMs = performance.now() - launchStarted;
+      const threadId = method === "tools/call" && this.threadTabs && this.tabCommand && ctx?.threadId ? ctx.threadId : null;
+      let pendingNewTab = false;
+      let beforeTabIds: Set<string> | null = null;
+      let switchedTabId: string | null = null;
+      let refreshThreadTabs = false;
       try {
+        // Launch and session parameters OMB owns never reach the engine from a call.
+        let request = method === "tools/call" ? this.pageSizes.callArguments(session, stripHarnessOwnedArguments(params)) : params;
+        let args = (request as { arguments?: unknown } | null)?.arguments;
+        const tabBudget = Math.max(1_000, Math.min(followUpMs(), 15_000));
+        if (threadId && this.threadTabs && this.tabCommand && toolName) {
+          if (toolName === "agent_browser_tab_list") {
+            const tabs = await this.listSessionTabs(session, spec, tabBudget);
+            if (tabs) this.threadTabs.reconcile(session, tabs);
+            const scoped = tabs ? this.threadTabs.tabsFor(session, tabs, threadId) : [];
+            return { content: [{ type: "text", text: JSON.stringify({ success: true, data: { tabs: scoped } }) }] };
+          }
+          if (toolName === "agent_browser_tab_switch") {
+            const tabs = await this.listSessionTabs(session, spec, tabBudget);
+            if (tabs) this.threadTabs.reconcile(session, tabs);
+            const scoped = tabs ? this.threadTabs.tabsFor(session, tabs, threadId) : [];
+            const rawTab = typeof (args as { tab?: unknown } | null)?.tab === "string"
+              ? (args as { tab: string }).tab.trim()
+              : typeof (args as { tab?: unknown } | null)?.tab === "number"
+                ? String((args as { tab: number }).tab)
+                : "";
+            const targetTab = scoped.find((tab) => tab.tabId === rawTab)
+              ?? (/^\d+$/.test(rawTab) ? scoped[Number(rawTab)] : undefined);
+            if (!targetTab) {
+              return { isError: true, content: [{ type: "text", text: `There is no tab ${rawTab || "(empty)"} in this conversation. Call agent_browser_tab_list to see this conversation's open tabs.` }] };
+            }
+            switchedTabId = targetTab.tabId;
+            if (request && typeof request === "object") {
+              const nextArgs = { ...(args && typeof args === "object" ? args as Record<string, unknown> : {}), tab: targetTab.tabId };
+              request = { ...(request as Record<string, unknown>), arguments: nextArgs };
+              args = nextArgs;
+            }
+          } else if (toolName === "agent_browser_tab_close") {
+            const tabs = await this.listSessionTabs(session, spec, tabBudget);
+            if (tabs) this.threadTabs.reconcile(session, tabs);
+            const scoped = tabs ? this.threadTabs.tabsFor(session, tabs, threadId) : [];
+            const rawTab = typeof (args as { tab?: unknown } | null)?.tab === "string"
+              ? (args as { tab: string }).tab.trim()
+              : typeof (args as { tab?: unknown } | null)?.tab === "number"
+                ? String((args as { tab: number }).tab)
+                : "";
+            const targetTab = rawTab
+              ? (scoped.find((tab) => tab.tabId === rawTab) ?? (/^\d+$/.test(rawTab) ? scoped[Number(rawTab)] : undefined))
+              : (scoped.find((tab) => tab.active) ?? scoped.at(-1));
+            if (!targetTab) {
+              return { isError: true, content: [{ type: "text", text: "No open tab in this conversation to close." }] };
+            }
+            if (scoped.length <= 1) {
+              await this.openBlankTabForThread(session, spec, threadId, new Set((tabs ?? []).map((tab) => tab.tabId)), tabBudget);
+            }
+            await this.tabCommand(session, spec, ["tab", "close", targetTab.tabId], tabBudget);
+            this.threadTabs.removeTab(session, targetTab.tabId);
+            const nextActive = this.threadTabs.activeTabFor(session, threadId);
+            if (nextActive && this.threadTabs.daemonActiveTab(session) !== nextActive) {
+              await this.tabCommand(session, spec, ["tab", nextActive], tabBudget).catch(() => null);
+              this.threadTabs.setActive(session, threadId, nextActive);
+            }
+            return { content: [{ type: "text", text: JSON.stringify({ success: true, data: { closed: targetTab.tabId } }) }] };
+          } else if (toolName === "agent_browser_close") {
+            const tabs = await this.listSessionTabs(session, spec, tabBudget);
+            if (tabs) this.threadTabs.reconcile(session, tabs);
+            if (this.threadTabs.hasOtherThreads(session, threadId)) {
+              await this.closeOwnedTabs(session, spec, threadId, tabBudget);
+              return { content: [{ type: "text", text: "Closed this conversation's browser tabs. Saved sign-ins are kept; agent_browser_open opens a fresh page." }] };
+            }
+          } else if (toolName === "agent_browser_tab_new") {
+            const tabs = await this.listSessionTabs(session, spec, tabBudget);
+            if (tabs) this.threadTabs.reconcile(session, tabs);
+            beforeTabIds = new Set((tabs ?? []).map((tab) => tab.tabId));
+            this.threadTabs.beginNewTab(session, threadId);
+            pendingNewTab = true;
+            refreshThreadTabs = true;
+          } else {
+            const ensured = await this.ensureTabForThread(session, spec, threadId, tabBudget);
+            if (!ensured.daemonRunning) {
+              beforeTabIds = new Set();
+              this.threadTabs.beginNewTab(session, threadId);
+              pendingNewTab = true;
+              refreshThreadTabs = true;
+            } else if (toolName === "agent_browser_open" || toolName === "agent_browser_back" || toolName === "agent_browser_forward" || toolName === "agent_browser_reload" || (toolName === "agent_browser_click" && (args as { newTab?: unknown } | null)?.newTab === true)) {
+              refreshThreadTabs = true;
+            }
+          }
+          beforeDispatch?.();
+          if (this.gate(session).owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);
+        }
         const pageUrl = () => entry.client.rpc("tools/call", { name: "agent_browser_get_url", arguments: {} }, Math.max(1, Math.min(followUpMs(), 5_000)))
           .then((result) => firstText(result).trim(), (error: unknown) => { if (error instanceof TransportError) throw error; return ""; });
         if (toolName === "agent_browser_eval" && await this.holds.refuses(session, pageUrl)) return { isError: true, content: [{ type: "text", text: SECRET_ON_PAGE }] };
-        // Launch and session parameters OMB owns never reach the engine from a call.
-        const request = method === "tools/call" ? this.pageSizes.callArguments(session, stripHarnessOwnedArguments(params)) : params;
-        const args = (request as { arguments?: unknown } | null)?.arguments;
         const call: StepCall | null = this.steps && method === "tools/call" && toolName !== undefined ? {
           session, spec, tool: toolName, args: args && typeof args === "object" ? args as Record<string, unknown> : {}, ctx,
           stopped: () => gate.owner !== null || gate.uncertain || gate.closing,
@@ -580,6 +775,24 @@ export class BrowserRuntime {
         beforeDispatch?.();
         if (method === "tools/list") {
           return withOmbTools(slimBrowserToolList(result));
+        }
+        const callOk = !result || typeof result !== "object" || (result as { isError?: boolean }).isError !== true;
+        if (threadId && this.threadTabs && callOk) {
+          if (toolName === "agent_browser_close") {
+            this.threadTabs.forgetSession(session);
+          } else if (switchedTabId) {
+            this.threadTabs.setActive(session, threadId, switchedTabId);
+          } else if (refreshThreadTabs && this.tabCommand) {
+            const after = await this.listSessionTabs(session, spec, Math.max(1_000, Math.min(followUpMs(), 5_000)));
+            if (after) {
+              this.threadTabs.reconcile(session, after);
+              const created = beforeTabIds ? (after.find((tab) => !beforeTabIds!.has(tab.tabId)) ?? after.find((tab) => tab.active)) : after.find((tab) => tab.active);
+              if (created && (pendingNewTab || this.threadTabs.ownerOf(session, created.tabId) === null)) {
+                this.threadTabs.assign(session, created.tabId, threadId);
+                this.threadTabs.setActive(session, threadId, created.tabId);
+              }
+            }
+          }
         }
         if (before && result && typeof result === "object" && (result as { isError?: boolean }).isError !== true &&
             this.gate(session).owner === null) {
@@ -640,7 +853,10 @@ export class BrowserRuntime {
         }
         throw error;
       }
-      finally { if (dispatched) gate.dispatched--; }
+      finally {
+        if (pendingNewTab) this.threadTabs?.endNewTab(session);
+        if (dispatched) gate.dispatched--;
+      }
     };
     if (method !== "tools/call") return this.listings.get(spec, invoke, () => this.sameLaunch(session, spec));
     try {
@@ -837,7 +1053,7 @@ export class BrowserRuntime {
   /** Told just before an idle close stops a session's browser. */
   onIdleClose(listener: (session: string) => void): void { this.idleCloseListeners.add(listener); }
 
-  private browserStopped(session: string): void { this.launch?.stopped(session); this.room?.left(session); }
+  private browserStopped(session: string): void { this.launch?.stopped(session); this.room?.left(session); this.threadTabs?.forgetSession(session); }
   /** How long the session's browser has sat unused and whether a reopened one keeps its sign-ins; null while a call, a person or a view has it. */
   spare(session: string): { idleMs: number; savesSignIns: boolean } | null {
     const gate = this.gates.get(session);

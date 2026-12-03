@@ -16,8 +16,8 @@ import { profileForSession, readSessionState, type SessionState } from "@/lib/se
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { useStore, type Message } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
-import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON } from "./AskCard";
 import { BotAvatar } from "./Avatar";
+import { CHAT_CARD_BTN_PRIMARY, CHAT_CARD_BTN_SECONDARY, CHAT_CARD_SURFACE } from "./chat-card";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 
 const FACES = 4;
@@ -152,7 +152,7 @@ export type TemplateActions = ReturnType<typeof useTemplateActions>;
 function CopyLinkButton({ link }: { link: string }) {
   const { state, copy } = useCopyFeedback(link);
   return (
-    <button type="button" onClick={copy} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+    <button type="button" onClick={copy} className={CHAT_CARD_BTN_SECONDARY}>
       {state === "copied" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
       {t(state === "copied" ? "chat.page.copied" : "chat.page.copyLink")}
     </button>
@@ -173,25 +173,25 @@ export function TemplateButtons({ actions, primary, view, extra }: {
   if (card.status === "gone") return null;
   const publishable = !card.fallback && !(card.status === "published" && card.link);
   const saveButton = (
-    <button type="button" data-template-save onClick={() => void actions.save()} disabled={busy !== null} className={cn(card.fallback ? ASK_PRIMARY_BUTTON : cn(ASK_CHIP, ASK_CHIP_IDLE))}>
+    <button type="button" data-template-save onClick={() => void actions.save()} disabled={busy !== null} className={card.fallback ? CHAT_CARD_BTN_PRIMARY : CHAT_CARD_BTN_SECONDARY}>
       {busy === "save" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <FolderDown size={14} aria-hidden="true" />}{t("template.saveFolder")}
     </button>
   );
   return (<>
     {publishable && <PublishedByField actions={actions} />}
-    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ink/[0.06] pt-2.5">
       {card.fallback ? <>
         {saveButton}
-        <button type="button" data-template-upload onClick={() => openLink(COMMUNITY_UPLOAD_URL)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+        <button type="button" data-template-upload onClick={() => openLink(COMMUNITY_UPLOAD_URL)} className={CHAT_CARD_BTN_SECONDARY}>
           <Github size={14} aria-hidden="true" />{t("template.uploadOnGithub")}
         </button>
       </> : card.status === "published" && card.link ? <>
         <CopyLinkButton link={card.link} />
-        {view.url && <button type="button" onClick={() => openLink(view.url!)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
+        {view.url && <button type="button" onClick={() => openLink(view.url!)} className={CHAT_CARD_BTN_SECONDARY}>
           <ArrowUpRight size={14} aria-hidden="true" />{view.label}
         </button>}
       </> : (
-        <button type="button" data-template-publish onClick={() => void actions.publish()} disabled={busy !== null || card.status === "publishing" || card.secret === true} className={ASK_PRIMARY_BUTTON}>
+        <button type="button" data-template-publish onClick={() => void actions.publish()} disabled={busy !== null || card.status === "publishing" || card.secret === true} className={CHAT_CARD_BTN_PRIMARY}>
           {card.status === "publishing" ? <Loader2 size={14} aria-hidden="true" className="animate-spin motion-reduce:animate-none" /> : <Upload size={14} aria-hidden="true" />}
           {card.status === "failed" ? t("common.tryAgain") : primary}
         </button>
@@ -254,14 +254,14 @@ export function TemplateChatCard({ message, botId, threadId }: { message: Messag
     { key: "delete", label: t("template.delete"), icon: <Trash2 size={16} />, separatorBefore: true, onSelect: () => void actions.remove() },
   ];
   return (
-    <div data-template-card={card.id} className="w-full max-w-md overflow-hidden rounded-xl border border-hairline/40 bg-panel px-3 py-2.5">
+    <div data-template-card={card.id} data-chat-card="template" className={cn(CHAT_CARD_SURFACE, "overflow-hidden px-4 py-3.5")}>
       <TemplateCardBody card={card} />
       <TemplateButtons actions={actions} primary={t("template.publish")} view={{ label: t("template.viewOnGithub"), url: card.link }}
         extra={card.status === "gone" ? null : <>
-          <button type="button" data-template-details onClick={() => setDetails(true)} className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>{t("template.details")}</button>
+          <button type="button" data-template-details onClick={() => setDetails(true)} className={CHAT_CARD_BTN_SECONDARY}>{t("template.details")}</button>
           <SidebarPopoverMenu items={overflow} ariaLabel={t("template.more")} triggerTitle={t("template.more")} align="end"
-            triggerClassName="flex shrink-0 rounded-full"
-            renderTrigger={() => <span className={cn(ASK_CHIP, ASK_CHIP_IDLE, "px-2")}><MoreHorizontal size={14} aria-hidden="true" /></span>} />
+            triggerClassName="ms-auto flex shrink-0 rounded-full"
+            renderTrigger={() => <span className={cn(CHAT_CARD_BTN_SECONDARY, "w-8 px-0")}><MoreHorizontal size={15} aria-hidden="true" /></span>} />
         </>} />
       <TemplateNotes actions={actions} />
       {details && <TemplateDetailsSheet id={card.id} name={card.name} onClose={() => setDetails(false)} />}

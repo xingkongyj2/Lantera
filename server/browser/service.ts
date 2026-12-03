@@ -53,8 +53,10 @@ const FIRST_TAB_MS = 60_000;
  * it never ends as a lost call, and the start carries on for its next call. */
 const STARTING_MARGIN_MS = 15_000;
 export const BROWSER_STARTING = "The browser is still starting (this computer is busy), so this call did not run. Call again in a moment: the next call uses the same browser once it is up.";
-const SERVER_TAB_LIMIT = 32;
+const SERVER_TAB_LIMIT = 64;
 const PROFILE_TAB_LIMIT = 8;
+const PROFILE_TOTAL_TAB_LIMIT = 24;
+const RECLAIM_BLANK_THRESHOLD = 6;
 
 export interface BrowserServiceOptions {
   dataDir: string;
@@ -92,6 +94,7 @@ export class ProfileState {
   readonly key: string;
   readonly session: string;
   readonly tabs = new TabRegistry();
+  readonly activeByThread = new Map<string, string>();
   readonly control: ProfileControl<Tab>;
   readonly hub: ViewerHub;
   readonly downloadDir: string;
@@ -121,9 +124,37 @@ export class ProfileState {
     return profileKind(this.key) === "temp";
   }
 
-  active(): Tab | null {
+  active(threadId?: string | null): Tab | null {
+    if (threadId) {
+      const saved = this.activeByThread.get(threadId);
+      if (saved) {
+        const tab = this.tabs.getFor(saved, threadId);
+        if (tab) return tab;
+        this.activeByThread.delete(threadId);
+      }
+      const front = this.run?.browser.activePage ? this.tabs.byPage(this.run.browser.activePage) : undefined;
+      if (front && front.threadId === threadId) {
+        this.activeByThread.set(threadId, front.id);
+        return front;
+      }
+      const fallback = this.tabs.listFor(threadId).at(-1) ?? null;
+      if (fallback) this.activeByThread.set(threadId, fallback.id);
+      return fallback;
+    }
     const page = this.run?.browser.activePage;
     return (page && this.tabs.byPage(page)) ?? this.tabs.list().at(-1) ?? null;
+  }
+
+  setActive(threadId: string | null | undefined, tab: Tab): void {
+    if (threadId && tab.threadId === threadId) this.activeByThread.set(threadId, tab.id);
+  }
+
+  tabsFor(threadId?: string | null): Tab[] {
+    return this.tabs.listFor(threadId);
+  }
+
+  tabFor(id: string, threadId?: string | null): Tab | undefined {
+    return this.tabs.getFor(id, threadId);
   }
 }
 
@@ -228,8 +259,9 @@ export class BrowserService {
     const adopt = (page: CdpPage, origin: Tab["origin"]) => {
       if (page.closed || run.closing) return;
       const opener = page.openerId ? profile.tabs.list().find((tab) => tab.page.targetId === page.openerId) : undefined;
+      const threadId = opener ? opener.threadId : null;
       const known = profile.tabs.byPage(page);
-      const tab = known ?? profile.tabs.add(page, opener ? "page" : origin, opener?.id ?? null);
+      const tab = known ?? profile.tabs.add(page, opener ? "page" : origin, opener?.id ?? null, threadId);
       if (known) return;
       profile.control.adopt(tab);
       page.auth.answerable = () => profile.hub.answersAuth();
@@ -244,14 +276,21 @@ export class BrowserService {
       run.offs.push(page.session.on("Page.frameStoppedLoading", (params) => { if (params.frameId === page.frames.mainFrameId) profile.hub.loading(tab, false); }));
       run.offs.push(page.fileChoosers.onChange(() => void profile.hub.offerFileChooser()));
       if (opener && profile.control.owner !== null) {
+        if (threadId) profile.setActive(threadId, tab);
         profile.hub.popup(tab);
-        void browser.bringToFront(page).then(() => profile.hub.tabsChanged(), () => undefined);
+        void browser.bringToFront(page).then(() => profile.hub.tabsChanged(threadId), () => undefined);
       }
-      profile.hub.tabsChanged();
+      profile.hub.tabsChanged(threadId);
     };
     run.offs.push(browser.onPage((page) => adopt(page, "agent")));
     run.offs.push(browser.onPageClosed((page) => {
-      if (profile.tabs.remove(page.targetId)) profile.hub.tabsChanged();
+      const removed = profile.tabs.remove(page.targetId);
+      if (removed) {
+        if (removed.threadId && profile.activeByThread.get(removed.threadId) === removed.id) {
+          profile.activeByThread.delete(removed.threadId);
+        }
+        profile.hub.tabsChanged(removed.threadId);
+      }
     }));
     if (browser.downloads) run.offs.push(browser.downloads.onChange((download) => profile.hub.downloaded(download)));
     if (opened.onPersonInput) run.offs.push(opened.onPersonInput(() => { profile.lastUsed = Date.now(); }));
@@ -306,6 +345,7 @@ export class BrowserService {
     for (const off of run.offs) off();
     profile.run = null;
     profile.tabs.clear();
+    profile.activeByThread.clear();
     if (run.closing) return;
     try {
       rmSync(profile.downloadDir, { recursive: true, force: true });
@@ -342,6 +382,7 @@ export class BrowserService {
       } finally {
         if (profile.run === run) profile.run = null;
         profile.tabs.clear();
+        profile.activeByThread.clear();
         if (reopened) profile.reopened = reopened;
         try {
           if (erase) this.#erase(profile);
@@ -445,7 +486,7 @@ export class BrowserService {
 
   // Bot calls.
 
-  async agentRpc(target: BrowserTarget, method: "tools/list" | "tools/call", params: unknown, beforeDispatch?: () => void): Promise<unknown> {
+  async agentRpc(target: BrowserTarget, method: "tools/list" | "tools/call", params: unknown, beforeDispatch?: () => void, threadId?: string | null): Promise<unknown> {
     if (method === "tools/list") return { tools: TOOL_LIST.map((tool) => ({ ...tool })) };
     if (method !== "tools/call") throw new Error("Unsupported browser method.");
     const profile = this.profile(target);
@@ -456,7 +497,7 @@ export class BrowserService {
     const started = performance.now();
     let result: ToolResult | null;
     try {
-      const work = () => this.#call(profile, params, deadline, beforeDispatch);
+      const work = () => this.#call(profile, params, deadline, beforeDispatch, threadId ?? null);
       const call = name === RESTART_TOOL || profile.control.uncertain ? work() : this.#lanes.run(profile.key, work, this.#options.laneWaitMs);
       result = await this.#withinBudget(profile, name, call, deadline);
     } finally {
@@ -485,7 +526,7 @@ export class BrowserService {
     return profile.control.lostCall === null ? errorResult(BROWSER_STUCK) : lostCallResult(call);
   }
 
-  async #call(profile: ProfileState, params: unknown, deadline: number, beforeDispatch?: () => void): Promise<ToolResult> {
+  async #call(profile: ProfileState, params: unknown, deadline: number, beforeDispatch?: () => void, threadId: string | null = null): Promise<ToolResult> {
     const name = toolNameOf(params);
     const control = profile.control;
     if (name === RESTART_TOOL) {
@@ -515,11 +556,11 @@ export class BrowserService {
     if (control.owner !== null && !readsDuringHold(parsed.call)) throw new Error(BROWSER_CONTROL_REFUSAL);
     // A pane tab the person holds takes the same reads; the pane's endpoint refuses any other command to it as well.
     const asked = (parsed.call.input as { tab?: string }).tab;
-    const paneTab = asked === "new" ? null : asked ? profile.tabs.get(asked) : profile.active();
+    const paneTab = asked === "new" ? null : asked ? profile.tabFor(asked, threadId) : profile.active(threadId);
     if (paneTab && run.opened.personControl?.held(paneTab.page.targetId) && !readsDuringHold(parsed.call)) return errorResult(PERSON_HOLDS_TAB);
     control.call = parsed.call.name;
     try {
-      const result = await executeTool(this.#context(profile, run, deadline), parsed.call);
+      const result = await executeTool(this.#context(profile, run, deadline, threadId), parsed.call);
       beforeDispatch?.();
       return shapeResult(result, parsed.call.name);
     } catch (error) {
@@ -551,16 +592,27 @@ export class BrowserService {
     }
   }
 
-  #context(profile: ProfileState, run: Running, deadline: number): ToolContext {
+  #context(profile: ProfileState, run: Running, deadline: number, threadId: string | null = null): ToolContext {
     return {
       control: profile.control,
-      tabs: profile.tabs,
+      tabs: threadId
+        ? { get: (id) => profile.tabFor(id, threadId), list: () => profile.tabsFor(threadId) }
+        : profile.tabs,
       browser: run.browser,
       deadline,
-      active: () => profile.active(),
-      openTab: () => this.#openTab(profile, "agent"),
-      closeTab: (tab) => this.#closeTab(profile, tab),
-      closeBrowser: () => this.#stop(profile, null),
+      active: () => profile.active(threadId),
+      setActive: (tab) => {
+        if (!threadId) return;
+        profile.setActive(threadId, tab);
+        profile.hub.tabsChanged(threadId);
+      },
+      openTab: (_url, options) => this.#openTab(profile, "agent", threadId, options),
+      closeTab: (tab) => this.#closeTab(profile, tab, threadId),
+      closeBrowser: () => (
+        threadId && profile.tabs.list().some((tab) => tab.threadId !== threadId)
+          ? this.closeThreadTabs(profile.session, threadId)
+          : this.#stop(profile, null)
+      ),
       pointer: (tab) => profile.hub.pointer(tab),
       paused: (tab, work) => profile.hub.paused(tab, work),
       health: (tab) => this.#health(profile, tab),
@@ -589,23 +641,100 @@ export class BrowserService {
     return path;
   }
 
-  async #openTab(profile: ProfileState, origin: Tab["origin"]): Promise<Tab> {
+  #reclaimableBlankTab(profile: ProfileState, excludeThreadId: string | null): Tab | null {
+    const counts = new Map<string, number>();
+    for (const tab of profile.tabs.list()) {
+      if (tab.threadId) counts.set(tab.threadId, (counts.get(tab.threadId) ?? 0) + 1);
+    }
+    for (const tab of profile.tabs.list()) {
+      if (!tab.threadId || tab.threadId === excludeThreadId) continue;
+      if ((counts.get(tab.threadId) ?? 0) !== 1) continue;
+      if (tab.page.url() !== "about:blank") continue;
+      if (profile.hub.hasViewerFor(tab.threadId)) continue;
+      if (profile.run?.opened.personControl?.held(tab.page.targetId)) continue;
+      return tab;
+    }
+    return null;
+  }
+
+  async #ensureThreadTab(profile: ProfileState, threadId: string | null, origin: Tab["origin"]): Promise<Tab | null> {
+    if (!threadId) return profile.active();
+    const existing = profile.active(threadId);
+    if (existing) return existing;
+    const unassigned = profile.tabs.list().find((tab) =>
+      tab.threadId === null && tab.page.url() === "about:blank" && !profile.run?.opened.personControl?.held(tab.page.targetId));
+    if (unassigned) {
+      profile.tabs.assignThread(unassigned, threadId);
+      profile.setActive(threadId, unassigned);
+      profile.hub.tabsChanged(threadId);
+      return unassigned;
+    }
+    if (profile.tabs.list().length >= RECLAIM_BLANK_THRESHOLD) {
+      const reclaimed = this.#reclaimableBlankTab(profile, threadId);
+      if (reclaimed) {
+        const previousThread = reclaimed.threadId;
+        if (previousThread) profile.activeByThread.delete(previousThread);
+        profile.tabs.assignThread(reclaimed, threadId);
+        profile.setActive(threadId, reclaimed);
+        profile.hub.tabsChanged(threadId);
+        return reclaimed;
+      }
+    }
+    return this.#openTab(profile, origin, threadId);
+  }
+
+  async #openTab(profile: ProfileState, origin: Tab["origin"], threadId: string | null = null, { reuseBlank = false }: { reuseBlank?: boolean } = {}): Promise<Tab> {
     const run = await this.running(profile);
-    if (profile.tabs.list().length >= PROFILE_TAB_LIMIT) throw new Error(`This browser already has ${PROFILE_TAB_LIMIT} tabs open, the most it keeps. Close one with agent_browser_tabs first.`);
+    if (reuseBlank && threadId) {
+      const ensured = await this.#ensureThreadTab(profile, threadId, origin);
+      if (ensured) return ensured;
+    }
+    const scopedCount = threadId ? profile.tabs.listFor(threadId).length : profile.tabs.list().length;
+    if (scopedCount >= PROFILE_TAB_LIMIT) throw new Error(`This browser already has ${PROFILE_TAB_LIMIT} tabs open, the most it keeps. Close one with agent_browser_tabs first.`);
+    if (profile.tabs.list().length >= PROFILE_TOTAL_TAB_LIMIT) {
+      const reclaimed = this.#reclaimableBlankTab(profile, threadId);
+      if (reclaimed) {
+        if (reclaimed.threadId) profile.activeByThread.delete(reclaimed.threadId);
+        await run.browser.closePage(reclaimed.page).catch(() => undefined);
+      }
+    }
+    if (profile.tabs.list().length >= PROFILE_TOTAL_TAB_LIMIT) {
+      throw new Error(`This browser already has ${PROFILE_TOTAL_TAB_LIMIT} tabs open across conversations, the most it keeps. Close a tab first.`);
+    }
     const open = this.profiles().reduce((sum, other) => sum + other.tabs.list().length, 0);
     if (open >= SERVER_TAB_LIMIT) throw new Error(`The browsers on this computer have ${SERVER_TAB_LIMIT} tabs open, the most they keep. Close a tab first.`);
     const page = await run.browser.newPage();
-    const tab = profile.tabs.byPage(page) ?? profile.tabs.add(page, origin, null);
-    profile.hub.tabsChanged();
+    const tab = profile.tabs.byPage(page) ?? profile.tabs.add(page, origin, null, threadId);
+    if (threadId !== null) {
+      profile.tabs.assignThread(tab, threadId);
+      profile.setActive(threadId, tab);
+    }
+    profile.hub.tabsChanged(threadId);
     return tab;
   }
 
-  async #closeTab(profile: ProfileState, tab: Tab): Promise<void> {
+  async #closeTab(profile: ProfileState, tab: Tab, threadId: string | null = null): Promise<void> {
     const run = profile.run;
     if (!run) return;
-    const last = profile.tabs.list().length <= 1;
-    if (last) await this.#openTab(profile, "agent");
+    const effectiveThread = threadId ?? tab.threadId;
+    const last = (effectiveThread ? profile.tabs.listFor(effectiveThread) : profile.tabs.list()).length <= 1;
+    if (last) await this.#openTab(profile, "agent", effectiveThread);
     await run.browser.closePage(tab.page);
+  }
+
+  /** Closes every tab owned by a deleted or reset conversation while keeping the profile and other threads intact. */
+  async closeThreadTabs(session: string, threadId: string): Promise<void> {
+    const profile = this.#bySession(session);
+    const run = profile?.run;
+    if (!profile || !run || run.closing) return;
+    const owned = profile.tabs.listFor(threadId);
+    profile.activeByThread.delete(threadId);
+    if (!owned.length) return;
+    if (owned.length >= profile.tabs.list().length) {
+      await this.#openTab(profile, "agent", null).catch(() => undefined);
+    }
+    for (const tab of owned) await run.browser.closePage(tab.page).catch(() => undefined);
+    profile.hub.tabsChanged(threadId);
   }
 
   /** A read that answers proves the call that did not has ended; it is never replayed. */
@@ -640,9 +769,9 @@ export class BrowserService {
   // Preview frames and fill_login.
 
   /** Never starts a browser, and never while a bot call, a person or a filled secret is on it. */
-  async previewFrame(session: string): Promise<{ png: string; format: "jpeg" }> {
+  async previewFrame(session: string, threadId?: string | null): Promise<{ png: string; format: "jpeg" }> {
     const profile = this.#bySession(session);
-    const tab = profile?.run ? profile.active() : null;
+    const tab = profile?.run ? profile.active(threadId) : null;
     if (!profile || !tab) throw new Error("the browser has no open page to picture");
     if (profile.control.agents > 0 || this.#lanes.held(profile.key)) throw new Error("The browser is busy with an agent action.");
     if (profile.control.owner !== null) throw new Error("a person holds the browser");
@@ -657,12 +786,12 @@ export class BrowserService {
   }
 
   /** Runs in the browser's lane, so no capture or read happens while a secret is typed; a hold it leaves is the typing tab's. */
-  async withSecretInput<T extends { ok: boolean; text: string; held?: SecretHold }>(target: BrowserTarget, fn: () => Promise<T>): Promise<T> {
+  async withSecretInput<T extends { ok: boolean; text: string; held?: SecretHold }>(target: BrowserTarget, fn: () => Promise<T>, threadId?: string | null): Promise<T> {
     const profile = this.profile(target);
     const outcome = await this.#lanes.run(profile.key, async () => {
       await this.running(profile);
       return profile.control.agent(null, async () => {
-        const tab = profile.active();
+        const tab = profile.active(threadId);
         const filled = await fn();
         if (filled.held) this.#holds.hold(profile.session, { ...filled.held, ...(tab ? { tab: tab.page.targetId } : {}) });
         return filled;
@@ -673,16 +802,16 @@ export class BrowserService {
   }
 
   /** fill_login's reads and typing, on the tab in front. */
-  loginDeps(target: BrowserTarget): Pick<FillLoginDeps, "engine" | "insertText" | "press" | "click"> {
+  loginDeps(target: BrowserTarget, threadId?: string | null): Pick<FillLoginDeps, "engine" | "insertText" | "press" | "click"> {
     const profile = this.profile(target);
     const tab = () => {
-      const active = profile.run ? profile.active() : null;
+      const active = profile.run ? profile.active(threadId) : null;
       if (!active) throw new Error("The browser has no page open.");
       return active;
     };
     return {
       engine: async (args) => {
-        const active = profile.run ? profile.active() : null;
+        const active = profile.run ? profile.active(threadId) : null;
         if (!active) return null;
         if (args[0] === "get" && args[1] === "url") return { url: active.page.url() };
         if (args[0] === "eval" && typeof args[1] === "string") return { result: await active.page.evaluate(args[1]) };
@@ -700,6 +829,14 @@ export class BrowserService {
   isRunning(target: BrowserTarget): boolean {
     const profile = this.#profiles.get(target.key);
     return Boolean(profile && ((profile.run && !profile.run.closing) || profile.starting));
+  }
+
+  /** True when passive peek should attach: for a scoped conversation, only when that thread already has a non-blank page. */
+  isRunningForThread(target: BrowserTarget, threadId?: string | null): boolean {
+    if (!this.isRunning(target)) return false;
+    if (!threadId) return true;
+    const profile = this.#profiles.get(target.key);
+    return Boolean(profile && profile.tabsFor(threadId).some((tab) => tab.page.url() !== "about:blank"));
   }
 
   async attachViewer(target: BrowserTarget, options: ViewerOptions, push: (output: ViewerOutput) => void): Promise<Viewer> {
@@ -794,9 +931,10 @@ export class BrowserService {
       control: profile.control,
       ...(this.#options.holdLimits ? { holdLimits: this.#options.holdLimits } : {}),
       browser: () => (profile.run && !profile.run.closing ? profile.run.browser : null),
-      active: () => profile.active(),
-      tabs: () => profile.tabs.list(),
-      tab: (id: string) => profile.tabs.get(id),
+      active: (threadId?: string | null) => profile.active(threadId),
+      tabs: (threadId?: string | null) => profile.tabsFor(threadId),
+      tab: (id: string, threadId?: string | null) => profile.tabFor(id, threadId),
+      ensureTab: (threadId: string | null, origin: Tab["origin"]) => this.#ensureThreadTab(profile, threadId, origin),
       running: async () => { await this.running(profile); },
       used: () => { profile.lastUsed = Date.now(); },
       pageLimit: () => (profile.run && !profile.run.closing ? profile.run.opened.pageLimit ?? null : null),
@@ -808,17 +946,19 @@ export class BrowserService {
         return taken;
       },
       release: (owner: string, releaseInput: (tab: Tab) => Promise<boolean>) => profile.control.release(owner, releaseInput),
-      openTab: async (url: string | null, owner: string) => {
-        const tab = await this.#openTab(profile, "person");
+      openTab: async (url: string | null, owner: string, threadId?: string | null) => {
+        const tab = await this.#openTab(profile, "person", threadId ?? null);
         const address = url ? personUrl(url) : null;
         if (address) await profile.control.human(owner, tab, () => tab.page.navigate(address, { readiness: "none" }));
         return tab;
       },
-      closeTab: (tab: Tab) => this.#closeTab(profile, tab),
-      showTab: async (tab: Tab) => {
+      closeTab: (tab: Tab, threadId?: string | null) => this.#closeTab(profile, tab, threadId ?? null),
+      showTab: async (tab: Tab, threadId?: string | null) => {
+        const scope = threadId ?? tab.threadId;
+        if (scope) profile.setActive(scope, tab);
         await tab.page.bringToFront();
         await profile.hub.fit();
-        profile.hub.tabsChanged();
+        profile.hub.tabsChanged(scope);
       },
       download: (id: string): Download | undefined => profile.run?.browser.downloads?.list().find((download) => download.id === id),
       extensions: () => (["mychrome", "cdp"].includes(profileKind(profile.key)) ? [] : installedExtensions(profileDir(this.#options.dataDir, profile.key))),

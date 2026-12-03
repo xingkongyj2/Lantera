@@ -72,6 +72,8 @@ export interface TaskRouteDeps {
   threadRead?(auth: RequestAuth, threadId: string): void;
   /** A conversation's model changed (host/no-terminal.ts); `routinesFollow`: the bot's own model changed with it. */
   modelSwitched?(botId: string, threadId: string, before: ModelSelection, after: ModelSelection, routinesFollow: boolean): void;
+  /** Runs after a conversation is deleted (for closing per-conversation browser tabs). */
+  onThreadDeleted?(botId: string, threadId: string): void;
 }
 
 /** `deleteTasks`: the same deletion for the server's own use (a person leaving a Team Cloud, host/team-member-left.ts). */
@@ -110,6 +112,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       handoffs.forget(threadId);
       settleDirectFollowup(directTurnGenerationByThread.get(threadId));
       rejectDeletedThreadSkillStages(stagedSkillCleanups.get(threadId) ?? []);
+      deps.onThreadDeleted?.(botId, threadId);
     }
     return result;
   };

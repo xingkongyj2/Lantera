@@ -22,10 +22,12 @@ export interface ScreenBrowserPreviewState {
 /** Passively peeks at a bot's already-running built-in browser without cold-launching it or stealing control. */
 export function useScreenBrowserPreview({
   botId,
+  threadId,
   active,
   activityKey,
 }: {
   botId: string;
+  threadId?: string;
   active: boolean;
   activityKey: string;
 }): ScreenBrowserPreviewState {
@@ -48,11 +50,14 @@ export function useScreenBrowserPreview({
   const [pageState, setPageState] = useState<PageState>("unknown");
   const [peekNonce, setPeekNonce] = useState(0);
 
+  const scopedThread = threadId?.trim() || undefined;
   const shouldConnect = active && pageVisible && (streams || liveV1);
 
   useEffect(() => {
     liveRetriesRef.current = 0;
-  }, [botId]);
+    setHasFrame(false);
+    setPageState("unknown");
+  }, [botId, scopedThread]);
 
   useEffect(() => {
     if (prevActivityRef.current === activityKey) return;
@@ -128,21 +133,23 @@ export function useScreenBrowserPreview({
       },
     };
 
+    const peekScope: Record<string, string> = { peek: "1", ...(scopedThread ? { threadId: scopedThread } : {}) };
+    const actionQuery = scopedThread ? `?threadId=${encodeURIComponent(scopedThread)}` : "";
     const client = streams
       ? createPreviewStreamClient(
-          { access: browserStreamAccess(botId, window.location, { peek: "1" }), maxWidth: 1120, maxHeight: 700, interactive: false },
+          { access: browserStreamAccess(botId, window.location, peekScope), maxWidth: 1120, maxHeight: 700, interactive: false },
           events,
         )
       : createLiveStreamClient(
           botId,
           events,
-          (body, viewerId) => api(`/api/bots/${encodeURIComponent(botId)}/browser/action`, {
+          (body, viewerId) => api(`/api/bots/${encodeURIComponent(botId)}/browser/action${actionQuery}`, {
             method: "POST",
             body: JSON.stringify({ ...body, viewerId }),
             timeoutMs: 120_000,
           }),
           { viewer: "" },
-          { peek: "1" },
+          peekScope,
           null,
         );
 
@@ -152,7 +159,7 @@ export function useScreenBrowserPreview({
       client.stop();
       painter.stop();
     };
-  }, [botId, shouldConnect, streams, liveV1, peekNonce]);
+  }, [botId, scopedThread, shouldConnect, streams, liveV1, peekNonce]);
 
   return {
     canvasRef,

@@ -27,6 +27,8 @@ export interface LiveOpenOptions {
   owner: string;
   /** The person watching, whose hold this view shares on any device; the owner when unset. */
   person?: string;
+  /** Conversation this view is scoped to; null shows all profile tabs. */
+  threadId?: string | null;
   isCurrent: () => boolean;
   res: ServerResponse;
   /** The panel's size in CSS pixels, which the page fills from the start. */
@@ -41,6 +43,7 @@ interface V1Viewer {
   readonly session: string;
   readonly owner: string;
   readonly person: string;
+  readonly threadId: string | null;
   readonly isCurrent: () => boolean;
   readonly res: ServerResponse;
   core: Viewer | null;
@@ -189,13 +192,19 @@ export class LiveV1 {
     }
     const target = this.#target(options.session);
     if (!target) throw new BrowserLiveError("The browser could not start on this server. Reconnect to retry with a fresh browser session.", 503);
-    const viewer: V1Viewer = { ...options, person: options.person ?? options.owner, id: "", core: null, closed: false, blocked: false, ready: false, seq: 0, sent: null, pending: null, pendingActions: 0, restarting: false };
+    const threadId = options.threadId?.trim() || null;
+    const viewer: V1Viewer = { ...options, threadId, person: options.person ?? options.owner, id: "", core: null, closed: false, blocked: false, ready: false, seq: 0, sent: null, pending: null, pendingActions: 0, restarting: false };
     if (!this.#current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);
-    if (options.peek && !this.#service.isRunning(target)) {
-      this.#startEvents(viewer);
-      this.#send(viewer, BROWSER_ASLEEP_ERROR);
-      this.#close(viewer, true, true);
-      return;
+    if (options.peek) {
+      const runningForPeek = typeof this.#service.isRunningForThread === "function"
+        ? this.#service.isRunningForThread(target, threadId)
+        : this.#service.isRunning(target);
+      if (!runningForPeek) {
+        this.#startEvents(viewer);
+        this.#send(viewer, BROWSER_ASLEEP_ERROR);
+        this.#close(viewer, true, true);
+        return;
+      }
     }
     options.res.once("close", () => this.#close(viewer));
     options.res.once("error", () => this.#close(viewer));
@@ -206,7 +215,7 @@ export class LiveV1 {
     }, WAITING_AFTER_MS);
     waiting.unref?.();
     try {
-      const core = await this.#service.attachViewer(target, { owner: options.owner, person: viewer.person, canOperate: !options.peek, ...LO_TIER, pace: "lo", pointer: false, ...(!options.peek && options.size ? { size: options.size } : {}) }, (output) => this.#output(viewer, output));
+      const core = await this.#service.attachViewer(target, { owner: options.owner, person: viewer.person, ...(threadId ? { threadId } : {}), canOperate: !options.peek, ...LO_TIER, pace: "lo", pointer: false, ...(!options.peek && options.size ? { size: options.size } : {}) }, (output) => this.#output(viewer, output));
       (viewer as { id: string }).id = core.id;
       viewer.core = core;
       if (!this.#current(viewer)) {
@@ -345,6 +354,7 @@ export class LiveV1 {
   closeForSession(session: string): void { for (const viewer of this.#viewers.values()) if (viewer.session === session) this.#close(viewer, true, true); }
   closeForOwner(owner: string): void { for (const viewer of this.#viewers.values()) if (viewer.owner === owner) this.#close(viewer, true, true); }
   closeForBot(botId: string): void { for (const viewer of this.#viewers.values()) if (viewer.botId === botId) this.#close(viewer, true, true); }
+  closeForThread(threadId: string): void { for (const viewer of this.#viewers.values()) if (viewer.threadId === threadId) this.#close(viewer, true, true); }
   closeAll(): void { for (const viewer of this.#viewers.values()) this.#close(viewer, true, true); }
 }
 

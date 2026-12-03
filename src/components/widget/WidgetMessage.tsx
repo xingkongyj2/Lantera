@@ -16,13 +16,13 @@ import {
 } from "../../../shared/widget";
 import { ASK_QUIET_BUTTON, AskSettledLine, returnFocusToComposer } from "../AskCard";
 import { plainBotBubble } from "../chat-bubble";
+import { CHAT_CARD_WIDTH } from "../chat-card";
 import { WidgetBody } from "./WidgetBody";
 import { WIDGET_COMPACT_BELOW, widgetActionUrl, widgetThreadTarget, WidgetButton, WidgetFormProvider, WidgetGlyph, type WidgetForm } from "./WidgetControls";
 import { kids } from "./widget-style";
 import { newWidgetSendId, sendWidgetAction, type WidgetSendResult } from "./widget-send";
 
-const WIDTH: Record<string, string> = { sm: "max-w-[360px]", md: "max-w-[440px]", lg: "max-w-[min(100%,var(--chat-prose-max))]", full: "max-w-[min(100%,var(--chat-prose-max))]" };
-const SURFACE = "w-full overflow-hidden rounded-2xl bg-composer ring-1 ring-composer-ring transition-opacity";
+const SURFACE = "w-full overflow-hidden rounded-[18px] bg-composer ring-[0.5px] ring-ink/10 transition-opacity";
 const SENT_MS = 1600;
 
 function labelledFields(node: WidgetNode, into = new Set<string>()): Set<string> {
@@ -232,9 +232,9 @@ function WidgetCard({ botId, threadId, messageId, payload, viewOnly }: { botId: 
         data-widget={messageId}
         data-widget-state={settled ? "settled" : viewOnly ? "view-only" : pending !== undefined ? "sending" : "live"}
         data-widget-compact={compact || undefined}
-        className={cn("w-full text-start", WIDTH[widgetString(root, "size") ?? "lg"] ?? WIDTH.lg)}
+        className={cn(CHAT_CARD_WIDTH, "text-start")}
       >
-        <div className={cn(SURFACE, pending !== undefined && "opacity-[0.55]")}>
+        <div data-chat-card="widget" className={cn(SURFACE, pending !== undefined && "opacity-[0.55]")}>
           {headed && (
             <div className={cn("flex items-start gap-3 px-4 pt-3.5", kids(root).length ? "pb-3" : "pb-3.5")}>
               <div className="min-w-0 flex-1">

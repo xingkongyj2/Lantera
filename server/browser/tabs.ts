@@ -15,6 +15,8 @@ export interface Tab {
   readonly openerTabId: string | null;
   readonly origin: TabOrigin;
   readonly createdAt: number;
+  /** Conversation that owns this tab; null for unassigned startup or unscoped tabs. */
+  threadId: string | null;
 }
 
 export class TabRegistry {
@@ -22,9 +24,12 @@ export class TabRegistry {
   readonly #byId = new Map<string, Tab>();
   readonly #byTarget = new Map<string, Tab>();
 
-  add(page: CdpPage, origin: TabOrigin, openerTabId: string | null): Tab {
+  add(page: CdpPage, origin: TabOrigin, openerTabId: string | null, threadId: string | null = null): Tab {
     const existing = this.#byTarget.get(page.targetId);
-    if (existing) return existing;
+    if (existing) {
+      if (existing.threadId === null && threadId !== null) existing.threadId = threadId;
+      return existing;
+    }
     const tab: Tab = {
       id: `t${this.#next++}`,
       page,
@@ -32,10 +37,15 @@ export class TabRegistry {
       openerTabId,
       origin,
       createdAt: Date.now(),
+      threadId,
     };
     this.#byId.set(tab.id, tab);
     this.#byTarget.set(page.targetId, tab);
     return tab;
+  }
+
+  assignThread(tab: Tab, threadId: string | null): void {
+    tab.threadId = threadId;
   }
 
   remove(targetId: string): Tab | null {
@@ -52,12 +62,23 @@ export class TabRegistry {
     return tab && !tab.page.closed ? tab : undefined;
   }
 
+  getFor(id: string, threadId?: string | null): Tab | undefined {
+    const tab = this.get(id);
+    if (!tab) return undefined;
+    return threadId && tab.threadId !== threadId ? undefined : tab;
+  }
+
   byPage(page: CdpPage | null | undefined): Tab | undefined {
     return page ? this.#byTarget.get(page.targetId) : undefined;
   }
 
   list(): Tab[] {
     return [...this.#byId.values()].filter((tab) => !tab.page.closed);
+  }
+
+  listFor(threadId?: string | null): Tab[] {
+    const all = this.list();
+    return threadId ? all.filter((tab) => tab.threadId === threadId) : all;
   }
 
   /** Every tab is gone with its browser; the numbering goes on. */

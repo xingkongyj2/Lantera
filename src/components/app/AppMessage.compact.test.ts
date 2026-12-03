@@ -81,9 +81,10 @@ describe("a bot's page as a compact card", () => {
     expect(Array.from(card().querySelectorAll("button"), (button) => button.getAttribute("aria-label"))).toEqual(["About this app", "Reload app", "Open page"]);
   });
 
-  it("is narrower than a full page, start-aligned in the message column", async () => {
+  it("matches the normal chat column width, start-aligned in the message column", async () => {
     await render(row(payload()));
-    expect(card().className).toContain("max-w-[560px]");
+    expect(card().className).toContain("max-w-[min(var(--chat-bubble-max),var(--chat-card-pct))]");
+    expect(card().className).not.toContain("max-w-[560px]");
     expect(card().className).not.toContain("max-w-[760px]");
   });
 

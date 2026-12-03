@@ -236,9 +236,9 @@ export class ChromeEngine {
   }
 
   /** fill_login's reads and typing on the new engine. */
-  loginDeps(session: string): Pick<FillLoginDeps, "engine" | "insertText" | "press" | "click"> | null {
+  loginDeps(session: string, threadId?: string | null): Pick<FillLoginDeps, "engine" | "insertText" | "press" | "click"> | null {
     const target = this.target(session);
-    return target ? this.service.loginDeps(target) : null;
+    return target ? this.service.loginDeps(target, threadId) : null;
   }
 }
 
@@ -316,7 +316,11 @@ export class RuntimeRouter {
     } : beforeDispatch;
     let result: unknown;
     try {
-      result = await (target ? this.#chrome.service.agentRpc(target, method, params, dispatch) : this.#old.agentRpc(session, spec, method, params, dispatch, ctx));
+      result = await (target
+        ? (ctx?.threadId
+          ? this.#chrome.service.agentRpc(target, method, params, dispatch, ctx.threadId)
+          : this.#chrome.service.agentRpc(target, method, params, dispatch))
+        : this.#old.agentRpc(session, spec, method, params, dispatch, ctx));
     } catch (error) {
       if (error instanceof ClaimRefused) return refuse(error.message);
       const reason = botReason(error instanceof Error ? error.message : "");
@@ -333,13 +337,27 @@ export class RuntimeRouter {
     return this.#afterCall ? this.#afterCall(session, spec, annotated) : annotated;
   }
 
-  previewFrame<T>(session: string, capture: () => Promise<T>, spec: { command: string; args?: readonly string[] }): Promise<T | { png: string; format: "jpeg" }> {
-    return chromeTarget(session, spec) ? this.#chrome.service.previewFrame(session) : this.#old.previewFrame(session, capture);
+  previewFrame<T>(session: string, capture: () => Promise<T>, spec: { command: string; args?: readonly string[] }, threadId?: string | null): Promise<T | { png: string; format: "jpeg" }> {
+    return chromeTarget(session, spec)
+      ? (threadId ? this.#chrome.service.previewFrame(session, threadId) : this.#chrome.service.previewFrame(session))
+      : (threadId ? this.#old.previewFrame(session, capture, threadId) : this.#old.previewFrame(session, capture));
   }
 
   withSecretInput<T extends { ok: boolean; text: string; held?: { url: string; ms: number } }>(session: string, spec: Spec, fn: () => Promise<T>, ctx?: StepContext): Promise<T> {
     const target = chromeTarget(session, spec);
-    return target ? this.#chrome.service.withSecretInput(target, fn) : this.#old.withSecretInput(session, spec, fn, ctx);
+    return target
+      ? (ctx?.threadId ? this.#chrome.service.withSecretInput(target, fn, ctx.threadId) : this.#chrome.service.withSecretInput(target, fn))
+      : this.#old.withSecretInput(session, spec, fn, ctx);
+  }
+
+  /** Closes every tab owned by a deleted conversation on whichever engine runs the session. */
+  async closeThreadTabs(session: string, spec: BrowserSpawnSpec | undefined, threadId: string): Promise<void> {
+    if (chromeTarget(session, spec)) {
+      await this.#chrome.service.closeThreadTabs(session, threadId);
+      return;
+    }
+    if (spec) await this.#old.closeThreadTabs(session, spec, threadId);
+    else await this.#chrome.service.closeThreadTabs(session, threadId);
   }
 
   heldBy(session: string): string | null {
@@ -444,6 +462,7 @@ export class LiveRouter {
   closeForSession(session: string): void { this.#chrome.live.closeForSession(session); this.#chrome.stream.closeForSession(session); this.#chrome.desktop.closeForSession(session); this.#old.closeForSession(session); }
   closeForOwner(owner: string): void { this.#chrome.live.closeForOwner(owner); this.#chrome.stream.closeForOwner(owner); this.#chrome.desktop.closeForOwner(owner); this.#old.closeForOwner(owner); }
   closeForBot(botId: string): void { this.#chrome.live.closeForBot(botId); this.#chrome.stream.closeForBot(botId); this.#chrome.desktop.closeForBot(botId); this.#old.closeForBot(botId); }
+  closeForThread(threadId: string): void { this.#chrome.live.closeForThread(threadId); this.#chrome.stream.closeForThread(threadId); this.#old.closeForThread(threadId); }
   /** `stopping`: the server is stopping, and the panels' streams reconnect to the one that starts next. */
   closeAll({ stopping = false }: { stopping?: boolean } = {}): void { this.#chrome.live.closeAll(); this.#chrome.stream.closeAll({ stopping }); this.#chrome.desktop.closeAll(); this.#old.closeAll(); }
   /** Who may see what changed: every v2 or desktop view that no longer shows its browser to a person allowed to see it closes now. */
