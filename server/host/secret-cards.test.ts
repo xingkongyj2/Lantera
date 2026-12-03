@@ -49,7 +49,7 @@ function fixture(language?: string, linked?: (vaultStore: VaultStore) => SecretC
     botLogins: linked?.(vaultStore) ?? { credentialConfig: (config) => ({ ...config, onePassword: { connected: false } }), linkedSecret: async () => null },
     phoneSecrets: { provide: async () => {}, open: () => {} } as never, phoneSecretSubmissions: { has: () => false } as never,
     connectorThread: () => ({ bot, group: undefined }), answerCardNode: (_thread, _id, text) => { resumed.push(text); return true; }, followCard: () => {}, dataDir, providerKeysRefused: false,
-    layerFolder: () => dataDir, turnVm: () => undefined, ...(language ? { threadLanguage: () => language } : {}),
+    layerFolder: () => dataDir, ...(language ? { threadLanguage: () => language } : {}),
   });
   return { cards, lines, bot, vaultStore, resumed, dataDir };
 }

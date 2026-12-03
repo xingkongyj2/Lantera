@@ -4,7 +4,7 @@
 // English mirrors src/locales/en.json `place.*` exactly (a test holds them
 // together): the server has no i18n.
 
-export type Place = "cloud" | "vm" | "local" | "browser";
+export type Place = "cloud" | "local" | "browser";
 
 /** Every state a place can be in. cc-* is the cloud computer. */
 export const PLACE_STATES = [
@@ -321,10 +321,7 @@ export function placeState(facts: PlaceFacts): { state: PlaceState; params: Plac
       ? { state: "local-unavailable", params: { bot, reason: facts.local.reason ?? "" } }
       : { state: "local", params: { bot } };
   }
-  if (facts.place === "vm") {
-    return facts.engine.computer ? { state: "vm", params: { bot } } : { state: "vm-cannot", params: { bot, model } };
-  }
-  // On the person's own server (VPS) or on Boat, one rule for both.
+  // On the person's own server (VPS) or on cloud sandbox, one rule for both.
   const vps = facts.backend === "vps";
   if (!facts.engine.computer) return { state: "cc-cannot", params: { bot, model } };
   if (!facts.toolsAllowComputer) return { state: "cc-tools-off", params: { bot } };

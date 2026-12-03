@@ -137,7 +137,6 @@ export function openPlaceAction(
 export const SIMPLE_PLACE_LABEL = {
   auto: "vm.dest.auto",
   cloud: "place.cloud",
-  vm: "vm.dest.vm",
   browser: "vm.dest.browser",
   off: "vm.dest.off",
 } as const satisfies Record<string, LocaleKey>;

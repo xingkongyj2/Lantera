@@ -1,7 +1,7 @@
 /** Where a bot works. `cloud`: a cloud desktop, the bot's own or its team's. `vps`: a desktop container on a server the
- * person reaches over SSH. `vm`: a Local VM. `local`: this computer. `browser`: the built-in browser alone. `off`: no
+ * person reaches over SSH. `local`: this computer. `browser`: the built-in browser alone. `off`: no
  * screen at all. `auto`: Auto picks a place per turn. */
-export type BotComputerKind = "cloud" | "vps" | "vm" | "local" | "browser" | "off" | "auto";
+export type BotComputerKind = "cloud" | "vps" | "local" | "browser" | "off" | "auto";
 
 /** The last state this server already knew, never a fresh look. `none`: the last look found no computer. `unknown`:
  * nothing this server holds says. */

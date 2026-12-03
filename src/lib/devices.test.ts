@@ -175,11 +175,11 @@ describe("the bots on each device", () => {
 
   it("puts each bot on the device it works on, once, and makes a device of each cloud desktop", () => {
     const out = withBots(devices(), [
-      row("b1", "local", "local", "ready"), row("b1", "local", "local", "ready", { threadId: "t1" }), row("b2", "vm", "vm:b2", "asleep"),
+      row("b1", "local", "local", "ready"), row("b1", "local", "local", "ready", { threadId: "t1" }),
       row("b3", "vps", "vps:gpu/omb-b3", "ready", { vps: { serverId: vpsServerId("gpu"), alias: "gpu", container: "omb-b3" } }),
       row("b2", "cloud", "cloud:b2", "asleep"), row("b3", "browser", null, "unknown"), row("b1", "auto", null, "unknown"),
     ], "computer", named);
-    expect(Object.fromEntries(out.map((device) => [device.id, device.bots ?? []]))).toEqual({ here: ["b1", "b2"], "vps:gpu": ["b3"], "cloud:b2": ["b2"] });
+    expect(Object.fromEntries(out.map((device) => [device.id, device.bots ?? []]))).toEqual({ here: ["b1"], "vps:gpu": ["b3"], "cloud:b2": ["b2"] });
     expect(out.at(-1)).toMatchObject({ kind: "vm", name: "Writer’s cloud desktop", status: "offline", desktop: "asleep", route: "cloud" });
   });
 

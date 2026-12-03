@@ -132,8 +132,8 @@ describe("the Simple composer in a bot chat", () => {
   });
 
   it("has no place picker, and only marks a conversation an Advanced choice put somewhere other than its bot", () => {
-    const onVm = { ...bot, computer: "vm" as const };
-    const chat = (surface?: "cloud" | "vm", surfaceAuto?: true) => ({ ...onVm, tasks: [{ threadId: bot.threadId, title: "Chat", createdAt: 1, surface, surfaceAuto }] });
+    const onLocal = { ...bot, computer: "local" as const };
+    const chat = (surface?: "cloud" | "local", surfaceAuto?: true) => ({ ...onLocal, tasks: [{ threadId: bot.threadId, title: "Chat", createdAt: 1, surface, surfaceAuto }] });
     render({ bot: chat() });
     expect(container.querySelector('[data-testid="place-chip"]')).toBeNull();
     expect(container.querySelector('[data-testid="place-mark"]')).toBeNull();
@@ -141,7 +141,7 @@ describe("the Simple composer in a bot chat", () => {
     expect([...menu()!.querySelectorAll("[data-menu-key]")].map((row) => row.getAttribute("data-menu-key"))).toEqual(["attach", "goal", "teach"]);
     expect(document.body.textContent).not.toContain("Works on");
 
-    for (const [shown, marked] of [[chat("cloud"), true], [chat("vm"), false], [chat("cloud", true), false]] as const) {
+    for (const [shown, marked] of [[chat("cloud"), true], [chat("local"), false], [chat("cloud", true), false]] as const) {
       flushSync(() => root.unmount());
       root = createRoot(container);
       render({ bot: shown });

@@ -17,7 +17,6 @@ export const PILL_ACTION = { watching: "take", control: "stop", "control-request
 
 const PLACE_LABEL: Record<Surface, LocaleKey> = {
   browser: "handoff.place.browser",
-  vm: "handoff.place.computer",
   cloud: "handoff.place.computer",
   local: "handoff.place.computer",
 };

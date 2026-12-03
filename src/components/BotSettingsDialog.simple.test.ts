@@ -1053,7 +1053,7 @@ describe("the Computer tab", () => {
 
   it("values Where it works with the place chosen, and says where it works right now when that differs", () => {
     expect(rowValue(computer(makeBot({ computer: "cloud" })), "where")).toBe("Cloud desktop");
-    expect(rowValue(computer(makeBot({ computer: "vm" })), "where")).toBe("Private desktop");
+    expect(rowValue(computer(makeBot({ computer: "local" })), "where")).toBe("This PC");
     const at = (surface: "local" | "browser" | undefined, extra: Partial<Bot> = {}) =>
       computer(makeBot({ ...extra, tasks: [{ threadId: "thread-scout", title: "Main", ...(surface ? { surface } : {}) }] as Bot["tasks"] })).html;
     expect(at("local")).toContain("Right now: This PC");
@@ -1100,7 +1100,7 @@ describe("the Where it works page", () => {
     expect(patch).toHaveBeenLastCalledWith({ cloudBackend: "box" });
   });
 
-  it.each(["local", "browser", "vm", "off"] as const)("does not offer a hosted backend for a bot kept on %s", (computer) => {
+  it.each(["local", "browser", "off"] as const)("does not offer a hosted backend for a bot kept on %s", (computer) => {
     expect(where(makeBot({ computer })).html).not.toContain("Self-hosted VPS");
   });
 
@@ -1109,11 +1109,10 @@ describe("the Where it works page", () => {
     expect(where(makeBot()).html).not.toContain("Self-hosted VPS");
   });
 
-  it("offers Let it choose, this computer, the bot's browser, the Cloud desktop and the private desktop, with the chosen one checked", () => {
+  it("offers Let it choose, this computer, the bot's browser and the Cloud desktop, with the chosen one checked", () => {
     // The tests run on no platform in particular, so this computer is a PC; a Mac says This Mac.
     expect(choices(where(makeBot()))).toEqual([
       ["auto", "Let it choose", false, true], ["local", "This PC", false, false], ["browser", "Browser", false, false], ["cloud", "Cloud desktop", false, false],
-      ["vm", "Private desktop", false, false],
     ]);
     expect(where(makeBot()).html).toContain('role="radiogroup"');
   });
@@ -1126,8 +1125,6 @@ describe("the Where it works page", () => {
     expect(patch).toHaveBeenLastCalledWith({ computer: "local" });
     choose(rendered, "browser");
     expect(patch).toHaveBeenLastCalledWith({ computer: "browser", browser: true });
-    choose(rendered, "vm");
-    expect(patch).toHaveBeenLastCalledWith({ computer: "vm" });
     choose(where(makeBot({ computer: "cloud" })), "auto");
     expect(patch).toHaveBeenLastCalledWith({ computer: null });
     patch.mockReset();
@@ -1148,10 +1145,9 @@ describe("the Where it works page", () => {
     fixture.places.cloud = [true, false, "Not ready"];
     expect(find(where(makeBot()), "data-panel-choice", "cloud").props).toMatchObject({ disabled: true, hint: "Not ready." });
     fixture.places.cloud = [false, false, "Not offered"];
-    fixture.places.vm = [false, false, "Not offered"];
     expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto", "local", "browser"]);
-    // A bot already kept on the private desktop still shows it, checked.
-    expect(choices(where(makeBot({ computer: "vm" }))).at(-1)).toEqual(["vm", "Private desktop", true, true]);
+    // A bot already kept on the cloud desktop still shows it, checked.
+    expect(choices(where(makeBot({ computer: "cloud" }))).at(-1)).toEqual(["cloud", "Cloud desktop", true, true]);
     fixture.places.local = [false, false, "Not offered"];
     fixture.places.browser = [false, false, "Not offered"];
     expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto"]);

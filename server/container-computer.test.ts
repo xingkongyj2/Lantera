@@ -22,7 +22,6 @@ import {
   WORKSPACE_LABEL,
   containerComputerAction,
   containerComputerFrame,
-  containerComputerMcp,
   containerComputerScreenshot,
   containerComputerStatus,
   containerRuntimeStatus,
@@ -1027,15 +1026,6 @@ describe("containerComputerStatus", () => {
 });
 
 describe("Cua integration", () => {
-  it("mounts the official Cua MCP server for Local VM turns", () => {
-    const connection = containerComputerMcp("podman");
-    expect(connection.command).toBe(process.execPath);
-    expect(connection.args.at(-3)).toBe("podman");
-    expect(connection.args.at(-2)).toBe(CONTAINER);
-    expect(connection.args.at(-1)).toBe(CUA_SOCKET);
-    expect(connection.env).toEqual({ ELECTRON_RUN_AS_NODE: "1" });
-  });
-
   it("builds an exact, checksum-verified Cua Driver 0.37.0 image", () => {
     const dockerfile = managedImageDockerfile();
     expect(BASE_IMAGE).toMatch(/@sha256:[a-f0-9]{64}$/);

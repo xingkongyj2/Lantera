@@ -29,7 +29,7 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 const menu = (onRead = vi.fn()) => createElement(TeamMenuItems, { department: "Sales", onRead, onAddBots: vi.fn(), onRename: vi.fn(), onShare: vi.fn(), onDelete: vi.fn() });
 const baseFrame: ConfigStatusFrame = {
   box: { configured: false }, vps: { configured: false, sshAlias: "" },
-  rooms: { turnTimeoutMinutes: 10 }, localVm: { mode: "shared", maxInstances: 1 },
+  rooms: { turnTimeoutMinutes: 10 },
 };
 
 it("lets an admin pause a department, and resume it once paused", async () => {

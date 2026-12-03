@@ -37,7 +37,7 @@ export function withBots(devices: readonly Device[], rows: readonly BotComputerR
   for (const row of rows) {
     const kind = kindOf(row);
     if (!kind || !row.computerId) continue;
-    if (kind === "vm" || (kind === "local" && here === "computer")) add("here", row.botId);
+    if (kind === "local" && here === "computer") add("here", row.botId);
     else if (kind === "vps" && row.vps) {
       const device = vpsDevice(row.vps.serverId);
       if (device) add(device.id, row.botId);

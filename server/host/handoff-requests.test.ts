@@ -9,7 +9,7 @@ import { createSignInSettle, type SignInSettleDeps } from "./sign-in-settle.ts";
 const BOT = { id: "dachs", name: "Dachs", color: "teal", browser: true } as unknown as BotRecord;
 
 /** One conversation's rows behind both halves: the request that makes the card and the settle that ends it. */
-function world(options: { place?: "browser" | "vm" | null; page?: string | null; rows?: Message[]; start?: number } = {}) {
+function world(options: { place?: "browser" | "cloud" | null; page?: string | null; rows?: Message[]; start?: number } = {}) {
   let rows: Message[] = options.rows ?? [];
   let ids = rows.length;
   let clock = options.start ?? 1_000_000;
@@ -35,7 +35,7 @@ function world(options: { place?: "browser" | "vm" | null; page?: string | null;
     store: store as unknown as HandoffRequestDeps["store"],
     owner: () => ({}),
     place: () => options.place === undefined ? "browser" : options.place,
-    computer: () => "vm",
+    computer: () => "cloud",
     browserOn: () => true,
     pageNow: async () => options.page === undefined ? "github.com" : options.page,
     cardText: (name, site) => `${name} asks you to sign in to ${site}`,
@@ -95,8 +95,8 @@ describe("a bot hands one step to the person", () => {
     await expect(w.requests.request(BOT, "work", { ...ask, target: "phone" })).resolves.toMatchObject({ status: 400 });
     expect(handoffPlace("computer", "browser", null, true)).toBeNull();
     expect(handoffPlace("computer", "browser", "cloud", true)).toBe("cloud");
-    expect(handoffPlace("browser", "vm", "vm", false)).toBeNull();
-    expect(handoffPlace(undefined, "vm", null, true)).toBe("vm");
+    expect(handoffPlace("browser", "cloud", "cloud", false)).toBeNull();
+    expect(handoffPlace(undefined, "cloud", null, true)).toBe("cloud");
   });
 
   it("Done resumes the bot with the person's note and a request to check the page", async () => {

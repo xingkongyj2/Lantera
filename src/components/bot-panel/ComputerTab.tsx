@@ -70,8 +70,6 @@ function usePlaceChoices(bot: Bot) {
     ...(placeViews.local.policy ? [choice("local")] : []),
     ...(placeViews.browser.policy || current === "browser" ? [choice("browser")] : []),
     ...(placeViews.cloud.policy ? [choice("cloud")] : []),
-    // Offered as in the Screen panel and the composer, so a bot can be kept on the private desktop from here too.
-    ...(placeViews.vm.policy || current === "vm" ? [choice("vm")] : []),
     ...(current === "off" ? [{ value: current, label: OFF_LABEL(), disabled: true }] : []),
   ];
   const liveSurface = bot.tasks?.find((task) => task.threadId === bot.threadId)?.surface;

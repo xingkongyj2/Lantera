@@ -23,8 +23,8 @@ describe("which config patches can change an engine's status", () => {
   it("is every other field a patch can carry, whatever it holds", () => {
     const quiet = new Set(["language", "computerName", "everyBotRules", "onboarding", "profile", "features"]);
     const others = Object.keys(CONFIG_PATCH_FIELDS).filter((field) => !quiet.has(field));
-    expect(others).toEqual(expect.arrayContaining(["anthropic", "openai", "openaiCompat", "xai", "opencodeGo", "composio", "box", "vps", "tts", "decider", "imageGen", "live", "signIn",
-      "defaultModelSelection", "automaticRecovery", "localVm", "browserEngine", "browserProfiles", "threads", "context", "mcp"]));
+    expect(others).toEqual(expect.arrayContaining(["deepseek", "qwenApi", "openaiCompat", "box", "vps", "decider", "imageGen",
+      "defaultModelSelection", "automaticRecovery", "browserEngine", "browserProfiles", "threads", "context", "mcp"]));
     for (const field of others) {
       expect(patchMayChangeEngineStatus({ [field]: {} }), field).toBe(true);
       expect(patchMayChangeEngineStatus({ onboarding: { reelSeen: true }, [field]: "" }), `${field} beside a quiet field`).toBe(true);
@@ -81,21 +81,13 @@ describe("saving config and the engines' status", () => {
       sharedMembership: () => false,
       lendingEnabled: () => true,
       providerConfigs: () => ({}),
-      localVmIdleMs: () => (deps.cfg.localVm?.idleTimeoutMinutes ?? 480) * 60_000,
-      localVmIdles: new Map([["private", { setIdleMs: (ms: number) => localDeadlines.push(ms) }]]),
       vpsIdleMs: () => (deps.cfg.vpsIdle?.timeoutMinutes ?? 480) * 60_000,
       vpsIdles: new Map([["server", { setIdleMs: (ms: number) => vpsDeadlines.push(ms) }]]),
       vpsServerSwitched: (bot: { id: string }) => { switchedBots.push(bot.id); },
-      localVmActiveThreads: new Set(),
-      localVmLifecycleBusy: new Set(),
-      localVmImageBusy: busy(),
-      localVmModeChangeBusy: busy(),
-      localVmModeChanging: () => () => {},
       providerConfigBusy: busy(),
       computerProviderConfigTransitions: new Set(),
       managedBoatOwners: () => [],
       providerOperationConflict: () => null,
-      perBotLocalVmCountForModeChange: async () => 0,
       checkedModelSelection: () => ({ ok: false, status: 400, error: "no engines here" }),
       policyModelRefusal: () => undefined,
       browserSessionSpec: () => ({ command: "", env: {} }),
@@ -120,13 +112,9 @@ describe("saving config and the engines' status", () => {
     return { save, localDeadlines, vpsDeadlines, switchedBots, forgotten: () => forgotten, broadcasts: () => broadcasts, cfg: deps.cfg };
   }
 
-  it("re-arms only timers belonging to the changed idle setting", async () => {
-    const { save, localDeadlines, vpsDeadlines } = routes();
+  it("re-arms VPS idle timers when vpsIdle changes", async () => {
+    const { save, vpsDeadlines } = routes();
     expect(await save({ vpsIdle: { timeoutMinutes: 1440 } })).toEqual([200]);
-    expect(vpsDeadlines).toEqual([1440 * 60_000]);
-    expect(localDeadlines).toEqual([]);
-    expect(await save({ localVm: { idleTimeoutMinutes: 5 } })).toEqual([200]);
-    expect(localDeadlines).toEqual([5 * 60_000]);
     expect(vpsDeadlines).toEqual([1440 * 60_000]);
   });
 
@@ -150,7 +138,7 @@ describe("saving config and the engines' status", () => {
 
   it("reads every engine again after a save that can reach one, alone or beside what the app shows", async () => {
     const { save, forgotten } = routes();
-    expect(await save({ groq: { url: "http://127.0.0.1:9/v1" } })).toEqual([200]);
+    expect(await save({ openaiCompat: { url: "http://127.0.0.1:9/v1" } })).toEqual([200]);
     expect(forgotten()).toBe(1);
     expect(await save({ onboarding: { reelSeen: true }, features: { showToolCalls: false, claudeUserMcp: true } })).toEqual([200]);
     expect(forgotten()).toBe(2);

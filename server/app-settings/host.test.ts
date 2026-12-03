@@ -597,8 +597,8 @@ describe("every other setting applies at once with Undo, Full access or not", ()
     expect(fx.botPatches).toEqual([]);
     expect(fx.cards()).toEqual([]);
     // Other settings, and another place, still change from an automation as before.
-    expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer: "vm" }))).status).toBe(200);
-    expect(fx.botPatches).toEqual([{ botId: "kiwi", body: { computer: "vm" } }]);
+    expect((await fx.set("bots.settings", JSON.stringify({ botId: "kiwi", computer: "cloud" }))).status).toBe(200);
+    expect(fx.botPatches).toEqual([{ botId: "kiwi", body: { computer: "cloud" } }]);
   });
 
   it("turns one bot's tool groups off and on by name, keeps the rest as they were, and Undo puts the list back", async () => {

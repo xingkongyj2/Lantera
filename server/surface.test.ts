@@ -72,7 +72,7 @@ describe("handoffUsesOwnCloud", () => {
       resolveSurface({ destination: "local", browserOn: true }),
       resolveSurface({ destination: "off", browserOn: true }),
       resolveSurface({ destination: undefined, pinnedSurface: "browser", browserOn: true }),
-      resolveSurface({ destination: undefined, pinnedSurface: "vm", browserOn: true }),
+      resolveSurface({ destination: undefined, pinnedSurface: "local", browserOn: true }),
     ]) expect(handoffUsesOwnCloud({ plan, handoffWork: true, ownCloudState: "running" })).toBe(false);
   });
 });
@@ -81,10 +81,10 @@ describe("openBrowserBeside", () => {
   it("leaves out a browser that fails beside a computer, so the turn goes on with the computer", async () => {
     const skipped: unknown[] = [];
     const failing = () => Promise.reject(new Error("Could not safely prepare saved browser logins."));
-    for (const computer of ["cloud", "vm", "local"] as const) {
+    for (const computer of ["cloud", "local"] as const) {
       await expect(openBrowserBeside(failing, computer, (error) => skipped.push(error))).resolves.toBeNull();
     }
-    expect(skipped).toHaveLength(3);
+    expect(skipped).toHaveLength(2);
   });
 
   it("keeps the failure where the browser is the only place, and opens it as usual otherwise", async () => {
@@ -100,7 +100,7 @@ describe("pinSource", () => {
   it("counts a turn's own pin to the place Works on names as Works on, so This computer is not asked for again", () => {
     expect(pinSource("local", { surfaceSource: "auto" }, "local")).toBe("works-on");
     expect(pinSource("local", { surfaceSource: "auto" }, undefined)).toBe("auto-pin");
-    expect(pinSource("local", { surfaceSource: "auto" }, "vm")).toBe("auto-pin");
+    expect(pinSource("local", { surfaceSource: "auto" }, "cloud")).toBe("auto-pin");
     expect(pinSource("local", { surfaceSource: "user" }, "local")).toBe("pin");
     expect(pinSource("local", {}, undefined)).toBe("pin");
     expect(pinSource("local", undefined, "cloud")).toBe("pin");
@@ -148,14 +148,14 @@ describe("resolveSurface", () => {
   });
 
   it("a computer destination mounts the built-in browser beside it, so one task can use both", () => {
-    for (const destination of ["cloud", "vm", "local"] as const) {
+    for (const destination of ["cloud", "local"] as const) {
       expect(resolveSurface({ destination, browserOn: true })).toEqual({ computer: destination, browser: true, pinned: null, note: "" });
       expect(resolveSurface({ destination, browserOn: false })).toMatchObject({ computer: destination, browser: false });
     }
   });
 
   it("a pinned computer keeps the built-in browser beside it, in a person's thread and a bot's", () => {
-    for (const pinnedSurface of ["cloud", "vm", "local"] as const) {
+    for (const pinnedSurface of ["cloud", "local"] as const) {
       expect(resolveSurface({ destination: undefined, pinnedSurface, browserOn: true })).toEqual({ computer: pinnedSurface, browser: true, pinned: pinnedSurface, note: "" });
       expect(resolveSurface({ destination: "browser", pinnedSurface, browserOn: true })).toMatchObject({ computer: pinnedSurface, browser: true });
       expect(resolveSurface({ destination: undefined, pinnedSurface, browserOn: false })).toMatchObject({ computer: pinnedSurface, browser: false });
@@ -163,11 +163,11 @@ describe("resolveSurface", () => {
   });
 
   it("a thread a bot opened is marked, and gets the same places as a person's", () => {
-    for (const destination of ["cloud", "vm", "local"] as const) {
+    for (const destination of ["cloud", "local"] as const) {
       expect(resolveSurface({ destination, browserOn: true, botOpened: true })).toEqual({ computer: destination, browser: true, pinned: null, note: "", botOpened: true });
       expect(resolveSurface({ destination, browserOn: false, botOpened: true })).toMatchObject({ computer: destination, browser: false });
     }
-    expect(resolveSurface({ destination: undefined, pinnedSurface: "vm", browserOn: true, botOpened: true })).toMatchObject({ computer: "vm", browser: true, pinned: "vm" });
+    expect(resolveSurface({ destination: undefined, pinnedSurface: "cloud", browserOn: true, botOpened: true })).toMatchObject({ computer: "cloud", browser: true, pinned: "cloud" });
     expect(resolveSurface({ destination: undefined, browserOn: true, botOpened: true })).toMatchObject({ computer: undefined, browser: true, botOpened: true });
     expect(resolveSurface({ destination: "off", browserOn: true, botOpened: true })).toMatchObject({ computer: "off", browser: false });
   });
@@ -202,7 +202,7 @@ describe("resolveSurface", () => {
     expect(resolveSurface({ destination: "cloud", pinnedSurface: "browser", browserOn: true }))
       .toEqual({ computer: "off", browser: true, pinned: "browser", note: "" });
     for (const destination of ["browser", undefined] as const) {
-      for (const pin of ["cloud", "vm", "local"] as const) {
+      for (const pin of ["cloud", "local"] as const) {
         expect(resolveSurface({ destination, pinnedSurface: pin, browserOn: true }))
           .toEqual({ computer: pin, browser: true, pinned: pin, note: "" });
       }
@@ -210,7 +210,7 @@ describe("resolveSurface", () => {
   });
 
   it("keeps an unavailable browser pin instead of silently moving to another computer", () => {
-    for (const destination of [undefined, "local", "vm", "cloud", "browser"] as const) {
+    for (const destination of [undefined, "local", "cloud", "browser"] as const) {
       expect(resolveSurface({ destination, pinnedSurface: "browser", browserOn: false }))
         .toMatchObject({ computer: "off", browser: false, pinned: "browser",
           note: expect.stringMatching(/No computer is mounted instead/) });
@@ -243,21 +243,19 @@ describe("surfacePrompt", () => {
   });
 
   it("starts a new task on the computer where the bot already saw its site signed in, without a check that would start it", () => {
-    for (const computer of ["vm", "cloud"] as const) {
-      const text = surfacePrompt({ computer, browser: true });
-      const label = computer === "vm" ? "the Local VM" : "the cloud computer";
-      expect(text).toContain(`The built-in browser and ${label} may not share sign-ins.`);
-      expect(text).toContain(`When you pick the surface for a new task and the user did not name a place, if you already saw its site signed in on ${label} with the account it needs, pick ${label} instead of the Browser tab, unless the task needs something already in the Browser tab, such as a cart; if the site turns out signed out on ${label}, use the Browser tab when it is signed in there.`);
-      expect(text).not.toMatch(/check whether the site is already signed in/);
-    }
-    expect(surfacePrompt({ computer: "vm", browser: false })).not.toContain("share sign-ins");
+    const text = surfacePrompt({ computer: "cloud", browser: true });
+    const label = "the cloud computer";
+    expect(text).toContain(`The built-in browser and ${label} may not share sign-ins.`);
+    expect(text).toContain(`When you pick the surface for a new task and the user did not name a place, if you already saw its site signed in on ${label} with the account it needs, pick ${label} instead of the Browser tab, unless the task needs something already in the Browser tab, such as a cart; if the site turns out signed out on ${label}, use the Browser tab when it is signed in there.`);
+    expect(text).not.toMatch(/check whether the site is already signed in/);
+    expect(surfacePrompt({ computer: "cloud", browser: false })).not.toContain("share sign-ins");
     expect(surfacePrompt({ computer: null, browser: true })).not.toContain("share sign-ins");
     expect(surfacePrompt({ computer: "local", browser: true })).not.toContain("share sign-ins");
   });
 
   it("names only the computer when it is the only surface", () => {
-    const text = surfacePrompt({ computer: "vm", browser: false });
-    expect(text).toMatch(/happens on the Local VM, web pages included/);
+    const text = surfacePrompt({ computer: "cloud", browser: false });
+    expect(text).toMatch(/happens on the cloud computer, web pages included/);
     expect(text).toMatch(/no separate built-in browser/);
     expect(text).toMatch(/say in one short sentence where you are working/);
     expect(text).not.toMatch(/Two surfaces/);
@@ -272,14 +270,12 @@ describe("surfacePrompt", () => {
     expect(beside).toContain("This computer is the person's own: their screen, their apps and the browsers they are signed in to.");
     expect(beside).toContain("use, in this order: a connected app that does it, your built-in browser, a cloud computer if select_computer offers one.");
     expect(beside).toContain("Use their own browser or screen only when the task needs their own signed-in session and nothing else works.");
-    expect(beside).toContain("OpenMausBot asks them once whether you may, at every approval level except Full access");
+    expect(beside).toContain("Lantera asks them once whether you may, at every approval level except Full access");
     expect(beside).toContain("never mention DevTools, CDP, debugging ports, profiles, grants, binding, attaching, endpoints or drivers");
     const alone = surfacePrompt({ computer: "local", browser: false });
     expect(alone).not.toMatch(/web pages included/);
     expect(alone).toContain("use, in this order: a connected app that does it, web search and fetching pages, a cloud computer if select_computer offers one.");
     expect(alone).toContain("Use their own browser or screen only when the task needs their own signed-in session");
-    // Other computers are the bot's own: their wording is unchanged.
-    expect(surfacePrompt({ computer: "vm", browser: false })).not.toContain("the person's own");
     expect(surfacePrompt({ computer: "cloud", browser: true })).not.toContain("the person's own");
   });
 
@@ -302,12 +298,12 @@ describe("surfacePrompt", () => {
     expect(surfacePrompt({ computer: null, browser: false }, { note: " NOTE." })).toBe(" NOTE.");
   });
 
-  it.each(["local", "vm", "cloud", "browser"] as const)("requires observed results on the actual %s tools", (place) => {
+  it.each(["local", "cloud", "browser"] as const)("requires observed results on the actual %s tools", (place) => {
     const text = surfacePrompt({ computer: place === "browser" ? null : place, browser: place === "browser" });
     expect(text).toContain("verify its result before claiming success");
     expect(text).toContain("Announcing an action is not performing it");
-    expect(text).toContain("never act on a different computer or describe a host window as a VM");
-    expect(text).toContain("use OpenMausBot's mounted browser/computer tools first");
+    expect(text).toContain("never act on a different computer.");
+    expect(text).toContain("use Lantera's mounted browser/computer tools first");
     expect(text).toContain("Do not substitute the provider's own desktop");
   });
 
@@ -316,7 +312,7 @@ describe("surfacePrompt", () => {
     expect(text).toContain("use select_computer with no arguments");
     expect(text).toContain("surface auto instead of asking them to operate the menu");
     expect(text).toContain("highlight the selected target");
-    expect(text).toContain("when it needs desktop apps or capabilities the current Browser lacks, select an available Local VM");
+    expect(text).toContain("when it needs desktop apps or capabilities the current Browser lacks, select an available cloud computer");
     expect(text).toContain("then you must carry out the task");
     expect(text).not.toContain("ask the user to choose and connect a computer");
   });
@@ -335,7 +331,7 @@ describe("surfacePrompt", () => {
     const rules = computerSelectionPrompt();
     expect(rules).toContain("on a turn that says you may");
     for (const sentence of ["use select_computer with no arguments", "surface auto instead of asking them to operate the menu", "highlight the selected target",
-      "then you must carry out the task", "Never silently replace an explicitly requested VM with the host desktop", "select_computer can provision one for this computer task"]) {
+      "then you must carry out the task", "select_computer can provision one for this computer task"]) {
       expect(rules).toContain(sentence);
       expect(surfacePrompt({ computer: null, browser: false }, { canSelect: true })).toContain(sentence);
     }
@@ -348,7 +344,6 @@ describe("surfacePrompt", () => {
     const text = surfacePrompt({ computer: "local", browser: false }, { pinned: "local", canSelect: true });
     expect(text).toContain("select the requested available place");
     expect(text).toContain("changing places requires select_computer");
-    expect(text).toContain("Never silently replace an explicitly requested VM with the host desktop");
     expect(text).not.toContain("ask the user to change where this conversation works");
   });
 
@@ -360,14 +355,14 @@ describe("surfacePrompt", () => {
   });
 
   it("tells a bot in a thread a bot opened to report back, not to wait for a person at the Screen panel", () => {
-    const mismatch = surfacePrompt({ computer: "vm", browser: false }, { botOpened: true });
+    const mismatch = surfacePrompt({ computer: "cloud", browser: false }, { botOpened: true });
     expect(mismatch).toContain("tell the bot that gave you this job which place you need and end your turn");
     expect(mismatch).not.toContain("ask the user to change where this conversation works");
     const none = surfacePrompt({ computer: null, browser: false }, { botOpened: true });
     expect(none).toContain("tell the bot that gave you this job which place you need and end your turn");
     expect(none).not.toContain("ask the user to choose where this conversation works");
-    expect(surfacePrompt({ computer: "vm", browser: false }, { botOpened: true, canSelect: true }))
-      .toBe(surfacePrompt({ computer: "vm", browser: false }, { canSelect: true }));
+    expect(surfacePrompt({ computer: "cloud", browser: false }, { botOpened: true, canSelect: true }))
+      .toBe(surfacePrompt({ computer: "cloud", browser: false }, { canSelect: true }));
   });
 
   const mounts: Array<{ computer: "cloud" | null; browser: boolean }> = [
@@ -426,16 +421,14 @@ describe("surfacePrompt", () => {
       expect(surfacePrompt(mounted, { ...opts, ownComputer: [{ name: "OFFICE-PC", platform: "win32" }] })).toBe(surfacePrompt(mounted, opts));
     }
     expect(surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true }))
-      .toContain("this computer is the user's host, Local VM is an isolated desktop, the cloud computer is remote");
+      .toContain("this computer is the user's host, the cloud computer is remote");
   });
 
-  // A self-hosted server with the person's Mac lent and a Local VM mounted: "open Terminal on my Mac" ran on the Local
-  // VM, since only a Cloud home's paragraph said a lent computer is reached through shared_computer.
   it("tells a self-hosted server's bots a computer lent to it is reached through shared_computer", () => {
     const lent = [{ name: "Studio", platform: "darwin" as const }];
-    const vm = surfacePrompt({ computer: "vm", browser: false }, { canSelect: true, lentToServer: lent });
-    expect(vm).toContain("Their Mac (Studio) is reached only through shared_computer, never select_computer: when they ask for something on it, check list_shared_computers, then use shared_computer on it");
-    expect(vm).toContain("say so in one sentence and don't do it on the Local VM instead unless they ask.");
+    const cloud = surfacePrompt({ computer: "cloud", browser: false }, { canSelect: true, lentToServer: lent });
+    expect(cloud).toContain("Their Mac (Studio) is reached only through shared_computer, never select_computer: when they ask for something on it, check list_shared_computers, then use shared_computer on it");
+    expect(cloud).toContain("say so in one sentence and don't do it on the cloud computer instead unless they ask.");
     for (const { mounted, opts } of shapes) {
       expect(surfacePrompt(mounted, { ...opts, lentToServer: lent })).toContain("Their Mac (Studio) is reached only through shared_computer");
       // Nothing lent, or a Cloud home (which says it from ownComputer): no change.
@@ -444,7 +437,7 @@ describe("surfacePrompt", () => {
     }
     // Nothing mounted: the lent computer is still reachable, so the paragraph never says no screen can be reached.
     const none = surfacePrompt({ computer: null, browser: false }, { lentToServer: lent });
-    expect(none).not.toContain("You cannot open apps, click, or inspect a screen through OpenMausBot.");
+    expect(none).not.toContain("You cannot open apps, click, or inspect a screen through Lantera.");
     expect(none).toContain("No place's tools can open apps, click, or inspect a screen this turn.");
     expect(surfacePrompt({ computer: "local", browser: false }, { lentToServer: lent })).toContain("Their Mac (Studio) is reached only through shared_computer");
   });
@@ -454,29 +447,27 @@ describe("surfacePrompt", () => {
   it("gives a file on a computer lent to a self-hosted server one route, shared_computer", () => {
     const lent = [{ name: "Studio", platform: "darwin" as const }];
     const thisComputer = { bot: "Ada", platform: "linux" as const };
-    const both = surfacePrompt({ computer: "vm", browser: false }, { canSelect: true, lentToServer: lent, thisComputer });
+    const both = surfacePrompt({ computer: "cloud", browser: false }, { canSelect: true, lentToServer: lent, thisComputer });
     expect(both).not.toContain("never one of the shared computers");
     expect(both).not.toContain("or \"my PC\") is on this computer");
-    expect(both).toContain("A file or folder at a path of this computer (a path such as /home/…) is on this computer, which the Local VM cannot reach.");
+    expect(both).toContain("A file or folder at a path of this computer (a path such as /home/…) is on this computer, which the cloud computer cannot reach.");
     expect(both).toContain("A file or folder on their Mac (Studio) is on that computer: reach it only through shared_computer, as above. When they don't say which computer a file is on, ask in one line.");
     // Nothing lent: the own-files line is unchanged.
-    expect(surfacePrompt({ computer: "vm", browser: false }, { canSelect: true, lentToServer: [], thisComputer }))
-      .toBe(surfacePrompt({ computer: "vm", browser: false }, { canSelect: true, thisComputer }));
+    expect(surfacePrompt({ computer: "cloud", browser: false }, { canSelect: true, lentToServer: [], thisComputer }))
+      .toBe(surfacePrompt({ computer: "cloud", browser: false }, { canSelect: true, thisComputer }));
   });
 
-  // On a VPS with a lent PC and no place chosen, "select_computer is the way to connect them" sent a bot asked for
-  // desktop apps to a Local VM that was never set up, and This computer (the VPS) was offered for the person's files.
   it("with a lent computer and no place set, says to use it for desktop apps, and offers This computer only where the app runs", () => {
     const lent = [{ name: "OFFICE-PC", platform: "win32" as const }];
     const vps = { bot: "Ada", platform: "linux" as const, desktopApp: false };
     const none = surfacePrompt({ computer: null, browser: true }, { canSelect: true, lentToServer: lent, thisComputer: vps, worksOnAuto: true });
-    expect(none).toContain("No other computer is set for this conversation: for desktop apps, use their PC (OFFICE-PC) through shared_computer, and don't select a Local VM or another place for it unless they ask.");
+    expect(none).toContain("No other computer is set for this conversation: for desktop apps, use their PC (OFFICE-PC) through shared_computer, and don't select a cloud computer or another place for it unless they ask.");
     expect(none).not.toContain("switch it to This computer");
     expect(surfacePrompt({ computer: null, browser: true }, { canSelect: true, lentToServer: lent, thisComputer: { ...vps, desktopApp: true }, worksOnAuto: true })).toContain("switch it to This computer");
     // Works on Off (which refuses the lent screen) or a place the person chose that isn't running: not told to use the PC.
     expect(surfacePrompt({ computer: null, browser: true }, { canSelect: false, lentToServer: lent, worksOnAuto: false })).not.toContain("No other computer is set");
     // A place chosen or pinned: the person picked it, so only the existing lines speak.
-    expect(surfacePrompt({ computer: "vm", browser: false }, { canSelect: true, lentToServer: lent, worksOnAuto: true })).not.toContain("No other computer is set");
+    expect(surfacePrompt({ computer: "cloud", browser: false }, { canSelect: true, lentToServer: lent, worksOnAuto: true })).not.toContain("No other computer is set");
     expect(surfacePrompt({ computer: null, browser: true }, { pinned: "browser", lentToServer: lent, worksOnAuto: true })).not.toContain("No other computer is set");
     // Nothing lent: unchanged.
     expect(surfacePrompt({ computer: null, browser: true }, { canSelect: true, lentToServer: [], worksOnAuto: true })).not.toContain("No other computer is set");
@@ -484,9 +475,11 @@ describe("surfacePrompt", () => {
 });
 
 describe("surface parsing", () => {
-  it("accepts only the four surfaces off the wire", () => {
+  it("accepts only the three surfaces off the wire", () => {
     expect(parseSurface("browser")).toBe("browser");
     expect(parseSurface("cloud")).toBe("cloud");
+    expect(parseSurface("local")).toBe("local");
+    expect(parseSurface("vm")).toBeUndefined();
     expect(parseSurface("box")).toBeUndefined();
     expect(parseSurface(42)).toBeUndefined();
     expect(parseSurface(undefined)).toBeUndefined();
@@ -495,7 +488,6 @@ describe("surface parsing", () => {
   it("folds both cloud backends into one surface", () => {
     expect(surfaceOfComputerKind("box")).toBe("cloud");
     expect(surfaceOfComputerKind("vps")).toBe("cloud");
-    expect(surfaceOfComputerKind("vm")).toBe("vm");
     expect(surfaceOfComputerKind("local")).toBe("local");
     expect(surfaceOfComputerKind(null)).toBeNull();
   });
@@ -553,13 +545,13 @@ describe("placeUnavailable", () => {
     expect(cause("auto-pin")).toBe("Scout's cloud desktop didn't start. This conversation is back on Auto. Send your message again.");
     expect(cause("routine")).toBe("Scout's cloud desktop didn't start. Change where this routine runs.");
     expect(cause("room")).toBe("Scout's cloud desktop didn't start.");
-    expect(placeUnavailable("vm", { state: "place-failed", params: { bot: "Scout", cause: "The private desktop isn't ready." }, source: "works-on" }))
-      .toMatchObject({ name: "PlaceUnavailableError", place: "vm", message: "The private desktop isn't ready. Check it in the Screen panel." });
+    expect(placeUnavailable("cloud", { state: "place-failed", params: { bot: "Scout", cause: "The cloud desktop isn't ready." }, source: "works-on" }))
+      .toMatchObject({ name: "PlaceUnavailableError", place: "cloud", message: "The cloud desktop isn't ready. Check it in the Screen panel." });
   });
 
   it("keeps the whole cause: no row cuts it", () => {
     const long = `${"x".repeat(400)}.`;
-    expect(placeUnavailable("vm", { state: "place-failed", params: { bot: "Scout", cause: long }, source: "works-on" }).message)
+    expect(placeUnavailable("cloud", { state: "place-failed", params: { bot: "Scout", cause: long }, source: "works-on" }).message)
       .toBe(`${long} Check it in the Screen panel.`);
   });
 });
@@ -577,10 +569,8 @@ describe("a connected app before any screen", () => {
   });
 });
 
-// A bot on an API model working on its Private desktop was asked to write into the person's OneDrive folder and sent them
-// to a "Settings → Computers" screen that does not exist, instead of switching itself to This computer.
 describe("files on this computer while the bot works elsewhere", () => {
-  const ON_PRIVATE_DESKTOP = { thisComputer: { bot: "Ada", platform: "win32" as const } };
+  const ON_CLOUD_DESKTOP = { thisComputer: { bot: "Ada", platform: "win32" as const } };
 
   it("names the real control, in the words the app shows", () => {
     const catalog = englishCatalog as Record<string, string>;
@@ -588,12 +578,12 @@ describe("files on this computer while the bot works elsewhere", () => {
     expect(control).toContain(catalog["chat.botScreen"]);
     expect(control).toContain(catalog["computer.simple.whereWorks"]!.replace("{name}", "Ada"));
     expect(control).toContain(catalog["vm.dest.local"]);
-    expect(thisComputerSwitch({ place: "vm", bot: "Ada", canSelect: false })).toContain(catalog["vm.dest.vm"]);
+    expect(thisComputerSwitch({ place: "cloud", bot: "Ada", canSelect: false })).toContain(catalog["place.cloud"]);
   });
 
   it("tells a bot that can switch to offer it in one line and call select_computer, with the person's own way if that is refused", () => {
-    const text = thisComputerSwitch({ place: "vm", bot: "Ada", canSelect: true });
-    expect(text).toBe("This bot works on its Private desktop, not on this computer. To use files on this computer, switch it to This computer: "
+    const text = thisComputerSwitch({ place: "cloud", bot: "Ada", canSelect: true });
+    expect(text).toBe("This bot works on its Cloud desktop, not on this computer. To use files on this computer, switch it to This computer: "
       + "say so in one line, call select_computer with surface \"local\", then end your turn; the request continues on this computer by itself, "
       + "and the person allows it with one tap unless they gave you Full access. "
       + "If select_computer refuses, ask the person to open Bot's screen in this chat and choose This computer under “Where Ada works”. "
@@ -601,13 +591,13 @@ describe("files on this computer while the bot works elsewhere", () => {
   });
 
   it("lets a person's own request keep This computer as the bot's Works on through the settings it changes from chat", () => {
-    const text = thisComputerSwitch({ place: "vm", bot: "Ada", canSelect: true, botId: "bot-7" });
+    const text = thisComputerSwitch({ place: "cloud", bot: "Ada", canSelect: true, botId: "bot-7" });
     expect(text).toContain("When the person asks you to keep using this computer, also keep it there: "
       + "app_settings set, id \"bots.settings\", value {\"botId\":\"bot-7\",\"computer\":\"local\"}; it applies at once with Undo.");
     // An allow-once tap is for one request; a turn that is not the person's own line never hears of a lasting move.
     expect(text).not.toContain("says yes");
-    expect(thisComputerSwitch({ place: "vm", bot: "Ada", canSelect: false, botId: "bot-7" })).not.toContain("app_settings");
-    expect(surfacePrompt({ computer: "vm", browser: true }, { canSelect: false, thisComputer: { bot: "Ada", botId: "bot-7", platform: "win32" } }))
+    expect(thisComputerSwitch({ place: "cloud", bot: "Ada", canSelect: false, botId: "bot-7" })).not.toContain("app_settings");
+    expect(surfacePrompt({ computer: "cloud", browser: true }, { canSelect: false, thisComputer: { bot: "Ada", botId: "bot-7", platform: "win32" } }))
       .not.toContain("app_settings");
   });
 
@@ -619,12 +609,12 @@ describe("files on this computer while the bot works elsewhere", () => {
     expect(thisComputerSwitch({ place: null, bot: "Ada", canSelect: false })).toMatch(/^This bot does not work on this computer this turn\./);
   });
 
-  it("offers the switch in the prompt of a bot on its Private desktop, for any engine", () => {
-    const text = surfacePrompt({ computer: "vm", browser: true }, { canSelect: true, ...ON_PRIVATE_DESKTOP });
-    expect(text).toContain("A file or folder on the person's own computer (a path such as C:\\Users\\…, their Desktop, Documents, Downloads or OneDrive, or \"my PC\") is on this computer, which the Local VM cannot reach");
+  it("offers the switch in the prompt of a bot on its Cloud desktop, for any engine", () => {
+    const text = surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true, ...ON_CLOUD_DESKTOP });
+    expect(text).toContain("A file or folder on the person's own computer (a path such as C:\\Users\\…, their Desktop, Documents, Downloads or OneDrive, or \"my PC\") is on this computer, which the cloud computer cannot reach");
     expect(text).toContain("call select_computer with surface \"local\", then end your turn");
     expect(text).toContain("“Where Ada works”");
-    expect(surfacePrompt({ computer: "vm", browser: true }, { canSelect: true, thisComputer: { bot: "Ada", botId: "bot-7", platform: "win32" } }))
+    expect(surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true, thisComputer: { bot: "Ada", botId: "bot-7", platform: "win32" } }))
       .toContain("{\"botId\":\"bot-7\",\"computer\":\"local\"}");
     expect(text).not.toMatch(/Settings →/);
     const browserOnly = surfacePrompt({ computer: null, browser: true }, { canSelect: false, thisComputer: { bot: "Ada", platform: "darwin" } });
@@ -635,10 +625,10 @@ describe("files on this computer while the bot works elsewhere", () => {
 
   it("says nothing of it on this computer, on a Cloud home, to a bot only bots drive, or where This computer is not offered", () => {
     const sentence = "A file or folder on the person's own computer";
-    expect(surfacePrompt({ computer: "local", browser: true }, { canSelect: true, ...ON_PRIVATE_DESKTOP })).not.toContain(sentence);
-    expect(surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true, cloudHome: true, ...ON_PRIVATE_DESKTOP })).not.toContain(sentence);
-    expect(surfacePrompt({ computer: "vm", browser: false }, { botOpened: true, ...ON_PRIVATE_DESKTOP })).not.toContain(sentence);
-    expect(surfacePrompt({ computer: "vm", browser: true }, { canSelect: true })).not.toContain(sentence);
+    expect(surfacePrompt({ computer: "local", browser: true }, { canSelect: true, ...ON_CLOUD_DESKTOP })).not.toContain(sentence);
+    expect(surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true, cloudHome: true, ...ON_CLOUD_DESKTOP })).not.toContain(sentence);
+    expect(surfacePrompt({ computer: "cloud", browser: false }, { botOpened: true, ...ON_CLOUD_DESKTOP })).not.toContain(sentence);
+    expect(surfacePrompt({ computer: "cloud", browser: true }, { canSelect: true })).not.toContain(sentence);
   });
 
   it("recognises a path only this computer's own disk has, by the platform it runs on", () => {
@@ -683,20 +673,20 @@ describe("a vm_exec command that names this computer's own paths", () => {
 });
 
 describe("a thread's own computer", () => {
-  const turn = (worksOn: "cloud" | "vm" | "local" | "browser" | "off" | undefined, task?: { surface?: "cloud" | "vm" | "local" | "browser"; surfaceSource?: "user" | "auto" }) =>
+  const turn = (worksOn: "cloud" | "local" | "browser" | "off" | undefined, task?: { surface?: "cloud" | "local" | "browser"; surfaceSource?: "user" | "auto" }) =>
     resolveSurface({ destination: worksOn, pinnedSurface: chosenPin(task), browserOn: true });
 
   it("runs on the thread's choice over the bot's, and on the bot's once cleared", () => {
-    expect(turn("cloud", { surface: "vm", surfaceSource: "user" })).toMatchObject({ computer: "vm", pinned: "vm" });
-    expect(turn("vm", { surface: "local", surfaceSource: "user" })).toMatchObject({ computer: "local", pinned: "local" });
+    expect(turn("cloud", { surface: "local", surfaceSource: "user" })).toMatchObject({ computer: "local", pinned: "local" });
+    expect(turn("local", { surface: "cloud", surfaceSource: "user" })).toMatchObject({ computer: "cloud", pinned: "cloud" });
     expect(turn(undefined, { surface: "cloud", surfaceSource: "user" })).toMatchObject({ computer: "cloud", pinned: "cloud" });
     expect(turn("cloud", {})).toMatchObject({ computer: "cloud", pinned: null });
     expect(turn(undefined, {})).toMatchObject({ computer: undefined, pinned: null });
   });
 
   it("takes an Auto pin for no choice of the person's, and lets the bot's Off beat any choice", () => {
-    expect(turn("vm", { surface: "local", surfaceSource: "auto" })).toMatchObject({ computer: "vm", pinned: null });
-    expect(turn("off", { surface: "vm", surfaceSource: "user" })).toMatchObject({ computer: "off", browser: false, pinned: null });
+    expect(turn("cloud", { surface: "local", surfaceSource: "auto" })).toMatchObject({ computer: "cloud", pinned: null });
+    expect(turn("off", { surface: "cloud", surfaceSource: "user" })).toMatchObject({ computer: "off", browser: false, pinned: null });
   });
 
   it("does not swap in another place when the thread's choice can't be had", () => {

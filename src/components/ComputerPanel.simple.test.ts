@@ -373,13 +373,13 @@ function browserSwitch(rendered: ReturnType<typeof render>) {
 }
 
 describe("Where the bot works", () => {
-  it("offers six places in a 3-column grid with plain names", () => {
+  it("offers five places in a 3-column grid with plain names", () => {
     const rendered = render(makeBot());
     const card = rendered.nodes.find((node) => node.props["data-testid"] === "where-works")!;
     expect(rendered.html).toContain("Where Scout works");
     expect(nodes(card.props.children).find((node) => node.props.role === "group")!.props.className).toContain("grid-cols-3");
-    expect(grid(rendered).map((node) => text(node.props.children))).toEqual(["Auto", "Cloud desktop", "Private desktop", "This Mac", "Browser", "Off"]);
-    expect(placeLine(rendered)).toBe("Uses the built-in browser, a private desktop on this computer, or this computer's screen, whichever the task needs.");
+    expect(grid(rendered).map((node) => text(node.props.children))).toEqual(["Auto", "Cloud desktop", "This Mac", "Browser", "Off"]);
+    expect(placeLine(rendered)).toBe("Uses the built-in browser, a cloud desktop, or this computer's screen, whichever the task needs.");
   });
 
   it("says This PC off a Mac, and never names a Local VM in Auto's line there", () => {
@@ -392,8 +392,8 @@ describe("Where the bot works", () => {
   it("leaves This Mac out on another server's page, where this computer can never be a bot's place", () => {
     fixture.localComputer = { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "remote-server" };
     const rendered = render(makeBot());
-    expect(grid(rendered).map((node) => text(node.props.children))).toEqual(["Auto", "Cloud desktop", "Private desktop", "Browser", "Off"]);
-    expect(placeLine(rendered)).toBe("Uses the built-in browser, or a running private desktop when a task needs one.");
+    expect(grid(rendered).map((node) => text(node.props.children))).toEqual(["Auto", "Cloud desktop", "Browser", "Off"]);
+    expect(placeLine(rendered)).toBe("Uses the built-in browser, or a cloud desktop when a task needs one.");
   });
 
   it("shows a bot set to This Mac as Auto on another server's page, without changing its setting", () => {
@@ -482,7 +482,6 @@ describe("Where the bot works", () => {
     const expected = [
       { computer: null },
       { computer: "cloud" },
-      { computer: "vm" },
       { computer: "local" },
       { computer: "browser", browser: true },
       { computer: "off" },
@@ -606,13 +605,6 @@ describe("Technical controls", () => {
     expect(advanced.buttons.some((node) => text(node.props.children).startsWith("Routines"))).toBe(true);
   });
 
-  it("hides the VM settings link in Simple", () => {
-    expect(render(makeBot({ computer: "vm" })).html).not.toContain("Private desktop settings");
-    fixture.advanced = true;
-    fixture.values = [];
-    expect(render(makeBot({ computer: "vm" })).html).toContain("Private desktop settings");
-  });
-
   it("shows Take control, Full screen and Sleep under a ready cloud screen", () => {
     fixture.seed = { phase: "ready", resolved: { botId: "scout", threadId: "thread-scout", computer: "cloud", cloudBackend: "box" } };
     const simple = render(cloud());
@@ -627,30 +619,6 @@ describe("Technical controls", () => {
     expect(advanced.nodes.some((node) => node.props["data-testid"] === "computer-actions")).toBe(false);
     expect(advanced.button("Take control")).toBeDefined();
     expect(advanced.button("Full screen")).toBeUndefined();
-  });
-
-  it("hides two desktops and Delete VM in Simple, keeps them in Advanced", () => {
-    fixture.ogb.desktopWorkspace = {};
-    fixture.seed = {
-      phase: "vm",
-      resolved: { botId: "scout", threadId: "thread-scout", computer: "vm", cloudBackend: "box" },
-      vmStatus: { mode: "per-bot", container: "running", ready: true, viewer_url: "http://127.0.0.1/viewer", target_key: `bot:${"a".repeat(64)}` },
-    };
-    const vm = () => makeBot({ computer: "vm" });
-    const onOpenVmWorkspace = () => {};
-    const simple = render(vm(), { onOpenVmWorkspace });
-    expect(simple.html).not.toContain("Open two desktops");
-    expect(simple.html).not.toContain("Delete this bot");
-    const row = simple.nodes.find((node) => node.props["data-testid"] === "computer-actions")!;
-    expect(actionLabels(row))
-      .toEqual(["Take control", "Full screen"]);
-
-    fixture.advanced = true;
-    fixture.values = [];
-    phaseIndex = -1;
-    const advanced = render(vm(), { onOpenVmWorkspace });
-    expect(advanced.html).toContain("two desktops");
-    expect(advanced.buttons.some((node) => node.props.title === "Delete Scout's VM" || /Delete/.test(text(node.props.children)))).toBe(true);
   });
 
   it("turns VPS setup into one friendly line, its start button and the cloud computer choice", () => {

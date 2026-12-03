@@ -76,7 +76,7 @@ describe("where a new bot works", () => {
 
   it("keeps the place a request or the New bot defaults name, Auto included", async () => {
     const fx = fixture({ newBotComputer: () => "local" });
-    expect((await fx.create({ name: "Ada", useDefaults: false, settings: { computer: "vm" } })).computer).toBe("vm");
+    expect((await fx.create({ name: "Ada", useDefaults: false, settings: { computer: "cloud" } })).computer).toBe("cloud");
     expect((await fx.create({ name: "Bea", useDefaults: false, settings: { computer: null } })).computer).toBeUndefined();
     const saved = fixture({ newBotComputer: () => "local", cfg: { newBotDefaults: { profile: { computer: "browser" }, memory: {}, skills: [], routines: [] } } as Partial<AppConfig> });
     expect((await saved.create({ name: "Cy" })).computer).toBe("browser");

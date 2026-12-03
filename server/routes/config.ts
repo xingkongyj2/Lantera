@@ -16,7 +16,6 @@ import {
   engineLaunches,
   isValidSshAlias,
   loadConfig,
-  localVmMode,
   saveConfig,
   syncCredentialEnv,
   vpsSshAlias,
@@ -70,21 +69,12 @@ export interface ConfigRouteDeps {
   lendingEnabled(): boolean;
   providerConfigs(): InstanceConfigMap;
   vpsIdleMs(): number;
-  vpsIdles: ConfigRouteDeps["localVmIdles"];
+  vpsIdles: { values(): Iterable<Pick<ComputerIdleTimer, "setIdleMs">> };
   vpsServerSwitched?(bot: BotRecord): void;
-  localVmIdleMs(): number;
-  localVmIdles: { values(): Iterable<Pick<ComputerIdleTimer, "setIdleMs">> };
-  localVmActiveThreads: { readonly size: number };
-  localVmLifecycleBusy: { readonly size: number };
-  localVmImageBusy: Pick<BusyFlag, "get">;
-  localVmModeChangeBusy: Pick<BusyFlag, "set">;
-  /** Called before a Local VM mode change is saved; once it is saved, the returned call ends the holds no path reads any more. */
-  localVmModeChanging(): () => void;
   providerConfigBusy: BusyFlag;
   computerProviderConfigTransitions: Pick<Set<RemoteComputerProvider>, "add" | "delete">;
   managedBoatOwners(): boat.ManagedBoatOwner[];
   providerOperationConflict(provider: RemoteComputerProvider): string | null;
-  perBotLocalVmCountForModeChange(): Promise<number | null>;
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined;
   browserSessionSpec(binaryPath: string, session: string, profile: string | undefined): { command: string; env: Record<string, string> };
@@ -105,9 +95,9 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
   const {
     store, cfg, registry, browserCleanup, browserLive, browserRuntime, usedBrowserSessions, decider,
     closeBrowser, browserEngineSwitched, sharedComputers, sharedComputerControl, lendingEnabled, providerConfigs,
-    vpsIdleMs, vpsIdles, localVmIdleMs, localVmIdles, localVmActiveThreads, localVmLifecycleBusy, localVmImageBusy, localVmModeChangeBusy, localVmModeChanging,
+    vpsIdleMs, vpsIdles,
     providerConfigBusy, computerProviderConfigTransitions, managedBoatOwners, providerOperationConflict,
-    perBotLocalVmCountForModeChange, checkedModelSelection, policyModelRefusal, browserSessionSpec, configStatus,
+    checkedModelSelection, policyModelRefusal, browserSessionSpec, configStatus,
     configForAccess, revokeEngineCapabilities, reloadProviders, broadcast, drainQueuedSends,
   } = deps;
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
@@ -239,8 +229,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         ...(changingVpsAlias ? ["vps" as const] : []),
       ];
       providerConfigBusy.set(true);
-      const changingLocalVmMode = patch.localVm?.mode !== undefined && patch.localVm.mode !== localVmMode(cfg);
-      if (changingLocalVmMode) localVmModeChangeBusy.set(true);
       // Set once the alias change is saved: every reply after that, a failed one too, must carry it.
       let savedVpsNotice: string | null = null;
       try {
@@ -338,24 +326,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
           }
         }
 
-        if (changingLocalVmMode) {
-          if (localVmActiveThreads.size > 0 || localVmLifecycleBusy.size > 0 || localVmImageBusy.get()) {
-            return json(res, 409, { error: "stop Local VM turns and setup actions before changing the Local VM isolation mode" });
-          }
-          if (localVmMode(cfg) === "per-bot" && patch.localVm?.mode === "shared") {
-            const existing = await perBotLocalVmCountForModeChange();
-            if (existing === null) {
-              return json(res, 409, {
-                error: "start the container runtime and delete every per-bot VM before switching to shared mode",
-              });
-            }
-            if (existing > 0) {
-              return json(res, 409, {
-                error: `delete the ${existing} per-bot Local VM${existing === 1 ? "" : "s"} before switching to shared mode`,
-              });
-            }
-          }
-        }
       const tokenToVerify = patch.box?.token !== undefined
         ? patch.box.token
         : changingBoatEndpoint ? nextBoatToken : undefined;
@@ -489,7 +459,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         ? vpsAliasLeftBehindNotice(nextVpsAlias ? "Saved" : "Removed", vpsLeftOn, vpsEnvironmentFilter(), `label=${vps.VPS_MANAGED_LABEL}=1`)
         : null;
       const enginesBefore = engineLaunches(providerConfigs());
-      const localVmModeChanged = changingLocalVmMode ? localVmModeChanging() : null;
       // Only the desktop's own save has put the key in the encrypted store; a phone's must land in config.json.
       const externalSecretStorage = !pairedDevice && url.searchParams.get("secretStorage") === "external";
       try {
@@ -535,7 +504,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         throw error;
       }
       for (const key of resetKeys) if (key) forgetKey(key);
-      localVmModeChanged?.();
       // A saved key reaches an engine through the environment its status read uses, often with no reload.
       if (patchMayChangeEngineStatus(patch)) registry.forgetSnapshots();
       if (changingVpsAlias) {
@@ -545,9 +513,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       }
       if (patch.vpsIdle?.timeoutMinutes !== undefined) {
         for (const idle of vpsIdles.values()) idle.setIdleMs(vpsIdleMs());
-      }
-      if (patch.localVm?.idleTimeoutMinutes !== undefined) {
-        for (const idle of localVmIdles.values()) idle.setIdleMs(localVmIdleMs());
       }
       let browserReferenceCleanupError: unknown = null;
       if (!lendingEnabled()) {
@@ -625,7 +590,6 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         return json(res, status, { error: error instanceof Error ? error.message : String(error), notice: savedVpsNotice });
       } finally {
         for (const provider of transitioningProviders) computerProviderConfigTransitions.delete(provider);
-        if (changingLocalVmMode) localVmModeChangeBusy.set(false);
         providerConfigBusy.set(false);
       }
     }

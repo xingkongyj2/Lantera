@@ -328,6 +328,19 @@ export class Store {
       if (b.busy || (b.activity !== undefined && b.activity !== "idle")) botsMigrated = true;
       b.busy = false;
       b.activity = "idle"; if (grantScopedApps(b)) botsMigrated = true; if (trimOutboundPolicy(b)) botsMigrated = true;
+      if ((b.computer as string | undefined) === "vm") {
+        b.computer = undefined;
+        botsMigrated = true;
+      }
+      if (Array.isArray(b.tasks)) {
+        for (const task of b.tasks) {
+          if ((task.surface as string | undefined) === "vm") {
+            task.surface = undefined;
+            task.surfaceSource = undefined;
+            botsMigrated = true;
+          }
+        }
+      }
       if (typeof b.soul !== "string") {
         b.soul = "";
         botsMigrated = true;

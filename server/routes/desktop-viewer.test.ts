@@ -8,12 +8,9 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SessionRegistry } from "../sessions.ts";
-import { resolveRequestAuth, type RequestAuth } from "../request-auth.ts";
+import { resolveRequestAuth } from "../request-auth.ts";
 import { json, readBody } from "../harness/http.ts";
-import { SHARED_LOCAL_VM_TARGET, perBotLocalVmTarget, poolLocalVmTarget, type ContainerComputerStatus } from "../container-computer.ts";
-import { createDesktopViewer, desktopViewerUrl, type DesktopTarget } from "./desktop-viewer.ts";
-import { viewerTargetId } from "../../shared/desktop-viewer.ts";
-import { localDesktopTarget, localVmViewerStatus } from "../desktop-viewer-targets.ts";
+import { createDesktopViewer, type DesktopTarget } from "./desktop-viewer.ts";
 
 let dir: string;
 let sessions: SessionRegistry;
@@ -28,17 +25,14 @@ let vpsTarget: DesktopTarget | undefined;
 let inspected: string[];
 let seenHeaders: IncomingHttpHeaders;
 let seenPath: string | undefined;
-let touched: string[];
-let statusOverrides: Partial<ContainerComputerStatus>;
 let inspection: Promise<void> | undefined;
 let now: number;
 let targetLookups: number;
 let handled: () => void;
 let leases: Set<string>;
 const leaseKey = (id: string, botId: string, lease: string) => `${id} ${botId} ${lease}`;
-let targets = [SHARED_LOCAL_VM_TARGET, perBotLocalVmTarget("test-bot"), poolLocalVmTarget(1)];
 const peers = new Set<Duplex>();
-const base = "/api/desktop-viewer/local/shared";
+const base = "/api/desktop-viewer/vps/test-bot";
 const remoteHeaders = { host: "workspace.example", origin: "https://workspace.example", "x-forwarded-proto": "https" };
 
 async function listen(server: Server): Promise<number> {
@@ -82,43 +76,36 @@ beforeEach(async () => {
   sessions = new SessionRegistry({ file: join(dir, "sessions.json"), now: () => now });
   admin = sessions.issue({ label: "Mac", scopes: ["admin", "client"] });
   member = sessions.issue({ label: "Member", scopes: ["client"] });
-  inspected = []; touched = []; statusOverrides = {}; inspection = undefined; seenPath = undefined;
-  vpsTarget = undefined;
+  inspected = []; inspection = undefined; seenPath = undefined;
   targetLookups = 0; handled = () => {};
   leases = new Set();
-  targets = [SHARED_LOCAL_VM_TARGET, perBotLocalVmTarget("test-bot"), poolLocalVmTarget(1)];
   desktop = createServer((_req, res) => res.writeHead(404).end());
   desktop.on("upgrade", (req, socket) => {
     peers.add(socket);
     seenHeaders = req.headers; seenPath = req.url;
     const accept = createHash("sha1").update(`${req.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest("base64");
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-    // Bytes are opaque to the proxy; echo them to check both directions.
     socket.on("data", data => socket.write(data));
     socket.on("error", () => {});
   });
   desktopPort = await listen(desktop);
+  vpsTarget = {
+    key: "vps/test-bot",
+    resolve: async () => {
+      inspected.push("vps/test-bot");
+      await inspection;
+      return { port: desktopPort, password: "fixture-secret" };
+    },
+  };
   viewer = createDesktopViewer({
     target: id => {
       targetLookups++;
       if (id === "vps/test-bot") return vpsTarget;
-      const target = targets.find(target => viewerTargetId(target) === id);
-      return target && localDesktopTarget(target, {
-        status: async target => {
-          inspected.push(target.key);
-          await inspection;
-          return {
-            managed: true, imageMatches: true, network: "loopback", container: "running", viewer_port: desktopPort,
-            viewer_url: `http://127.0.0.1:${desktopPort}/vnc.html#password=fixture-secret`, ...statusOverrides,
-          } as ContainerComputerStatus;
-        },
-        touch: target => touched.push(target.key),
-      });
+      return undefined;
     },
     live: auth => auth.kind === "loopback" || sessions.isLive(auth.session.id),
     lease: (id, botId, lease, threadId) => {
       if (!leases.has(leaseKey(id, botId, lease)) || (threadId !== undefined && threadId !== "th-1")) return;
-      // Settled at open; afterwards only the lease is asked about.
       return () => leases.has(leaseKey(id, botId, lease));
     },
   });
@@ -143,7 +130,7 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-it("proxies opaque bytes and keeps workspace credentials out of the VM", async () => {
+it("proxies opaque bytes and keeps workspace credentials out of the remote viewer", async () => {
   const answer = await open(`${base}/websockify?host=evil.example&token=do-not-forward`, { authorization: `Bearer ${admin.token}`, "sec-websocket-protocol": "binary" });
   expect(answer.status).toBe(101);
   const socket = answer.socket!;
@@ -156,7 +143,6 @@ it("proxies opaque bytes and keeps workspace credentials out of the VM", async (
   expect(seenHeaders.authorization).toBeUndefined();
   expect(seenHeaders["x-forwarded-proto"]).toBeUndefined();
   expect(seenHeaders["sec-websocket-protocol"]).toBeUndefined();
-  expect(touched).toContain("shared");
 });
 
 it("protects HTTP and upgrade requests with the existing session and scope checks", async () => {
@@ -168,28 +154,6 @@ it("protects HTTP and upgrade requests with the existing session and scope check
     expect((await get(base, extra)).status).toBe(expected);
   }
   expect(inspected).toEqual([]);
-});
-
-it("returns fresh credentials only to admins and selects shared, per-bot and pool targets", async () => {
-  for (const target of targets) {
-    const path = `/api/desktop-viewer/${viewerTargetId(target)}`;
-    const response = await get(path);
-    expect(response.headers["cache-control"]).toContain("no-store");
-    expect(response.body).toEqual({ password: "fixture-secret" });
-    expect((await open(`${path}/websockify`)).status).toBe(101);
-  }
-  expect(inspected).toContain(targets[1].key);
-  expect(inspected).toContain("pool:1");
-  expect((await open("/api/desktop-viewer/local/pool-999/websockify")).status).toBe(404);
-  expect((await open("/api/desktop-viewer/local/127.0.0.1:22/websockify")).status).toBe(404);
-});
-
-it.each([
-  { managed: false }, { imageMatches: false }, { network: "unsafe" }, { container: "stopped" },
-  { viewer_port: null }, { viewer_port: null, viewer_url: "" }, { viewer_port: 0 }, { viewer_port: 65536 },
-])("refuses unavailable or untrusted containers: %j", async override => {
-  statusOverrides = override as Partial<ContainerComputerStatus>;
-  expect((await open()).status).toBe(409);
 });
 
 it("rejects ordinary HTTP on the socket path and invalid WebSocket handshakes", async () => {
@@ -214,7 +178,7 @@ it("expires an open viewer without renewing its session in the background", asyn
   expect((await open()).status).toBe(401);
 }, 8000);
 
-it("rechecks access after asynchronous container inspection", async () => {
+it("rechecks access after asynchronous target resolution", async () => {
   let inspectedDone!: () => void;
   inspection = new Promise(resolve => { inspectedDone = resolve; });
   const result = get(base);
@@ -275,14 +239,6 @@ it("does not connect upstream after the waiting browser disconnects", async () =
   expect(seenPath).toBeUndefined();
 });
 
-it("closes viewers whose target disappears, and keeps active viewers from idle removal", async () => {
-  const socket = (await open()).socket!;
-  await expect.poll(() => touched.length, { timeout: 7000 }).toBeGreaterThan(1);
-  const closed = new Promise<void>(resolve => socket.once("close", () => resolve()));
-  targets = [];
-  await closed;
-}, 15_000);
-
 it("returns a bounded error when the viewer refuses an upgrade", async () => {
   desktop.removeAllListeners("upgrade");
   desktop.on("upgrade", (_req, socket) => socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n"));
@@ -298,21 +254,7 @@ it("refuses forged upstream handshakes and does not forward upstream cookies", a
   expect((await open()).status).toBe(502);
 });
 
-it("times out an upstream that never answers the handshake", async () => {
-  desktop.removeAllListeners("upgrade");
-  desktop.on("upgrade", (_req, socket) => { peers.add(socket); });
-  expect((await open()).status).toBe(502);
-}, 13_000);
-
-it("preserves local desktop URLs and removes passwords from paired viewer links", () => {
-  const original = { target_key: targets[1].key, viewer_url: "http://127.0.0.1:49152/vnc.html#password=secret" };
-  const local: RequestAuth = { kind: "loopback", scopes: ["admin", "client"] };
-  expect(localVmViewerStatus(original, local)).toBe(original);
-  const remote: RequestAuth = { kind: "session", session: sessions.authenticate(admin.token)!, via: "cookie", scopes: admin.session.scopes };
-  expect(localVmViewerStatus(original, remote).viewer_url).toBe(desktopViewerUrl(viewerTargetId(targets[1])));
-});
-
-it("uses the same authenticated proxy for VPS and releases only its own connection", async () => {
+it("uses the authenticated proxy for VPS and releases only its own connection", async () => {
   let holds = 0;
   vpsTarget = { key: "vps/test-bot", resolve: async () => ({
     port: desktopPort, password: "fixture-secret",
@@ -334,33 +276,8 @@ it("uses the same authenticated proxy for VPS and releases only its own connecti
 });
 
 const lease = "phone-lease-0123456789";
-const phoneTarget = viewerTargetId(perBotLocalVmTarget("test-bot"));
-const phoneBase = `/api/desktop-viewer/${phoneTarget}`;
-const bound = (query = `botId=test-bot&controlLeaseId=${lease}`) => `${phoneBase}/websockify?${query}`;
-
-it("refuses phone control of a pool seat even with a valid bot lease", async () => {
-  const target = viewerTargetId(poolLocalVmTarget(1));
-  leases.add(leaseKey(target, "test-bot", lease));
-  const query = `botId=test-bot&threadId=th-1&controlLeaseId=${lease}`;
-  for (const response of [
-    await open(`/api/desktop-viewer/${target}/websockify?${query}`),
-    await get(`/api/desktop-viewer/${target}?${query}`),
-  ]) {
-    expect(response.status).toBe(409);
-    expect(JSON.stringify(response.body)).toContain("pool mode");
-  }
-  expect(inspected).toEqual([]);
-});
-
-it("opens the shared desktop to a phone lease that holds it", async () => {
-  const target = viewerTargetId(SHARED_LOCAL_VM_TARGET);
-  leases.add(leaseKey(target, "test-bot", lease));
-  const query = `botId=test-bot&threadId=th-1&controlLeaseId=${lease}`;
-  expect((await get(`/api/desktop-viewer/${target}?${query}`)).body).toEqual({ password: "fixture-secret" });
-  const answer = await open(`/api/desktop-viewer/${target}/websockify?${query}`);
-  expect(answer.status).toBe(101);
-  expect(inspected).toEqual(["shared", "shared"]);
-});
+const phoneTarget = "vps/test-bot";
+const bound = (query = `botId=test-bot&controlLeaseId=${lease}`) => `${base}/websockify?${query}`;
 
 it("keeps a TCP keepalive on a viewer's socket, so a phone that vanishes is found", async () => {
   const keepAlive = vi.spyOn(Socket.prototype, "setKeepAlive");
@@ -399,16 +316,15 @@ it("opens a lease-bound viewer only while that lease holds the bot's computer", 
 it("binds a lease to one bot's desktop and refuses malformed or half-given lease names", async () => {
   leases.add(leaseKey(phoneTarget, "test-bot", lease));
   expect((await open(bound(`botId=other-bot&controlLeaseId=${lease}`))).status).toBe(409);
-  expect((await open(`/api/desktop-viewer/${viewerTargetId(perBotLocalVmTarget("other-bot"))}/websockify?botId=test-bot&controlLeaseId=${lease}`)).status).toBe(409);
   for (const query of ["botId=test-bot", `controlLeaseId=${lease}`, "botId=test-bot&controlLeaseId=short", `botId=bad%20bot&controlLeaseId=${lease}`,
     "threadId=th-1", `botId=test-bot&threadId=bad%20thread&controlLeaseId=${lease}`]) {
     expect((await open(bound(query))).status).toBe(400);
   }
   expect((await open(bound(`botId=test-bot&threadId=th-1&controlLeaseId=${lease}`))).status).toBe(101);
   expect((await open(bound(`botId=test-bot&threadId=th-2&controlLeaseId=${lease}`))).status).toBe(409);
-  expect((await get(`${phoneBase}?botId=test-bot&controlLeaseId=${lease}`)).body).toEqual({ password: "fixture-secret" });
+  expect((await get(`${base}?botId=test-bot&controlLeaseId=${lease}`)).body).toEqual({ password: "fixture-secret" });
   leases.clear();
-  expect((await get(`${phoneBase}?botId=test-bot&controlLeaseId=${lease}`)).status).toBe(409);
+  expect((await get(`${base}?botId=test-bot&controlLeaseId=${lease}`)).status).toBe(409);
 });
 
 it("keeps the session and scope checks ahead of the lease, and closes a session's viewers per bot or all at once", async () => {

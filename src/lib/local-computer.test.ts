@@ -122,7 +122,7 @@ describe("local computer UI eligibility", () => {
     expect(
       localComputerDisabledReason({ capabilities, providerSupportsLocal: true }),
     ).toBe(
-      "Bots can't use this computer in this kind of desktop session yet. If your sign-in screen offers an Xorg session, sign out and choose it. On a desktop without one, such as Fedora, use Cloud desktop or Private desktop instead.",
+      "Bots can't use this computer in this kind of desktop session yet. If your sign-in screen offers an Xorg session, sign out and choose it. On a desktop without one, such as Fedora, use Cloud desktop instead.",
     );
   });
 
@@ -163,7 +163,6 @@ describe("local computer UI eligibility", () => {
 
     expect(shouldShowLocalHostControls({ computer: "cloud", livePlace: "cloud", phase: "ready" })).toBe(false);
     expect(shouldShowLocalHostControls({ computer: "cloud", livePlace: "cloud", phase: "busy-boat" })).toBe(false);
-    expect(shouldShowLocalHostControls({ computer: "vm", livePlace: "vm", phase: "vm" })).toBe(false);
     expect(shouldShowLocalHostControls({ computer: "browser", livePlace: "browser", phase: "browser" })).toBe(false);
     expect(shouldShowLocalHostControls({ computer: "off", livePlace: "off", phase: "off" })).toBe(false);
     expect(shouldShowLocalHostControls({ computer: undefined, livePlace: "auto", phase: "auto-unavailable" })).toBe(false);

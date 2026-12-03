@@ -5,7 +5,6 @@ import { boatIdOf, deadBoatOf } from "../boat.ts";
 import { boatHealth } from "../boat-health.ts";
 import { mapComputerState, type ComputerFrames } from "../computer-frames.ts";
 import type { AppConfig } from "../config.ts";
-import { lastLocalVmStatus, type LocalVmTarget } from "../container-computer.ts";
 import { shouldMountLocalComputer } from "../local-routing.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
@@ -33,9 +32,6 @@ export interface BotComputersRouteDeps {
   store: Pick<Store, "bots" | "tasks">;
   teamComputers: Pick<TeamComputers, "forBot">;
   frames: Pick<ComputerFrames, "machine" | "available" | "listedAt">;
-  localVmSeen: Pick<Set<string>, "has">;
-  localVmActiveThreads: Pick<Map<string, string>, "has">;
-  localVmTargetForStatus(botId: string, threadId?: string): LocalVmTarget;
   botComputers: BotComputersHost;
   now?(): number;
   platform?: NodeJS.Platform;
@@ -84,7 +80,7 @@ export function botComputerRows(deps: BotComputersRouteDeps, visible: ReturnType
     return newest(readings);
   };
 
-  const describe = (kind: Exclude<BotComputerKind, "auto">, bot: BotRecord, threadId: string | undefined): Place => {
+  const describe = (kind: Exclude<BotComputerKind, "auto">, bot: BotRecord): Place => {
     if (kind === "cloud") {
       const team = teamComputers.forBot(bot);
       const owner = team ? teamComputerOwner(team.id) : bot.id;
@@ -106,13 +102,6 @@ export function botComputerRows(deps: BotComputersRouteDeps, visible: ReturnType
         vps: { serverId: vpsServerId(alias), alias, container },
       };
     }
-    if (kind === "vm") {
-      const target = deps.localVmTargetForStatus(bot.id, threadId);
-      const last = lastLocalVmStatus(target);
-      const reading: Reading = deps.localVmActiveThreads.has(target.key) ? { state: "ready", at: now }
-        : last ? { state: containerState(last.status), at: last.at } : UNKNOWN;
-      return { kind, computerId: `vm:${target.key}`, name: null, state: reading.state, stateAt: reading.at };
-    }
     if (kind === "local") {
       const ready = thisComputer();
       return { kind, computerId: "local", name: cfg.computerName?.trim() || null, state: ready ? "ready" : "unreachable", stateAt: ready ? now : null };
@@ -121,13 +110,12 @@ export function botComputerRows(deps: BotComputersRouteDeps, visible: ReturnType
   };
 
   /** Auto's own order (computerPreviewSurface), resolved only where no step would have to look at a computer. */
-  const autoKind = (bot: BotRecord, threadId: string | undefined, browser: boolean): Exclude<BotComputerKind, "auto"> | null => {
+  const autoKind = (bot: BotRecord, browser: boolean): Exclude<BotComputerKind, "auto"> | null => {
     const caps = host.engineCapabilities(bot);
     const vps = bot.cloudBackend === "vps";
-    const vmMaybe = !host.cloudHome && caps?.computerMcp === true && deps.localVmSeen.has(deps.localVmTargetForStatus(bot.id, threadId).key);
     const local = !host.cloudHome && shouldMountLocalComputer({ requested: undefined, hostPlatform: deps.platform ?? process.platform,
       providerSupportsLocal: caps?.localComputerMcp === true }) && thisComputer();
-    if (vmMaybe || (vps && local)) return null;
+    if (vps && local) return null;
     if (local) return "local";
     if (vps) return "vps";
     return browser ? "browser" : "off";
@@ -136,20 +124,19 @@ export function botComputerRows(deps: BotComputersRouteDeps, visible: ReturnType
   const place = (bot: BotRecord, threadId?: string): Place => {
     const plan = host.surfacePlan(bot, threadId);
     if (plan.computer === undefined) {
-      const resolved = autoKind(bot, threadId, plan.browser);
-      return resolved ? { ...describe(resolved, bot, threadId), kind: "auto", autoKind: resolved }
+      const resolved = autoKind(bot, plan.browser);
+      return resolved ? { ...describe(resolved, bot), kind: "auto", autoKind: resolved }
         : { kind: "auto", computerId: null, name: null, state: "unknown", stateAt: null };
     }
-    if (plan.computer === "off") return describe(plan.browser ? "browser" : "off", bot, threadId);
-    if (plan.computer === "cloud") return describe(bot.cloudBackend === "vps" && !teamComputers.forBot(bot) ? "vps" : "cloud", bot, threadId);
-    return describe(plan.computer, bot, threadId);
+    if (plan.computer === "off") return describe(plan.browser ? "browser" : "off", bot);
+    if (plan.computer === "cloud") return describe(bot.cloudBackend === "vps" && !teamComputers.forBot(bot) ? "vps" : "cloud", bot);
+    return describe(plan.computer, bot);
   };
 
   return store.bots.filter((bot) => !bot.hidden && visible.bot(bot.id)).flatMap((bot) => {
     const own = place(bot);
     const chats = store.tasks(bot.id).flatMap((task): BotComputerRow[] => {
-      // Only a pin, or a pool seat for a bot on the Local VM, gives a chat a place of its own.
-      if (task.archivedAt !== undefined || (task.surface === undefined && own.kind !== "vm" && own.autoKind !== "vm")) return [];
+      if (task.archivedAt !== undefined || task.surface === undefined) return [];
       if (!visible.thread(task.threadId)) return [];
       const chat = place(bot, task.threadId);
       return chat.kind === own.kind && chat.computerId === own.computerId ? [] : [{ botId: bot.id, threadId: task.threadId, ...chat }];

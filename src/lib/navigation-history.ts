@@ -18,7 +18,6 @@ export type NavEntry =
   | { kind: "published-apps" }
   | { kind: "skill-burgers" }
   | { kind: "web-panel"; webPanelId: string }
-  | { kind: "local-vm"; botId: string }
   | { kind: "group"; groupId: string; threadId?: string }
   | { kind: "bot"; botId: string; threadId?: string; drafting?: boolean };
 
@@ -44,12 +43,10 @@ export function snapshotFromApp({
   state,
   inboxFullPage,
   inboxReading,
-  localVmBotId,
 }: {
   state: HistorySourceState;
   inboxFullPage: boolean;
   inboxReading: string | null;
-  localVmBotId: string | null;
 }): NavSnapshot | null {
   if (!state.hydrated) return null;
 
@@ -95,13 +92,6 @@ export function snapshotFromApp({
     };
   }
 
-  if (localVmBotId) {
-    return {
-      key: `local-vm:${localVmBotId}`,
-      entry: { kind: "local-vm", botId: localVmBotId },
-    };
-  }
-
   const group = state.groups.find((candidate) => candidate.id === state.selectedId);
   if (group) {
     return {
@@ -132,7 +122,7 @@ export function isNavEntryValid(
   entry: NavEntry,
   state: Pick<AppState, "bots" | "groups">,
 ): boolean {
-  if (entry.kind === "bot" || entry.kind === "local-vm") {
+  if (entry.kind === "bot") {
     return state.bots.some((candidate) => candidate.id === entry.botId && !candidate.hidden);
   }
   if (entry.kind === "group") {
@@ -193,18 +183,15 @@ export function applyNavEntry(
     dispatch,
     openInboxPage = openInbox,
     closeInboxPage = closeInbox,
-    setLocalVmBotId,
   }: {
     state: Pick<AppState, "bots" | "groups">;
     inboxOpen: boolean;
     dispatch: Dispatch<Action>;
     openInboxPage?: (at?: { reading?: string }) => void;
     closeInboxPage?: () => void;
-    setLocalVmBotId: (botId: string | null) => void;
   },
 ): void {
   if (target.kind === "inbox") {
-    setLocalVmBotId(null);
     dispatch({ type: "showChat" });
     openInboxPage(target.reading ? { reading: target.reading } : {});
     return;
@@ -213,7 +200,6 @@ export function applyNavEntry(
   if (inboxOpen) closeInboxPage();
 
   if (target.kind === "routines") {
-    setLocalVmBotId(null);
     dispatch({
       type: "showRoutines",
       section: target.section,
@@ -226,37 +212,26 @@ export function applyNavEntry(
   }
 
   if (target.kind === "team-map") {
-    setLocalVmBotId(null);
     dispatch({ type: "showTeamMap" });
     return;
   }
 
   if (target.kind === "published-apps") {
-    setLocalVmBotId(null);
     dispatch({ type: "showPublishedApps" });
     return;
   }
 
   if (target.kind === "skill-burgers") {
-    setLocalVmBotId(null);
     dispatch({ type: "showSkillBurgers" });
     return;
   }
 
   if (target.kind === "web-panel") {
-    setLocalVmBotId(null);
     dispatch({ type: "showWebPanel", id: target.webPanelId });
     return;
   }
 
-  if (target.kind === "local-vm") {
-    dispatch({ type: "select", id: target.botId });
-    setLocalVmBotId(target.botId);
-    return;
-  }
-
   if (target.kind === "group") {
-    setLocalVmBotId(null);
     dispatch({ type: "select", id: target.groupId });
     const group = state.groups.find((candidate) => candidate.id === target.groupId);
     if (
@@ -270,7 +245,6 @@ export function applyNavEntry(
     return;
   }
 
-  setLocalVmBotId(null);
   if (target.drafting) {
     dispatch({ type: "newTask", botId: target.botId });
     return;
@@ -354,23 +328,19 @@ export function useNavigationHistoryTracker({
   state,
   inboxFullPage,
   inboxReading,
-  localVmBotId,
-  setLocalVmBotId,
   dispatch,
 }: {
   state: HistorySourceState;
   inboxFullPage: boolean;
   inboxReading: string | null;
-  localVmBotId: string | null;
-  setLocalVmBotId: (botId: string | null) => void;
   dispatch: Dispatch<Action>;
 }): void {
   const historyRef = useRef<HistoryState>(EMPTY_HISTORY);
   const pendingReplayRef = useRef<{ targetKey: string; fromKey: string; expiresAt: number } | null>(null);
-  const latestRef = useRef({ state, inboxFullPage, setLocalVmBotId, dispatch });
-  latestRef.current = { state, inboxFullPage, setLocalVmBotId, dispatch };
+  const latestRef = useRef({ state, inboxFullPage, dispatch });
+  latestRef.current = { state, inboxFullPage, dispatch };
 
-  const snapshot = snapshotFromApp({ state, inboxFullPage, inboxReading, localVmBotId });
+  const snapshot = snapshotFromApp({ state, inboxFullPage, inboxReading });
   const snapshotKey = snapshot?.key ?? null;
 
   const syncControls = useCallback(() => {
@@ -404,7 +374,7 @@ export function useNavigationHistoryTracker({
 
   useEffect(() => {
     stepHandler = (delta: -1 | 1) => {
-      const { state: currentState, inboxFullPage: currentInboxOpen, setLocalVmBotId: setVm, dispatch: currentDispatch } = latestRef.current;
+      const { state: currentState, inboxFullPage: currentInboxOpen, dispatch: currentDispatch } = latestRef.current;
       const stepped = stepHistory(historyRef.current, delta, (entry) => isNavEntryValid(entry, currentState));
       if (!stepped) return;
       const fromKey = historyRef.current.entries[historyRef.current.index]?.key ?? "";
@@ -419,7 +389,6 @@ export function useNavigationHistoryTracker({
         state: currentState,
         inboxOpen: currentInboxOpen,
         dispatch: currentDispatch,
-        setLocalVmBotId: setVm,
       });
     };
     return () => {

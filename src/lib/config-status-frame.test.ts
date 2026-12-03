@@ -3,7 +3,7 @@ import { configStatusFromFrame, type ConfigStatusFrame } from "./config-status-f
 
 const baseFrame: ConfigStatusFrame = {
   box: { configured: false }, vps: { configured: false, sshAlias: "" },
-  rooms: { turnTimeoutMinutes: 10 }, localVm: { mode: "shared", maxInstances: 1 },
+  rooms: { turnTimeoutMinutes: 10 },
 };
 
 it("keeps person-paused bots and departments through a config broadcast", () => {

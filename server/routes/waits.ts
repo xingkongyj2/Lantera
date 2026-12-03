@@ -150,7 +150,7 @@ export function handedAssignment(id: string | undefined, node: (id: string) => {
 export function hostWaitRefusal(turn: { cloudHome: boolean; hosted: boolean; guest: boolean; place: Surface | null }): string | null {
   if (turn.cloudHome || turn.hosted) return WAIT_MESSAGES.serverHost;
   if (turn.guest) return WAIT_MESSAGES.guest;
-  if (turn.place === "vm" || turn.place === "cloud") return WAIT_MESSAGES.otherComputer;
+  if (turn.place === "cloud") return WAIT_MESSAGES.otherComputer;
   return null;
 }
 

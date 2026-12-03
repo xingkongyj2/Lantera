@@ -50,7 +50,6 @@ beforeEach(() => { seams.calls.length = 0; fetchCalls.mockClear(); vi.stubGlobal
 afterEach(() => { vi.unstubAllGlobals(); boatHealth.clear(); vi.mocked(boat.boatIdOf).mockReset(); vi.mocked(vps.lastVpsStatus).mockReset(); vi.mocked(container.lastLocalVmStatus).mockReset(); });
 
 const TEAM = { id: "11111111-1111-4111-8111-111111111111", name: "Design desktop", section: "Design" };
-const SEEN_VM = "bot:seen";
 
 const bot = (id: string, fields: Partial<BotRecord> = {}, tasks: Partial<TaskRecord>[] = []): BotRecord =>
   ({ id, name: id, threadId: `${id}-main`, tasks: tasks.map((task, i) => ({ threadId: `${id}-t${i}`, ...task })), ...fields }) as unknown as BotRecord;
@@ -76,8 +75,7 @@ function fixture(bots: BotRecord[], over: Partial<BotComputersHost> = {}) {
     cfg: { vps: { sshAlias: "hetz" }, vpsServers: [{ name: "Big box", sshAlias: "hetz" }], computerName: "Studio Mac" } as BotComputersRouteDeps["cfg"],
     store: { bots, tasks: (id: string) => bots.find((b) => b.id === id)?.tasks ?? [] },
     teamComputers: { forBot: (b) => (b.section === "Design" && b.computer === undefined && b.cloudBackend !== "vps" ? { ...TEAM, createdAt: 0, requestId: "r" } as never : undefined) },
-    frames, localVmSeen: new Set([SEEN_VM]), localVmActiveThreads: new Map(),
-    localVmTargetForStatus: (botId, threadId) => ({ key: threadId === "pool-t0" ? "pool:2" : botId === "seen" ? SEEN_VM : "shared", containerName: "c", workspaceDir: "/w", viewerPort: null, label: "l" }),
+    frames,
     botComputers: host, now: () => 1_000, platform: "darwin",
   };
   return { deps, frames };
@@ -95,15 +93,13 @@ const call = async (handler: ReturnType<typeof createBotComputersRoute>, auth: R
 };
 
 const everyKind = () => [
-  bot("own", { computer: "cloud" }),
-  bot("ted", { section: "Design" }, [{ surface: "vm" }]),
+  bot("own", { computer: "cloud" }, [{ surface: "local" }, { surface: "local", archivedAt: 5 }]),
+  bot("ted", { section: "Design" }, [{ surface: "local" }]),
   bot("vee", { computer: "cloud", cloudBackend: "vps" }),
-  bot("vm", { computer: "vm" }, [{ surface: "local" }, { surface: "local", archivedAt: 5 }]),
   bot("loc", { computer: "local" }),
   bot("web", { computer: "browser" }),
   bot("nil", { computer: "off" }),
   bot("auto"),
-  bot("seen"),
   bot("gone", { computer: "cloud", hidden: true }),
 ];
 
@@ -122,7 +118,7 @@ describe("GET /api/computers/bots", () => {
     const { out, sent } = await call(handler);
     expect(out).not.toBe(PASS);
     expect(sent[0]!.status).toBe(200);
-    expect(sent[0]!.body.rows.length).toBeGreaterThan(8);
+    expect(sent[0]!.body.rows.length).toBeGreaterThan(6);
     expect(seams.calls.filter((name) => !seams.reads.has(name))).toEqual([]);
     expect(fetchCalls).not.toHaveBeenCalled();
     expect(asked).toEqual([]);
@@ -138,29 +134,25 @@ describe("GET /api/computers/bots", () => {
     expect(sent[0]!.body.now).toBe(1_000);
     const by = (botId: string, threadId?: string) => rows.find((row) => row.botId === botId && row.threadId === threadId);
     expect(by("own")).toMatchObject({ kind: "cloud", computerId: "cloud:own", boxId: "box_own", state: "ready", name: null });
+    expect(by("own", "own-t0")).toMatchObject({ kind: "local", computerId: "local", name: "Studio Mac", state: "ready", stateAt: 1_000 });
+    expect(by("own", "own-t1")).toBeUndefined();
     expect(by("ted")).toMatchObject({ kind: "cloud", computerId: `cloud:${teamComputerOwner(TEAM.id)}`, teamComputerId: TEAM.id, name: "Design desktop", state: "unknown", stateAt: null });
     expect(by("ted", "ted-t0")).toBeUndefined();
     expect(by("vee")).toEqual({ botId: "vee", kind: "vps", computerId: `vps:hetz/${vps.vpsContainerName("vee")}`, name: "Big box", state: "asleep", stateAt: 700,
       vps: { serverId: "vps:hetz", alias: "hetz", container: vps.vpsContainerName("vee") } });
-    expect(by("vm")).toMatchObject({ kind: "vm", computerId: "vm:shared", state: "unknown" });
-    expect(by("vm", "vm-t0")).toMatchObject({ kind: "local", computerId: "local", name: "Studio Mac", state: "ready", stateAt: 1_000 });
-    expect(by("vm", "vm-t1")).toBeUndefined();
     expect(by("loc")).toMatchObject({ kind: "local", computerId: "local" });
     expect(by("web")).toMatchObject({ kind: "browser", computerId: null, state: "unknown" });
     expect(by("nil")).toMatchObject({ kind: "off", computerId: null, state: "none" });
     expect(by("auto")).toMatchObject({ kind: "auto", autoKind: "local", computerId: "local" });
-    expect(by("seen")).toEqual({ botId: "seen", kind: "auto", computerId: null, name: null, state: "unknown", stateAt: null });
     expect(by("gone")).toBeUndefined();
   });
 
-  it("resolves Auto to the VPS or the browser when nothing else could be picked, and keeps a pool seat per chat", async () => {
-    const bots = [bot("vee", { cloudBackend: "vps" }), bot("web"), bot("pool", { computer: "vm" }, [{ threadId: "pool-t0" } as Partial<TaskRecord>])];
+  it("resolves Auto to the VPS or the browser when nothing else could be picked", async () => {
+    const bots = [bot("vee", { cloudBackend: "vps" }), bot("web")];
     const { deps } = fixture(bots, { thisComputerConnected: () => false });
-    vi.mocked(container.lastLocalVmStatus).mockImplementation((target) => (target.key === "pool:2" ? { status: { daemonUp: true, container: "running", desktopReady: true, ready: true } as never, at: 900 } : null));
     const rows = botComputerRows(deps, { bot: () => true, thread: () => true });
     expect(rows.find((row) => row.botId === "vee")).toMatchObject({ kind: "auto", autoKind: "vps", vps: { alias: "hetz" }, state: "unknown" });
     expect(rows.find((row) => row.botId === "web")).toMatchObject({ kind: "auto", autoKind: "browser" });
-    expect(rows.find((row) => row.threadId === "pool-t0")).toMatchObject({ kind: "vm", computerId: "vm:pool:2", state: "ready", stateAt: 900 });
     expect(botComputerRows(fixture(bots, { cloudHome: true }).deps, { bot: () => true, thread: () => true })
       .find((row) => row.botId === "web")).toMatchObject({ autoKind: "browser" });
   });
@@ -185,11 +177,11 @@ describe("GET /api/computers/bots", () => {
   });
 
   it("shows a person only the bots and chats they can see", async () => {
-    const bots = [bot("mine", { computer: "vm" }, [{ surface: "local" }]), bot("theirs", { computer: "cloud" })];
+    const bots = [bot("mine", { computer: "cloud" }, [{ surface: "local" }]), bot("theirs", { computer: "cloud" })];
     const { deps } = fixture(bots, { visibleFor: (auth) => ({ bot: (id) => auth.kind === "loopback" || id === "mine", thread: () => auth.kind === "loopback" }) });
     const member = { kind: "session", scopes: ["admin", "client"], via: "bearer", session: { id: "s" } } as unknown as RequestAuth;
     const { sent } = await call(createBotComputersRoute(deps), member);
-    expect(sent[0]!.body.rows).toEqual([expect.objectContaining({ botId: "mine", kind: "vm" })]);
+    expect(sent[0]!.body.rows).toEqual([expect.objectContaining({ botId: "mine", kind: "cloud" })]);
     expect((await call(createBotComputersRoute(deps))).sent[0]!.body.rows.map((row) => row.threadId ?? row.botId)).toEqual(["mine", "mine-t0", "theirs"]);
   });
 });

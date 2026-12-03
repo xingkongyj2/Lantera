@@ -296,7 +296,7 @@ describe("computer control", () => {
 
   it("recheck tells every key with a plea from those conversations, and names the bots that asked", () => {
     const { control, changes } = tracked();
-    const plea = (botId: string, threadId: string, messageId: string) => ({ botId, threadId, messageId, site: "example.com", place: "vm" as const });
+    const plea = (botId: string, threadId: string, messageId: string) => ({ botId, threadId, messageId, site: "example.com", place: "cloud" as const });
     control.requestHelp("desk", "a asks", plea("a", "t1", "m-1"));
     control.requestHelp("b", "b asks", plea("b", "t2", "m-2"));
     changes.length = 0;
@@ -307,7 +307,7 @@ describe("computer control", () => {
 
   it("forgetThread removes only that conversation's pleas, from every key", () => {
     const { control, changes } = tracked();
-    const plea = (threadId: string, messageId: string) => ({ botId: "a", threadId, messageId, site: "example.com", place: "vm" as const });
+    const plea = (threadId: string, messageId: string) => ({ botId: "a", threadId, messageId, site: "example.com", place: "cloud" as const });
     control.requestHelp("desk", "t1 asks", plea("t1", "m-1"));
     control.requestHelp("desk", "t2 asks", plea("t2", "m-2"));
     control.requestHelp("a", "t1 asks", plea("t1", "m-3"));

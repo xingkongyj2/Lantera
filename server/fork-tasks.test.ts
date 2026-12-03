@@ -143,10 +143,10 @@ it("carries a person's computer for the conversation into its fork, never an Aut
   const store = await freshStore();
   const bot = store.createBot();
   const other = store.createTask(bot.id, "Sibling", false)!;
-  const anchor = store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "Work on the private desktop" });
-  store.patchTask(bot.id, bot.threadId, { surface: "vm", surfaceSource: "user" });
+  const anchor = store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "Work on the cloud desktop" });
+  store.patchTask(bot.id, bot.threadId, { surface: "cloud", surfaceSource: "user" });
   const chosen = store.forkTask(bot.id, bot.threadId, anchor.id)!;
-  expect(store.taskByThread(bot.id, chosen.threadId)).toMatchObject({ surface: "vm", surfaceSource: "user" });
+  expect(store.taskByThread(bot.id, chosen.threadId)).toMatchObject({ surface: "cloud", surfaceSource: "user" });
   expect(store.taskByThread(bot.id, other.threadId)?.surface).toBeUndefined();
   expect(store.bot(bot.id)?.computer).toBeUndefined();
 

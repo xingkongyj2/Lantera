@@ -32,7 +32,6 @@ import {
   type DockerHardeningConfig,
   type HostUser,
 } from "./container-isolation.ts";
-import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { runtimeHealthy } from "./container-runtime-probe.ts";
 
 // Its own group: a timeout also ends the docker CLI plugins and credential helpers it started.
@@ -1003,8 +1002,6 @@ const screenshotStatusCache = new Map<
   { status: ContainerComputerStatus; expiresAt: number }
 >(); /** The status a Local VM's last screen capture read, however old, and when: never a new one. */ export function lastLocalVmStatus(target: LocalVmTarget): { status: ContainerComputerStatus; at: number } | null { const hit = screenshotStatusCache.get(target.key); return hit ? { status: hit.status, at: hit.expiresAt - SCREENSHOT_STATUS_TTL_MS } : null; }
 
-const containerMcpPath = SPAWNED_PROXIES.containerMcp;
-
 export interface ContainerExecResult {
   exitCode: number;
   stdout: string;
@@ -1077,28 +1074,6 @@ export async function containerExec(
   );
   const timedOut = result.code === 124 || result.code === 137;
   return { exitCode: result.code, stdout: clipExecOutput(result.stdout), stderr: clipExecOutput(result.stderr), timedOut };
-}
-
-type ContainerMcpLaunch = {
-  command: string;
-  args: string[];
-  env: Record<string, string>;
-};
-
-export function containerComputerMcp(
-  runtime: Runtime,
-  control?: { url: string; token: string },
-  target: LocalVmTarget = SHARED_LOCAL_VM_TARGET,
-): ContainerMcpLaunch {
-  return {
-    command: process.execPath,
-    args: [containerMcpPath, runtime, target.containerName, CUA_SOCKET],
-    // The control pair rides in env, not argv, which `ps` shows for the bridge's whole life.
-    env: {
-      ELECTRON_RUN_AS_NODE: "1",
-      ...(control ? { OMB_CONTROL_URL: control.url, OMB_CONTROL_TOKEN: control.token } : {}),
-    },
-  };
 }
 
 export function setupCommands(

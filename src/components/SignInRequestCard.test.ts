@@ -234,7 +234,7 @@ describe("SignInRequestCard once settled", () => {
 });
 
 describe("SignInBanner", () => {
-  const help = { botId: "pepper", threadId: "thread-1", messageId: "card-1", site: "example.com", place: "vm" as const };
+  const help = { botId: "pepper", threadId: "thread-1", messageId: "card-1", site: "example.com", place: "cloud" as const };
   const banner = (takeControl?: { onClick: () => void }) => {
     let root!: ReactNode;
     function Capture() { root = SignInBanner({ help, askerName: "Pepper", takeControl }); return root; }
@@ -263,7 +263,7 @@ describe("SignInRequestCard saved logins", () => {
   it("offers the Vault's logins only where they can be filled, the bot's own browser, and not while one is being typed", () => {
     const offered = (signIn?: Record<string, unknown>) => tree(signIn).some((node) => node.type === VaultChoices);
     expect(offered()).toBe(true);
-    expect(offered({ place: "vm" })).toBe(false);
+    expect(offered({ place: "cloud" })).toBe(false);
     fixture.setters = []; fixture.states = { 2: true };
     expect(offered()).toBe(false);
   });

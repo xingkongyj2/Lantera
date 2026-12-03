@@ -2,7 +2,7 @@ import type { ConfigStatus } from "@/state/config-status";
 
 export type ConfigStatusFrame = Pick<
   ConfigStatus,
-  "pausedByPerson" | "heldBots" | "deepseek" | "qwenApi" | "treg" | "openaiCompat" | "box" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "localVm" | "decider" | "helpers" | "imageGen" | "savedKeys" | "profile" | "everyBotRules" | "language" | "features" | "onboarding" | "browserEngine" | "browserProfiles" | "budgets" | "billing" | "workspaceBanner" | "toolGroups"
+  "pausedByPerson" | "heldBots" | "deepseek" | "qwenApi" | "treg" | "openaiCompat" | "box" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "decider" | "helpers" | "imageGen" | "savedKeys" | "profile" | "everyBotRules" | "language" | "features" | "onboarding" | "browserEngine" | "browserProfiles" | "budgets" | "billing" | "workspaceBanner" | "toolGroups"
 >;
 
 const PLACE_FIELDS = ["computerName", "newBots", "decisions", "safetyFloor", "routinesUnreadable"];
@@ -28,7 +28,6 @@ export function configStatusFromFrame(frame: ConfigStatusFrame, held?: ConfigSta
     threads: frame.threads,
     automaticRecovery: frame.automaticRecovery,
     cacheKeepWarm: frame.cacheKeepWarm,
-    localVm: frame.localVm,
     decider: frame.decider, helpers: frame.helpers,
     imageGen: frame.imageGen,
     savedKeys: frame.savedKeys,
