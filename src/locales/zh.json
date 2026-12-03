@@ -10656,11 +10656,6 @@
   "profileOnboarding.rerollOrb": "换一个球体",
   "profileOnboarding.uploadAria": "上传照片",
   "profileOnboarding.zoomLabel": "缩放",
-  "profileOnboarding.moreOptional": "更多信息",
-  "profileOnboarding.emailLabel": "邮箱",
-  "profileOnboarding.emailPlaceholder": "邮箱",
-  "profileOnboarding.aboutLabel": "关于我",
-  "profileOnboarding.aboutPlaceholder": "关于我",
   "profileOnboarding.submit": "开始使用",
   "profileOnboarding.saving": "正在保存…",
   "profileOnboarding.saveError": "无法保存个人资料，请确认服务正常后重试。"

@@ -12358,11 +12358,6 @@
   "profileOnboarding.rerollOrb": "New sphere color",
   "profileOnboarding.uploadAria": "Upload photo",
   "profileOnboarding.zoomLabel": "Zoom",
-  "profileOnboarding.moreOptional": "More details",
-  "profileOnboarding.emailLabel": "Email",
-  "profileOnboarding.emailPlaceholder": "Email",
-  "profileOnboarding.aboutLabel": "About you",
-  "profileOnboarding.aboutPlaceholder": "About you",
   "profileOnboarding.submit": "Continue",
   "profileOnboarding.saving": "Saving…",
   "profileOnboarding.saveError": "Couldn't save your profile. Check that the app is connected and try again."

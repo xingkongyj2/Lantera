@@ -9,7 +9,7 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { ArrowRight, Camera, ChevronDown, Loader2, RefreshCw } from "lucide-react";
+import { ArrowRight, Camera, Loader2, RefreshCw } from "lucide-react";
 
 import { usePrefersReducedMotion } from "@/components/mascot-clock";
 import { profilePhotoFileProblem, profilePhotoSizeProblem } from "@/components/ProfileSettings";
@@ -95,9 +95,6 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
   const initialProfile = state.config?.profile;
 
   const [name, setName] = useState(() => initialProfile?.name?.trim() ?? "");
-  const [email, setEmail] = useState(() => initialProfile?.email?.trim() ?? "");
-  const [aboutMe, setAboutMe] = useState(() => initialProfile?.aboutMe?.trim() ?? "");
-  const [moreOpen, setMoreOpen] = useState(() => Boolean(initialProfile?.email?.trim() || initialProfile?.aboutMe?.trim()));
   const [avatar, setAvatar] = useState<AvatarSource>(() => initialAvatarSource(initialProfile?.avatarUrl));
   const [spinCount, setSpinCount] = useState(0);
   const [dragActive, setDragActive] = useState(false);
@@ -110,7 +107,6 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
 
-  const morePanelId = useId();
   const zoomId = useId();
 
   useEffect(() => showWelcome(), []);
@@ -137,7 +133,6 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
     setSpinCount((count) => count + 1);
     setAvatar((current) => {
       const prevTs = current.kind === "orb" ? current.orb.timestamp : current.ambient.timestamp;
-      // Guarantee a distinct seed even on rapid consecutive clicks within the same millisecond.
       const nextTs = Math.max(Date.now(), prevTs + 137);
       return { kind: "orb", orb: createTimestampOrbAvatar(nextTs) };
     });
@@ -205,8 +200,6 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
       const nextProfile = {
         name: trimmedName,
         avatarUrl,
-        email: email.trim().toLowerCase(),
-        aboutMe: aboutMe.trim(),
       };
       const updated = await api<ConfigStatus>("/api/config", {
         method: "PUT",
@@ -253,6 +246,8 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
     "--orb-core": ambientOrb.palette.core,
     "--orb-mid": ambientOrb.palette.mid,
     "--orb-rim": ambientOrb.palette.rim,
+    "--orb-deep": ambientOrb.palette.deep,
+    "--orb-light": ambientOrb.palette.light,
   } as CSSProperties;
 
   return (
@@ -270,11 +265,12 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
         leaving && "pointer-events-none",
       )}
     >
-      {/* Veiled drifting atmospheric backdrop */}
+      {/* Animated drifting aurora behind vertical fluted glass */}
       <div aria-hidden="true" data-profile-onboarding-backdrop="" className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="onboarding-ribbon onboarding-ribbon-a" />
         <div className="onboarding-ribbon onboarding-ribbon-b" />
         <div className="onboarding-ribbon onboarding-ribbon-c" />
+        <div className="onboarding-caustic" />
         <div className="onboarding-fluted-veil absolute inset-0" />
         <div className="home-wallpaper-grain absolute inset-0" />
       </div>
@@ -289,12 +285,11 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
           <LanteraWordmark className="h-[34px]" />
         </div>
 
-        {/* Minimal frosted card */}
+        {/* Minimal frosted card: sphere avatar, name input, primary action */}
         <form
           onSubmit={(event) => void handleSubmit(event)}
-          className="onboarding-card animate-pop-in w-full max-w-[384px] rounded-[28px] px-7 pb-7 pt-9"
+          className="onboarding-card animate-pop-in w-full max-w-[368px] rounded-[28px] px-7 pb-7 pt-9"
         >
-          {/* Timestamp-generated glass orb avatar with quiet icon actions */}
           <div className="flex flex-col items-center">
             <div className="relative">
               <button
@@ -391,7 +386,6 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
             />
           </div>
 
-          {/* Primary name input */}
           <div className="mt-7">
             <input
               ref={nameInputRef}
@@ -406,55 +400,8 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
                 setError(null);
               }}
               placeholder={t("profileOnboarding.namePlaceholder")}
-              className="h-11 w-full rounded-2xl bg-panel/75 px-4 text-center text-[15px] font-medium leading-5 text-ink ring-[0.5px] ring-ink/[0.08] transition-[background-color,box-shadow] placeholder:font-normal placeholder:text-ink-tertiary hover:bg-panel focus:bg-composer focus:shadow-(--shadow-float) focus:outline-none focus:ring-1 focus:ring-ink/25"
+              className="onboarding-name-input h-11 w-full rounded-2xl px-4 text-center text-[15px] font-medium leading-5 text-ink placeholder:font-normal placeholder:text-ink-tertiary focus:outline-none"
             />
-          </div>
-
-          {/* Quiet optional disclosure for email & bio */}
-          <div className="mt-3 flex flex-col items-center">
-            <button
-              type="button"
-              data-profile-more-toggle=""
-              aria-expanded={moreOpen}
-              aria-controls={morePanelId}
-              onClick={() => setMoreOpen((open) => !open)}
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] leading-4 text-ink-tertiary transition-colors hover:text-ink-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-            >
-              <span>{t("profileOnboarding.moreOptional")}</span>
-              <ChevronDown
-                size={12}
-                aria-hidden="true"
-                className={cn("transition-transform duration-200 motion-reduce:transition-none", moreOpen && "rotate-180")}
-              />
-            </button>
-
-            <div
-              id={morePanelId}
-              hidden={!moreOpen}
-              className="mt-3 w-full space-y-2.5"
-            >
-              <input
-                dir="ltr"
-                type="email"
-                autoComplete="email"
-                maxLength={120}
-                aria-label={t("profileOnboarding.emailLabel")}
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder={t("profileOnboarding.emailPlaceholder")}
-                className="h-9 w-full rounded-xl bg-panel/70 px-3.5 text-[13px] leading-[18px] text-ink ring-[0.5px] ring-ink/[0.07] transition-[background-color,box-shadow] placeholder:text-ink-tertiary hover:bg-panel focus:bg-composer focus:shadow-(--shadow-float) focus:outline-none focus:ring-1 focus:ring-ink/25"
-              />
-              <textarea
-                dir="auto"
-                rows={2}
-                maxLength={24_000}
-                aria-label={t("profileOnboarding.aboutLabel")}
-                value={aboutMe}
-                onChange={(event) => setAboutMe(event.target.value)}
-                placeholder={t("profileOnboarding.aboutPlaceholder")}
-                className="w-full resize-none rounded-xl bg-panel/70 px-3.5 py-2 text-[13px] leading-[18px] text-ink ring-[0.5px] ring-ink/[0.07] transition-[background-color,box-shadow] placeholder:text-ink-tertiary hover:bg-panel focus:bg-composer focus:shadow-(--shadow-float) focus:outline-none focus:ring-1 focus:ring-ink/25"
-              />
-            </div>
           </div>
 
           {error && (
@@ -467,7 +414,7 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
             type="submit"
             data-profile-onboarding-submit=""
             disabled={!canSubmit}
-            className="ui-button ui-button-lg ui-button-pill ui-button-primary mt-6 h-11 w-full justify-center gap-1.5"
+            className="ui-button ui-button-lg ui-button-pill ui-button-primary mt-5 h-11 w-full justify-center gap-1.5"
           >
             {saving ? (
               <>

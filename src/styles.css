@@ -3045,20 +3045,26 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     inset 0 0 0 1px rgb(255 255 255 / 0.16);
 }
 
-/* Profile onboarding: veiled fluted-glass dynamic atmosphere echoing the live sphere avatar. */
+/* Profile onboarding: live slow-flowing aurora behind vertical fluted glass and a soft smoked veil. */
 @keyframes onboarding-flow-a {
-  0%, 100% { transform: translate3d(-14%, -8%, 0) scale(0.96) rotate(0deg); }
-  35% { transform: translate3d(24%, 10%, 0) scale(1.16) rotate(14deg); }
-  70% { transform: translate3d(6%, 22%, 0) scale(1.04) rotate(-10deg); }
+  0% { transform: translate3d(-24%, -14%, 0) scale(0.95) rotate(-8deg); }
+  50% { transform: translate3d(32%, 18%, 0) scale(1.18) rotate(14deg); }
+  100% { transform: translate3d(-24%, -14%, 0) scale(0.95) rotate(-8deg); }
 }
 @keyframes onboarding-flow-b {
-  0%, 100% { transform: translate3d(16%, 10%, 0) scale(1.06) rotate(0deg); }
-  40% { transform: translate3d(-24%, -12%, 0) scale(0.94) rotate(-16deg); }
-  75% { transform: translate3d(-6%, -22%, 0) scale(1.14) rotate(12deg); }
+  0% { transform: translate3d(26%, 16%, 0) scale(1.1) rotate(10deg); }
+  50% { transform: translate3d(-34%, -18%, 0) scale(0.92) rotate(-14deg); }
+  100% { transform: translate3d(26%, 16%, 0) scale(1.1) rotate(10deg); }
 }
 @keyframes onboarding-flow-c {
-  0%, 100% { transform: translate3d(-18%, 12%, 0) scale(0.92); }
-  50% { transform: translate3d(26%, -16%, 0) scale(1.18); }
+  0% { transform: translate3d(-28%, 16%, 0) scale(0.9); }
+  50% { transform: translate3d(34%, -20%, 0) scale(1.22); }
+  100% { transform: translate3d(-28%, 16%, 0) scale(0.9); }
+}
+@keyframes onboarding-caustic-sweep {
+  0% { transform: translate3d(-36%, 0, 0) skewX(-14deg); opacity: 0.42; }
+  50% { transform: translate3d(36%, 0, 0) skewX(-14deg); opacity: 0.72; }
+  100% { transform: translate3d(-36%, 0, 0) skewX(-14deg); opacity: 0.42; }
 }
 .onboarding-stage {
   background-color: var(--color-panel);
@@ -3066,100 +3072,149 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
 .onboarding-ribbon {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(54px);
+  filter: blur(38px);
   will-change: transform;
-  transition: background 900ms ease;
+  transition: background 800ms ease;
 }
 .onboarding-ribbon-a {
-  left: -4%;
-  top: -10%;
-  width: min(56vw, 600px);
-  height: min(56vw, 600px);
+  left: -2%;
+  top: -8%;
+  width: min(54vw, 560px);
+  height: min(44vw, 440px);
   background: radial-gradient(
-    ellipse 86% 68% at 46% 50%,
-    color-mix(in srgb, var(--orb-core, #5f44ff) 52%, transparent) 0%,
-    color-mix(in srgb, var(--orb-mid, #c272f8) 28%, transparent) 46%,
+    ellipse 84% 64% at 45% 48%,
+    color-mix(in srgb, var(--orb-core, #5f44ff) 72%, transparent) 0%,
+    color-mix(in srgb, var(--orb-mid, #c272f8) 44%, transparent) 46%,
     transparent 74%
   );
-  animation: onboarding-flow-a 16s ease-in-out infinite;
+  animation: onboarding-flow-a 12s ease-in-out infinite;
 }
 .onboarding-ribbon-b {
-  right: -6%;
-  bottom: -12%;
-  width: min(58vw, 640px);
-  height: min(58vw, 640px);
-  background: radial-gradient(
-    ellipse 82% 70% at 54% 50%,
-    color-mix(in srgb, var(--orb-mid, #32dc92) 54%, transparent) 0%,
-    color-mix(in srgb, var(--orb-rim, #9aeec0) 30%, transparent) 48%,
-    transparent 74%
-  );
-  animation: onboarding-flow-b 19s ease-in-out infinite;
-}
-.onboarding-ribbon-c {
-  left: 28%;
-  top: 22%;
-  width: min(46vw, 480px);
+  right: -4%;
+  bottom: -10%;
+  width: min(56vw, 600px);
   height: min(46vw, 480px);
   background: radial-gradient(
-    ellipse 90% 62% at 50% 50%,
-    color-mix(in srgb, var(--orb-core, #ff5d24) 36%, transparent) 0%,
-    color-mix(in srgb, var(--orb-rim, #f2cfa2) 26%, transparent) 45%,
+    ellipse 80% 66% at 54% 52%,
+    color-mix(in srgb, var(--orb-mid, #32dc92) 74%, transparent) 0%,
+    color-mix(in srgb, var(--orb-rim, #9aeec0) 46%, transparent) 48%,
+    transparent 74%
+  );
+  animation: onboarding-flow-b 15s ease-in-out infinite;
+}
+.onboarding-ribbon-c {
+  left: 24%;
+  top: 20%;
+  width: min(44vw, 460px);
+  height: min(36vw, 360px);
+  background: radial-gradient(
+    ellipse 88% 60% at 50% 50%,
+    color-mix(in srgb, var(--orb-deep, #e33f14) 48%, transparent) 0%,
+    color-mix(in srgb, var(--orb-core, #ff5d24) 36%, transparent) 42%,
     transparent 72%
   );
-  animation: onboarding-flow-c 14s ease-in-out infinite;
+  animation: onboarding-flow-c 10s ease-in-out infinite;
 }
+.onboarding-caustic {
+  position: absolute;
+  inset: -12% -25%;
+  background: linear-gradient(
+    90deg,
+    transparent 24%,
+    color-mix(in srgb, var(--color-composer) 46%, transparent) 46%,
+    color-mix(in srgb, var(--orb-light, #ffffff) 62%, transparent) 50%,
+    color-mix(in srgb, var(--color-composer) 42%, transparent) 54%,
+    transparent 76%
+  );
+  filter: blur(22px);
+  will-change: transform, opacity;
+  animation: onboarding-caustic-sweep 11s ease-in-out infinite;
+}
+/* Pure CSS vertical fluted-glass refraction without full-screen backdrop-filter so Chromium never caches or freezes underlying motion. */
 .onboarding-fluted-veil {
-  -webkit-backdrop-filter: blur(18px) saturate(1.22);
-  backdrop-filter: blur(18px) saturate(1.22);
   background-image:
-    radial-gradient(ellipse 68% 64% at 50% 46%, color-mix(in srgb, var(--color-panel) 44%, transparent) 0%, color-mix(in srgb, var(--color-panel) 16%, transparent) 100%),
+    radial-gradient(ellipse 70% 66% at 50% 46%, color-mix(in srgb, var(--color-panel) 44%, transparent) 0%, color-mix(in srgb, var(--color-panel) 14%, transparent) 100%),
     repeating-linear-gradient(
       90deg,
-      color-mix(in srgb, var(--color-composer) 32%, transparent) 0px,
-      color-mix(in srgb, var(--color-composer) 8%, transparent) 14px,
-      color-mix(in srgb, var(--color-ink) 4%, transparent) 22px,
-      color-mix(in srgb, var(--color-composer) 30%, transparent) 36px
+      color-mix(in srgb, var(--color-composer) 42%, transparent) 0px,
+      color-mix(in srgb, var(--color-composer) 10%, transparent) 12px,
+      color-mix(in srgb, var(--color-ink) 4.5%, transparent) 22px,
+      color-mix(in srgb, var(--color-composer) 38%, transparent) 34px
     );
 }
 .onboarding-orb-halo {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--color-composer) 90%, transparent),
     0 6px 18px rgb(0 0 0 / 0.06),
-    0 22px 44px -14px color-mix(in srgb, var(--orb-core, #0b0b0c) 42%, transparent);
+    0 22px 44px -14px color-mix(in srgb, var(--orb-core, #0b0b0c) 44%, transparent);
   transition: box-shadow 500ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .onboarding-card {
-  background-color: color-mix(in srgb, var(--color-composer) 86%, transparent);
-  -webkit-backdrop-filter: blur(24px);
-  backdrop-filter: blur(24px);
+  background-color: color-mix(in srgb, var(--color-composer) 90%, transparent);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.04),
-    0 16px 48px -12px rgb(0 0 0 / 0.1),
-    inset 0 1px 0 color-mix(in srgb, var(--color-composer) 88%, transparent),
-    inset 0 0 0 0.5px color-mix(in srgb, var(--color-ink) 8%, transparent);
+    0 1px 3px rgb(0 0 0 / 0.04),
+    0 18px 48px -12px rgb(0 0 0 / 0.1),
+    inset 0 1px 0 color-mix(in srgb, var(--color-composer) 92%, transparent),
+    inset 0 0 0 0.5px color-mix(in srgb, var(--color-ink) 7%, transparent);
+}
+.onboarding-name-input {
+  border: 0;
+  background-color: color-mix(in srgb, var(--color-panel) 84%, transparent);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.03);
+  transition: background-color 180ms ease, box-shadow 220ms ease;
+}
+.onboarding-name-input:hover {
+  background-color: var(--color-panel);
+}
+.onboarding-name-input:focus {
+  background-color: var(--color-composer);
+  box-shadow:
+    0 2px 12px rgb(0 0 0 / 0.055),
+    0 0 0 3px color-mix(in srgb, var(--orb-core, #5f44ff) 14%, transparent);
+}
+:root[data-skin="midnight"] .onboarding-name-input {
+  background-color: color-mix(in srgb, var(--color-inset) 88%, transparent);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.25);
+}
+:root[data-skin="midnight"] .onboarding-name-input:focus {
+  background-color: var(--color-raised);
+  box-shadow:
+    0 4px 16px rgb(0 0 0 / 0.3),
+    0 0 0 3px color-mix(in srgb, var(--orb-core, #7fc0ff) 24%, transparent);
 }
 :root[data-skin="midnight"] .onboarding-ribbon-a,
 :root[data-skin="midnight"] .onboarding-ribbon-b,
 :root[data-skin="midnight"] .onboarding-ribbon-c {
-  opacity: 0.72;
+  opacity: 0.78;
+}
+:root[data-skin="midnight"] .onboarding-caustic {
+  background: linear-gradient(
+    90deg,
+    transparent 26%,
+    rgb(255 255 255 / 0.07) 48%,
+    rgb(255 255 255 / 0.12) 50%,
+    rgb(255 255 255 / 0.06) 52%,
+    transparent 74%
+  );
 }
 :root[data-skin="midnight"] .onboarding-fluted-veil {
   background-image:
-    radial-gradient(ellipse 72% 68% at 50% 46%, color-mix(in srgb, var(--color-panel) 66%, transparent) 0%, color-mix(in srgb, var(--color-panel) 34%, transparent) 100%),
+    radial-gradient(ellipse 72% 68% at 50% 46%, color-mix(in srgb, var(--color-panel) 54%, transparent) 0%, color-mix(in srgb, var(--color-panel) 24%, transparent) 100%),
     repeating-linear-gradient(
       90deg,
-      rgb(255 255 255 / 0.025) 0px,
-      rgb(255 255 255 / 0.008) 14px,
-      rgb(0 0 0 / 0.14) 22px,
-      rgb(255 255 255 / 0.022) 36px
+      rgb(255 255 255 / 0.035) 0px,
+      rgb(255 255 255 / 0.01) 12px,
+      rgb(0 0 0 / 0.18) 22px,
+      rgb(255 255 255 / 0.03) 34px
     );
 }
 :root[data-skin="midnight"] .onboarding-card {
-  background-color: color-mix(in srgb, var(--color-composer) 82%, transparent);
+  background-color: color-mix(in srgb, var(--color-composer) 86%, transparent);
   box-shadow:
-    0 4px 16px rgb(0 0 0 / 0.36),
-    0 24px 60px -12px rgb(0 0 0 / 0.58),
+    0 4px 16px rgb(0 0 0 / 0.4),
+    0 24px 60px -12px rgb(0 0 0 / 0.62),
     inset 0 1px 0 rgb(255 255 255 / 0.07),
     inset 0 0 0 0.5px rgb(255 255 255 / 0.09);
 }
@@ -3170,7 +3225,8 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   }
   .home-silk-glow,
   .home-orb,
-  .onboarding-ribbon {
+  .onboarding-ribbon,
+  .onboarding-caustic {
     animation: none !important;
   }
   .onboarding-ribbon,
@@ -3178,7 +3234,8 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     transition: none !important;
   }
 }
-:root[data-reduced-motion="true"] .onboarding-ribbon {
+:root[data-reduced-motion="true"] .onboarding-ribbon,
+:root[data-reduced-motion="true"] .onboarding-caustic {
   animation: none !important;
   transition: none !important;
 }
