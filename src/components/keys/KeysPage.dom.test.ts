@@ -476,12 +476,12 @@ describe("Your own servers (SSH)", () => {
     return status({ ...base, ...(body.vps ? { ...body.vps, configured: Boolean(body.vps.sshAlias) } : {}), ...(body.vpsServers ? { servers: body.vpsServers } : {}) });
   };
 
-  it("says in plain words that a Linux computer with Docker you sign in to with SSH works, one on Tailscale too", async () => {
+  it("says in plain words that a Linux computer with Docker you sign in to with SSH works, one on 节点小宝 too", async () => {
     const { VpsConnection } = await import("./VpsServersPanel");
     render(() => createElement(VpsConnection, { key: "vps" }));
     const text = host.querySelector("[data-vps-connection]")!.textContent!;
     expect(text).toContain("A Linux computer with Docker that you sign in to with SSH.");
-    expect(text).toContain("use its Tailscale name as the HostName in your SSH settings");
+    expect(text).toContain("use its 节点小宝 virtual IP as the HostName in your SSH settings");
     expect(text).not.toMatch(/\bVPS\b|\balias\b|config/);
   });
 

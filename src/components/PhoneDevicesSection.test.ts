@@ -13,7 +13,7 @@ import {
   companionAccountActionError,
   companionPairingMode,
   deriveCompanionPanelStatus,
-  deriveTailscalePairingStatus,
+  deriveJdxbPairingStatus,
   loadCompanionBridgeState,
   pairingSurfaceCopy,
   RouteNotices,
@@ -199,41 +199,36 @@ describe("companion pairing availability", () => {
   });
 });
 
-describe("Tailscale pairing onboarding", () => {
+describe("节点小宝 pairing onboarding", () => {
   it("keeps HTTPS as the recommended default surface", () => {
-    expect(pairingSurfaceCopy({ localFallback: false, tailscaleFallback: false })).toEqual({
+    expect(pairingSurfaceCopy({ localFallback: false, jdxbFallback: false })).toEqual({
       title: "Secure HTTPS pairing",
       subtitle: "Recommended. The simplest setup, and it keeps working when the paired device leaves this Wi-Fi.",
     });
-    expect(pairingSurfaceCopy({ localFallback: false, tailscaleFallback: true }).title).toBe(
-      "Tailscale pairing",
+    expect(pairingSurfaceCopy({ localFallback: false, jdxbFallback: true }).title).toBe(
+      "节点小宝 pairing",
     );
   });
 
   it("explains every step from off to ready", () => {
-    const tailscale = (route: { on: boolean; since: number | null; name?: string | null }) => ({
-      wifi: { on: false, since: null }, relay: { on: false, since: null }, https: { on: false, since: null }, tailscale: route,
+    const jdxb = (route: { on: boolean; since: number | null; address?: string | null }) => ({
+      wifi: { on: false, since: null }, relay: { on: false, since: null }, https: { on: false, since: null }, jdxb: route,
     });
-    expect(deriveTailscalePairingStatus({ enabled: true }).kind).toBe("off");
-    expect(deriveTailscalePairingStatus({ enabled: false, tailscaleProblem: "not-installed" })).toMatchObject({ kind: "not-installed", title: "Tailscale isn't installed on this computer." });
-    expect(deriveTailscalePairingStatus({ enabled: false, tailscaleProblem: "signed-out" })).toMatchObject({ kind: "signed-out", title: "Open Tailscale and sign in, then try again." });
-    expect(deriveTailscalePairingStatus({ enabled: true, routes: tailscale({ on: true, since: 1, name: null }) }).kind).toBe("magicdns");
-    expect(deriveTailscalePairingStatus({ enabled: false, tailscaleProblem: "magicdns" })).toMatchObject({ kind: "magicdns", title: "Tailscale found, but MagicDNS is still needed" });
-    expect(deriveTailscalePairingStatus({ enabled: true, tailscaleProblem: "custom-name" })).toMatchObject({
-      kind: "magicdns",
-      title: "Tailscale is connected, but phone pairing and sharing with your other computers need a Tailscale name ending in .ts.net.",
-      detail: "Your tailnet gives its own names (Headscale, say). Pair the device over Same Wi-Fi instead.",
-    });
-    expect(deriveTailscalePairingStatus({ enabled: false, routes: tailscale({ on: true, since: 1, name: "mac.tail1234.ts.net" }) })).toMatchObject({
+    expect(deriveJdxbPairingStatus({ enabled: true }).kind).toBe("off");
+    expect(deriveJdxbPairingStatus({ enabled: false, jdxbProblem: "not-installed" })).toMatchObject({ kind: "not-installed", title: "节点小宝 isn’t installed on this computer." });
+    expect(deriveJdxbPairingStatus({ enabled: false, jdxbProblem: "not-running" })).toMatchObject({ kind: "not-running" });
+    expect(deriveJdxbPairingStatus({ enabled: true, routes: jdxb({ on: true, since: 1, address: null }) }).kind).toBe("needs-address");
+    expect(deriveJdxbPairingStatus({ enabled: false, jdxbProblem: "needs-address" })).toMatchObject({ kind: "needs-address" });
+    expect(deriveJdxbPairingStatus({ enabled: false, routes: jdxb({ on: true, since: 1, address: "10.20.30.2" }) })).toMatchObject({
       kind: "waiting",
-      title: "Ready on mac.tail1234.ts.net",
+      title: "Ready on 10.20.30.2",
       detail: "On. It answers once a device is paired.",
     });
-    expect(deriveTailscalePairingStatus({ enabled: true, routes: tailscale({ on: true, since: 1, name: "mac.tail1234.ts.net" }) }).kind).toBe("ready");
+    expect(deriveJdxbPairingStatus({ enabled: true, routes: jdxb({ on: true, since: 1, address: "10.20.30.2" }) }).kind).toBe("ready");
   });
 
-  it("surfaces sidecar failures instead of pretending Tailscale is merely absent", () => {
-    expect(deriveTailscalePairingStatus({
+  it("surfaces sidecar failures instead of pretending 节点小宝 is merely absent", () => {
+    expect(deriveJdxbPairingStatus({
       enabled: true,
       error: "the companion is not responding",
     })).toEqual({
@@ -247,10 +242,10 @@ describe("Tailscale pairing onboarding", () => {
 describe("the update's notes about routes it kept on", () => {
   it("names each kept route with Turn off beside OK, and shows nothing once they are seen", () => {
     const c = { busy: false, act: vi.fn() } as unknown as PhoneSetupController;
-    const html = renderToStaticMarkup(createElement(RouteNotices, { c, notices: ["wifi", "tailscale"] }));
+    const html = renderToStaticMarkup(createElement(RouteNotices, { c, notices: ["wifi", "jdxb"] }));
     expect(html).toContain('data-route-notice="wifi"');
     expect(html).toContain("Same Wi-Fi is on because a paired device uses it.");
-    expect(html).toContain("Tailscale is on because a paired device may use it.");
+    expect(html).toContain("节点小宝 is on because a paired device may use it.");
     expect(html.match(/>Turn off</g)).toHaveLength(2);
     expect(html.match(/>OK</g)).toHaveLength(2);
     expect(renderToStaticMarkup(createElement(RouteNotices, { c, notices: [] }))).toBe("");

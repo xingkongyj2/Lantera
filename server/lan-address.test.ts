@@ -19,21 +19,21 @@ it("links to the LAN address, never a container bridge or a VPN tunnel", () => {
     vmnet8: [v4("172.16.44.1")],
     eth0: [v4("203.0.113.9")],
     en0: [v4("192.168.1.20"), v6("fe80::1")],
-  })).toEqual({ lan: ["192.168.1.20"], tailscale: [] });
+  })).toEqual({ lan: ["192.168.1.20"], jdxb: ["10.77.11.209"] });
 });
 
-it("counts 100.64/10 as Tailscale only on Tailscale's interface, and prefers the LAN over carrier NAT", () => {
+it("classifies 节点小宝 / tunnel addresses separately from LAN and ignores Fake-IP 198.18/15", () => {
   expect(reachableAddresses({
     CloudflareWARP: [v4("100.96.0.5")],
-    tailscale0: [v4("100.101.102.103")],
-    utun4: [v4("100.88.1.2"), v6("fd7a:115c:a1e0::1")],
-    utun5: [v4("100.70.0.9")],
+    jdxb0: [v4("10.20.30.2")],
+    utun3: [v4("198.18.0.1")],
+    utun4: [v4("100.88.1.2")],
     en0: [v4("10.0.0.7")],
-  })).toEqual({ lan: ["10.0.0.7", "100.96.0.5"], tailscale: ["100.101.102.103", "100.88.1.2"] });
+  })).toEqual({ lan: ["10.0.0.7", "100.96.0.5"], jdxb: ["10.20.30.2", "100.88.1.2"] });
 });
 
 it("a VPS with only a public address has no LAN address", () => {
-  expect(reachableAddresses({ eth0: [v4("198.51.100.4")], docker0: [v4("172.17.0.1")] })).toEqual({ lan: [], tailscale: [] });
+  expect(reachableAddresses({ eth0: [v4("198.51.100.4")], docker0: [v4("172.17.0.1")] })).toEqual({ lan: [], jdxb: [] });
 });
 
 describe("the LAN listener", () => {
@@ -61,9 +61,9 @@ describe("the LAN listener", () => {
   });
 
   it("links to this network's address with OMB_LAN=1 only", () => {
-    const addresses = () => ({ lan: ["192.168.1.20", "100.70.0.1"], tailscale: [] });
+    const addresses = () => ({ lan: ["192.168.1.20", "100.70.0.1"], jdxb: [] });
     expect(lanUrl(8799, { OMB_LAN: "1" }, addresses)).toBe("http://192.168.1.20:8799");
     expect(lanUrl(8799, {}, addresses)).toBeNull();
-    expect(lanUrl(8799, { OMB_LAN: "1" }, () => ({ lan: [], tailscale: [] }))).toBeNull();
+    expect(lanUrl(8799, { OMB_LAN: "1" }, () => ({ lan: [], jdxb: [] }))).toBeNull();
   });
 });

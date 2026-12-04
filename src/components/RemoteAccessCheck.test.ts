@@ -24,7 +24,7 @@ const state: CompanionState = {
   pairing: { code: "482913", token: "omb_pair_secret", expiresAt: 1 },
   lan: "192.168.1.34",
   endpoints: [{ url: "http://192.168.1.34:8810", kind: "lan", priority: 0 }, { url: "https://c-opaque.lantera.com", kind: "hosted", priority: 1 }],
-  routes: { wifi: { on: true, since: 1 }, relay: { on: true, since: 1 }, tailscale: { on: false, since: null }, https: { on: false, since: null } },
+  routes: { wifi: { on: true, since: 1 }, relay: { on: true, since: 1 }, jdxb: { on: false, since: null }, https: { on: false, since: null } },
   e2e: { enabled: true, relay: "connecting", node: null, relayProblem: "no_answer", descriptor: null },
   relayToken: { state: "ready", code: null },
 };

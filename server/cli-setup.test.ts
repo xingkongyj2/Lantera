@@ -653,8 +653,8 @@ describe("CLI startup preferences", () => {
       instances: { codex: { driver: "codex", config: { cli: "/fixture/codex" } } }, futureSetting: { keep: true },
     };
     persist(existing);
-    saveCliStartup(DATA_DIR, { access: "tailscale", phone: "ios" });
-    expect(readCliStartup(DATA_DIR)).toEqual({ access: "tailscale", phone: "ios" });
+    saveCliStartup(DATA_DIR, { access: "jdxb", phone: "ios" });
+    expect(readCliStartup(DATA_DIR)).toEqual({ access: "jdxb", phone: "ios" });
     expect(JSON.parse(readFileSync(configPath, "utf8"))).toMatchObject(existing);
     expectLeaseReleased();
   });

@@ -36,7 +36,7 @@ function desktop() {
       }),
       stop: vi.fn(async () => companion),
       keepAwake: vi.fn(async () => companion),
-      refreshTailscale: vi.fn(async () => companion),
+      refreshJdxb: vi.fn(async () => companion),
       pairing: vi.fn(async (open: boolean) => {
         companion = {
           ...companion,
@@ -94,7 +94,7 @@ function desktop() {
         routes: {
           wifi: { on: true, since: Date.now() },
           relay: { on: true, since: Date.now() },
-          tailscale: { on: false, since: null },
+          jdxb: { on: false, since: null },
           https: { on: true, since: Date.now() },
         },
         ...(e2e ? { e2e: { enabled: true, relay: "connected" as const, node: null, descriptor: null } } : {}),
@@ -107,13 +107,13 @@ function desktop() {
     stopRetrying() {
       account = { available: true, status: "ready", email: "ada@example.com" };
     },
-    withTailscaleRoute() {
+    withJdxbRoute() {
       companion = {
         ...companion,
         routes: {
           wifi: { on: true, since: null },
           relay: { on: false, since: null },
-          tailscale: { on: true, since: Date.now(), name: "ada-mac.tail1234.ts.net" },
+          jdxb: { on: true, since: Date.now(), address: "10.20.30.2" },
           https: { on: false, since: null },
         },
       };
@@ -181,7 +181,7 @@ describe("pairing on a computer that holds no HTTPS address yet", () => {
     expect(host.querySelector("[data-remote-access-check]")?.textContent).not.toContain("ada@example.com");
     expect(button("Try secure access again")).not.toBeNull();
     expect(button("Pair on this Wi-Fi instead")).not.toBeNull();
-    expect(button("Pair using Tailscale")).toBeNull();
+    expect(button("Pair using 节点小宝")).toBeNull();
     expect(fake.bridge.companion.pairing).not.toHaveBeenCalled();
 
     flushSync(() => button("Pair on this Wi-Fi instead")!.click());
@@ -190,23 +190,23 @@ describe("pairing on a computer that holds no HTTPS address yet", () => {
     expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledOnce();
   });
 
-  it("offers Tailscale when the route is ready but hosted capacity is full, and opens its QR", async () => {
+  it("offers 节点小宝 when the route is ready but hosted capacity is full, and opens its QR", async () => {
     const fake = desktop();
-    fake.withTailscaleRoute();
+    fake.withJdxbRoute();
     await startPairing(fake);
     await vi.waitFor(() => expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledOnce());
 
     fake.finishPrepare("full");
     await vi.waitFor(() => expect(text()).toContain(FULL));
-    expect(button("Pair using Tailscale")).not.toBeNull();
+    expect(button("Pair using 节点小宝")).not.toBeNull();
 
-    flushSync(() => button("Pair using Tailscale")!.click());
+    flushSync(() => button("Pair using 节点小宝")!.click());
     await vi.waitFor(() => expect(host.querySelector('[aria-label="Device pairing QR code"]')).not.toBeNull());
     expect(fake.bridge.companion.pairing).toHaveBeenCalledWith(true);
     expect(fake.bridge.companionAccount.prepare).toHaveBeenCalledOnce();
     expect(text()).toContain("123456");
     flushSync(() => button("Reveal")!.click());
-    expect(text()).toContain("ada-mac.tail1234.ts.net:8810");
+    expect(text()).toContain("10.20.30.2:8810");
   });
 
   it("asks again when the desktop stopped retrying while pairing still waits", async () => {

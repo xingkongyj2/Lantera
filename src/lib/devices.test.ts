@@ -32,7 +32,7 @@ describe("the device list", () => {
       places: places([
         { id: "local", kind: "local", name: "This computer" },
         { id: "home", kind: "remote", name: "My Cloud", origin: "https://ada.mausbot.cloud" },
-        { id: "mini", kind: "remote", name: "Studio", origin: "http://studio-mini.tail1234.ts.net:8799" },
+        { id: "mini", kind: "remote", name: "Studio", origin: "https://studio-mini.iepose.cn" },
         { id: "vps", kind: "remote", name: "Hetzner box", origin: "https://maus.example.com" },
         { id: "lan", kind: "remote", name: "Old PC", origin: "http://192.168.1.40:8799" },
       ]),
@@ -45,7 +45,7 @@ describe("the device list", () => {
     expect(devices.filter((device) => device.usesThisComputer).map((device) => device.id)).toEqual(["place:mini"]);
     expect(home!.address).toBeUndefined();
     expect(home!.actions.map((action) => action.type)).toEqual(["switch"]);
-    expect(mini).toMatchObject({ kind: "server", route: "tailscale", status: "attention", note: "update", version: "0.1.170", address: "http://studio-mini.tail1234.ts.net:8799" });
+    expect(mini).toMatchObject({ kind: "server", route: "jdxb", status: "attention", note: "update", version: "0.1.170", address: "https://studio-mini.iepose.cn" });
     expect(mini!.actions).toContainEqual({ type: "copy-update", install: "global" });
     expect(vps).toMatchObject({ route: "internet", status: "offline", note: "unreachable" });
     expect(vps!.actions.map((action) => action.type)).toEqual(["switch", "retry", "copy-address", "remove"]);
@@ -61,13 +61,13 @@ describe("the device list", () => {
 
   it("reads paired phones with their live route, offline ones by the way they may use", () => {
     const companion: Pick<CompanionState, "devices" | "connectedDeviceIds" | "routes"> = {
-      devices: [phone("a", "Ada's iPhone", { route: "wifi" }), phone("b", "Pixel 9", { route: "tailscale" }), phone("c", "iPad", { route: null })],
+      devices: [phone("a", "Ada's iPhone", { route: "wifi" }), phone("b", "Pixel 9", { route: "jdxb" }), phone("c", "iPad", { route: null })],
       connectedDeviceIds: ["a", "b"],
-      routes: { wifi: { on: true, since: 1 }, relay: { on: true, since: 1 }, tailscale: { on: true, since: 1, name: "ada.ts.net" }, https: { on: false, since: null } },
+      routes: { wifi: { on: true, since: 1 }, relay: { on: true, since: 1 }, jdxb: { on: true, since: 1, address: "10.20.30.2" }, https: { on: false, since: null } },
     };
     const [, a, b, c] = build({ companion });
     expect(a).toMatchObject({ id: "phone:a", kind: "phone", status: "online", route: "local" });
-    expect(b).toMatchObject({ status: "online", route: "tailscale" });
+    expect(b).toMatchObject({ status: "online", route: "jdxb" });
     expect(c).toMatchObject({ status: "offline", route: "relay", lastSeen: NOW - 3_600_000 });
     expect(c!.actions[0]).toEqual({ type: "remove", source: { type: "phone", id: "c" } });
   });
@@ -82,18 +82,18 @@ describe("the device list", () => {
     expect(other).toMatchObject({ status: "offline", route: "paired" });
   });
 
-  it("joins a server reached over Tailscale and the same machine paired here under its host name", () => {
+  it("joins a server reached over 节点小宝 and the same machine paired here under its host name", () => {
     const devices = build({
-      companion: { devices: [], connectedDeviceIds: [], routes: { wifi: { on: false, since: null }, relay: { on: false, since: null }, tailscale: { on: true, since: 1, name: "me.ts.net", computers: true }, https: { on: false, since: null } } },
-      places: places([{ id: "mini", kind: "remote", name: "Studio", origin: "http://studio-mini.tail1234.ts.net:8799" }]),
+      companion: { devices: [], connectedDeviceIds: [], routes: { wifi: { on: false, since: null }, relay: { on: false, since: null }, jdxb: { on: true, since: 1, address: "10.20.30.2", computers: true }, https: { on: false, since: null } } },
+      places: places([{ id: "mini", kind: "remote", name: "Studio", origin: "https://studio-mini.iepose.cn" }]),
       statuses: [status("mini", { state: "cantReach" })],
       sessions: { current: null, sessions: [{ id: "s1", label: "Studio Mini", scopes: ["admin", "client"], lastSeenAt: NOW - 30_000 }] },
     });
     expect(devices.map((device) => device.id)).toEqual(["here", "place:mini"]);
-    expect(devices[1]).toMatchObject({ status: "online", routes: ["tailscale"], sources: [{ type: "place", id: "mini" }, { type: "session", id: "s1" }] });
+    expect(devices[1]).toMatchObject({ status: "online", routes: ["jdxb"], sources: [{ type: "place", id: "mini" }, { type: "session", id: "s1" }] });
     expect(devices[1]!.note).toBeUndefined();
     const behind = build({
-      places: places([{ id: "mini", kind: "remote", name: "Studio Mac mini", origin: "http://studio-mini.tail1234.ts.net:8799" }]),
+      places: places([{ id: "mini", kind: "remote", name: "Studio Mac mini", origin: "https://studio-mini.iepose.cn" }]),
       statuses: [status("mini", { behind: true })],
       sessions: { current: null, sessions: [{ id: "s1", label: "Studio Mac mini", scopes: ["admin"], lastSeenAt: NOW }] },
     });
@@ -209,24 +209,24 @@ describe("names", () => {
   });
 });
 
-describe("the private network", () => {
-  const routes = (tailscale: Partial<NonNullable<CompanionState["routes"]>["tailscale"]>) => ({
-    wifi: { on: false, since: null }, relay: { on: false, since: null }, https: { on: false, since: null }, tailscale: { on: false, since: null, ...tailscale },
+describe("the private network (节点小宝)", () => {
+  const routes = (jdxb: Partial<NonNullable<CompanionState["routes"]>["jdxb"]>) => ({
+    wifi: { on: false, since: null }, relay: { on: false, since: null }, https: { on: false, since: null }, jdxb: { on: false, since: null, ...jdxb },
   });
   it("is not shown without the desktop's phone link, and unknown until the person asks", () => {
     expect(privateNetwork(null, null)).toBeNull();
-    expect(privateNetwork({ routes: routes({}) }, null)).toEqual({ state: "unknown", name: null, shared: false });
+    expect(privateNetwork({ routes: routes({}) }, null)).toEqual({ state: "unknown", address: null, https: false, shared: false, candidates: [], lanCandidates: [] });
   });
-  it("takes the last check's reason, then MagicDNS, then ready with this computer's name", () => {
+  it("takes the last check's reason, then needs-address, then ready with this computer's 节点小宝 address", () => {
     expect(privateNetwork({ routes: routes({}) }, "not-installed")?.state).toBe("not-installed");
-    expect(privateNetwork({ routes: routes({ on: true, computers: true }) }, null)).toEqual({ state: "magicdns", name: null, shared: true });
-    expect(privateNetwork({ routes: routes({ on: true, name: "ada.tail1.ts.net", computers: true }) }, null)).toEqual({ state: "ready", name: "ada.tail1.ts.net", shared: true });
+    expect(privateNetwork({ routes: routes({ on: true, computers: true }) }, null)).toEqual({ state: "needs-address", address: null, https: false, shared: true, candidates: [], lanCandidates: [] });
+    expect(privateNetwork({ routes: routes({ on: true, address: "10.20.30.2", computers: true }) }, null)).toEqual({ state: "ready", address: "10.20.30.2", https: false, shared: true, candidates: [], lanCandidates: [] });
   });
-  it("says a tailnet with its own names (Headscale) needs a .ts.net name, and to pair over Same Wi-Fi", () => {
+  it("explains invalid address errors cleanly", () => {
     setLocale("en");
-    const network = privateNetwork({ routes: routes({}) }, "custom-name")!;
-    expect(network.state).toBe("custom-name");
-    expect(networkShort(network)).toBe("Needs a .ts.net name");
-    expect(networkLine(network)).toContain("Pair the device over Same Wi-Fi instead.");
+    const network = privateNetwork({ routes: routes({}) }, "invalid-address")!;
+    expect(network.state).toBe("invalid-address");
+    expect(networkShort(network)).toBe("Invalid address");
+    expect(networkLine(network)).toContain("10.20.30.2");
   });
 });

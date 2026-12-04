@@ -30,7 +30,7 @@ const { RichMessageRow, richRowKind } = await import("./RichMessageRow");
 const TEXT = "Your other computers: this is turned on in MausBot on the computer itself, in Settings → Devices, with the switch on the Private network row.";
 const message = { id: "m1", role: "bot", kind: "text", text: TEXT, settingsCard: { id: "other-computers" } } as unknown as Message;
 const off = { on: false, since: null };
-const state = (tailscale: object = off, extra: Partial<CompanionState> = {}) => ({ enabled: false, keepAwake: false, port: 8810, devices: [], pairing: null, notices: [], routes: { wifi: off, relay: off, https: off, tailscale }, ...extra });
+const state = (jdxb: object = off, extra: Partial<CompanionState> = {}) => ({ enabled: false, keepAwake: false, port: 8810, devices: [], pairing: null, notices: [], routes: { wifi: off, relay: off, https: off, jdxb }, ...extra });
 
 let host: HTMLDivElement;
 let root: Root;
@@ -67,17 +67,17 @@ describe("a settings card in chat", () => {
     expect(chat.querySelector('[data-settings-card="other-computers"][data-settings-look="simple"]')).not.toBeNull();
     expect(chat.textContent).not.toContain(TEXT);
     expect(inChat.textContent).toContain("Your other computers");
-    expect(inChat.textContent).toContain("Needs Tailscale on both.");
-    const toggle = inChat.querySelector<HTMLButtonElement>('[data-route-row="tailscale-computers"] [role="switch"]')!;
+    expect(inChat.textContent).toContain("Needs 节点小宝 on both");
+    const toggle = inChat.querySelector<HTMLButtonElement>('[data-route-row="jdxb-computers"] [role="switch"]')!;
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     toggle.click();
     expect(f.act).toHaveBeenCalledTimes(1);
   });
 
   it("shows the state the app has now when the row is drawn again later", async () => {
-    f.state = state({ on: true, since: 1, name: "macmini.tail1234.ts.net", computers: true }, { tailnetShare: { on: true, origin: "http://macmini.tail1234.ts.net:8799", https: false, problem: null } });
+    f.state = state({ on: true, since: 1, address: "10.20.30.2", computers: true }, { privateNetShare: { on: true, origin: "http://10.20.30.2:8799", https: false, problem: null } });
     const chat = await show();
-    expect(chat.querySelector('[data-route-row="tailscale-computers"] [role="switch"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(chat.querySelector('[data-route-row="jdxb-computers"] [role="switch"]')!.getAttribute("aria-checked")).toBe("true");
     expect(chat.querySelector('[data-pairing-card="computer"]')).not.toBeNull();
   });
 

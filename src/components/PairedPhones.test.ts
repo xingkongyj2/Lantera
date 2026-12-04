@@ -31,7 +31,7 @@ describe("paired phones", () => {
 
   it("says the live route, or when it was last seen, in one line", () => {
     expect(phoneSubtitle(phone({ route: "relay", e2eAt: NOW }), true, true)).toBe("Connected · Relay");
-    expect(phoneSubtitle(phone({ route: "tailscale", routes: "local", e2eAt: NOW }), true, true)).toBe("Connected · Tailscale · Only at home or on my private network");
+    expect(phoneSubtitle(phone({ route: "jdxb", routes: "local", e2eAt: NOW }), true, true)).toBe("Connected · 节点小宝 · Only at home or on my private network");
     expect(phoneSubtitle(phone(), true, true)).toBe("Connected · update the app to encrypt");
     expect(phoneSubtitle(phone(), true, false)).toBe("Connected");
     expect(phoneSubtitle(phone(), false, true)).toMatch(/^Last seen /);
@@ -69,7 +69,7 @@ describe("paired phones", () => {
     const e2e = (relay: "connected" | "connecting" | "off") => ({ enabled: true, relay, node: null, descriptor: null });
     expect(relayStatusLine(state())).toBeNull();
     expect(relayStatusLine(state({ e2e: e2e("connected") }))).toBe("Reachable from anywhere · end-to-end encrypted");
-    expect(relayStatusLine(state({ e2e: e2e("off") }))).toBe("On this Wi-Fi and Tailscale · end-to-end encrypted");
+    expect(relayStatusLine(state({ e2e: e2e("off") }))).toBe("On this Wi-Fi and 节点小宝 · end-to-end encrypted");
     expect(relayStatusLine(state({ enabled: false, e2e: e2e("connected") }))).toBeNull();
   });
 });

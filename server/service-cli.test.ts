@@ -20,7 +20,8 @@ describe("lantera service", () => {
 
   it("repeats the serve options the person gave, --public-url and --lan included", () => {
     expect(serviceServeArgs({ port: 8799, dataDir: "/d", domain: "a.example.com", tunnel: true, label: "x" })).toEqual(["--port", "8799", "--data-dir", "/d", "--domain", "a.example.com", "--label", "x"]);
-    expect(serviceServeArgs({ port: 1, dataDir: "/d", tailscale: true })).toEqual(["--port", "1", "--data-dir", "/d", "--tailscale"]);
+    expect(serviceServeArgs({ port: 1, dataDir: "/d", jdxb: true })).toEqual(["--port", "1", "--data-dir", "/d", "--jdxb"]);
+    expect(serviceServeArgs({ port: 1, dataDir: "/d", jdxb: true, jdxbAddress: "10.20.30.2" })).toEqual(["--port", "1", "--data-dir", "/d", "--jdxb", "10.20.30.2"]);
     expect(serviceServeArgs({ port: 1, dataDir: "/d", publicUrl: "https://maus.example.com", lan: true })).toEqual(["--port", "1", "--data-dir", "/d", "--public-url", "https://maus.example.com", "--lan"]);
   });
 

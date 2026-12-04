@@ -5,7 +5,7 @@ import { SetupCancelled, type SetupIo } from "./cli-prompts.ts";
 import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup, type PhoneSetupDependencies } from "./cli-phone-setup.ts";
 
 const options: CliOptions = {
-  command: "start", port: 18799, dataDir: "/fixture/phone-home", tailscale: false,
+  command: "start", port: 18799, dataDir: "/fixture/phone-home", jdxb: false,
   tunnel: false, pair: false, client: false, json: false,
 };
 
@@ -137,13 +137,13 @@ describe("optional phone setup", () => {
     expect(ui.lines.join("\n")).not.toContain("credential-document-secret");
   });
 
-  it("supports existing Tailscale only after consent, without installing it or signing in", async () => {
+  it("supports existing 节点小宝 only after consent, without installing it or signing in", async () => {
     const deps = dependencies();
     const ui = prompts({ choices: [2, 1], confirms: [true] });
     expect(await runPhoneSetup(options, ui.io, deps)).toEqual({
-      phone: "android", options: { ...options, tailscale: true, publicUrl: undefined, client: true, pair: true },
+      phone: "android", options: { ...options, jdxb: true, publicUrl: undefined, client: true, pair: true },
     });
-    expect(ui.io.confirm).toHaveBeenCalledWith(expect.stringContaining("tailnet"), false);
+    expect(ui.io.confirm).toHaveBeenCalledWith(expect.stringContaining("节点小宝"), false);
     expect(deps.login).not.toHaveBeenCalled();
     expect(ui.lines.join("\n")).toContain("already be installed");
     ui.consumed();
@@ -170,7 +170,7 @@ describe("optional phone setup", () => {
   });
 
   it.each([
-    { publicUrl: "https://maus.example/" }, { tailscale: true }, { tunnel: true },
+    { publicUrl: "https://maus.example/" }, { jdxb: true }, { tunnel: true },
   ])("reuses explicit existing route options without a nested chooser: %j", async (route) => {
     const deps = dependencies();
     deps.accountReady.mockReturnValue(true);

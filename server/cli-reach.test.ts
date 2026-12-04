@@ -22,8 +22,8 @@ describe("ways in", () => {
   });
 
   it("--lan on a machine with only public addresses says so", () => {
-    expect(lanProblem({ lan: ["192.168.1.20"], tailscale: [] })).toBeNull();
-    expect(lanProblem({ lan: [], tailscale: [] })).toContain("no private network address");
+    expect(lanProblem({ lan: ["192.168.1.20"], jdxb: [] })).toBeNull();
+    expect(lanProblem({ lan: [], jdxb: [] })).toContain("no private network address");
   });
 
   it("a browser on the Docker host opens the published port; elsewhere this server's own", () => {
@@ -50,7 +50,7 @@ describe("the Reach line", () => {
     ]);
     expect(reachLines("public-url", "https://maus.example.com", 8799, "lantera", { ok: false, kind: "other-server" })[0]).toContain("answers as a different server");
     expect(reachLines("lan", "http://192.168.1.20:8799", 8799, "lantera")).toEqual(["Reach    http://192.168.1.20:8799   this network only, not encrypted"]);
-    expect(reachLines("tailscale", "https://mini.tail1234.ts.net", 8799, "lantera", { ok: true, at: Date.parse("2026-11-07T11:04:00") })[0]).toMatch(/✓ answers as this server \(.+\) · your tailnet$/);
+    expect(reachLines("jdxb", "http://10.20.30.2:8799", 8799, "lantera", { ok: true, at: Date.parse("2026-11-07T11:04:00") })[0]).toMatch(/✓ answers as this server \(.+\) · 节点小宝 private network$/);
   });
 
   it("waits a while for a tunnel or certificate, then gives up on its budget", async () => {

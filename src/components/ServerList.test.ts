@@ -20,7 +20,7 @@ const saved = {
     { id: "cloud", name: "My Cloud", origin: "https://omb-u-1.fly.dev", home: true, kind: "remote" as const },
     { id: "vps", name: "hetzner-1", origin: "https://maus.example.com", kind: "remote" as const },
     { id: "mini", name: "office-mini", origin: "http://192.168.1.50:8799", kind: "remote" as const },
-    { id: "mac", name: "Mac at home", origin: "https://mac.tail1234.ts.net", kind: "remote" as const },
+    { id: "mac", name: "Mac at home", origin: "https://mac.iepose.cn", kind: "remote" as const },
     { id: "open", name: "old box", origin: "http://203.0.113.9:8799", kind: "remote" as const },
   ],
 };
@@ -55,7 +55,7 @@ it("each saved server says how it is reached and how it is doing, with one thing
   expect(buttonIn(row("cloud"), "Remove My Cloud"), "My Cloud has no Remove").toBeUndefined();
   expect(row("vps").querySelector("[data-server-where]")?.textContent).toBe("maus.example.com · HTTPS");
   expect(row("mini").querySelector("[data-server-where]")?.textContent).toBe("192.168.1.50:8799 · Private network, not encrypted");
-  expect(row("mac").querySelector("[data-server-where]")?.textContent).toBe("mac.tail1234.ts.net · Tailscale");
+  expect(row("mac").querySelector("[data-server-where]")?.textContent).toBe("mac.iepose.cn · 节点小宝");
   expect(row("vps").querySelector("[data-server-state]"), "a connected server needs no line").toBeNull();
   expect(row("mini").querySelector("[data-server-state]")?.textContent).toMatch(/^Can't reach · since 0?9:12.*Try now$/);
   expect(row("mac").querySelector("[data-server-state]")?.textContent).toBe("Needs a new codePair again");

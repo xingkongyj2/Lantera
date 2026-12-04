@@ -75,12 +75,12 @@ describe("the pages", () => {
 
   it("finds Your other computers without Advanced mode, on this computer only", () => {
     for (const advanced of [false, true]) {
-      for (const query of ["other computers", "another computer", "tailscale", "your other", "laptop"]) {
+      for (const query of ["other computers", "another computer", "jdxb", "节点小宝", "your other", "laptop"]) {
         const hit = find(query, fullContext({ advanced })).find((found) => found.entry.id === "other-computers");
         expect(hit, query).toMatchObject({ entry: { page: "devices", anchor: "network" }, elsewhere: false });
         expect(hit!.advanced, query).toBeUndefined();
       }
-      expect(find("tailscale", fullContext({ advanced }))[0]?.entry.id).toBe("other-computers");
+      expect(find("jdxb", fullContext({ advanced }))[0]?.entry.id).toBe("other-computers");
     }
     const remote = find("other computers", fullContext({ desktop: false, here: false, environments: false }));
     expect(remote.filter((found) => found.entry.id === "other-computers")).toEqual([]);

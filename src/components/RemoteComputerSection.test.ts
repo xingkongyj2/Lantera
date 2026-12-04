@@ -78,7 +78,7 @@ describe("remote connection Settings", () => {
     expect(html).toContain("Six-digit companion code");
     expect(html).toContain('placeholder="000000"');
     expect(html).toContain("managed MausBot HTTPS address");
-    expect(html).toContain("Tailscale name ending in .ts.net");
+    expect(html).toContain("节点小宝 virtual IP");
     expect(html).not.toContain("<select");
     expect(html).not.toContain("Server pairing link");
   });

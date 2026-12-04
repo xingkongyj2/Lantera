@@ -17,7 +17,7 @@ const off = { on: false, since: null };
 const companionState = (devices = 0, computers = false): CompanionState => ({
   enabled: true, keepAwake: false, port: 8810, pairing: null,
   devices: Array.from({ length: devices }, (_, index) => ({ id: `p${index}`, name: `Phone ${index}`, createdAt: 1, lastSeenAt: 1, cloudDesktopAccess: false })),
-  routes: { wifi: { on: true, since: 1 }, relay: off, tailscale: computers ? { on: true, since: 1, name: "mini", computers: true } : off, https: off } as CompanionState["routes"],
+  routes: { wifi: { on: true, since: 1 }, relay: off, jdxb: computers ? { on: true, since: 1, address: "10.20.30.2", computers: true } : off, https: off } as CompanionState["routes"],
 });
 const home = (over: Partial<AlwaysOnHomeState> = {}): AlwaysOnHomeState =>
   ({ available: true, on: false, platform: "darwin", openAtLogin: false, awake: "off", updates: "by-itself", ...over });
@@ -130,7 +130,7 @@ describe("on the spare computer", () => {
 
   it("with no way in on, the status says nothing can reach it yet", async () => {
     (globalThis as { ogb?: unknown }).ogb = { platform: "darwin", alwaysOnHome: { state: async () => home({ on: true, openAtLogin: true, awake: "holding" }), set: vi.fn() } };
-    const closed = { ...companionState(1), enabled: false, routes: { wifi: off, relay: off, tailscale: off, https: off } as CompanionState["routes"] };
+    const closed = { ...companionState(1), enabled: false, routes: { wifi: off, relay: off, jdxb: off, https: off } as CompanionState["routes"] };
     render(closed);
     await vi.waitFor(() => expect($("[data-always-on-status]")?.textContent).toBe("Home is on · no phone or computer can reach it yet"));
   });
@@ -176,7 +176,7 @@ describe("on the main computer", () => {
     expect(text()).toContain("Add a Mac mini or other always-on computer");
     flushSync(() => $<HTMLButtonElement>("[data-settings-disclosure=add-always-on] button")!.click());
     expect($("[data-always-on-steps]")?.textContent).toContain("Use this Mac as an always-on home");
-    expect($("[data-always-on-steps]")?.textContent).toContain("Tailscale");
+    expect($("[data-always-on-steps]")?.textContent).toContain("节点小宝");
     const { onConnect } = render(companionState(0));
     flushSync(() => $<HTMLButtonElement>("[data-always-on-connect]")!.click());
     expect(onConnect).toHaveBeenCalledOnce();

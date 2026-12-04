@@ -13,7 +13,7 @@ const { PairPhoneSteps } = await import("./PhoneDevicesSection");
 
 const off = { on: false, since: null };
 const closed: CompanionState = { enabled: false, keepAwake: false, port: 8810, devices: [], pairing: null,
-  routes: { wifi: off, relay: off, tailscale: off, https: off } };
+  routes: { wifi: off, relay: off, jdxb: off, https: off } };
 
 function Page() {
   const c = usePhoneSetupController();
@@ -43,7 +43,7 @@ it("stays on the choice and says why when the chosen way in could not be turned 
     setRoute: vi.fn(async () => { throw new Error("settings not writable"); }),
     start: vi.fn(async () => ({ ...closed, enabled: true })),
     pairing: vi.fn(async () => closed),
-    refreshTailscale: vi.fn(async () => closed),
+    refreshJdxb: vi.fn(async () => closed),
   };
   (globalThis as { ogb?: unknown }).ogb = { companion };
   flushSync(() => root.render(createElement(Page)));
