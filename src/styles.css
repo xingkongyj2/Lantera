@@ -545,7 +545,6 @@
   font-family: "omb-chat", var(--font-sans);
 }
 .chat-md {
-  line-height: 1.72;
   font-weight: var(--font-weight-normal);
   letter-spacing: 0.005em;
   color: color-mix(in srgb, var(--color-ink) 84%, var(--color-app));
