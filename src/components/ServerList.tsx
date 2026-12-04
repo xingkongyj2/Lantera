@@ -19,7 +19,7 @@ type Sheet = { address: string; locked: boolean; title: string } | null;
 /** A saved server of the person's own (this desktop is its admin), and how lending this computer to it is. */
 export type OwnServerSharing = { id: string; enabled: boolean; connected: boolean; paused: boolean };
 
-const TRANSPORT = { https: "servers.transport.https", tailscale: "servers.transport.tailscale", "private-http": "servers.transport.privateHttp", loopback: "servers.transport.loopback" } as const;
+const TRANSPORT = { https: "servers.transport.https", jdxb: "servers.transport.jdxb", "private-http": "servers.transport.privateHttp", loopback: "servers.transport.loopback" } as const;
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 /** The update command that fits how the server was installed, pinned to this app's version. */

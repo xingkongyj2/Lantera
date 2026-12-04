@@ -48,8 +48,8 @@ export const ADVANCED_PAGES: readonly SettingsPageId[] = ["bots", "desktops", "d
 export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "overview", owner: "place", labelKey: "settings.page.overview", synonyms: ["overview", "place", "status", "version", "domain", "address", "sidebar"], when: () => true },
   { id: "devices", owner: "place", labelKey: "settings.page.devices", icon: Network, when: notClient,
-    synonyms: ["devices", "device", "my devices", "all devices", "device map", "map", "computers", "laptops", "servers", "mac mini", "vps", "private network", "tailnet", "add a device", "add device",
-      "phone", "phones", "phone & devices", "pair", "pairing", "qr", "code", "iphone", "android", "mobile", "tablet", "wifi", "wi-fi", "anywhere", "relay", "remote", "companion", "tailscale",
+    synonyms: ["devices", "device", "my devices", "all devices", "device map", "map", "computers", "laptops", "servers", "mac mini", "vps", "private network", "jdxb", "节点小宝", "iepose", "add a device", "add device",
+      "phone", "phones", "phone & devices", "pair", "pairing", "qr", "code", "iphone", "android", "mobile", "tablet", "wifi", "wi-fi", "anywhere", "relay", "remote", "companion",
       "connect your phone", "get the phone app", "pair a device", "this server", "remote access"] },
   { id: "ai", owner: "place", labelKey: "settings.group.ai", icon: Sparkles, when: adminPage,
     synonyms: ["ai", "大模型", "llm", "subscription", "api", "models", "model providers", "providers", "api keys", "keys", "key", "kimi", "codex", "qwen", "gemini", "google gemini", "deepseek"] },
@@ -162,7 +162,7 @@ const hereOnly = (ctx: SettingsContext) => ctx.here;
 
 export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "add-device", page: "devices", anchor: "add", labelKey: "devicesPage.add", topFor: ["add a device", "add device", "new device"], synonyms: ["add a computer", "add a server", "add a phone", "connect a device"] },
-  { id: "private-network", page: "devices", anchor: "network", labelKey: "devicesPage.network.title", when: hereOnly, synonyms: ["tailscale", "tailnet", "private network", "vpn"] },
+  { id: "private-network", page: "devices", anchor: "network", labelKey: "devicesPage.network.title", when: hereOnly, synonyms: ["jdxb", "节点小宝", "iepose", "private network", "vpn", "异地组网", "内网穿透"] },
   { id: "pair", page: "devices", anchor: "phones", labelKey: "devicesPage.addGroup.phone", sectionKey: "devicesPage.group.phonesTablets", topFor: ["phone", "pair", "pairing", "qr", "iphone", "android", "this server", "pair a device", "connect your phone"],
     synonyms: ["code", "mobile", "tablet", "companion", "get the phone app"] },
   { id: "paired", page: "devices", anchor: "phones", labelKey: "devicesPage.group.phonesTablets", synonyms: ["paired", "phones", "remove", "revoke", "pair again"] },
@@ -174,8 +174,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
     topFor: ["always on", "always-on", "home server", "spare computer", "mac mini"], synonyms: ["mini", "server at home", "run all day", "24/7", "open at login", "awake"] },
   { id: "add-always-on", page: "devices", anchor: "always-on", labelKey: "alwaysOn.add.title", sectionKey: "alwaysOn.section", when: hereOnly,
     topFor: ["add a mac mini", "add mac mini", "add a computer", "add always-on computer"], synonyms: ["mac mini", "mini", "home server", "spare computer", "move my bots"] },
-  { id: "other-computers", page: "devices", anchor: "network", labelKey: "devices.computers.title", sectionKey: "devicesPage.network.title", when: hereOnly, topFor: ["tailscale", "other computers", "another computer", "other computer", "my other computer"],
-    synonyms: ["computer", "computers", "laptop", "desktop", "mac", "pc", "share", "tailnet", "connect to another computer", "connect to a server"] },
+  { id: "other-computers", page: "devices", anchor: "network", labelKey: "devices.computers.title", sectionKey: "devicesPage.network.title", when: hereOnly, topFor: ["jdxb", "节点小宝", "other computers", "another computer", "other computer", "my other computer"],
+    synonyms: ["computer", "computers", "laptop", "desktop", "mac", "pc", "share", "jdxb", "节点小宝", "connect to another computer", "connect to a server"] },
   { id: "https-address", page: "devices", anchor: "more-ways", labelKey: "devices.route.https", sectionKey: "phone.reach.title", when: hereOnly, advanced: true, synonyms: ["https", "web address", "https address"] },
   { id: "domain", page: "overview", anchor: "address", labelKey: "settings.overview.address", advanced: true, when: (ctx) => !ctx.here && !ctx.client, synonyms: ["domain", "dns", "https", "custom domain"] },
   { id: "sidebar-color", page: "overview", anchor: "sidebar", labelKey: "placeLook.sidebarColor", sectionKey: "settings.overview.sidebar", synonyms: ["color", "colour", "tint"] },
@@ -241,7 +241,7 @@ const PAGE_TOP: Partial<Record<SettingsPageId, { words: readonly string[]; ancho
   devices: { words: ["phone", "phones", "pair", "pairing", "qr", "phone pairing", "mobile"], anchor: "phones" },
 };
 
-const LOCAL_ONLY_WORDS = ["wifi", "wi-fi", "lan", "local network", "tailscale"];
+const LOCAL_ONLY_WORDS = ["wifi", "wi-fi", "lan", "local network", "jdxb", "节点小宝"];
 
 const norm = (text: string) => text.toLocaleLowerCase().replace(/\s+/g, " ").trim();
 

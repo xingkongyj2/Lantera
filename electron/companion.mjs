@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveCompanionEntry } from "./companion-entry.mjs";
-import { anyRouteOn, COMPANION_SETTINGS_VERSION, countPairedPhones, directRoutesOn, hasTailnetAddress, phoneLinkStartsAtLaunch, readCompanionSettings, readPairedDevices, removePairedDeviceAtRest, setRoute } from "./companion-settings.mjs";
+import { anyRouteOn, COMPANION_SETTINGS_VERSION, countPairedPhones, directRoutesOn, hasPrivateNetworkAddress, phoneLinkStartsAtLaunch, readCompanionSettings, readPairedDevices, removePairedDeviceAtRest, setRoute } from "./companion-settings.mjs";
 
 // Must stay clear of the harness's 8799 and its webhook receiver's 8800.
 const CONTROL_PORT = 8811;
@@ -34,7 +34,7 @@ export function companionSettings() {
   } catch {
   }
   if (raw?.version === COMPANION_SETTINGS_VERSION) return readCompanionSettings(raw);
-  const settings = readCompanionSettings(raw, raw?.enabled === true ? { devices: readPairedDevices() ?? [], tailnetAddress: hasTailnetAddress() } : {});
+  const settings = readCompanionSettings(raw, raw?.enabled === true ? { devices: readPairedDevices() ?? [], privateNetworkAddress: hasPrivateNetworkAddress() } : {});
   if (raw) writeCompanionSettings(settings);
   return settings;
 }
@@ -80,8 +80,8 @@ export function rememberCompanionKeepAwake(keepAwake) {
 export async function rememberCompanionRoute(route, on, extra) {
   const next = setRoute(companionSettings(), route, on, extra);
   writeCompanionSettings(next);
-  if (proc && (route === "wifi" || route === "tailscale")) {
-    await control("PUT", "/routes", { ...directRoutesOn(next), tailnetName: next.routes.tailscale.name ?? null }).catch(() => {});
+  if (proc && (route === "wifi" || route === "jdxb")) {
+    await control("PUT", "/routes", { ...directRoutesOn(next), jdxbAddress: next.routes.jdxb.address ?? null }).catch(() => {});
   }
   return next;
 }
@@ -159,12 +159,12 @@ async function start({ resourcesPath, harnessPort, mutationToken, secretPublicKe
   delete childEnvironment.OMB_COMPANION_HOSTED_URL;
   delete childEnvironment.OMB_COMPANION_INTERNAL_ORIGIN;
   delete childEnvironment.OMB_PHONE_SECRET_PUBLIC_KEY;
-  delete childEnvironment.OMB_COMPANION_TAILNET_NAME;
+  delete childEnvironment.OMB_COMPANION_JDXB_ADDRESS;
   childEnvironment.OMB_APP_VERSION = app.getVersion();
   const settings = companionSettings();
   const direct = directRoutesOn(settings);
   childEnvironment.OMB_COMPANION_ROUTES = Object.keys(direct).filter((route) => direct[route]).join(",");
-  if (direct.tailscale && settings.routes.tailscale.name) childEnvironment.OMB_COMPANION_TAILNET_NAME = settings.routes.tailscale.name;
+  if (direct.jdxb && settings.routes.jdxb.address) childEnvironment.OMB_COMPANION_JDXB_ADDRESS = settings.routes.jdxb.address;
   if (/^[A-Za-z0-9_-]{87}$/.test(String(secretPublicKey ?? ""))) {
     childEnvironment.OMB_PHONE_SECRET_PUBLIC_KEY = secretPublicKey;
   }
@@ -385,7 +385,7 @@ export async function companionPairingRenew() {
   }
 }
 
-/** "any" or "local" (Wi-Fi and Tailscale only). */
+/** "any" or "local" (Wi-Fi and 节点小宝 private network only). */
 export async function companionDeviceRoutes(deviceId, routes) {
   if (!proc) return companionState();
   if (!/^[\w-]{1,64}$/.test(String(deviceId ?? "")) || (routes !== "any" && routes !== "local")) return companionState();

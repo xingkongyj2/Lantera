@@ -18,7 +18,7 @@ export interface E2EDescriptor {
   h?: string;
   /** relay hostnames in the order to try */
   r?: string[];
-  /** "local": the computer restricted this device to Wi-Fi and Tailscale. It may still carry `h` and `r`, so a phone away
+  /** "local": the computer restricted this device to Wi-Fi and 节点小宝. It may still carry `h` and `r`, so a phone away
    * from home can probe the relay now and then and learn when it is allowed again; the relay refuses it (4404) until
    * then. Absent means "any"; then a missing relay only means the computer has none (signed out, or outside the rollout). */
   routes?: DescriptorRoutes;

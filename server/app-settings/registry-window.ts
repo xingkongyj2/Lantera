@@ -49,8 +49,8 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
       "Open MausBot when you log in", "Don't open MausBot at login"),
     wayIn("remote.wifi", "Same Wi-Fi", "Paired phones reach this computer on the same Wi-Fi network.", "wifi", ["wifi", "wi-fi", "lan", "local network", "remote access"],
       "Let your paired phones reach this computer on the same Wi-Fi"),
-    wayIn("remote.tailscale", "Tailscale", "Paired devices reach this computer over your Tailscale network (Tailscale must be installed and signed in).", "private-network", ["tailscale", "tailnet", "remote access"],
-      "Let your devices reach this computer over Tailscale"),
+    wayIn("remote.jdxb", "节点小宝", "Paired devices reach this computer over your 节点小宝 private network.", "private-network", ["jdxb", "节点小宝", "iepose", "private network", "remote access"],
+      "Let your devices reach this computer over 节点小宝"),
     flag("remote.keepAwake", "Keep awake", "Keep this computer awake while a way in is on, so paired phones can reach it.", "keep-awake", ["sleep", "awake", "overnight"],
       "Keep this computer awake so paired phones can reach it", "Let this computer sleep"),
   ];

@@ -9,13 +9,13 @@ const env = require("./environments.cjs");
 const { createNativeText } = require("./native-text.cjs");
 
 test("origins are bare http(s) origins, nothing else", () => {
-  assert.equal(env.normalizeOrigin("https://mini.tail1234.ts.net/pair#code=x"), "https://mini.tail1234.ts.net");
+  assert.equal(env.normalizeOrigin("https://mini.iepose.cn/pair#code=x"), "https://mini.iepose.cn");
   assert.equal(env.normalizeOrigin("http://192.168.1.20:8799"), "http://192.168.1.20:8799");
   assert.equal(env.normalizeOrigin("HTTPS://Mini.Example:443/"), "https://mini.example");
   for (const bad of ["ftp://x", "mini.example", "https://user:pw@host", "", 42, null]) assert.equal(env.normalizeOrigin(bad), null, String(bad));
 });
 
-test("self-hosted pairing supports custom HTTPS and Cloudflare names without Tailscale", () => {
+test("self-hosted pairing supports custom HTTPS and Cloudflare names", () => {
   for (const origin of ["https://bots.example.com", "https://example.trycloudflare.com", "https://c-example.lantera.com"]) {
     const parsed = parseServerInput(`${origin}/pair#code=ABCD-EFGH-JKLM`);
     assert.deepEqual([parsed.candidates, parsed.code], [[origin], "ABCD-EFGH-JKLM"]);

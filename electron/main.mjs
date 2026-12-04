@@ -69,9 +69,9 @@ import capabilitiesModule from "./capabilities.cjs";
 import environmentsModule from "./environments.cjs";
 import { pairingPageUrl, vouchForPlainHttpServers } from "./server-address.mjs";
 import { createServerConnect } from "./server-probe.mjs";
-import { createTailnetShare } from "./tailnet-share.mjs";
-import { checkTailscale } from "./tailscale-check.mjs";
-import { onTailnet } from "./tailnet.mjs";
+import { createPrivateNetShare } from "./private-net-share.mjs";
+import { checkJdxb } from "./jdxb-check.mjs";
+import { jdxbInterfaceAddresses, onPrivateNetwork } from "./private-network.mjs";
 import { checkServer, createServerStatus, installServerStatus } from "./server-status.mjs";
 import { createAppWindowSizes, installLocalAppWindows, isLocalAppWindow } from "./local-app-windows.mjs";
 import { createDesktopAppInstaller, installAppInstall } from "./app-install/ipc.mjs";
@@ -502,8 +502,10 @@ async function ensurePhoneSecretIdentity() {
 }
 
 function decorateDesktopCompanionState(state) {
-  syncCompanionKeepAwake(reachableForKeepAwake(state, tailnetShare.state()), state.keepAwake === true);
-  return { ...state, tailnetShare: tailnetShare.state() };
+  const { explicit, tunnel, lan } = jdxbInterfaceAddresses(os.networkInterfaces());
+  const jdxbCandidates = [...explicit, ...tunnel.filter((address) => !explicit.includes(address))];
+  syncCompanionKeepAwake(reachableForKeepAwake(state, privateNetShare.state()), state.keepAwake === true);
+  return { ...state, privateNetShare: privateNetShare.state(), jdxbCandidates, jdxbLanCandidates: lan };
 }
 
 async function desktopCompanionState() {
@@ -531,25 +533,24 @@ async function startDesktopCompanion({ remember = true, routes = ["wifi"] } = {}
 
 async function stopDesktopCompanion({ remember = true } = {}) {
   if (remember) {
-    for (const route of ["wifi", "tailscale"]) await rememberCompanionRoute(route, false);
-    await tailnetShare.apply(companionSettings().routes.tailscale);
+    for (const route of ["wifi", "jdxb"]) await rememberCompanionRoute(route, false);
+    await privateNetShare.apply(companionSettings().routes.jdxb);
   }
   syncCompanionKeepAwake(false, false);
   await stopCompanion();
   return desktopCompanionState();
 }
 
-const tailnetShare = createTailnetShare({
-  check: checkTailscale,
+const privateNetShare = createPrivateNetShare({
+  check: (savedAddress) => checkJdxb({ savedAddress }),
   allowed: () => true,
-  markerFile: () => path.join(app.getPath("userData"), "tailnet-serve.marker"),
   log: slog,
 });
 const phoneLinkRoutes = createPhoneLinkRoutes({
-  shareChanged: () => tailnetShare.apply(companionSettings().routes.tailscale),
+  shareChanged: () => privateNetShare.apply(companionSettings().routes.jdxb),
   rememberRoute: rememberCompanionRoute,
   routeOn: companionRouteOn,
-  tailscaleRoute: () => companionSettings().routes.tailscale,
+  jdxbRoute: () => companionSettings().routes.jdxb,
   dismissNotice: dismissCompanionNotice,
   state: () => desktopCompanionState(),
   running: companionRunning,
@@ -692,7 +693,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     if (!serverSupervisor.isCurrent(proc)) return;
     try {
       if (browserPanes.receive(proc, message) || trustedApprovalMode.receive(proc, message)) return;
-      if (receivePhoneSecretSave(proc, message) || tailnetShare.receive(message)) return;
+      if (receivePhoneSecretSave(proc, message) || privateNetShare.receive(message)) return;
     } catch (error) {
       slog(`desktop private sync rejected: ${error?.message ?? error}`);
     }
@@ -702,7 +703,7 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     launchRecord.mark("serverSpawned");
     if (!serverSupervisor.isCurrent(proc)) return;
     syncDesktopMutationToken(proc);
-    void tailnetShare.attach(proc, port, companionSettings().routes.tailscale);
+    void privateNetShare.attach(proc, port, companionSettings().routes.jdxb);
     syncPhoneSecretKey(proc);
     grantLocalComputer(proc, (child) => serverSupervisor.isCurrent(child));
     browserPanes.attach(proc);
@@ -1299,7 +1300,7 @@ async function addServerFromClipboard() {
 const serverConnect = createServerConnect({
   fetch: (...args) => session.defaultSession.fetch(...args),
   t: nativeT,
-  tailnet: () => onTailnet(os.networkInterfaces()),
+  privateNet: () => onPrivateNetwork(os.networkInterfaces()),
   ownEnvironmentId: async () => (await (await localServerRequest("/.well-known/lantera/environment")).json())?.environmentId ?? null,
   ask: async (found) => (await dialog.showMessageBox({
     type: "question",
@@ -2665,5 +2666,5 @@ function releaseDesktopDataDirLease() {
 
 // before-quit is too early (this app defers it); will-quit is Electron's last boundary, and the process hook covers app.exit().
 app.on("will-quit", releaseDesktopDataDirLease);
-app.on("will-quit", () => { desktopTray?.destroy(); linuxTray?.destroy(); void tailnetShare.stop(); });
+app.on("will-quit", () => { desktopTray?.destroy(); linuxTray?.destroy(); void privateNetShare.stop(); });
 process.once("exit", releaseDesktopDataDirLease);

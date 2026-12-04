@@ -7,7 +7,7 @@ import { descriptorFor, type E2EDescriptor } from "./descriptor.ts";
 import { CLOSE, TRANSPORT_RELAY, type KeyPair, type PskCandidate, type TransportByte } from "./noise.ts";
 import { E2ESession, type RecordTransport } from "./session.ts";
 
-export type LiveRoute = "wifi" | "tailscale" | "relay";
+export type LiveRoute = "wifi" | "jdxb" | "relay";
 /** A pairing peer carries the admission value its window had, so a relay session stays admitted after pairing. */
 export type Peer = { kind: "device"; id: string } | { kind: "pairing"; admHash: string | null };
 
@@ -42,7 +42,7 @@ interface Live {
   pairingAdmission: string | null;
 }
 
-const ROUTE_RANK: Record<LiveRoute, number> = { wifi: 0, tailscale: 1, relay: 2 };
+const ROUTE_RANK: Record<LiveRoute, number> = { wifi: 0, jdxb: 1, relay: 2 };
 /** A session keyed by the pairing token may only pair; one that hasn't by then is closed. */
 export const PAIRING_SESSION_MS = 150_000;
 /** Handshakes in progress at once; more are refused until one finishes. */
@@ -104,7 +104,7 @@ export class E2ERegistry {
     return out;
   }
 
-  /** What the relay may admit: every device not restricted to Wi-Fi and Tailscale, and each open pairing window. */
+  /** What the relay may admit: every device not restricted to Wi-Fi and 节点小宝, and each open pairing window. */
   admissionSet(): string[] {
     if (!this.#relay) return [];
     const hostId = this.#relay.hostId;

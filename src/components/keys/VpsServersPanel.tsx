@@ -26,7 +26,7 @@ export function VpsConnection() {
         </a>
         {t("keys.vps.introAfter")}
       </p>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("keys.vps.tailscaleToo")}</p>
+      <p className="text-[12px] leading-4 text-ink-secondary">{t("keys.vps.jdxbToo")}</p>
       {defaultAlias ? <VpsServerEditor alias={defaultAlias} onRemoved={setNotice} hint={false} /> : <AddDefault onNotice={setNotice} />}
       {notice && <div role="status" className="text-[12px] leading-4 text-ink-secondary">{notice}</div>}
       <VpsServers />

@@ -145,8 +145,8 @@ export interface PhoneSetupController {
   addressText: string | undefined;
   hostedReady: boolean;
   localFallback: boolean;
-  tailscaleFallback: boolean;
-  tailscaleAvailable: boolean;
+  jdxbFallback: boolean;
+  jdxbAvailable: boolean;
   pairingExpired: boolean;
   setupTimedOut: boolean;
   setEmail: (email: string) => void;
@@ -154,8 +154,8 @@ export interface PhoneSetupController {
   changeEmail: () => void;
   start: () => void;
   useLocal: () => void;
-  useTailscale: () => void;
-  refreshTailscale: () => void;
+  useJdxb: () => void;
+  refreshJdxb: () => void;
   requestCode: () => void;
   verifyCode: () => void;
   retryAccount: () => void;
@@ -337,9 +337,9 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
               companionMutationEpoch,
               () => companion.start(routeMode === "automatic" ? undefined : []),
             ),
-            refreshTailscale: () => mutateCompanionBridgeState(
+            refreshJdxb: () => mutateCompanionBridgeState(
               companionMutationEpoch,
-              () => companion.refreshTailscale(),
+              () => companion.refreshJdxb(),
             ),
             shouldContinue: isCurrent,
           },
@@ -369,8 +369,8 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
         } else if (prepare) void Promise.resolve().then(() => prepare()).catch(() => {});
         if (mode !== "automatic" && !companionPairingRoute(started, mode)) {
           setProvisioning(false);
-          setError(mode === "tailscale"
-            ? t("phone.error.tailscaleUnavailable")
+          setError(mode === "jdxb"
+            ? t("phone.error.jdxbUnavailable")
             : directPairingUnavailable());
           dispatchFlow({ type: "reset" });
           return;
@@ -415,8 +415,8 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
           setProvisioning(false);
           setError(pairingFailure ?? (mode === "local"
             ? directPairingUnavailable()
-            : mode === "tailscale"
-              ? t("phone.error.tailscaleUnavailable")
+            : mode === "jdxb"
+              ? t("phone.error.jdxbUnavailable")
               : protectedPairingUnavailable()));
           dispatchFlow({ type: "reset" });
           return;
@@ -497,22 +497,22 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
     void openPairing("local", undefined, generation);
   }, [flow.active, openPairing, state?.devices]);
 
-  const useTailscale = useCallback(() => {
+  const useJdxb = useCallback(() => {
     const baseline = phoneSetupBaseline(state?.devices ?? null);
     if (!baseline) return;
     if (!flow.active) {
       dispatchFlow({ type: "start", deviceIds: baseline });
     }
     const generation = ++setupGeneration.current;
-    dispatchFlow({ type: "use-tailscale" });
+    dispatchFlow({ type: "use-jdxb" });
     setProvisioning(true);
     setSetupTimedOut(false);
     setAccountError(null);
-    void openPairing("tailscale", undefined, generation);
+    void openPairing("jdxb", undefined, generation);
   }, [flow.active, openPairing, state?.devices]);
 
-  const refreshTailscale = useCallback(() => {
-    void act((companion) => companion.refreshTailscale());
+  const refreshJdxb = useCallback(() => {
+    void act((companion) => companion.refreshJdxb());
   }, [act]);
 
   const requestCode = useCallback(() => {
@@ -622,14 +622,14 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
     if (
       !flow.active
       || flow.localFallback
-      || flow.tailscaleFallback
+      || flow.jdxbFallback
       || !account
       || (account.available && account.status !== "signed-out" && account.status !== "error")
     ) {
       return;
     }
     setProvisioning(false);
-  }, [account, flow.active, flow.localFallback, flow.tailscaleFallback]);
+  }, [account, flow.active, flow.localFallback, flow.jdxbFallback]);
 
   useEffect(() => {
     if (!shouldArmPhoneSetupProvisioningTimeout(flow, {
@@ -701,7 +701,7 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
     if (
       !flow.active ||
       flow.localFallback ||
-      flow.tailscaleFallback ||
+      flow.jdxbFallback ||
       flow.pairingAttempted ||
       setupTimedOut ||
       !state
@@ -714,7 +714,7 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
     ) {
       void openPairing("automatic");
     }
-  }, [account, flow.active, flow.localFallback, flow.pairingAttempted, flow.tailscaleFallback, openPairing, provisioning, setupTimedOut, state]);
+  }, [account, flow.active, flow.localFallback, flow.pairingAttempted, flow.jdxbFallback, openPairing, provisioning, setupTimedOut, state]);
 
   const shouldPoll = flow.active || Boolean(state?.pairing);
   useEffect(() => {
@@ -729,8 +729,8 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
 
   const pairingRouteMode: CompanionPairingRouteMode = flow.localFallback
     ? "local"
-    : flow.tailscaleFallback
-      ? "tailscale"
+    : flow.jdxbFallback
+      ? "jdxb"
       : "automatic";
   const pairingRoute = useMemo(
     () => {
@@ -797,8 +797,8 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
     addressText: pairingRoute ? companionPairingAddressText(pairingRoute) : undefined,
     hostedReady: Boolean(state?.endpoints?.some((endpoint) => endpoint.kind === "hosted")),
     localFallback: flow.localFallback,
-    tailscaleFallback: flow.tailscaleFallback,
-    tailscaleAvailable: Boolean(state && companionPairingRoute(state, "tailscale")),
+    jdxbFallback: flow.jdxbFallback,
+    jdxbAvailable: Boolean(state && companionPairingRoute(state, "jdxb")),
     pairingExpired: flow.pairingAttempted && !state?.pairing,
     setupTimedOut,
     setEmail: (next) => {
@@ -813,8 +813,8 @@ export function usePhoneSetupController(profileEmail = ""): PhoneSetupController
     },
     start,
     useLocal,
-    useTailscale,
-    refreshTailscale,
+    useJdxb,
+    refreshJdxb,
     requestCode,
     verifyCode,
     retryAccount,
@@ -995,14 +995,14 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
         <h2 className="mt-4 text-[18px] font-semibold text-ink">
           {c.localFallback
             ? t("phone.verifying.local")
-            : c.tailscaleFallback
-              ? t("phone.verifying.tailscale")
+            : c.jdxbFallback
+              ? t("phone.verifying.jdxb")
               : t("phone.verifying.secure")}
         </h2>
         <p className="mt-1.5 max-w-[360px] text-[13px] leading-relaxed text-ink-secondary">
           {c.localFallback
             ? t("phone.verifying.localDetail")
-            : c.tailscaleFallback
+            : c.jdxbFallback
               ? t("phone.verifying.privateNetworkDetail")
             : t("phone.verifying.secureDetail")}
         </p>

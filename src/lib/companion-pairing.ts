@@ -2,15 +2,15 @@ import { qrEndpoints, type CompanionEndpoint } from "../../shared/pairing-link";
 
 export type { CompanionEndpoint, CompanionEndpointKind } from "../../shared/pairing-link";
 
-export type CompanionPairingRouteMode = "automatic" | "local" | "tailscale";
+export type CompanionPairingRouteMode = "automatic" | "local" | "jdxb";
 
 export interface CompanionPairingRouteSource {
   port: number;
   addresses?: string[];
-  tailscale?: string;
-  tailnetName?: string;
-  /** The per-route switches from Settings; the sidecar's tailnetName can lag them. */
-  routes?: { tailscale?: { on: boolean; name?: string | null } };
+  jdxb?: string;
+  jdxbAddress?: string;
+  /** The per-route switches from Settings; the sidecar's jdxbAddress can lag them. */
+  routes?: { jdxb?: { on: boolean; address?: string | null } };
   lan?: string | null;
   hosts?: string[];
   endpoints?: CompanionEndpoint[];
@@ -24,24 +24,25 @@ export interface CompanionPairingRoute {
   endpoints?: CompanionEndpoint[];
 }
 
-/** Both phone apps read a bare `host:port` as plain HTTP, so hosted routes carry their scheme. */
+/** Both phone apps read a bare `host:port` as plain HTTP, so HTTPS routes carry their scheme. */
 export function companionPairingAddressText(route: CompanionPairingRoute): string {
-  const hosted = route.endpoints?.find((endpoint) => {
-    if (endpoint.kind !== "hosted") return false;
+  const httpsRoute = route.endpoints?.find((endpoint) => {
+    if (endpoint.kind !== "hosted" && endpoint.kind !== "jdxb") return false;
     try {
-      return new URL(endpoint.url).hostname === route.address;
+      const parsed = new URL(endpoint.url);
+      return parsed.protocol === "https:" && parsed.hostname === route.address;
     } catch {
       return false;
     }
   });
-  if (hosted) return new URL(hosted.url).origin;
+  if (httpsRoute) return new URL(httpsRoute.url).origin;
   return `${route.address}:${route.port}`;
 }
 
 export interface CompanionPairingRoutePin {
   route: CompanionPairingRoute;
   protectedEndpoint: CompanionEndpoint | null;
-  /** Whether the protected endpoint came from the advertised list, rather than a saved route name. */
+  /** Whether the protected endpoint came from the advertised list, rather than a saved route address. */
   protectedEndpointAdvertised: boolean;
 }
 
@@ -57,12 +58,30 @@ const deduplicatedHosts = (hosts: string[]): string[] => {
   return values;
 };
 
+const jdxbEndpointUrl = (value: string, port: number): string => {
+  const trimmed = value.trim();
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  const authority = trimmed.includes(":") && !trimmed.startsWith("[") ? `[${trimmed}]` : trimmed;
+  return `http://${authority}:${port}`;
+};
+
 const directHTTPOrigin = (host: string, port: number): string => {
   const authority = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
   return `http://${authority}:${port}`;
 };
 
-/** Automatic setup is hosted-HTTPS only; Tailscale must be chosen explicitly and never replaces a provisioning hosted route. */
+const endpointKey = (value: string): string | undefined => {
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`);
+    return parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  } catch {
+    return trimmed.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  }
+};
+
+/** Automatic setup is hosted-HTTPS only; 节点小宝 must be chosen explicitly and never replaces a provisioning hosted route. */
 export function companionPairingRoute(
   source: CompanionPairingRouteSource,
   mode: CompanionPairingRouteMode,
@@ -78,7 +97,6 @@ export function companionPairingRoute(
     return {
       address,
       port,
-      // Older phone builds assume cleartext HTTP for every legacy host, so a hosted TLS authority fails closed.
       hosts: deduplicatedHosts([
         address,
         ...hosted.map((endpoint) => new URL(endpoint.url).hostname),
@@ -88,39 +106,34 @@ export function companionPairingRoute(
   }
 
   const advertised = qrEndpoints(source.endpoints);
-  if (mode === "tailscale") {
-    // The saved switch is the authority: a switched-off route is never
-    // offered, even while the sidecar still advertises its old endpoint.
-    if (source.routes?.tailscale?.on === false) return null;
-    // The saved name is the authority too: after a rename the sidecar can
-    // still advertise the old hostname, and a pin built from it fails the
-    // availability check, which compares against the saved name.
+  if (mode === "jdxb") {
+    if (source.routes?.jdxb?.on === false) return null;
     let preferred: CompanionEndpoint | null = null;
-    if (source.routes?.tailscale?.on) {
-      const routeName = source.routes.tailscale.name?.trim();
-      if (routeName) {
+    if (source.routes?.jdxb?.on) {
+      const saved = source.routes.jdxb.address?.trim();
+      if (saved) {
         preferred = qrEndpoints([{
-          url: directHTTPOrigin(routeName, source.port),
-          kind: "tailnet",
+          url: jdxbEndpointUrl(saved, source.port),
+          kind: "jdxb",
           priority: 0,
         }])[0] ?? null;
       }
     }
-    preferred ??= advertised.find((endpoint) => endpoint.kind === "tailnet") ?? null;
-    if (!preferred && source.tailnetName?.trim()) {
+    preferred ??= advertised.find((endpoint) => endpoint.kind === "jdxb") ?? null;
+    if (!preferred && source.jdxbAddress?.trim()) {
       preferred = qrEndpoints([{
-        url: directHTTPOrigin(source.tailnetName.trim(), source.port),
-        kind: "tailnet",
+        url: jdxbEndpointUrl(source.jdxbAddress.trim(), source.port),
+        kind: "jdxb",
         priority: 0,
       }])[0] ?? null;
     }
     if (!preferred) return null;
 
     const parsed = new URL(preferred.url);
-    const address = parsed.hostname;
-    const port = parsed.port ? Number(parsed.port) : 80;
+    const address = parsed.hostname.replace(/^\[|\]$/g, "");
+    const port = parsed.port ? Number(parsed.port) : parsed.protocol === "https:" ? 443 : 80;
     const protectedRoutes = advertised.filter(
-      (endpoint) => endpoint.url !== preferred.url && ["hosted", "tailnet"].includes(endpoint.kind),
+      (endpoint) => endpoint.url !== preferred.url && ["hosted", "jdxb"].includes(endpoint.kind),
     );
     const endpoints = [preferred, ...protectedRoutes].map((endpoint, index) => ({
       ...endpoint,
@@ -129,13 +142,7 @@ export function companionPairingRoute(
     return {
       address,
       port,
-      // Legacy clients walk `hosts` untyped: no cleartext LAN fallbacks where the one-time credential could be replayed.
-      hosts: deduplicatedHosts([
-        address,
-        ...(source.hosts ?? []).filter((host) =>
-          host.trim().toLowerCase().replace(/\.$/, "").endsWith(".ts.net")
-        ),
-      ]),
+      hosts: deduplicatedHosts([address]),
       endpoints,
     };
   }
@@ -160,33 +167,31 @@ export function companionPairingRoute(
   if (!preferred) return null;
 
   const parsed = new URL(preferred.url);
-  const address = parsed.hostname;
+  const address = parsed.hostname.replace(/^\[|\]$/g, "");
   const port = parsed.port ? Number(parsed.port) : 80;
   const protectedRoutes = advertised.filter(
     (endpoint) => endpoint.url !== preferred.url && endpoint.kind === "hosted",
   );
   const otherLocalRoutes = advertised.filter(
-    (endpoint) => endpoint.url !== preferred.url && !["hosted", "tailnet"].includes(endpoint.kind),
+    (endpoint) => endpoint.url !== preferred.url && !["hosted", "jdxb"].includes(endpoint.kind),
   );
   const endpoints = [preferred, ...protectedRoutes, ...otherLocalRoutes].map((endpoint, index) => ({
     ...endpoint,
     priority: index * 100,
   }));
+  const jdxbHost = source.jdxbAddress ? endpointKey(source.jdxbAddress) : undefined;
   return {
     address,
     port,
-    // Choosing local must not smuggle a tailnet route into legacy clients.
     hosts: deduplicatedHosts([
       address,
-      ...(source.hosts ?? []).filter((host) =>
-        !host.trim().toLowerCase().replace(/\.$/, "").endsWith(".ts.net")
-      ),
+      ...(source.hosts ?? []).filter((host) => !jdxbHost || endpointKey(host) !== jdxbHost),
     ]),
     endpoints,
   };
 }
 
-/** Frozen per QR, so a later refresh cannot reinterpret the one-time credential as Tailscale or plain LAN. */
+/** Frozen per QR, so a later refresh cannot reinterpret the one-time credential as another route. */
 export function companionPairingRoutePin(
   source: CompanionPairingRouteSource,
   mode: CompanionPairingRouteMode,
@@ -198,8 +203,8 @@ export function companionPairingRoutePin(
   const firstEndpoint = endpoints[0] ?? null;
   const protectedEndpoint = mode === "local"
     ? null
-    : mode === "tailscale"
-      ? endpoints.find((endpoint) => endpoint.kind === "tailnet") ?? null
+    : mode === "jdxb"
+      ? endpoints.find((endpoint) => endpoint.kind === "jdxb") ?? null
       : firstEndpoint?.kind === "hosted"
         ? firstEndpoint
         : null;
@@ -220,7 +225,7 @@ export function companionPairingRoutePin(
 
 /** No silent substitution of another protected endpoint: a new transport needs a fresh pairing credential. */
 export function companionPairingRoutePinAvailable(
-  source: Pick<CompanionPairingRouteSource, "endpoints" | "routes" | "tailnetName">,
+  source: Pick<CompanionPairingRouteSource, "endpoints" | "routes" | "jdxbAddress">,
   pin: CompanionPairingRoutePin,
 ): boolean {
   if (!pin.protectedEndpoint) return true;
@@ -228,31 +233,16 @@ export function companionPairingRoutePinAvailable(
     (endpoint) => endpoint.kind === pin.protectedEndpoint?.kind
       && endpoint.url === pin.protectedEndpoint.url,
   );
-  if (pin.protectedEndpoint.kind !== "tailnet") return endpointLive;
-  // The saved switch and name are the authority for a tailnet pin: a
-  // switched-off route or a changed name invalidates it even while the old
-  // endpoint is still advertised.
-  if (source.routes?.tailscale?.on === false) return false;
-  const routeName = source.routes?.tailscale?.on
-    ? source.routes.tailscale.name?.trim().toLowerCase().replace(/\.$/, "")
+  if (pin.protectedEndpoint.kind !== "jdxb") return endpointLive;
+  if (source.routes?.jdxb?.on === false) return false;
+  const savedHost = source.routes?.jdxb?.on && source.routes.jdxb.address
+    ? endpointKey(source.routes.jdxb.address)
     : undefined;
-  const pinHost = tailnetHostname(pin.protectedEndpoint.url);
-  if (routeName && pinHost !== routeName) return false;
+  const pinHost = endpointKey(pin.protectedEndpoint.url);
+  if (savedHost && pinHost !== savedHost) return false;
   if (endpointLive) return true;
-  // An advertised pin whose endpoint is gone has lost its basis; a pin rebuilt
-  // from the saved name only needs that name to still match.
   if (pin.protectedEndpointAdvertised) return false;
-  if (routeName) return pinHost === routeName;
-  // Without a saved name, a pin built from the legacy tailnetName only needs
-  // that name to still match.
-  const legacyName = source.tailnetName?.trim().toLowerCase().replace(/\.$/, "");
-  return !!legacyName && pinHost === legacyName;
+  if (savedHost) return pinHost === savedHost;
+  const legacyHost = source.jdxbAddress ? endpointKey(source.jdxbAddress) : undefined;
+  return !!legacyHost && pinHost === legacyHost;
 }
-
-const tailnetHostname = (url: string): string | undefined => {
-  try {
-    return new URL(url).hostname.toLowerCase().replace(/\.$/, "");
-  } catch {
-    return undefined;
-  }
-};

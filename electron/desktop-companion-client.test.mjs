@@ -11,7 +11,7 @@ import {
   desktopCompanionAccess,
   desktopCompanionRendererArguments,
   desktopCompanionProxyTarget,
-  normalizeTailscaleCompanionEndpoint,
+  normalizeJdxbCompanionEndpoint,
   normalizeDesktopCompanionEndpoint,
   pairDesktopCompanion,
   proxyDesktopCompanionApi,
@@ -26,7 +26,7 @@ const token = `omb_${"a".repeat(43)}`;
 const LABEL = "c-0123456789abcdef0123456789abcdef";
 const deviceId = "123e4567-e89b-12d3-a456-426614174000";
 const access = {
-  endpoint: "http://host.example-tailnet.ts.net:8810",
+  endpoint: "http://10.20.30.2:8810",
   token,
   deviceId,
   serverName: "Office computer",
@@ -53,12 +53,15 @@ describe("desktop companion endpoint", () => {
     ]);
   });
 
-  it("accepts managed HTTPS and cleartext only for Tailscale MagicDNS", () => {
-    expect(normalizeTailscaleCompanionEndpoint("host.example-tailnet.ts.net")).toBe(
-      "http://host.example-tailnet.ts.net:8810",
+  it("accepts managed HTTPS, 节点小宝 HTTPS tunnel, and 节点小宝 private IP HTTP", () => {
+    expect(normalizeJdxbCompanionEndpoint("10.20.30.2")).toBe(
+      "http://10.20.30.2:8810",
     );
-    expect(normalizeTailscaleCompanionEndpoint("http://HOST.example-tailnet.ts.net:9910/")).toBe(
-      "http://host.example-tailnet.ts.net:9910",
+    expect(normalizeJdxbCompanionEndpoint("http://10.20.30.2:9910/")).toBe(
+      "http://10.20.30.2:9910",
+    );
+    expect(normalizeJdxbCompanionEndpoint("https://my-mac.iepose.cn")).toBe(
+      "https://my-mac.iepose.cn",
     );
     expect(normalizeDesktopCompanionEndpoint(`https://${LABEL}.lantera.com`)).toBe(
       `https://${LABEL}.lantera.com`,
@@ -76,13 +79,13 @@ describe("desktop companion endpoint", () => {
     for (const endpoint of [
       "https://unrelated.example.com",
       `http://${LABEL}.lantera.com`,
-      "http://10.0.0.4:8810",
       "http://host.local:8810",
       "https://10.0.0.4",
-      "http://host.example-tailnet.ts.net/path",
+      "http://10.20.30.2/path",
       `https://${LABEL}.lantera.com/path`,
-      "http://user@host.example-tailnet.ts.net",
-      "http://host.example-tailnet.ts.net.evil.test",
+      "http://user@10.20.30.2",
+      "http://my-mac.iepose.cn",
+      "http://198.18.0.1:8810",
       `https://${LABEL}.lantera.com.evil.test`,
       `http://${LABEL}.mausbot.si`,
       `https://${LABEL}.mausbot.si/path`,
@@ -167,7 +170,7 @@ describe("desktop companion pairing", () => {
     );
     await expect(
       pairDesktopCompanion({
-        endpoint: "host.example-tailnet.ts.net",
+        endpoint: "10.20.30.2",
         code: "123456",
         deviceName: "Laptop",
         requestId: "request-00000001",
@@ -176,7 +179,7 @@ describe("desktop companion pairing", () => {
     ).resolves.toEqual(access);
     expect(fetchImpl).toHaveBeenCalledOnce();
     const [url, options] = fetchImpl.mock.calls[0];
-    expect(url).toBe("http://host.example-tailnet.ts.net:8810/api/pair");
+    expect(url).toBe("http://10.20.30.2:8810/api/pair");
     expect(options.headers).toEqual({ "content-type": "application/json" });
     expect(JSON.parse(options.body)).toEqual({
       code: "123456",

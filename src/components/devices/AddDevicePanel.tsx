@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Device, PrivateNetwork } from "@/lib/devices";
 import { DESKTOP_DOWNLOAD_URL } from "../../../shared/computer-ask";
+import { JDXB_DOWNLOAD_URL } from "../../../electron/private-network.mjs";
 import { OwnServerLink } from "../PlaceAddSheet";
 import { SettingsLinkRow, SettingsMark, SettingsRows } from "../SettingsPrimitives";
 import { networkLine, networkShort } from "./device-words";
@@ -13,7 +14,7 @@ import type { NetworkAction } from "./DeviceRows";
 import { CommandRow, PairCodePanel, SERVER_COMMANDS } from "./PairCodePanel";
 import { StatusMark } from "./device-parts";
 
-const TAILSCALE_GET = "https://tailscale.com/download";
+const JDXB_GET = JDXB_DOWNLOAD_URL;
 
 let pointerAt = 0, keyAt = 0;
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -55,12 +56,17 @@ function Steps({ children }: { children: ReactNode }) {
   return <ol className="flex flex-col gap-5">{children}</ol>;
 }
 
-/** Under the step's own why, the next step alone: what Tailscale is was said once already. */
+/** Under the step's own why, the next step alone: what 节点小宝 is was said once already. */
 const stepLine = (network: PrivateNetwork) => (network.state === "unknown" ? t("devicesPage.network.line.setUpChecks")
   : network.state === "not-installed" ? t("devicesPage.network.line.notInstalled") : networkLine(network));
 
 /** The private network's state and its one button, as a step of adding a computer. */
-function NetworkStep({ network, action, waiting, onCheck, checking }: { network: PrivateNetwork; action: NetworkAction | null; waiting: boolean; onCheck?: () => void; checking: boolean }) {
+function NetworkStep({ network, action, waiting, onCheck, onSaveAddress, checking }: {
+  network: PrivateNetwork; action: NetworkAction | null; waiting: boolean; onCheck?: () => void; onSaveAddress?: (address: string) => void; checking: boolean;
+}) {
+  const [draft, setDraft] = useState(network.address ?? "");
+  const [showManual, setShowManual] = useState(false);
+  const autoManual = network.state === "needs-address" || network.state === "invalid-address";
   return (
     <div data-add-network={waiting ? "waiting" : network.state} className="flex flex-col items-start gap-2">
       <span className="flex items-center gap-1.5 text-[13px] leading-[18px] text-ink"><StatusMark status={network.state === "ready" ? "online" : network.state === "unknown" ? "unknown" : "attention"} />{networkShort(network)}</span>
@@ -70,7 +76,44 @@ function NetworkStep({ network, action, waiting, onCheck, checking }: { network:
           ? <a href={action.href} target="_blank" rel="noreferrer" className="ui-button ui-button-sm" data-network-action="">{action.label}</a>
           : <button type="button" className="ui-button ui-button-sm" data-network-action="" disabled={action.busy} onClick={action.run}>{action.label}</button>)}
         {action?.href && onCheck && <button type="button" className="settings-quiet cursor-pointer" disabled={checking} onClick={onCheck}>{checking ? t("common.checking") : t("remote.checkAgain")}</button>}
+        {onSaveAddress && !autoManual && !showManual && (
+          <button type="button" className="settings-quiet cursor-pointer" onClick={() => setShowManual(true)}>{t("devicesPage.network.manualAddress")}</button>
+        )}
       </span>
+      {onSaveAddress && (autoManual || showManual) && (
+        <div className="mt-1 flex w-full flex-col gap-2 rounded-[10px] bg-inset px-3 py-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              data-jdxb-address-input=""
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter" && draft.trim()) { event.preventDefault(); onSaveAddress(draft.trim()); } }}
+              placeholder={t("devicesPage.network.addressPlaceholder")}
+              aria-label={t("devicesPage.network.addressLabel")}
+              disabled={checking}
+              autoComplete="off"
+              spellCheck={false}
+              className="h-8 min-w-[min(100%,14rem)] flex-1 rounded-lg bg-card px-2.5 font-mono text-[12px] text-ink placeholder:font-sans placeholder:text-ink-tertiary focus-visible:outline-2 focus-visible:outline-focus"
+            />
+            <button type="button" disabled={checking || !draft.trim()} onClick={() => onSaveAddress(draft.trim())} className="ui-button ui-button-primary ui-button-sm shrink-0">
+              {t("devicesPage.network.saveAddress")}
+            </button>
+          </div>
+          {(network.candidates.length > 0 || network.lanCandidates.length > 0) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {network.candidates.map((ip) => (
+                <button key={ip} type="button" disabled={checking} onClick={() => { setDraft(ip); onSaveAddress(ip); }}
+                  className="cursor-pointer rounded-full bg-card px-2 py-0.5 font-mono text-[11px] leading-4 text-ink hover:bg-ink/[0.06] disabled:opacity-40">{ip}</button>
+              ))}
+              {network.lanCandidates.map((ip) => (
+                <button key={`l:${ip}`} type="button" disabled={checking} onClick={() => { setDraft(ip); onSaveAddress(ip); }}
+                  className="cursor-pointer rounded-full bg-card px-2 py-0.5 font-mono text-[11px] leading-4 text-ink-secondary hover:bg-ink/[0.06] disabled:opacity-40">{t("devicesPage.network.lanTag", { ip })}</button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -108,8 +151,8 @@ export interface AddDeviceProps {
   loaded: boolean;
   network: PrivateNetwork | null;
   networkAction: NetworkAction | null;
-  /** Where another computer on the private network opens this one. */
-  tailnetAddress: string | null;
+  /** Where another computer on 节点小宝 opens this one. */
+  privateNetAddress: string | null;
   start: AddKind | null;
   /** Back to the list; with an id, that new device's row opens. */
   onBack: (opened?: string) => void;
@@ -121,6 +164,7 @@ export interface AddDeviceProps {
   canConnectServer: boolean;
   onGetCloud: (() => void) | null;
   onCheck?: () => void;
+  onSaveAddress?: (address: string) => void;
   checking?: boolean;
   /** A phone-narrow window: its header names this step and goes back, so the page leaves out its own. */
   setSub?: SettingsShell["setSub"];
@@ -134,7 +178,7 @@ export interface AddDeviceProps {
  * Settings: a phone on This computer gets its own steps, a server Connect to another computer's own form.
  */
 export function AddDevicePanel(props: AddDeviceProps) {
-  const { here, cloud, devices, network, networkAction, tailnetAddress, start, onBack, onConnected, phoneSteps, canConnectServer, onGetCloud, onCheck, checking = false, setSub } = props;
+  const { here, cloud, devices, network, networkAction, privateNetAddress, start, onBack, onConnected, phoneSteps, canConnectServer, onGetCloud, onCheck, onSaveAddress, checking = false, setSub } = props;
   const [kind, setKind] = useState<AddKind | null>(start);
   // The devices there before this step, read once every source has answered: one that joins after is the new one.
   const [known, setKnown] = useState<ReadonlySet<string> | null>(() => (props.loaded ? new Set(devices.map((device) => device.id)) : null));
@@ -160,9 +204,9 @@ export function AddDevicePanel(props: AddDeviceProps) {
   const backTo = kind && !start ? t("devicesPage.add") : t("settings.page.devices");
   const joined = kind && known ? devices.find((device) => !known.has(device.id) && GROUP_OF[kind](device)) : undefined;
   const shared = network?.state === "ready" && network.shared;
-  const networkReady = Boolean(shared && tailnetAddress);
+  const networkReady = Boolean(shared && privateNetAddress);
   // On and shared, but nothing answers at the address yet: the step is to check again.
-  const stepAction: NetworkAction | null = shared && !tailnetAddress ? (onCheck ? { label: t("remote.checkAgain"), run: onCheck, busy: checking } : null) : networkAction;
+  const stepAction: NetworkAction | null = shared && !privateNetAddress ? (onCheck ? { label: t("remote.checkAgain"), run: onCheck, busy: checking } : null) : networkAction;
   const title = kind ? t(TITLE[kind]) : t("devicesPage.add");
   const lede = kind === "phone" ? null : kind ? t(LEDE[kind], { app: productName() }) : t("devicesPage.addFlow.chooseLede");
   const backRef = useRef(back);
@@ -214,25 +258,25 @@ export function AddDevicePanel(props: AddDeviceProps) {
                 {here && network && <Step n={1} title={t("devicesPage.addFlow.networkFirst")} state={networkReady ? "done" : "now"}>
                   {!networkReady && <>
                     <p data-add-network-why="" className={BODY}>{t("devicesPage.addFlow.networkWhy", { app: productName() })}</p>
-                    <NetworkStep network={network} action={stepAction} waiting={Boolean(shared && !tailnetAddress)} onCheck={onCheck} checking={checking} />
+                    <NetworkStep network={network} action={stepAction} waiting={Boolean(shared && !privateNetAddress)} onCheck={onCheck} onSaveAddress={onSaveAddress} checking={checking} />
                   </>}
                 </Step>}
                 <Step n={here && network ? 2 : 1} title={t(here && network ? "devicesPage.addFlow.installOther" : "devicesPage.addFlow.installStep", { app: productName() })} state={!here || networkReady ? "now" : "later"}>
                   {here && network && <p data-add-install-why="" className={BODY}>{t("devicesPage.addFlow.installOtherLine")}</p>}
                   <span className="flex flex-wrap gap-2">
                     <a href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noreferrer" className="ui-button ui-button-sm w-fit">{t("computerAsk.action.getApp", { app: productName() })}</a>
-                    {here && network && <a href={TAILSCALE_GET} target="_blank" rel="noreferrer" className="ui-button ui-button-sm w-fit">{t("remote.tailscale.getIt")}</a>}
+                    {here && network && <a href={JDXB_GET} target="_blank" rel="noreferrer" className="ui-button ui-button-sm w-fit">{t("remote.jdxb.getIt")}</a>}
                   </span>
                 </Step>
                 <Step n={here && network ? 3 : 2} title={t("devicesPage.addFlow.pasteStep")} state={!here || networkReady ? "now" : "later"}>
-                  <PairCodePanel kind="computer" address={tailnetAddress} onConnected={onConnected} />
+                  <PairCodePanel kind="computer" address={privateNetAddress} onConnected={onConnected} />
                 </Step>
               </Steps>)}
             {kind === "server" && <Steps>
               <Step n={1} title={t("devicesPage.addFlow.serverRunTerminal")}>
                 <p data-add-server-why="" className={BODY}>{t("devicesPage.addFlow.serverCommandsLine", { app: productName() })}</p>
                 <CommandRow label={t("devicesPage.route.anywhere", { app: productName() })} command={SERVER_COMMANDS.anywhere} />
-                <CommandRow label={t("devicesPage.addFlow.serverPrivate")} command={SERVER_COMMANDS.tailscale} />
+                <CommandRow label={t("devicesPage.addFlow.serverPrivate")} command={SERVER_COMMANDS.jdxb} />
               </Step>
               <Step n={2} title={t("devicesPage.addFlow.pasteLink")}>
                 {canConnectServer

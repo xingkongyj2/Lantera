@@ -13,6 +13,7 @@ import { engineBody } from "../../shared/object-bodies";
 import { tuanziVariantFromBodyId } from "../../shared/tuanzi-bodies";
 import { BotAvatar } from "./Avatar";
 import { HomeCausticsBackdrop } from "./HomeCausticsBackdrop";
+import { HomeRecentSessions } from "./HomeRecentSessions";
 import { LanteraMark, LanteraWordmark } from "./SidebarSimpleTop";
 import { mascotStyle, tuanziStyleForColor } from "./tuanzi/mascots";
 
@@ -190,24 +191,6 @@ function TianshuRingBackdrop() {
   );
 }
 
-function HomeKeyHints() {
-  return (
-    <div
-      data-home-hints=""
-      className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[12px] leading-4 text-ink-tertiary"
-    >
-      <span className="inline-flex items-center gap-1.5">
-        <kbd className="rounded bg-ink/[0.05] px-1.5 py-0.5 font-mono text-[11px] leading-none text-ink-secondary">/</kbd>
-        <span>{t("home.tianshu.hintCommands")}</span>
-      </span>
-      <span className="inline-flex items-center gap-1.5">
-        <kbd className="rounded bg-ink/[0.05] px-1.5 py-0.5 font-mono text-[11px] leading-none text-ink-secondary">@</kbd>
-        <span>{t("home.tianshu.hintMention")}</span>
-      </span>
-    </div>
-  );
-}
-
 function TianshuHomeStage({
   bot,
   composer,
@@ -266,7 +249,7 @@ function TianshuHomeStage({
             {composer}
           </div>
 
-          <HomeKeyHints />
+          <HomeRecentSessions excludeBotId={bot.id} />
         </div>
       </div>
     </div>
@@ -401,8 +384,6 @@ export function ChatHomeStage({
           >
             {composer}
           </div>
-
-          <HomeKeyHints />
         </div>
       </div>
     </div>

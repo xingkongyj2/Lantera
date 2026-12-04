@@ -2,12 +2,8 @@ import type { Server } from "node:http";
 import type { Socket } from "node:net";
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
 
+import { jdxbInterfaceAddresses } from "../electron/private-network.mjs";
 import { isPrivateHost } from "../shared/private-host.ts";
-
-/** Bridges, VMs and VPN tunnels: their addresses reach this machine's containers or a VPN, not the person's devices. */
-const HOST_ONLY_INTERFACE = /^(?:docker|br-|veth|virbr|vmnet|vboxnet|utun|tun|tap|wg|ppp|ipsec|bridge\d|vethernet)/i;
-/** Tailscale's IPv6 prefix; 100.64/10 alone is shared with carrier NAT and other VPNs. */
-const TAILSCALE_V6 = /^fd7a:115c:a1e0:/i;
 
 const cgnat = (address: string) => {
   const [a, b] = address.split(".").map(Number);
@@ -17,28 +13,18 @@ const cgnat = (address: string) => {
 export interface ReachableAddresses {
   /** IPv4 addresses on the local network, home and office ranges before carrier-NAT ones. */
   lan: string[];
-  /** This machine's tailnet IPv4 addresses. */
-  tailscale: string[];
+  /** This machine's 节点小宝 / virtual private-network IPv4 addresses. */
+  jdxb: string[];
 }
 
 /** Read afresh on every call, so a new Wi-Fi network or DHCP lease shows up in the next code's link. */
 export function reachableAddresses(interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces()): ReachableAddresses {
-  const lan: string[] = [];
-  const shared: string[] = [];
-  const tailscale: string[] = [];
-  for (const [name, entries = []] of Object.entries(interfaces)) {
-    const v4 = entries.filter((entry) => entry.family === "IPv4" && !entry.internal).map((entry) => entry.address);
-    if (/^tailscale/i.test(name) || entries.some((entry) => TAILSCALE_V6.test(entry.address))) {
-      tailscale.push(...v4.filter(cgnat));
-      continue;
-    }
-    if (HOST_ONLY_INTERFACE.test(name)) continue;
-    for (const address of v4) {
-      if (!isPrivateHost(address) || address.startsWith("127.") || address.startsWith("169.254.")) continue;
-      (cgnat(address) ? shared : lan).push(address);
-    }
-  }
-  return { lan: [...lan, ...shared], tailscale };
+  const { explicit, tunnel, lan: rawLan } = jdxbInterfaceAddresses(interfaces);
+  const v4Only = (list: string[]) => list.filter((address) => !address.includes(":"));
+  const lan = v4Only(rawLan).filter((address) => !cgnat(address));
+  const shared = v4Only(rawLan).filter(cgnat);
+  const jdxb = [...v4Only(explicit), ...v4Only(tunnel).filter((address) => !explicit.includes(address))];
+  return { lan: [...lan, ...shared], jdxb };
 }
 
 const plain = (address: string | undefined) => (address ?? "").replace(/^::ffff:/i, "");

@@ -1,28 +1,13 @@
-import { delimiter, join } from "node:path";
+import { delimiter } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { searchPath, tailscaleCandidates } from "../src/listener.ts";
+import { jdxbVirtualAddress, searchPath } from "../src/listener.ts";
 
-describe("tailscaleCandidates", () => {
-  it("includes the standard Windows install locations", () => {
-    const candidates = tailscaleCandidates("/home/test");
-    expect(candidates).toContain("C:\\Program Files\\Tailscale\\tailscale.exe");
-    expect(candidates).toContain("C:\\Program Files (x86)\\Tailscale\\tailscale.exe");
-  });
-
-  it("tries every CLI, PATH included, before the macOS app's own executable", () => {
-    const home = "/home/test";
-    expect(tailscaleCandidates(home)).toEqual([
-      "/opt/homebrew/bin/tailscale",
-      "/usr/local/bin/tailscale",
-      "/usr/bin/tailscale",
-      "/run/current-system/sw/bin/tailscale",
-      "C:\\Program Files\\Tailscale\\tailscale.exe",
-      "C:\\Program Files (x86)\\Tailscale\\tailscale.exe",
-      "tailscale",
-      "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
-      join(home, "Applications", "Tailscale.app", "Contents", "MacOS", "Tailscale"),
-    ]);
+describe("jdxbVirtualAddress", () => {
+  it("prefers an explicitly configured 节点小宝 IP, else falls back to CGNAT 100.64/10", () => {
+    expect(jdxbVirtualAddress(["192.168.1.20", "10.20.30.2"], "10.20.30.2")).toBe("10.20.30.2");
+    expect(jdxbVirtualAddress(["192.168.1.20", "100.64.0.9"], null)).toBe("100.64.0.9");
+    expect(jdxbVirtualAddress(["192.168.1.20"], "https://my-mac.iepose.cn")).toBeNull();
   });
 });
 
@@ -35,7 +20,6 @@ describe("searchPath", () => {
       expect(result).toBe(
         ["/my/bin", "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].join(delimiter),
       );
-      // The join character is the real check: ':' on POSIX, ';' on Windows.
       expect(result).toContain(delimiter);
     } finally {
       if (before === undefined) {

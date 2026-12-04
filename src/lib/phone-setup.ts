@@ -7,7 +7,7 @@ export type PhoneSetupPhase = "intro" | "sign-in" | "verifying" | "qr" | "succes
 export interface PhoneSetupFlowState {
   active: boolean;
   localFallback: boolean;
-  tailscaleFallback: boolean;
+  jdxbFallback: boolean;
   baselineDeviceIds: string[];
   pairingAttempted: boolean;
   pairedDeviceName: string | null;
@@ -17,7 +17,7 @@ export type PhoneSetupEvent =
   | { type: "start"; deviceIds: string[] }
   | { type: "resume"; deviceIds: string[] }
   | { type: "use-local" }
-  | { type: "use-tailscale" }
+  | { type: "use-jdxb" }
   | { type: "pairing-opened"; deviceIds: string[] }
   | { type: "paired"; deviceName: string }
   | { type: "reset" };
@@ -25,7 +25,7 @@ export type PhoneSetupEvent =
 export const initialPhoneSetupFlowState: PhoneSetupFlowState = {
   active: false,
   localFallback: false,
-  tailscaleFallback: false,
+  jdxbFallback: false,
   baselineDeviceIds: [],
   pairingAttempted: false,
   pairedDeviceName: null,
@@ -42,7 +42,7 @@ export function phoneSetupReducer(
       return {
         active: true,
         localFallback: false,
-        tailscaleFallback: false,
+        jdxbFallback: false,
         baselineDeviceIds: [...event.deviceIds],
         pairingAttempted: false,
         pairedDeviceName: null,
@@ -52,15 +52,15 @@ export function phoneSetupReducer(
         ...state,
         active: true,
         localFallback: true,
-        tailscaleFallback: false,
+        jdxbFallback: false,
         pairingAttempted: false,
       };
-    case "use-tailscale":
+    case "use-jdxb":
       return {
         ...state,
         active: true,
         localFallback: false,
-        tailscaleFallback: true,
+        jdxbFallback: true,
         pairingAttempted: false,
       };
     case "pairing-opened":
@@ -96,7 +96,7 @@ export function derivePhoneSetupPhase(
   if (!flow.active) return "intro";
   if (snapshot.pairingOpen || flow.pairingAttempted) return "qr";
   if (snapshot.provisioningTimedOut) return "sign-in";
-  if (flow.localFallback || flow.tailscaleFallback) return "verifying";
+  if (flow.localFallback || flow.jdxbFallback) return "verifying";
   if (snapshot.accountStatus === "signed-out" || snapshot.accountStatus === "unavailable") {
     return "sign-in";
   }
@@ -122,7 +122,7 @@ export async function preparePhonePairingRoute<State extends { enabled: boolean;
   actions: {
     read: () => Promise<State>;
     start: () => Promise<State>;
-    refreshTailscale: () => Promise<State>;
+    refreshJdxb: () => Promise<State>;
     shouldContinue?: () => boolean;
   },
 ): Promise<State> {
@@ -135,17 +135,17 @@ export async function preparePhonePairingRoute<State extends { enabled: boolean;
     state = await actions.start();
   }
   if (
-    routeMode === "tailscale"
+    routeMode === "jdxb"
     && state.enabled
     && !state.error
     && (actions.shouldContinue?.() ?? true)
   ) {
-    state = await actions.refreshTailscale();
+    state = await actions.refreshJdxb();
   }
   return state;
 }
 
-/** Automatic setup is hosted-HTTPS only, so a tailnet route cannot silently replace hosted access. */
+/** Automatic setup is hosted-HTTPS only, so a 节点小宝 route cannot silently replace hosted access. */
 export const companionPairingMode = (
   account: CompanionAccountState | null,
   companion: PhoneSetupCompanionSnapshot | null,

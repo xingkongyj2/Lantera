@@ -20,24 +20,26 @@ export interface PhoneDevice {
   cloudDesktopAccess: boolean;
   /** Absent (older sidecars) means no browser access. */
   browserControlAccess?: boolean;
-  /** "local": Wi-Fi and Tailscale only. Absent on older sidecars. */
+  /** "local": Wi-Fi and 节点小宝 only. Absent on older sidecars. */
   routes?: "any" | "local";
   /** Its first end-to-end session; a device without one is on the old, unencrypted connection. */
   e2eAt?: number;
   /** Its best live encrypted route right now. */
-  route?: "wifi" | "tailscale" | "relay" | null;
+  route?: "wifi" | "jdxb" | "relay" | null;
 }
 
-/** Same Wi-Fi, Anywhere through MausBot, Tailscale, and the HTTPS address. */
-export type CompanionRoute = "wifi" | "relay" | "tailscale" | "https";
+/** Same Wi-Fi, Anywhere, 节点小宝 private network, and the HTTPS address. */
+export type CompanionRoute = "wifi" | "relay" | "jdxb" | "https";
 
-export interface TailnetShareState {
+export type JdxbProblem = "not-installed" | "not-running" | "needs-address" | "invalid-address";
+
+export interface PrivateNetShareState {
   on: boolean;
   /** The address another computer opens; null while nothing answers there. */
   origin: string | null;
-  /** Tailscale's own certificate fronts it; otherwise it is plain http inside WireGuard. */
+  /** True when fronted by a 节点小宝 HTTPS tunnel origin; otherwise direct HTTP over the 节点小宝 private network. */
   https: boolean;
-  /** Why nothing answers: "not-listening", or the state Tailscale reported. */
+  /** Why nothing answers: "not-listening", or the state 节点小宝 reported. */
   problem: string | null;
 }
 
@@ -49,16 +51,20 @@ export interface CompanionState {
   connectedDeviceIds?: string[];
   pairing: { code: string; token: string; expiresAt: number } | null;
   addresses?: string[];
-  tailscale?: string;
-  tailnetName?: string;
+  jdxb?: string;
+  jdxbAddress?: string;
+  /** Detected local virtual private-network IPs (节点小宝 / TUN). */
+  jdxbCandidates?: string[];
+  /** Detected local LAN IPs (usable with 节点小宝 subnet/gateway mode). */
+  jdxbLanCandidates?: string[];
   /** Each way into this computer and whether the person turned it on. Absent on older builds. */
-  routes?: Record<CompanionRoute, { on: boolean; since: number | null; name?: string | null; computers?: boolean }>;
+  routes?: Record<CompanionRoute, { on: boolean; since: number | null; address?: string | null; https?: boolean; computers?: boolean }>;
   /** Routes the update kept on that the person has not been told about yet. */
   notices?: CompanionRoute[];
-  /** Why Tailscale could not be turned on or checked just now. */
-  tailscaleProblem?: "not-installed" | "no-cli" | "not-running" | "needs-permission" | "needs-approval" | "signed-out" | "magicdns" | "custom-name";
-  /** This computer's own server on the tailnet, for the person's other computers. Absent on older builds. */
-  tailnetShare?: TailnetShareState;
+  /** Why 节点小宝 could not be turned on or checked just now. */
+  jdxbProblem?: JdxbProblem;
+  /** This computer's own server on 节点小宝, for the person's other computers. Absent on older builds. */
+  privateNetShare?: PrivateNetShareState;
   lan?: string | null;
   hosts?: string[];
   endpoints?: CompanionEndpoint[];
@@ -84,23 +90,23 @@ export interface CompanionState {
 
 export type CompanionBridge = {
   state: () => Promise<CompanionState>;
-  /** Turns on `routes` (Same Wi-Fi and the relay when omitted) and starts the phone link. */
+  /** Turns on `routes` and starts the phone link. */
   start: (routes?: CompanionRoute[]) => Promise<CompanionState>;
   stop: () => Promise<CompanionState>;
   keepAwake: (enabled: boolean) => Promise<CompanionState>;
-  /** Check again: asks Tailscale for this computer's name while its route is on; starts nothing. */
-  refreshTailscale: () => Promise<CompanionState>;
-  /** The rest are absent on an app build before per-route switches. */
-  setTailscale?: (on: boolean) => Promise<CompanionState>;
-  /** Whether the person's other computers may open this one over Tailscale. */
-  setTailscaleComputers?: (on: boolean) => Promise<CompanionState>;
+  /** Check again: inspects 节点小宝 and refreshes this computer's address without opening the app. */
+  refreshJdxb: () => Promise<CompanionState>;
+  setJdxb?: (on: boolean, address?: string) => Promise<CompanionState>;
+  /** Saves a manually entered 节点小宝 virtual IP or HTTPS tunnel origin (or clears it when empty). */
+  setJdxbAddress?: (address: string) => Promise<CompanionState>;
+  /** Whether the person's other computers may open this one over 节点小宝. */
+  setJdxbComputers?: (on: boolean) => Promise<CompanionState>;
   setRoute?: (route: CompanionRoute, on: boolean) => Promise<CompanionState>;
   dismissNotice?: (route: CompanionRoute) => Promise<CompanionState>;
   pairing: (open: boolean, expectedToken?: string) => Promise<CompanionState>;
   cloudDesktop: (deviceId: string, allowed: boolean) => Promise<CompanionState>;
   browserControl: (deviceId: string, allowed: boolean) => Promise<CompanionState>;
   revoke: (deviceId: string) => Promise<CompanionState>;
-  /** Absent on an app build before the encrypted connection. */
   renewPairing?: () => Promise<CompanionState>;
   routes?: (deviceId: string, routes: "any" | "local") => Promise<CompanionState>;
 };

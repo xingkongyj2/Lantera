@@ -1,7 +1,7 @@
 import type { ServerInputProblem, ServerTransport } from "./server-address.mjs";
 
 export type ServerProbeProblem = ServerInputProblem | "unreachable" | "dns" | "certificate" | "notMausBot" | "desktopApp" | "loopback" | "localNetwork"
-  | "desktopAppTailnet" | "tailscaleOff" | "otherTailnet" | "tailnetBlocked" | "tailnetSilent";
+  | "desktopAppPrivateNet" | "privateNetOff" | "privateNetBlocked" | "privateNetSilent";
 export type ServerProbe =
   | { outcome: "found"; origin: string; label: string; version: string | null; transport: ServerTransport; code: string | null; credential: string | null }
   | { outcome: "problem"; problem: ServerProbeProblem; host?: string; code?: string; reason?: "refused" | "timeout" };
@@ -9,7 +9,7 @@ export type ServerProbe =
 /** What the Connect sheet's Connect resolves with. */
 export type ConnectOutcome = { outcome: "connected"; label: string } | Extract<ServerProbe, { outcome: "problem" }>;
 
-export declare function probeServer(input: { address: string; code?: string; fetch: typeof fetch; ownEnvironmentId?: () => Promise<string | null>; timeoutMs?: number; platform?: string; tailnet?: () => boolean }): Promise<ServerProbe>;
+export declare function probeServer(input: { address: string; code?: string; fetch: typeof fetch; ownEnvironmentId?: () => Promise<string | null>; timeoutMs?: number; platform?: string; privateNet?: () => boolean }): Promise<ServerProbe>;
 
 export declare const CONNECT_PROBLEM_KEYS: Readonly<Record<ServerProbeProblem, `native.connect.${ServerProbeProblem}`>>;
 
@@ -19,8 +19,8 @@ export declare function createServerConnect(deps: {
   ask: (found: Extract<ServerProbe, { outcome: "found" }>) => Promise<boolean>;
   open: (found: Extract<ServerProbe, { outcome: "found" }>, name?: string) => void;
   t: (key: string, params?: Record<string, string>) => string;
-  /** Whether this computer is on a tailnet; assumed so when absent. */
-  tailnet?: () => boolean;
+  /** Whether this computer is on a 节点小宝 private network; assumed so when absent. */
+  privateNet?: () => boolean;
 }): {
   probe: (address: string, code?: string) => Promise<ServerProbe>;
   connect: (address: string, code?: string) => Promise<ConnectOutcome>;

@@ -1,8 +1,8 @@
-import { tailnetName, tailscaleAddress } from "./listener.ts";
+import { jdxbAddress, jdxbVirtualAddress } from "./listener.ts";
 import { directRoutes, routedAddresses } from "./direct-routes.ts";
 import { defaultHostName } from "./mdns.ts";
 
-export const COMPANION_ENDPOINT_KINDS = ["hosted", "tailnet", "lan", "bonjour"] as const;
+export const COMPANION_ENDPOINT_KINDS = ["hosted", "jdxb", "lan", "bonjour"] as const;
 
 export type CompanionEndpointKind = (typeof COMPANION_ENDPOINT_KINDS)[number];
 
@@ -47,25 +47,25 @@ const httpOrigin = (host: string, port: number): string => {
   return `http://${authority}:${port}`;
 };
 
-/** Best first: the hosted HTTPS route when configured, then the direct routes
- * in the host list's order, Bonjour last. The cap bounds QR size and the
- * connection walk. */
+/** Best first: the hosted HTTPS route when configured, then 节点小宝, then LAN, Bonjour last. */
 export function companionEndpointCandidates(
   port: number,
   addresses: string[] = routedAddresses(),
-  magicDnsName: string | null = tailnetName(),
+  configuredJdxb: string | null = jdxbAddress(),
   hostedUrl: string | null = null,
   bonjourHost: string | null = directRoutes().wifi ? defaultHostName() : null,
 ): CompanionEndpoint[] {
-  const tailscale = tailscaleAddress(addresses);
+  const jdxbIp = jdxbVirtualAddress(addresses, configuredJdxb);
   const candidates: CompanionEndpoint[] = [];
 
   if (hostedUrl) candidates.push({ url: hostedUrl, kind: "hosted", priority: 0 });
-  if (tailscale && magicDnsName) {
-    candidates.push({ url: httpOrigin(magicDnsName, port), kind: "tailnet", priority: 100 });
+  if (configuredJdxb && /^https:\/\//i.test(configuredJdxb)) {
+    candidates.push({ url: configuredJdxb, kind: "jdxb", priority: 100 });
+  } else if (jdxbIp) {
+    candidates.push({ url: httpOrigin(jdxbIp, port), kind: "jdxb", priority: 100 });
   }
   addresses.forEach((address, index) => {
-    if (address !== tailscale) {
+    if (address !== jdxbIp) {
       candidates.push({ url: httpOrigin(address, port), kind: "lan", priority: 200 + index });
     }
   });

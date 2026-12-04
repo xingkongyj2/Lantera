@@ -142,9 +142,9 @@ function routeStep(facts: RemoteAccessFacts, relay: RemoteAccessStepResult): Eva
   const companion = facts.companion;
   if (!companion?.enabled || companion.error) return { result: "unchecked", reason: t("remote.diagnosis.notChecked") };
   if (relay === "ok") return { result: "ok", reason: t("remote.diagnosis.route.anywhere") };
-  const on = (route: "wifi" | "relay" | "tailscale" | "https") => companion.routes?.[route]?.on === true;
+  const on = (route: "wifi" | "relay" | "jdxb" | "https") => companion.routes?.[route]?.on === true;
   if (on("wifi") && hasWifiAddress(companion)) return { result: "ok", reason: t("remote.diagnosis.route.wifi") };
-  if (on("tailscale") && companion.routes?.tailscale?.name) return { result: "ok", reason: t("remote.diagnosis.route.privateNetwork") };
+  if (on("jdxb") && companion.routes?.jdxb?.address) return { result: "ok", reason: t("remote.diagnosis.route.privateNetwork") };
   if (on("https") && facts.account?.problem === "address") {
     return { result: "failed", reason: t("remote.diagnosis.route.https"), next: [t("remote.diagnosis.next.retry"), t("remote.diagnosis.next.useWifi")] };
   }
@@ -157,7 +157,7 @@ function routeStep(facts: RemoteAccessFacts, relay: RemoteAccessStepResult): Eva
   return { result: "failed", reason: t("remote.diagnosis.route.off"), next: [t("remote.diagnosis.next.turnOn")] };
 }
 
-const ROUTES = ["wifi", "relay", "tailscale", "https"] as const;
+const ROUTES = ["wifi", "relay", "jdxb", "https"] as const;
 
 function factsOf(facts: RemoteAccessFacts): Array<[string, string]> {
   const { account, companion } = facts;

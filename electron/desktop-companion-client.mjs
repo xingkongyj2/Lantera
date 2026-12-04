@@ -1,5 +1,6 @@
 // The device credential stays in Electron's encrypted document; this loopback relay injects the bearer and strips browser-only headers.
 import { randomUUID } from "node:crypto";
+import { inPrivateNetworkRange, isJdxbTunnelHost } from "./private-network.mjs";
 import fs from "node:fs";
 import { createServer } from "node:http";
 import { request as httpRequest } from "node:http";
@@ -58,12 +59,13 @@ export function managedCompanionHostname(hostname) {
   return Boolean(match) && MANAGED_COMPANION_HOST_SUFFIXES.includes(match[1]);
 }
 
-/** HTTPS, or a Tailscale MagicDNS name (WireGuard protects its HTTP); a LAN IP would put the long-lived bearer on Wi-Fi in plaintext. */
+/** HTTPS (managed companion or 节点小宝 tunnel), or a 节点小宝 private IP (default port 8810). */
 export function normalizeDesktopCompanionEndpoint(value) {
   let raw = String(value ?? "").trim();
   if (!raw) return "";
   if (!/^https?:\/\//i.test(raw)) {
-    raw = /\.ts\.net(?::\d+)?\/?$/i.test(raw) ? `http://${raw}` : `https://${raw}`;
+    const bare = raw.replace(/:\d+\/?$/, "").replace(/\/$/, "");
+    raw = inPrivateNetworkRange(bare) ? `http://${raw}` : `https://${raw}`;
   }
   let parsed;
   try {
@@ -71,12 +73,12 @@ export function normalizeDesktopCompanionEndpoint(value) {
   } catch {
     return "";
   }
-  const hostname = parsed.hostname.toLowerCase();
-  const tailscaleHttp = parsed.protocol === "http:" && hostname.endsWith(".ts.net");
-  const managedHttps =
-    parsed.protocol === "https:" && managedCompanionHostname(hostname);
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  const jdxbHttp = parsed.protocol === "http:" && inPrivateNetworkRange(hostname);
+  const allowedHttps =
+    parsed.protocol === "https:" && (managedCompanionHostname(hostname) || isJdxbTunnelHost(hostname));
   if (
-    (!tailscaleHttp && !managedHttps) ||
+    (!jdxbHttp && !allowedHttps) ||
     parsed.username ||
     parsed.password ||
     (parsed.pathname !== "" && parsed.pathname !== "/") ||
@@ -85,13 +87,13 @@ export function normalizeDesktopCompanionEndpoint(value) {
   ) {
     return "";
   }
-  if (tailscaleHttp && !parsed.port) parsed.port = "8810";
+  if (jdxbHttp && !parsed.port) parsed.port = "8810";
   const port = Number(parsed.port);
   if (parsed.port && (!Number.isSafeInteger(port) || port < 1 || port > 65_535)) return "";
   return parsed.origin;
 }
 
-export const normalizeTailscaleCompanionEndpoint = normalizeDesktopCompanionEndpoint;
+export const normalizeJdxbCompanionEndpoint = normalizeDesktopCompanionEndpoint;
 export function desktopCompanionAccess(credentials) {
   const stored = credentials?.[DESKTOP_COMPANION_FIELD];
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) return null;
@@ -137,7 +139,7 @@ export async function pairDesktopCompanion({
 }) {
   const endpoint = normalizeDesktopCompanionEndpoint(rawEndpoint);
   if (!endpoint) {
-    throw new Error("Enter the Lantera HTTPS companion address or full Tailscale name ending in .ts.net");
+    throw new Error("Enter a 节点小宝 private IP (for example 10.20.30.2) or HTTPS tunnel address");
   }
   const code = String(rawCode ?? "").trim();
   if (!PAIRING_CODE.test(code)) throw new Error("Enter the six-digit code shown on the other computer");

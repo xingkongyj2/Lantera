@@ -6,7 +6,7 @@ import { allowedServerOrigin, isPrivateHost, pairingPageUrl, parseServerInput, p
 const CODE = "ABCD-EFGH-JKLM";
 
 test("http is accepted on private networks and refused on the open internet", () => {
-  for (const host of ["192.168.1.20:8799", "10.0.0.5", "172.16.4.2:3000", "172.31.255.1", "100.101.102.103:8799", "100.64.0.1", "box.tail1234.ts.net",
+  for (const host of ["192.168.1.20:8799", "10.0.0.5", "172.16.4.2:3000", "172.31.255.1", "100.101.102.103:8799", "100.64.0.1",
     "kitchen.local", "nas.home.arpa", "hetzner-1:8799", "localhost:8799", "127.0.0.1:8799", "[::1]:8799", "169.254.10.2", "[fd12:3456::1]:8799", "[fe80::1]"]) {
     const parsed = parseServerInput(`http://${host}/pair#code=${CODE}`);
     assert.equal(parsed.ok, true, host);
@@ -36,9 +36,9 @@ test("a bare address tries https first, then http only when the host is private"
   assert.deepEqual(parseServerInput("maus.example.com").candidates, ["https://maus.example.com"]);
   assert.deepEqual(parseServerInput(" https://maus.example.com/ ").candidates, ["https://maus.example.com"]);
   assert.deepEqual(parseServerInput("hetzner-1:8799").candidates, ["https://hetzner-1:8799", "http://hetzner-1:8799"]);
-  // A tailnet name alone also tries the port a computer sharing itself on the tailnet listens on.
-  assert.deepEqual(parseServerInput("macmini.tail1234.ts.net").candidates, ["https://macmini.tail1234.ts.net", "http://macmini.tail1234.ts.net", "http://macmini.tail1234.ts.net:8799"]);
-  assert.deepEqual(parseServerInput("macmini.tail1234.ts.net:18799").candidates, ["https://macmini.tail1234.ts.net:18799", "http://macmini.tail1234.ts.net:18799"]);
+  // A bare private IP typed alone also tries DEFAULT_PORT for a computer sharing itself over 节点小宝.
+  assert.deepEqual(parseServerInput("10.20.30.2").candidates, ["https://10.20.30.2", "http://10.20.30.2", "http://10.20.30.2:8799"]);
+  assert.deepEqual(parseServerInput("10.20.30.2:18799").candidates, ["https://10.20.30.2:18799", "http://10.20.30.2:18799"]);
 });
 
 test("an address and a code typed apart make one pairing", () => {
@@ -86,10 +86,8 @@ test("anything that is not a server address is refused", () => {
 
 test("each transport is named for the line under a saved server", () => {
   assert.equal(serverTransport("https://maus.example.com"), "https");
-  assert.equal(serverTransport("https://box.tail1234.ts.net"), "tailscale");
-  // Inside WireGuard: encrypted although the scheme is http.
-  assert.equal(serverTransport("http://box.tail1234.ts.net:8799"), "tailscale");
-  // A bare 100.64/10 address may be carrier NAT or another VPN.
+  assert.equal(serverTransport("https://box.iepose.cn"), "jdxb");
+  assert.equal(serverTransport("http://10.20.30.2:8799"), "private-http");
   assert.equal(serverTransport("http://100.101.102.103:8799"), "private-http");
   assert.equal(serverTransport("http://192.168.1.20:8799"), "private-http");
   assert.equal(serverTransport("http://127.0.0.1:8799"), "loopback");
@@ -98,7 +96,7 @@ test("each transport is named for the line under a saved server", () => {
 test("only saved servers at a private-network http address are vouched for, so Live calls there get the microphone", () => {
   const environments = [
     { id: "a", kind: "remote", origin: "http://192.168.1.20:8799" },
-    { id: "b", kind: "remote", origin: "http://box.tail1234.ts.net:8799" },
+    { id: "b", kind: "remote", origin: "http://10.20.30.2:8799" },
     { id: "c", kind: "remote", origin: "https://maus.example.com" },
     { id: "d", kind: "remote", origin: "http://127.0.0.1:8799" },
     { id: "e", kind: "remote", origin: "http://localhost:3000" },
@@ -109,7 +107,7 @@ test("only saved servers at a private-network http address are vouched for, so L
     // Chromium splits the switch on commas, so this would also vouch for the public http://example.com.
     { id: "j", kind: "remote", origin: "http://example.com,.local" },
   ];
-  assert.deepEqual(plainHttpServerOrigins(environments), ["http://192.168.1.20:8799", "http://box.tail1234.ts.net:8799"]);
+  assert.deepEqual(plainHttpServerOrigins(environments), ["http://192.168.1.20:8799", "http://10.20.30.2:8799"]);
   assert.deepEqual(plainHttpServerOrigins([]), []);
   assert.deepEqual(plainHttpServerOrigins(undefined), []);
 });

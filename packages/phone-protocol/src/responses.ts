@@ -2,7 +2,7 @@ import type { EnvironmentDescriptor } from "./environment.ts";
 import type { CompanionEndpoint, PairingE2EDescriptor } from "./pairing-link.ts";
 import type { BotQueuedMessages, ComputerHelpRef, GroupTask, WireBot, WireGroup, WireMessage, WireTask } from "./wire.ts";
 
-/** The encrypted-link descriptor a paired phone is sent. `routes: "local"` restricts it to Wi-Fi and Tailscale; absent
+/** The encrypted-link descriptor a paired phone is sent. `routes: "local"` restricts it to Wi-Fi and 节点小宝; absent
  * means any route. */
 export interface CompanionE2EDescriptor extends PairingE2EDescriptor {
   routes?: "any" | "local";
@@ -38,7 +38,7 @@ export interface PairRequest {
   pairRequestId?: string;
   /** The device token this phone already holds for this same computer. A computer removes that device as it pairs
    * the new one, so re-pairing never adds to its list; the new device starts with a fresh pairing's grants but keeps a
-   * Wi-Fi-and-Tailscale-only restriction. A token it does not know changes nothing, and the reply never says which.
+   * Wi-Fi-and-private-network-only restriction. A token it does not know changes nothing, and the reply never says which.
    * A server or Cloud ignores it. */
   replacesToken?: string;
 }

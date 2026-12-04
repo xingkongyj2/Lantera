@@ -165,9 +165,9 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(tianshuHtml).toContain('data-sidebar-brand-title=""');
     expect(tianshuHtml).toContain("天枢");
     expect(tianshuHtml).toContain('data-home-composer="tianshu"');
-    expect(tianshuHtml).toContain("data-home-hints");
-    expect(tianshuHtml).toContain(">/<");
-    expect(tianshuHtml).toContain(">@<");
+    expect(tianshuHtml).not.toContain("data-home-hints");
+    expect(tianshuHtml).not.toContain(">/<");
+    expect(tianshuHtml).not.toContain(">@<");
     expect(tianshuHtml).not.toContain("Quick search");
     expect(tianshuHtml).not.toContain("快速检索");
     expect(tianshuHtml).toContain("data-test-composer");
@@ -200,9 +200,9 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(otherHtml).toContain("data-home-description");
     expect(otherHtml).toContain("负责增长方案与竞品分析");
     expect(otherHtml).toContain("data-home-composer");
-    expect(otherHtml).toContain("data-home-hints");
-    expect(otherHtml).toContain(">/<");
-    expect(otherHtml).toContain(">@<");
+    expect(otherHtml).not.toContain("data-home-hints");
+    expect(otherHtml).not.toContain(">/<");
+    expect(otherHtml).not.toContain(">@<");
     expect(otherHtml).toContain("data-test-composer");
     expect(otherHtml).not.toContain('data-home-stage="tianshu"');
     expect(otherHtml).not.toContain('data-sidebar-brand-title=""');

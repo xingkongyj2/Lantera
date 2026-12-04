@@ -50,7 +50,7 @@ export const USAGE = `lantera (兰台) — your team of AI bots, ready in a few 
   lantera setup [--data-dir DIR]
   lantera start [the same options as serve]
   lantera serve [--port 8799] [--data-dir DIR] [--label NAME]
-                [--public-url https://host | --domain HOST | --tunnel | --tailscale] [--lan] [--relay]
+                [--public-url https://host | --domain HOST | --tunnel | --jdxb [IP|URL]] [--lan] [--relay]
   lantera pair  [--label NAME] [--phone [ios|android]] [--ttl 24h] [--public-url https://host]
   lantera devices [revoke ID]
   lantera --version
@@ -108,10 +108,9 @@ Ways in (pick one; --lan can join any):
              server. http:// is accepted only for a private network address.
 --lan        this network only, plain http: listens on this machine's
              private addresses and answers nobody on the open internet
---tailscale  serve over your tailnet: Tailscale terminates HTTPS and the
-             link uses this machine's MagicDNS name (needs Tailscale signed in
-             and HTTPS certificates enabled for the tailnet); the share ends
-             when serve stops
+--jdxb       serve over 节点小宝 (JDXB) private network: auto-detects this
+             machine's 节点小宝 virtual IP, or pass an explicit virtual IP or
+             HTTPS tunnel address (e.g. --jdxb 10.20.30.2 or --jdxb https://…)
 --tunnel     serve at a public https://c-… address through a
              Cloudflare tunnel: no domain, no proxy, no open port. Run
              \`lantera account login\` once on this machine first.

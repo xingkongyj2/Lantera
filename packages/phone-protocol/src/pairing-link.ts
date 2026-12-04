@@ -2,7 +2,7 @@
 // scanners (`PairingInvite.parse`). Every value is written with
 // encodeURIComponent, so a space is `%20`.
 
-export type CompanionEndpointKind = "hosted" | "tailnet" | "lan" | "bonjour";
+export type CompanionEndpointKind = "hosted" | "jdxb" | "lan" | "bonjour";
 
 export interface CompanionEndpoint {
   url: string;
@@ -60,7 +60,19 @@ export interface PhonePairingLinkOptions {
  * the cap only keeps a pathological interface table from bloating the QR. */
 export const MAX_PAIRING_HOSTS = 8;
 
-const ENDPOINT_KINDS = new Set<CompanionEndpointKind>(["hosted", "tailnet", "lan", "bonjour"]);
+const ENDPOINT_KINDS = new Set<CompanionEndpointKind>(["hosted", "jdxb", "lan", "bonjour"]);
+
+function isPrivateIpLiteral(host: string): boolean {
+  const bare = host.replace(/^\[|\]$/g, "").toLowerCase();
+  const parts = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(bare);
+  if (parts) {
+    const octets = parts.slice(1).map(Number);
+    if (octets.some((octet) => octet > 255)) return false;
+    const [a, b] = octets;
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+  }
+  return /^f[cd][0-9a-f]{2}:/i.test(bare);
+}
 
 /** Strict even for our own sidecar's input: a public URL with credentials or a
  * path is not a companion base URL. Sorted by priority, deduplicated by origin,
@@ -82,15 +94,17 @@ export function qrEndpoints(endpoints: CompanionEndpoint[] | undefined): Compani
 
     try {
       const parsed = new URL(endpoint.url);
-      const expectedProtocol = endpoint.kind === "hosted" ? "https:" : "http:";
       const explicitPort = parsed.port ? Number(parsed.port) : null;
       const hostname = parsed.hostname.toLowerCase().replace(/\.$/, "");
+      const protocolOk = endpoint.kind === "hosted"
+        ? parsed.protocol === "https:"
+        : endpoint.kind === "jdxb"
+          ? parsed.protocol === "https:" || (parsed.protocol === "http:" && isPrivateIpLiteral(hostname))
+          : parsed.protocol === "http:";
       if (
-        parsed.protocol !== expectedProtocol ||
-        // No empty DNS label (".ts.net", "mac..local"): the phones refuse
-        // one, and one endpoint they refuse makes them refuse the whole QR.
+        !protocolOk ||
+        // No empty DNS label ("mac..local"): the phones refuse one, and one endpoint they refuse rejects the whole QR.
         hostname.split(".").includes("") ||
-        (endpoint.kind === "tailnet" && !hostname.endsWith(".ts.net")) ||
         (explicitPort !== null && (!Number.isInteger(explicitPort) || explicitPort < 1 || explicitPort > 65_535)) ||
         parsed.username ||
         parsed.password ||

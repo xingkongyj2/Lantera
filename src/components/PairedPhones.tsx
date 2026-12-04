@@ -5,7 +5,7 @@ import type { CompanionState, PhoneDevice, PhoneSetupController } from "./PhoneS
 import { Switch } from "./SettingsPrimitives";
 import { relative } from "./PhoneDevicesSection";
 
-const ROUTE_LABEL = { wifi: "remote.devices.route.wifi", tailscale: "remote.devices.route.tailscale", relay: "remote.devices.route.relay" } as const;
+const ROUTE_LABEL = { wifi: "remote.devices.route.wifi", jdxb: "remote.devices.route.jdxb", relay: "remote.devices.route.relay" } as const;
 
 /** Connected first, then the most recently seen. */
 export function sortPhones(devices: PhoneDevice[], connected: ReadonlySet<string>): PhoneDevice[] {
@@ -24,7 +24,7 @@ export function phoneSubtitle(device: PhoneDevice, connected: boolean, e2eEnable
 
 /** "Same Wi-Fi · ● Connected", "Anywhere · ● Connected", "Last seen 2 hours ago": the route first, then a 6 px dot. */
 export function PhoneStatus({ device, connected }: { device: PhoneDevice; connected: boolean }) {
-  const route = device.route === "wifi" ? t("devices.route.wifi") : device.route === "relay" ? t("remote.devices.anywhere") : device.route === "tailscale" ? "Tailscale" : null;
+  const route = device.route === "wifi" ? t("devices.route.wifi") : device.route === "relay" ? t("remote.devices.anywhere") : device.route === "jdxb" ? t("remote.devices.route.jdxb") : null;
   if (!route && !connected) return <>{t("remote.devices.lastSeen", { when: relative(device.lastSeenAt) })}</>;
   return <>{route && <>{route}{" · "}</>}<span aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full bg-success align-middle" />{t("remote.devices.connectedNow")}</>;
 }

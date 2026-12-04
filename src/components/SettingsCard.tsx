@@ -11,7 +11,7 @@ import type { SettingsCardId } from "../../shared/app-settings";
 import { CHAT_CARD_WIDTH } from "./chat-card";
 import { SettingsLook } from "./SettingsPrimitives";
 
-const OtherComputersSetting = lazy(() => import("./TailnetComputers").then((module) => ({ default: module.OtherComputersSetting })));
+const OtherComputersSetting = lazy(() => import("./PrivateNetComputers").then((module) => ({ default: module.OtherComputersSetting })));
 const AiSignIn = lazy(() => import("./EnginesSettings").then((module) => ({ default: module.AiSignInSettings })));
 
 const CARDS: Record<SettingsCardId, { here: () => boolean; control: () => ReactNode }> = {

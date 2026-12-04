@@ -5,7 +5,7 @@ import { createSocket } from "node:dgram";
 import { hostname, networkInterfaces } from "node:os";
 
 import { lanInterfaces } from "./listener.ts";
-import { directRoutes, isPrivateLanAddress, isTailnetAddress, tailnetInterfaceAddresses } from "./direct-routes.ts";
+import { directRoutes, isJdxbAddress, isPrivateLanAddress, jdxbInterfaceAddresses } from "./direct-routes.ts";
 
 const MDNS_ADDRESS = "224.0.0.251";
 const MDNS_PORT = 5353;
@@ -358,20 +358,20 @@ export function defaultHostName(machine = hostname()): string {
   return `lantera-${digest}.local`;
 }
 
-/** macOS point-to-point tunnels: utun (every VPN, Tailscale, tun2socks),
+/** macOS point-to-point tunnels: utun (VPN, 节点小宝, tun2socks),
  * ipsec, ppp. Multicast cannot cross them, and on macOS 27 closing a socket
  * that held memberships on a utun that came or went hung the kernel and
- * panicked the Mac. Typed-address and tailnet pairing do not use mDNS. */
+ * panicked the Mac. Typed-address and 节点小宝 pairing do not use mDNS. */
 const MAC_TUNNEL_INTERFACE = /^(utun|ipsec|ppp)\d*$/i;
 
-/** Bonjour is part of Same Wi-Fi: nothing is advertised while it is off, never the tailnet address, and never a Mac's tunnel. */
+/** Bonjour is part of Same Wi-Fi: nothing is advertised while it is off, never the virtual private-network address, and never a Mac's tunnel. */
 export function advertisableAddresses(interfaces = networkInterfaces(), platform = process.platform): string[] {
   if (!directRoutes().wifi) return [];
-  const tailnet = tailnetInterfaceAddresses();
+  const jdxb = jdxbInterfaceAddresses(interfaces);
   return lanInterfaces(interfaces)
     .filter((entry) => platform !== "darwin" || !MAC_TUNNEL_INTERFACE.test(entry.name))
     .map((entry) => entry.address)
-    .filter((address) => !isTailnetAddress(address, tailnet) && isPrivateLanAddress(address));
+    .filter((address) => !isJdxbAddress(address, jdxb) && isPrivateLanAddress(address));
 }
 
 

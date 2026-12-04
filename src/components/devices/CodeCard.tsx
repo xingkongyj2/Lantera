@@ -68,15 +68,15 @@ export function PhoneCodeInline({ c, started: asked = false }: { c: PhoneSetupCo
   const pairing = c.state?.pairing;
   // Add a phone already asked for a code: a way in that is on goes straight to it, with no second "Pair" press.
   const started = useRef(asked);
-  const { phase, start, useLocal, useTailscale } = c;
+  const { phase, start, useLocal, useJdxb } = c;
   const routes = c.state?.routes;
   useEffect(() => {
     if (started.current || phase !== "intro" || !routes) return;
     started.current = true;
     if (routes.wifi?.on || routes.relay?.on) useLocal();
-    else if (routes.tailscale?.on) useTailscale();
+    else if (routes.jdxb?.on) useJdxb();
     else start();
-  }, [phase, routes, start, useLocal, useTailscale]);
+  }, [phase, routes, start, useLocal, useJdxb]);
   if (c.phase === "qr" && c.pairingExpired) {
     return <div className="flex flex-col items-start gap-3">
       <p className="text-[13px] leading-[18px] text-ink-secondary">{t("remote.serverPairing.expired")}</p>

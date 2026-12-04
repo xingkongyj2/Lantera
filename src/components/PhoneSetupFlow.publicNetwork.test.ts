@@ -89,7 +89,7 @@ describe("the pairing code", () => {
       const html = render(over);
       expect(qrCodes(html)).toBe(1);
       expect(html).toContain("Install Lantera on your phone, then scan this code in the app.");
-      expect(html).toContain("Scan it from inside the MausBot app, not the camera.");
+      expect(html).toContain("Scan it from inside the Lantera app, not the camera.");
     }
   });
 

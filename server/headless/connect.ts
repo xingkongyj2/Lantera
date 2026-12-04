@@ -56,7 +56,7 @@ function target(ctx: VerbContext): { candidates: string[]; secret: string | null
   const read = parseServerInput("url" in named ? named.url : `http://127.0.0.1:${named.port}`, typedCode);
   if (read.ok) return { candidates: read.candidates, secret: read.code ?? read.credential };
   if (read.problem === "publicHttp") {
-    throw usageError(`http://${read.host} is on the open internet and plain http isn't encrypted`, "use the server's https:// address, or put HTTPS in front (cloudflared, Caddy or Tailscale)");
+    throw usageError(`http://${read.host} is on the open internet and plain http isn't encrypted`, "use the server's https:// address, or put HTTPS in front (节点小宝内网穿透, cloudflared, or Caddy)");
   }
   throw usageError(PROBLEM[read.problem] ?? PROBLEM.notAnAddress!);
 }

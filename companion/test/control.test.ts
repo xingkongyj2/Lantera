@@ -191,17 +191,16 @@ describe("origins the control server will change state for", () => {
     await ask("DELETE", "/pairing");
   });
 
-  it("takes the desktop app's direct ways in, and runs no Tailscale route of its own", async () => {
-    const put = await ask("PUT", "/routes", { "content-type": "application/json" }, JSON.stringify({ wifi: false, tailscale: true, tailnetName: "mac.tail1.ts.net" }));
+  it("takes the desktop app's direct ways in, and runs no 节点小宝 program of its own", async () => {
+    const put = await ask("PUT", "/routes", { "content-type": "application/json" }, JSON.stringify({ wifi: false, jdxb: true, jdxbAddress: "10.20.30.2" }));
     expect(put.status).toBe(200);
-    expect(routeBodies.at(-1)).toEqual({ wifi: false, tailscale: true, tailnetName: "mac.tail1.ts.net" });
+    expect(routeBodies.at(-1)).toEqual({ wifi: false, jdxb: true, jdxbAddress: "10.20.30.2" });
     expect((await ask("PUT", "/routes", { "content-type": "application/json" }, JSON.stringify({ wifi: "yes" }))).status).toBe(400);
-    expect((await ask("POST", "/tailscale/refresh")).status).toBe(404);
   });
 
   it("refuses a routes change from a foreign page", async () => {
     const before = routeBodies.length;
-    expect((await ask("PUT", "/routes", { origin: "https://evil.example", "content-type": "application/json" }, JSON.stringify({ wifi: true, tailscale: true }))).status).toBe(403);
+    expect((await ask("PUT", "/routes", { origin: "https://evil.example", "content-type": "application/json" }, JSON.stringify({ wifi: true, jdxb: true }))).status).toBe(403);
     expect(routeBodies.length).toBe(before);
   });
 
@@ -223,17 +222,15 @@ describe("origins the control server will change state for", () => {
 });
 
 describe("hostCandidates", () => {
-  it("orders by reachability: tailnet name, then LAN, then the mDNS name last", () => {
-    const hosts = hostCandidates(["100.121.5.6", "192.168.1.42", "10.0.0.7"], "macbook.tail1234.ts.net");
-    expect(hosts.slice(0, 3)).toEqual(["macbook.tail1234.ts.net", "192.168.1.42", "10.0.0.7"]);
+  it("orders by reachability: 节点小宝 address, then LAN, then the mDNS name last", () => {
+    const hosts = hostCandidates(["10.20.30.2", "192.168.1.42", "10.0.0.7"], "10.20.30.2");
+    expect(hosts.slice(0, 3)).toEqual(["10.20.30.2", "192.168.1.42", "10.0.0.7"]);
     expect(hosts.at(-1)).toMatch(/^lantera-[0-9a-f]{8}\.local$/);
-    expect(hosts).not.toContain("100.121.5.6");
   });
 
-  it("skips the tailnet name when Tailscale is not part of the picture", () => {
-    // A cached MagicDNS name is dialable only while a tailnet address exists.
-    expect(hostCandidates(["192.168.1.42"], "stale.tail1234.ts.net")[0]).toBe("192.168.1.42");
-    expect(hostCandidates(["100.121.5.6", "192.168.1.42"], null)[0]).toBe("192.168.1.42");
+  it("extracts hostname when configured with a 节点小宝 HTTPS tunnel URL", () => {
+    expect(hostCandidates(["192.168.1.42"], "https://my-mac.iepose.cn").slice(0, 2)).toEqual(["my-mac.iepose.cn", "192.168.1.42"]);
+    expect(hostCandidates(["192.168.1.42"], null)[0]).toBe("192.168.1.42");
   });
 
   it("is what /state hands the pairing panel", async () => {

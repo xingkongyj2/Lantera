@@ -293,7 +293,7 @@ const appConfigSchema = z.object({
   newBots: newBotsConfigSchema.optional(),
   /** CLI launch preferences; never enables remote access implicitly. */
   cliStartup: z.object({
-    access: z.enum(["local", "tunnel", "tailscale", "public-url"]),
+    access: z.preprocess((value) => (value === "tailscale" ? "local" : value), z.enum(["local", "tunnel", "jdxb", "public-url"])),
     publicUrl: z.string().url().optional(),
     phone: z.enum(["ios", "android"]).optional(),
   }).optional(),
@@ -403,7 +403,7 @@ export interface AppConfig extends HelperConfig {
   newBotDefaults?: NewBotDefaults;
   newBots?: { effort?: EffortLevel };
   cliStartup?: {
-    access: "local" | "tunnel" | "tailscale" | "public-url";
+    access: "local" | "tunnel" | "jdxb" | "public-url";
     publicUrl?: string;
     phone?: "ios" | "android";
   };

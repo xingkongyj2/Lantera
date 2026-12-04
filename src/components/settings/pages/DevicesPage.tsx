@@ -10,8 +10,9 @@ import { useDevices } from "@/lib/use-devices";
 import type { CompanionState } from "@/lib/companion-types";
 import { api } from "@/state/api";
 import { useStoreSelector } from "@/state/store-select";
+import { JDXB_DOWNLOAD_URL, JDXB_PC_DOWNLOAD_URL } from "../../../../electron/private-network.mjs";
 import { AddDevicePanel, lastInputWasKeys, withinPage, type AddKind } from "../../devices/AddDevicePanel";
-import { DevicesAttention, DevicesNotice, GroupSection, HereSection, networkNeedsPerson, type NetworkAction, type NetworkShare, type Opened } from "../../devices/DeviceRows";
+import { DevicesAttention, DevicesNotice, GroupSection, HereSection, networkNeedsPerson, type NetworkAction, type NetworkAddressConfig, type NetworkShare, type Opened } from "../../devices/DeviceRows";
 import { PhoneCodeInline } from "../../devices/CodeCard";
 import { DeviceMap, deviceMapShown } from "../../devices/DeviceMap";
 import { usePairAccess } from "../../devices/PairCodePanel";
@@ -20,7 +21,7 @@ import { needsFirst, needsPerson } from "../../devices/device-parts";
 import { networkLine, sshAliasOfAnchor } from "../../devices/device-words";
 import { AlwaysOnHomeSection } from "../../AlwaysOnHomeSection";
 import { PhoneControls } from "../../PairedPhones";
-import { OpenCodeRow, PairPhoneSteps, ReachSection, RouteNotices, setCompanionTailscale, shouldResumePausedAddress, type PairAsk } from "../../PhoneDevicesSection";
+import { OpenCodeRow, PairPhoneSteps, ReachSection, RouteNotices, setCompanionJdxb, shouldResumePausedAddress, type PairAsk } from "../../PhoneDevicesSection";
 import { companionAccountBridge, usePhoneSetupController } from "../../PhoneSetupFlow";
 import { canPairDevices, pairingBlockedReason } from "../../ServerPairingCard";
 import { SettingsGroup, SettingsMark } from "../../SettingsPrimitives";
@@ -29,26 +30,22 @@ import { SettingsSkeletonCard } from "../SettingsStates";
 import { devicesPlaceKey, setDevicesSignal } from "../devices-signal";
 import { useSettingsShell } from "../settings-shell";
 
-/** Tailscale's download page for this computer's system. */
-export function tailscaleDownload(platform: string | undefined): string {
-  if (platform === "darwin") return "https://tailscale.com/download/mac";
-  if (platform === "win32") return "https://tailscale.com/download/windows";
-  if (platform === "linux") return "https://tailscale.com/download/linux";
-  return "https://tailscale.com/download";
+/** 节点小宝 download page for this computer's system. */
+export function jdxbDownload(platform: string | undefined): string {
+  if (platform === "win32") return JDXB_PC_DOWNLOAD_URL;
+  return JDXB_DOWNLOAD_URL;
 }
 
 export function nextNetworkStep(network: PrivateNetwork | null, run: { check: () => void }, opts: { busy: boolean; blocked: boolean; platform?: string }): NetworkAction | null {
   if (!network || opts.blocked) return null;
   switch (network.state) {
-    case "unknown": return { label: t("devicesPage.network.setUpTailscale"), run: run.check, busy: opts.busy };
-    case "needs-approval": return { label: t("devicesPage.network.approveIn"), href: TAILSCALE_ADMIN };
-    case "not-installed": return { label: t("remote.tailscale.getIt"), href: tailscaleDownload(opts.platform) };
+    case "unknown": return { label: t("devicesPage.network.setUpJdxb"), run: run.check, busy: opts.busy };
+    case "not-installed": return { label: t("remote.jdxb.getIt"), href: jdxbDownload(opts.platform) };
     case "ready": return network.shared ? null : { label: t("devicesPage.network.allow"), run: run.check, busy: opts.busy };
     default: return { label: t("remote.checkAgain"), run: run.check, busy: opts.busy };
   }
 }
 
-const TAILSCALE_ADMIN = "https://login.tailscale.com/admin/machines";
 const RECHECK_MS = 5_000;
 
 const ADD_LABEL: Record<DeviceGroup, Parameters<typeof t>[0]> = { phones: "devicesPage.addGroup.phone", computers: "devicesPage.addGroup.computer", servers: "devicesPage.addGroup.cloudOrServer" };
@@ -67,7 +64,7 @@ export function DevicesPage() {
   const [open, setOpen] = useState<string | null>(null);
   const [pairing, setPairing] = useState(false);
   const [adding, setAdding] = useState<Adding | null>(null);
-  const [problem, setProblem] = useState<CompanionState["tailscaleProblem"] | null>(null);
+  const [problem, setProblem] = useState<CompanionState["jdxbProblem"] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; group: DeviceGroup | null } | null>(null);
   const asked = useRef(0);
@@ -79,12 +76,19 @@ export function DevicesPage() {
 
   const check = useCallback(async () => {
     asked.current = Date.now();
-    const route = companion?.routes?.tailscale;
-    const ask = route?.on && (!route.name || route.computers || problem) ? "refresh" : "share";
-    const next = await c.act((bridge) => (ask === "refresh" ? bridge.refreshTailscale() : bridge.setTailscaleComputers?.(true) ?? bridge.refreshTailscale()));
-    if (next) setProblem(next.tailscaleProblem ?? null);
+    const route = companion?.routes?.jdxb;
+    const ask = route?.on && (!route.address || route.computers || problem) ? "refresh" : "share";
+    const next = await c.act((bridge) => (ask === "refresh" ? bridge.refreshJdxb() : bridge.setJdxbComputers?.(true) ?? bridge.refreshJdxb()));
+    if (next) setProblem(next.jdxbProblem ?? null);
     refresh();
   }, [c, refresh, companion, problem]);
+
+  const saveAddress = useCallback(async (address: string) => {
+    asked.current = Date.now();
+    const next = await c.act((bridge) => (bridge.setJdxbAddress ? bridge.setJdxbAddress(address) : bridge.refreshJdxb()));
+    if (next) setProblem(next.jdxbProblem ?? null);
+    refresh();
+  }, [c, refresh]);
 
   useEffect(() => {
     if (!problem) return;
@@ -258,9 +262,9 @@ export function DevicesPage() {
       : c.state ? <PairPhoneSteps c={c} state={c.state} ask={adding.ask} codeView={<PhoneCodeInline c={c} started={adding.ask === "https"} />} />
       : <p aria-busy="true" className="text-ink-secondary"><Loader2 size={14} aria-hidden="true" className="motion-safe:animate-spin" /></p>;
     return <AddDevicePanel here={ctx.here} cloud={false} devices={devices} loaded={loaded} network={network} networkAction={networkAction}
-      tailnetAddress={companion?.tailnetShare?.origin ?? null} start={adding.start} viaKeys={adding.keys} onBack={leave} onConnected={refresh}
+      privateNetAddress={companion?.privateNetShare?.origin ?? null} start={adding.start} viaKeys={adding.keys} onBack={leave} onConnected={refresh}
       phoneSteps={phoneSteps} advanced={ctx.advanced} setSub={setSub}
-      canConnectServer={Boolean(workspaces?.add)} onCheck={() => void check()} checking={c.busy}
+      canConnectServer={Boolean(workspaces?.add)} onCheck={() => void check()} onSaveAddress={(address) => void saveAddress(address)} checking={c.busy}
       onGetCloud={null} />;
   }
 
@@ -276,11 +280,15 @@ export function DevicesPage() {
   });
   const secondary = network && networkAction?.href
     ? <button type="button" className="settings-quiet cursor-pointer" disabled={c.busy} onClick={() => void check()}>{c.busy ? t("common.checking") : t("remote.checkAgain")}</button> : null;
-  const tailscaleOn = companion?.routes?.tailscale?.on === true;
-  const share: NetworkShare | null = network && (network.state === "ready" || network.shared || tailscaleOn) ? {
+  const jdxbOn = companion?.routes?.jdxb?.on === true;
+  const share: NetworkShare | null = network && (network.state === "ready" || network.shared || jdxbOn) ? {
     on: network.shared, busy: c.busy, blocked: false,
-    onToggle: () => void (network.shared ? c.act((bridge) => bridge.setTailscaleComputers?.(false) ?? bridge.state()).then(refresh) : check()),
-    onPhonesOff: tailscaleOn && !network.shared ? () => void c.act((bridge) => setCompanionTailscale(bridge, false)).then(refresh) : null,
+    onToggle: () => void (network.shared ? c.act((bridge) => bridge.setJdxbComputers?.(false) ?? bridge.state()).then(refresh) : check()),
+    onPhonesOff: jdxbOn && !network.shared ? () => void c.act((bridge) => setCompanionJdxb(bridge, false)).then(refresh) : null,
+  } : null;
+  const addressConfig: NetworkAddressConfig | null = network ? {
+    busy: c.busy,
+    onSave: (address) => void saveAddress(address),
   } : null;
   const canAddPhone = ctx.here ? true : access.pairingCodes !== false && pairingBlockedReason(access.session) !== "chat-only";
   const state = ctx.here ? c.state : null;
@@ -299,7 +307,7 @@ export function DevicesPage() {
     <DevicesAttention needing={needing} network={network} now={now} onOpen={openRow} onNetwork={openNetwork} />
     {mapShown && <DeviceMap devices={devices} mark={mark} network={network} loaded={loaded} onOpen={openRow} now={now} />}
     <HereSection device={here} mark={mark} opened={opened} onAction={onAction} now={now} titled={!mapShown}
-      network={network && { network, line: network.state === "ready" && !network.shared ? null : networkLine(network), action: network.state === "ready" ? null : networkAction, secondary, share }} pending={ctx.here}
+      network={network && { network, line: network.state === "ready" && !network.shared ? null : networkLine(network), action: network.state === "ready" ? null : networkAction, secondary, share, addressConfig }} pending={ctx.here}
       more={!ctx.here && ctx.advanced && access.pairingCodes === true && canPairDevices(access.session) ? <ComputerNameMore /> : null} />
     {groups.map((entry) => {
       const phones = entry.group === "phones";

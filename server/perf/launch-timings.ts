@@ -36,7 +36,7 @@ export type LaunchSpan = (typeof LAUNCH_SPANS)[number];
 export const LAUNCH_CHILDREN = [
   "sysctl", "ioreg", "scutil", "codesign", "spctl", "security", "open", "defaults", "osascript", "ps", "lsof", "launchctl", "sw_vers", "which", "where",
   "reg", "wmic", "powershell", "cmd", "tasklist", "xdg-mime", "xdg-settings", "gsettings", "dbus-send", "loginctl", "getent", "id",
-  "cua-driver", "cloudflared", "tailscale", "git", "node", "claude", "codex", "opencode", "grok", "gemini", "pi", "cursor-agent", "other",
+  "cua-driver", "cloudflared", "owjdxb", "jdxb", "git", "node", "claude", "codex", "opencode", "grok", "gemini", "pi", "cursor-agent", "other",
 ] as const;
 const CHILD_NAMES = new Set<string>(LAUNCH_CHILDREN);
 export const LAUNCH_HOSTS = ["accounts", "cloud", "updates", "other"] as const;

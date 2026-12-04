@@ -56,15 +56,15 @@ export function phoneSecretNote(offer: Pick<PairingOffer, "phoneSecrets">): stri
   return offer.phoneSecrets === false ? t("remote.serverPairing.noPhoneSecrets") : null;
 }
 
-/** True when a pairing link is a plain http address on a home network: a phone away from that Wi-Fi cannot open it.
- * Tailscale addresses (100.64/10, fd7a:115c:a1e0::/48, `*.ts.net`) work from anywhere on the tailnet, so they get no note. */
+/** True when a pairing link is a plain http address on a local LAN: a phone away from that Wi-Fi cannot open it.
+ * Virtual private-network addresses (100.64/10) work across 节点小宝, so they get no same-Wi-Fi warning. */
 export function sameWifiOnlyLink(url: string | null): boolean {
   if (!url) return false;
   try {
     const { hostname } = new URL(url);
     if (serverTransport(url) !== "private-http" || !isPrivateHost(hostname)) return false;
     const [a, b] = hostname.split(".").map(Number);
-    return !(a === 100 && b >= 64 && b <= 127) && !hostname.startsWith("[fd7a:115c:a1e0:");
+    return !(a === 100 && b >= 64 && b <= 127);
   } catch {
     return false;
   }

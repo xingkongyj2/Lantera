@@ -53,7 +53,7 @@ export function PhonePairingQr({ c, signedIn }: { c: PhoneSetupController; signe
       <p className="mt-1 text-[12px] text-ink-tertiary">{t("phone.code.notCamera", { app: productName() })}</p>
       <div className="mt-5 w-full px-2">
         <RouteRow on={Boolean(lan)} label={t("phone.code.e2e.wifi")} value={lan ?? ""} />
-        <RouteRow on={Boolean(state.tailnetName)} label={t("phone.code.e2e.tailscale")} value={state.tailnetName ?? t("phone.code.e2e.tailscaleOff")} />
+        <RouteRow on={Boolean(state.jdxbAddress)} label={t("phone.code.e2e.jdxb")} value={state.jdxbAddress ?? t("phone.code.e2e.jdxbOff")} />
         <RouteRow
           on={Boolean(relay)}
           label={t("phone.code.e2e.relay")}

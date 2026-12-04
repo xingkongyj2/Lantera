@@ -68,7 +68,7 @@ function hostOf(address: string, code: string): string | undefined {
 }
 
 const CODE_PROBLEMS: ReadonlySet<string> = new Set(["emailCode", "oldCode", "scriptKey", "notACode"]);
-const TRANSPORT_KEY = { https: "connect.found.https", tailscale: "connect.found.tailscale", "private-http": "connect.found.privateHttp", loopback: "connect.found.loopback" } as const;
+const TRANSPORT_KEY = { https: "connect.found.https", jdxb: "connect.found.jdxb", "private-http": "connect.found.privateHttp", loopback: "connect.found.loopback" } as const;
 
 export function OwnServerLink({ onBack, onConnected, connect = null, start = null, inline = false, aside = null, expect = null }: { onBack: (() => void) | null; onConnected: () => void; connect?: { name: string } | null;
   start?: { address: string; locked: boolean; title: string } | null;

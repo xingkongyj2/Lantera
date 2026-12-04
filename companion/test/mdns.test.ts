@@ -6,7 +6,7 @@ import type { NetworkInterfaceInfoIPv4 } from "node:os";
 import { describe, expect, it } from "vitest";
 
 import { isPrivateLanAddress } from "../src/direct-routes.ts";
-import { lanAddresses, tailscaleAddress } from "../src/listener.ts";
+import { jdxbVirtualAddress, lanAddresses } from "../src/listener.ts";
 import {
   advertisableAddresses,
   announcement,
@@ -661,7 +661,7 @@ describe("lanAddresses", () => {
         "br-3f2a1b9c0d4e": [ipv4("172.18.0.1")],
         virbr0: [ipv4("192.168.122.1")],
         veth1a2b3c: [ipv4("172.17.0.9")],
-        tailscale0: [ipv4("100.101.1.2")],
+        jdxb0: [ipv4("100.101.1.2")],
         wlp2s0: [ipv4("192.168.1.20")],
         enp3s0: [ipv4("192.168.1.21")],
       }).slice(0, 2),
@@ -669,19 +669,18 @@ describe("lanAddresses", () => {
   });
 });
 
-describe("tailscaleAddress", () => {
-  it("picks the CGNAT address out of a mixed list", () => {
-    expect(tailscaleAddress(["192.168.1.42", "100.102.178.88"])).toBe("100.102.178.88");
-    expect(tailscaleAddress(["100.64.0.1"])).toBe("100.64.0.1");
-    expect(tailscaleAddress(["100.127.255.254"])).toBe("100.127.255.254");
+describe("jdxbVirtualAddress", () => {
+  it("picks the CGNAT address out of a mixed list when no explicit address is configured", () => {
+    expect(jdxbVirtualAddress(["192.168.1.42", "100.102.178.88"], null)).toBe("100.102.178.88");
+    expect(jdxbVirtualAddress(["100.64.0.1"], null)).toBe("100.64.0.1");
+    expect(jdxbVirtualAddress(["100.127.255.254"], null)).toBe("100.127.255.254");
   });
 
-  it("does not mistake a neighbouring 100.x for a tailnet", () => {
-    // 100.0.0.0/10 and 100.128.0.0/9 are ordinary public space
-    expect(tailscaleAddress(["100.63.255.255"])).toBeNull();
-    expect(tailscaleAddress(["100.128.0.1"])).toBeNull();
-    expect(tailscaleAddress(["10.0.0.5", "192.168.1.1", "172.16.0.1"])).toBeNull();
-    expect(tailscaleAddress([])).toBeNull();
+  it("does not mistake a neighbouring 100.x for CGNAT", () => {
+    expect(jdxbVirtualAddress(["100.63.255.255"], null)).toBeNull();
+    expect(jdxbVirtualAddress(["100.128.0.1"], null)).toBeNull();
+    expect(jdxbVirtualAddress(["10.0.0.5", "192.168.1.1", "172.16.0.1"], null)).toBeNull();
+    expect(jdxbVirtualAddress([], null)).toBeNull();
   });
 });
 

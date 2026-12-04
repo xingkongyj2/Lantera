@@ -1,6 +1,6 @@
 // What a person types or pastes to reach a MausBot server: a pairing link, an address, an address and a code typed
 // apart, or a code on its own. One reader for the desktop's Connect sheet, `lantera connect` and the MCP bridge.
-import { isTailnetHost, isTailnetName } from "./tailnet.mjs";
+import { inPrivateNetworkRange, isJdxbTunnelHost } from "./private-network.mjs";
 
 export const PAIRING_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 export const PAIRING_CODE_LENGTH = 12;
@@ -25,9 +25,9 @@ export function isLoopbackHost(host) {
 }
 
 /**
- * A host only this machine or a network the person runs can reach: loopback, RFC 1918, CGNAT 100.64/10 (Tailscale),
- * link-local, IPv6 unique-local, `*.ts.net`, `*.local`, `*.home.arpa` and single-label names. Plain http stays on
- * such a network; any other host is the open internet, where http would carry the session in clear.
+ * A host only this machine or a private network can reach: loopback, RFC 1918, CGNAT 100.64/10, link-local,
+ * IPv6 unique-local, `*.local`, `*.home.arpa` and single-label names. Plain http stays on such a network;
+ * any other host is the open internet, where http would carry the session in clear.
  */
 export function isPrivateHost(host) {
   const name = bareHost(host);
@@ -39,15 +39,14 @@ export function isPrivateHost(host) {
   }
   if (/^\d+(\.\d+){0,3}$/.test(name)) return false;
   if (name.includes(":")) return name === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(name) || /^fe[89ab][0-9a-f]?:/.test(name);
-  if (isLoopbackHost(name) || [".ts.net", ".local", ".home.arpa"].some((suffix) => name.endsWith(suffix))) return true;
+  if (isLoopbackHost(name) || [".local", ".home.arpa"].some((suffix) => name.endsWith(suffix))) return true;
   return !name.includes(".") && /^[a-z0-9-]+$/.test(name);
 }
 
-/** How a saved server is reached, for the line under its name. A MagicDNS name is Tailscale over http too: WireGuard
- * encrypts it. A bare 100.64/10 address may be carrier NAT or another VPN, so it is only a private address. */
+/** How a saved server is reached, for the line under its name. */
 export function serverTransport(origin) {
   const url = new URL(origin);
-  if (isTailnetName(bareHost(url.hostname))) return "tailscale";
+  if (url.protocol === "https:" && isJdxbTunnelHost(bareHost(url.hostname))) return "jdxb";
   if (url.protocol === "https:") return "https";
   return isLoopbackHost(url.hostname) ? "loopback" : "private-http";
 }
@@ -179,8 +178,8 @@ export function parseServerInput(addressInput, codeInput = "") {
   const privateHost = isPrivateHost(url.hostname);
   if (url.protocol === "http:" && schemed && !privateHost) return { ok: false, problem: "publicHttp", host: url.host };
   const https = `https://${url.host}`, http = `http://${url.host}`;
-  // A tailnet name typed alone may be a computer sharing itself on the tailnet, which listens on its own port.
-  const shared = !schemed && !url.port && isTailnetHost(bareHost(url.hostname)) ? [`http://${url.host}:${DEFAULT_PORT}`] : [];
+  // A bare private IP typed alone may be a computer sharing itself over 节点小宝, which listens on DEFAULT_PORT.
+  const shared = !schemed && !url.port && inPrivateNetworkRange(bareHost(url.hostname)) ? [`http://${url.host}:${DEFAULT_PORT}`] : [];
   const candidates = schemed ? [url.origin] : privateHost ? [https, http, ...shared] : [https];
   return {
     ok: true,

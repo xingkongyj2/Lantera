@@ -3,7 +3,7 @@
 //   lantera setup [--data-dir ~/.lantera]
 //   lantera start [serve options]
 //   lantera serve [--port 8799] [--data-dir ~/.lantera] [--label "cab mini"]
-//                 [--public-url https://host] [--tailscale | --tunnel | --domain HOST] [--relay] [--no-pair]
+//                 [--public-url https://host] [--jdxb [IP|URL] | --tunnel | --domain HOST] [--relay] [--no-pair]
 //   lantera pair  [--label "My MacBook"] [--client] [--public-url https://host]
 //   lantera sessions [revoke <id>]
 //   lantera account status
@@ -28,7 +28,7 @@ import { ensureCaddy, normalizeDomainOption, startCaddy, type RunningCaddy } fro
 import { runServiceCommand } from "./service-cli.ts";
 import { runSentinelCli } from "./sentinel/cli.ts";
 import { runConfigCli } from "./config-cli.ts";
-import { clearLeftoverTailscaleServe, explainTailscaleFailure, tailnetListenFallback, tailscaleServe, tailscaleStatus, type TailscaleStatus } from "./tailscale.ts";
+import { explainJdxbFailure, jdxbServeEnv, jdxbStatus, type JdxbStatus } from "./jdxb.ts";
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli-prompts.ts";
 import { routeCli, usage } from "./cli-usage.ts"; import { savedSessionHeaders } from "./headless/saved-servers.ts";
 import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup } from "./cli-phone-setup.ts";
@@ -50,7 +50,8 @@ export interface CliOptions {
   publicUrl?: string;
   /** `serve --domain host`: HTTPS on your own domain through a managed Caddy. */
   domain?: string;
-  tailscale: boolean;
+  jdxb: boolean;
+  jdxbAddress?: string;
   tunnel: boolean;
   relay?: boolean;
   /** `serve --lan`: every private address of this machine, plain http, each connection held to private ends. */
@@ -107,7 +108,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
     command: command === "--help" || command === "-h" ? "help" : command === "--version" || command === "-v" ? "version" : command === "devices" ? "sessions" : (command as CliOptions["command"]),
     port: Number(env.OMB_PORT || 8799),
     dataDir: rest.includes("--data-dir") ? "" : defaultDataDir(env, homes.under, homes.realHome),
-    tailscale: false,
+    jdxb: false,
     tunnel: false,
     client: false,
     pair: true,
@@ -128,7 +129,14 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
       else if (arg === "--data-dir") options.dataDir = resolve(value());
       else if (arg === "--label") options.label = value();
       else if (arg === "--public-url") options.publicUrl = value().replace(/\/+$/, "");
-      else if (arg === "--tailscale") options.tailscale = true;
+      else if (arg === "--jdxb") {
+        options.jdxb = true;
+        const next = rest[i + 1];
+        if (next && !next.startsWith("--")) {
+          options.jdxbAddress = next;
+          i += 1;
+        }
+      }
       else if (arg === "--lan") options.lan = true;
       else if (arg === "--domain") {
         const domain = normalizeDomainOption(value());
@@ -185,11 +193,11 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env, 
   if (!Number.isInteger(options.port) || options.port < 1 || options.port > 65_535) return { error: "--port must be 1-65535" };
   const publicUrlRefusal = options.publicUrl ? publicUrlProblem(options.publicUrl) : null;
   if (publicUrlRefusal) return { error: publicUrlRefusal };
-  if (options.tunnel && (options.tailscale || options.relay)) return { error: options.relay ? "choose one of --relay (phones through Lantera Relay) and --tunnel (a public address)" : "choose one of --tailscale (your tailnet) and --tunnel (a public address)" };
+  if (options.tunnel && (options.jdxb || options.relay)) return { error: options.relay ? "choose one of --relay (phones through Lantera Relay) and --tunnel (a public address)" : "choose one of --jdxb (节点小宝 private network) and --tunnel (a public address)" };
   if (options.command === "access" && !options.accessAction) return { error: "access needs one of: list, add EMAIL [--chat-only], remove EMAIL" };
   if (options.command === "service" && !options.serviceAction) return { error: "service needs one of: install [the same options as serve], uninstall" };
-  if (options.domain && (options.tailscale || options.tunnel || options.publicUrl)) return { error: "--domain already gives the server its address; drop --tailscale, --tunnel and --public-url" };
-  if (options.local && (options.tailscale || options.tunnel || options.publicUrl || options.lan || options.relay)) return { error: "--local cannot be combined with a remote-access option" };
+  if (options.domain && (options.jdxb || options.tunnel || options.publicUrl)) return { error: "--domain already gives the server its address; drop --jdxb, --tunnel and --public-url" };
+  if (options.local && (options.jdxb || options.tunnel || options.publicUrl || options.lan || options.relay)) return { error: "--local cannot be combined with a remote-access option" };
   if (options.command === "browser" && !options.browserAction) return { error: "browser needs an action: install or status" };
   if (options.command === "fleet") {
     if (!options.fleetAction) return { error: "fleet needs one of: init --domain HOST [--operator USER], create NAME --admin EMAIL, list, users NAME add|remove EMAIL, suspend NAME, resume NAME, delete NAME --yes, upgrade, agent" };
@@ -272,30 +280,27 @@ export async function openDashboard(port: number, env = process.env): Promise<bo
   });
 }
 
-/** Something already answers there as a MausBot server (before this one has started). */
-const answersAsMausBot = async (origin: string) => typeof (await fetch(`${origin}/.well-known/lantera/environment`, { signal: AbortSignal.timeout(3_000) }).then((r) => r.json() as Promise<{ environmentId?: unknown }>).catch(() => null))?.environmentId === "string";
-
 /** Its public descriptor must identify this exact server; never sends a pairing code or credential. */
 export async function verifyPhoneEndpoint(port: number, origin: string): Promise<boolean> {
   return Boolean(normalizePhoneOrigin(origin)) && (await checkReach(port, origin)).ok;
 }
 
 export function applyStartupPreferences(options: CliOptions, saved: AppConfig["cliStartup"]): CliOptions {
-  if (options.local) return { ...options, tunnel: false, tailscale: false, publicUrl: undefined, phone: undefined };
-  if (!saved || options.tunnel || options.tailscale || options.publicUrl) return options;
+  if (options.local) return { ...options, tunnel: false, jdxb: false, jdxbAddress: undefined, publicUrl: undefined, phone: undefined };
+  if (!saved || options.tunnel || options.jdxb || options.publicUrl) return options;
   if (saved.access === "public-url" && (!saved.publicUrl || !normalizePhoneOrigin(saved.publicUrl))) {
     throw new Error(`The saved phone address is not a valid HTTPS origin. Run ${cliCommand("setup")} to correct it, or ${cliCommand("--local")} to start only on this computer.`);
   }
   return {
     ...options,
-    tunnel: false, tailscale: saved.access === "tailscale",
+    tunnel: false, jdxb: saved.access === "jdxb",
     publicUrl: saved.access === "public-url" ? saved.publicUrl : undefined,
     phone: saved.access === "local" ? undefined : saved.phone,
   };
 }
 
 function startupPreferences(options: CliOptions): NonNullable<AppConfig["cliStartup"]> {
-  const access = options.local ? "local" : options.tailscale ? "tailscale" : options.publicUrl ? "public-url" : "local";
+  const access = options.local ? "local" : options.jdxb ? "jdxb" : options.publicUrl ? "public-url" : "local";
   const publicUrl = access === "public-url" ? normalizePhoneOrigin(options.publicUrl!) : null;
   if (access === "public-url" && !publicUrl) throw new Error("Use an HTTPS origin without a password, path or query for saved phone access. The address was not saved.");
   return {
@@ -474,19 +479,18 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     return 1;
   }
   if (options.tunnel) {
-    console.error("--tunnel is not available in this build. Use --tailscale, --domain, or --lan instead.");
+    console.error("--tunnel is not available in this build. Use --jdxb, --domain, or --lan instead.");
     return 1;
   }
   let publicUrl = options.publicUrl ?? (options.local ? undefined : envPublicUrl(process.env, log));
-  let tailscale: TailscaleStatus | null = null;
-  if (await clearLeftoverTailscaleServe(options.dataDir) && !options.tailscale) log(`Turned off a Tailscale share an earlier run left on. Add --tailscale to share again.`);
-  if (options.tailscale) {
-    const probe = await tailscaleStatus();
+  let jdxb: JdxbStatus | null = null;
+  if (options.jdxb) {
+    const probe = await jdxbStatus(options.jdxbAddress);
     if ("failure" in probe) {
-      console.error(`--tailscale: ${explainTailscaleFailure(probe.failure)}`);
+      console.error(`--jdxb: ${explainJdxbFailure(probe.failure, probe.candidates)}`);
       return 1;
     }
-    tailscale = probe.status;
+    jdxb = probe.status;
   }
   let caddyBinary: string | null = null;
   if (options.domain) {
@@ -521,7 +525,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
   else delete env.OMB_LAN;
   let logPath: string | undefined;
   let logFd: number | undefined;
-  let tailscaleShare: { origin: string; stop(): Promise<void> } | null = null;
+  let jdxbOrigin: string | null = null;
   let startupCancelled = false;
   const cancelStartup = () => { startupCancelled = true; };
   process.on("SIGINT", cancelStartup);
@@ -535,13 +539,12 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
       logFd = openSync(logPath, "wx", 0o600);
       log("\nStarting your workspace…");
     }
-    if (tailscale) {
-      const served = await tailscaleServe(tailscale, options.port, { dataDir: options.dataDir, otherServer: answersAsMausBot });
-      const listening = "failure" in served ? tailnetListenFallback(served.failure, tailscale, options.port) : null;
-      tailscaleShare = "failure" in served ? listening && { origin: listening.origin, stop: async () => {} } : served;
-      if (startupCancelled || !tailscaleShare) throw startupCancelled ? new SetupCancelled() : new Error(`--tailscale: ${explainTailscaleFailure("failure" in served ? served.failure : "unknown")}`);
-      Object.assign(env, listening?.env); publicUrl = tailscaleShare.origin;
-      log(listening?.line ?? `tailscale: serving https://${tailscale.dnsName} → http://127.0.0.1:${options.port} (only your tailnet can reach it)`);
+    if (jdxb) {
+      const served = jdxbServeEnv(jdxb, options.port);
+      Object.assign(env, served.env);
+      jdxbOrigin = served.origin;
+      publicUrl = served.origin;
+      log(served.line);
     }
     if (startupCancelled) throw new SetupCancelled();
     if (publicUrl) env.OMB_PUBLIC_URL = publicUrl;
@@ -552,7 +555,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
       serveOwnerToken = ownerToken;
     }
   } catch (error) {
-    await tailscaleShare?.stop().catch(() => undefined);
     if (error instanceof SetupCancelled) {
       log("Startup cancelled. No server was started; your saved work is unchanged.");
       return 130;
@@ -573,7 +575,6 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
   const stop = () => {
     stopping ??= (async () => {
       if (caddy) await caddy.stop().catch(() => undefined);
-      await tailscaleShare?.stop().catch(() => undefined);
       if (exited === null) {
         child.kill("SIGTERM");
         const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
@@ -619,7 +620,7 @@ export async function runServe(options: CliOptions, log: (line: string) => void 
     }
     const prefix = cliPrefix();
     const described = await api(options.port, "/.well-known/lantera/environment").catch(() => null);
-    const route: Route | null = options.domain ? "domain" : tailscaleShare ? "tailscale" : publicUrl ? "public-url" : env.OMB_LAN === "1" ? "lan" : null;
+    const route: Route | null = options.domain ? "domain" : jdxbOrigin ? "jdxb" : publicUrl ? "public-url" : env.OMB_LAN === "1" ? "lan" : null;
     const origin = route === "lan" ? lanUrl(options.port, env) : publicUrl ?? null;
     log("");
     log(`Lantera ${serverVersion()} · server "${described?.body?.label ?? options.label ?? "this machine"}"`);
@@ -689,7 +690,7 @@ export async function runOnboardingCommand(
   }
   process.env.OMB_DATA_DIR = options.dataDir;
   if (options.command !== "setup" && await (flow.running ?? isWorkspaceRunning)(options)) {
-    if (options.local || options.tunnel || options.tailscale || options.publicUrl) {
+    if (options.local || options.tunnel || options.jdxb || options.publicUrl) {
       io.error("This workspace is already running. Stop it before changing local or remote access; the current connection was not changed.");
       return 1;
     }
@@ -771,7 +772,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     case "service":
       return runServiceCommand({
         action: options.serviceAction ?? "install", dataDir: options.dataDir, port: options.port, domain: options.domain, tunnel: options.tunnel,
-        tailscale: options.tailscale, publicUrl: options.publicUrl, lan: options.lan, relay: options.relay, label: options.label, sentinel: options.sentinel, script: process.argv[1] ?? "", node: process.execPath,
+        jdxb: options.jdxb, jdxbAddress: options.jdxbAddress, publicUrl: options.publicUrl, lan: options.lan, relay: options.relay, label: options.label, sentinel: options.sentinel, script: process.argv[1] ?? "", node: process.execPath,
       }, { log: (line) => console.log(line), error: (line) => console.error(line) });
     case "fleet":
       console.error("Fleet management is not available in this build.");

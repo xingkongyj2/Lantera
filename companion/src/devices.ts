@@ -20,7 +20,7 @@ export interface DeviceRecord {
    * person's real accounts is a different risk from a disposable VM. Off on
    * every new and migrated device until the computer owner enables it. */
   browserControlAccess: boolean;
-  /** "local": Wi-Fi and Tailscale only. The relay never admits it and its psk is never tried there. */
+  /** "local": Wi-Fi and 节点小宝 only. The relay never admits it and its psk is never tried there. */
   routes: DeviceRoutes;
   /** First end-to-end encrypted session. From then on its token is refused on the plain listener. */
   e2eAt?: number;

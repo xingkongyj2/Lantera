@@ -36,7 +36,7 @@ test("the computer opens only web ports, only on the public internet: never itse
   assert.equal(refused(80, "2606:2800:21f:cb07:6820:80da:af6b:8b2c"), null);
   const home = {
     "127.0.0.1": "loopback", "::1": "loopback", "::ffff:127.0.0.1": "mapped loopback", "10.0.0.8": "LAN", "172.16.4.4": "LAN",
-    "192.168.1.1": "the router", "100.64.3.3": "carrier-grade NAT (Tailscale)", "fd7a:115c:a1e0::1": "unique local (Tailscale)", "fdaa::3": "Fly's 6PN",
+    "192.168.1.1": "the router", "100.64.3.3": "carrier-grade NAT (private network)", "fd12:3456::1": "unique local (private network)", "fdaa::3": "Fly's 6PN",
     "192.168.1.20": "this computer", "203.0.113.200": "this computer's VPN address",
     "2a02:1200:5:6::99": "another device on the home's public IPv6 network", [SEEN_AS]: "the home's own public address",
     "::ffff:198.51.100.44": "the home's public address, mapped",

@@ -16,7 +16,8 @@ export interface ServiceInstallInput {
   port: number;
   domain?: string;
   tunnel?: boolean;
-  tailscale?: boolean;
+  jdxb?: boolean;
+  jdxbAddress?: string;
   publicUrl?: string;
   lan?: boolean;
   relay?: boolean;
@@ -44,11 +45,14 @@ export interface ServiceIo {
 
 /** The same `serve` flags the person gave, so the service reaches people the way `serve` did. Not a terminal, `serve`
  * prints no pairing code into the service log. */
-export function serviceServeArgs(input: Pick<ServiceInstallInput, "port" | "dataDir" | "domain" | "tunnel" | "tailscale" | "publicUrl" | "lan" | "relay" | "label">): string[] {
+export function serviceServeArgs(input: Pick<ServiceInstallInput, "port" | "dataDir" | "domain" | "tunnel" | "jdxb" | "jdxbAddress" | "publicUrl" | "lan" | "relay" | "label">): string[] {
   const args = ["--port", String(input.port), "--data-dir", input.dataDir];
   if (input.domain) args.push("--domain", input.domain);
   else if (input.tunnel) args.push("--tunnel");
-  else if (input.tailscale) args.push("--tailscale");
+  else if (input.jdxb) {
+    args.push("--jdxb");
+    if (input.jdxbAddress) args.push(input.jdxbAddress);
+  }
   if (input.publicUrl && !input.domain && !input.tunnel) args.push("--public-url", input.publicUrl);
   if (input.lan) args.push("--lan");
   if (input.relay && !input.tunnel) args.push("--relay");

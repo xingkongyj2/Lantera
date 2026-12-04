@@ -63,7 +63,7 @@ export const WINDOW_PREFS = {
   "general.openAtLogin": z.boolean(),
   "remote.wifi": z.boolean(),
   "remote.relay": z.boolean(),
-  "remote.tailscale": z.boolean(),
+  "remote.jdxb": z.boolean(),
   "remote.keepAwake": z.boolean(),
 } as const;
 export type WindowPrefId = keyof typeof WINDOW_PREFS;

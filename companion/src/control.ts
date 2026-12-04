@@ -10,7 +10,7 @@ import type { E2EDescriptor } from "./e2e/descriptor.ts";
 import type { LiveRoute } from "./e2e/registry.ts";
 import { companionEndpointCandidates, hostedCompanionUrl } from "./endpoints.ts";
 import { directRoutes, routedAddresses } from "./direct-routes.ts";
-import { lanInterfaces, tailnetName, tailscaleAddress } from "./listener.ts";
+import { jdxbAddress, jdxbVirtualAddress, lanInterfaces } from "./listener.ts";
 import { defaultHostName } from "./mdns.ts";
 import { hostFirewall, type HostFirewall } from "./host-firewall.ts";
 import { publicNetworks } from "./windows-network.ts";
@@ -35,7 +35,7 @@ export interface ControlOptions {
   disconnectDevice?: (deviceId: string) => void;
   /** Revoked, not merely changed: the harness ends the Live call that phone holds. */
   revoked?: (deviceId: string) => void;
-  /** `PUT /routes` from the desktop app: which direct ways in are on, and the tailnet name it learned. */
+  /** `PUT /routes` from the desktop app: which direct ways in are on, and the 节点小宝 address it learned. */
   setDirectRoutes?: (body: unknown) => boolean;
   publicNetworks?: () => ReadonlySet<string>;
   /** Linux: a host firewall that likely drops a phone on the device port. */
@@ -174,19 +174,24 @@ const readSmallJson = (req: import("node:http").IncomingMessage): Promise<unknow
 const currentHostedUrl = (options: Pick<ControlOptions, "hostedUrl">): string | null =>
   options.hostedUrl?.() ?? null;
 
-/** Best first: the MagicDNS name, the LAN addresses, then the sidecar's mDNS
- * name, which resolves only while it runs. The bare tailnet address is absent:
- * iOS refuses plain HTTP to 100.64/10. */
+/** Best first: the 节点小宝 address, the LAN addresses, then the sidecar's mDNS name. */
 export function hostCandidates(
   addresses: string[] = routedAddresses(),
-  magicDnsName: string | null = tailnetName(),
+  configuredJdxb: string | null = jdxbAddress(),
   bonjourHost: string | null = directRoutes().wifi ? defaultHostName() : null,
 ): string[] {
-  const tailscale = tailscaleAddress(addresses);
+  const jdxbIp = jdxbVirtualAddress(addresses, configuredJdxb);
   const out: string[] = [];
-  if (tailscale && magicDnsName) out.push(magicDnsName);
+  if (configuredJdxb && /^https:\/\//i.test(configuredJdxb)) {
+    try {
+      out.push(new URL(configuredJdxb).hostname);
+    } catch {
+    }
+  } else if (jdxbIp) {
+    out.push(jdxbIp);
+  }
   for (const address of addresses) {
-    if (address !== tailscale) out.push(address);
+    if (address !== jdxbIp) out.push(address);
   }
   if (bonjourHost) out.push(bonjourHost);
   return out;
@@ -197,9 +202,9 @@ export function companionState(options: Omit<ControlOptions, "controlToken">) {
   const routed = new Set(routedAddresses());
   const interfaces = lanInterfaces().filter((entry) => routed.has(entry.address));
   const addresses = interfaces.map((entry) => entry.address);
-  const tailscale = tailscaleAddress(addresses);
-  const lead = interfaces.find((entry) => entry.address !== tailscale) ?? null;
-  const name = tailnetName();
+  const configured = jdxbAddress();
+  const jdxbIp = jdxbVirtualAddress(addresses, configured);
+  const lead = interfaces.find((entry) => entry.address !== jdxbIp) ?? null;
   const pairing = options.devices.pairing();
   // Asked only while pairing is open: on Windows the answer is a PowerShell process.
   const publicNetwork = pairing && lead && (options.publicNetworks ?? publicNetworks)().has(lead.name)
@@ -214,19 +219,19 @@ export function companionState(options: Omit<ControlOptions, "controlToken">) {
     pid: process.pid,
     port: options.companionPort,
     addresses,
-    ...(tailscale ? { tailscale } : {}),
-    ...(tailscale && name ? { tailnetName: name } : {}),
-    directRoutes: { wifi: routes.wifi, tailscale: routes.tailscale },
+    ...(jdxbIp ? { jdxb: jdxbIp } : {}),
+    ...(configured ? { jdxbAddress: configured } : {}),
+    directRoutes: { wifi: routes.wifi, jdxb: routes.jdxb },
     lan: lead?.address ?? null,
     // Windows has this network as Public, so its firewall likely drops a phone.
     ...(publicNetwork ? { publicNetwork } : {}),
     // ufw is on, its rules are readable, and none lets the device port in.
     ...(firewall ? { hostFirewall: firewall } : {}),
-    hosts: hostCandidates(addresses, name),
+    hosts: hostCandidates(addresses, configured),
     endpoints: companionEndpointCandidates(
       options.companionPort,
       addresses,
-      name,
+      configured,
       currentHostedUrl(options),
     ),
     ...(secretPublicKey ? { secretPublicKey } : {}),
@@ -278,7 +283,7 @@ export function createControlServer(options: ControlOptions): Server {
     const setRoutes = options.setDirectRoutes;
     if (method === "PUT" && path === "/routes" && setRoutes) {
       readSmallJson(req).then(
-        (body) => (setRoutes(body) ? json(res, 200, companionState(options)) : json(res, 400, { error: "routes must name wifi and tailscale as booleans" })),
+        (body) => (setRoutes(body) ? json(res, 200, companionState(options)) : json(res, 400, { error: "routes must name wifi and jdxb as booleans" })),
         (error: Error) => json(res, 400, { error: error.message }),
       );
       return;
@@ -451,22 +456,17 @@ async function api(path, method) {
 
 /** Redraw the whole page from one state object, listeners included. */
 function render(s) {
-  // The tailnet name beats the address: iOS refuses plain HTTP to 100.64/10,
-  // which is CGNAT space rather than one of the ranges its local-networking
-  // exemption covers, and ATS exceptions match by name rather than subnet.
-  const reach = s.tailnetName ?? s.tailscale ?? s.addresses[0];
+  const reach = s.jdxbAddress ?? s.jdxb ?? s.addresses[0];
+  const isUrl = reach && /^https?:\/\//i.test(reach);
   el("where").innerHTML =
     "<h2>Where to connect</h2>" +
     (reach
-      ? "<p>Enter <code>" + esc(reach) + ":" + s.port + "</code> on your phone." +
-        (s.tailnetName ? " That works from any network." : "") + "</p>"
+      ? "<p>Enter <code>" + esc(isUrl ? reach : reach + ":" + s.port) + "</code> on your phone." +
+        (s.jdxbAddress ? " That works across your 节点小宝 network." : "") + "</p>"
       : "<p class=dim>No network address yet.</p>") +
-    (s.tailnetName && s.lan ? "<p class=dim>On this network only: <code>" + esc(s.lan) + ":" + s.port + "</code></p>" : "") +
-    (s.tailscale && !s.tailnetName
-      ? "<p class=dim>On a tailnet, but this computer's MagicDNS name could not be read from Tailscale — either MagicDNS is off, or nobody gave it one. iPhones cannot connect to a bare tailnet address: turn Tailscale on in the desktop app, or set OMB_COMPANION_TAILNET_NAME.</p>"
-      : "") +
-    (!s.tailscale
-      ? "<p class=dim>Reachable on this network only. Install Tailscale on both this computer and your phone to reach it from anywhere — including networks that stop devices from seeing each other.</p>"
+    (s.jdxbAddress && s.lan ? "<p class=dim>On this network only: <code>" + esc(s.lan) + ":" + s.port + "</code></p>" : "") +
+    (!s.jdxbAddress && !s.jdxb
+      ? "<p class=dim>Reachable on this network only. Install 节点小宝 on both this computer and your phone to reach it from anywhere.</p>"
       : "") +
     (s.discovery.advertising
       ? "<p class=dim>Your phone can also find this computer as \\u201c" + esc(s.discovery.name) + "\\u201d.</p>"

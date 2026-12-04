@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   FLEET_CREDENTIAL_ENV: "OMB_INSTALLATION_CREDENTIAL",
   denyLogOpen: false,
   spawn: vi.fn(),
-  tailscaleStatus: vi.fn(), tailscaleServe: vi.fn(), tailscaleStop: vi.fn(), clearLeftoverTailscaleServe: vi.fn(), tailnetListenFallback: vi.fn(),
+  jdxbStatus: vi.fn(), jdxbServeEnv: vi.fn(),
   createTunnelAccount: vi.fn(), createTunnelOrigin: vi.fn(), cleanupTunnelOrigin: vi.fn(),
   describeTunnelAccount: vi.fn(), tunnelAccess: vi.fn(), ensureCloudflared: vi.fn(),
   guardianEntry: vi.fn(), startTunnel: vi.fn(),
@@ -34,9 +34,9 @@ vi.mock("node:fs", async (original) => {
     },
   };
 });
-vi.mock("./tailscale.ts", () => ({
-  tailscaleStatus: mocks.tailscaleStatus, tailscaleServe: mocks.tailscaleServe, tailnetListenFallback: mocks.tailnetListenFallback,
-  clearLeftoverTailscaleServe: mocks.clearLeftoverTailscaleServe, explainTailscaleFailure: (failure: string) => failure,
+vi.mock("./jdxb.ts", () => ({
+  jdxbStatus: mocks.jdxbStatus, jdxbServeEnv: mocks.jdxbServeEnv,
+  explainJdxbFailure: (failure: string) => failure,
 }));
 vi.mock("./tunnel.ts", () => ({ ...mocks, describeTunnelState: () => "Fixture tunnel" }));
 vi.mock("./browser-engine.ts", () => ({
@@ -78,14 +78,15 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.denyLogOpen = false;
   dataDir = mkdtempSync(join(process.env.HOME!, "cli-lifecycle-"));
-  options = { command: "serve", port: 18451, dataDir, tailscale: false, tunnel: false, client: false, pair: false, json: false, guided: true, open: false };
+  options = { command: "serve", port: 18451, dataDir, jdxb: false, tunnel: false, client: false, pair: false, json: false, guided: true, open: false };
   signalListeners = new Map(["SIGINT", "SIGTERM"].map((signal) => [signal as NodeJS.Signals, new Set(process.listeners(signal))]));
   mocks.spawn.mockImplementation(() => childProcess());
-  mocks.tailscaleStatus.mockResolvedValue({ status: { cli: "/fixture/tailscale", dnsName: "fixture.tail.test", addresses: [], backendState: "Running" } });
-  mocks.tailscaleServe.mockResolvedValue({ origin: "https://fixture.tail.test", stop: mocks.tailscaleStop });
-  mocks.tailscaleStop.mockResolvedValue(undefined);
-  mocks.tailnetListenFallback.mockReturnValue(null);
-  mocks.clearLeftoverTailscaleServe.mockResolvedValue(false);
+  mocks.jdxbStatus.mockResolvedValue({ status: { address: "10.20.30.2", https: false, addresses: ["10.20.30.2"], candidates: ["10.20.30.2"], lanCandidates: [] } });
+  mocks.jdxbServeEnv.mockReturnValue({
+    origin: "http://10.20.30.2:18451",
+    env: { OMB_PRIVATE_NET_NAME: "10.20.30.2", OMB_PRIVATE_NET_ADDRESSES: "10.20.30.2" },
+    line: "jdxb: listening",
+  });
   mocks.createTunnelAccount.mockReturnValue({ credentials: { status: "available", read: () => ({}) }, service: { retry: async () => ({}), restore: async () => ({}), dispose: vi.fn() } });
   mocks.describeTunnelAccount.mockReturnValue({ email: "fixture@example.test" });
   mocks.tunnelAccess.mockReturnValue({ endpoint: "https://fixture.lantera.test" });
@@ -113,54 +114,38 @@ afterEach(() => {
 });
 
 describe("CLI startup lifecycle", () => {
-  it("does not enable Tailscale or spawn a server when guided logs cannot be opened", async () => {
+  it("does not enable 节点小宝 or spawn a server when guided logs cannot be opened", async () => {
     mocks.denyLogOpen = true;
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
-    await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toMatchObject({ code: "EACCES" });
-    expect(mocks.tailscaleServe).not.toHaveBeenCalled();
-    expect(mocks.tailscaleStop).not.toHaveBeenCalled();
+    await expect(runServe({ ...options, jdxb: true }, vi.fn())).rejects.toMatchObject({ code: "EACCES" });
+    expect(mocks.jdxbServeEnv).not.toHaveBeenCalled();
     expect(mocks.spawn).not.toHaveBeenCalled();
   });
 
-  it("turns Tailscale back off if spawning the server fails after enabling serve", async () => {
+  it("passes 节点小宝 listener env to the spawned server when --jdxb is set", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
-    mocks.spawn.mockImplementation(() => { throw new Error("Fixture spawn failure"); });
-    await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toThrow("Fixture spawn failure");
-    expect(mocks.tailscaleServe).toHaveBeenCalledOnce();
-    expect(mocks.tailscaleStop).toHaveBeenCalledOnce();
-  });
-
-  it("starts the server on the tailnet when tailscale serve can't front it, with nothing of Tailscale's to stop", async () => {
-    mocks.tailscaleServe.mockResolvedValue({ failure: "https-not-enabled" });
-    mocks.tailnetListenFallback.mockReturnValue({ origin: "http://fixture.tail.ts.net:18451", env: { OMB_TAILNET_NAME: "fixture.tail.ts.net" }, line: "tailscale: listening" });
     let started: NodeJS.ProcessEnv = {};
     mocks.spawn.mockImplementation((_command: string, _args: string[], spawned: { env: NodeJS.ProcessEnv }) => { started = spawned.env; throw new Error("Fixture spawn failure"); });
     const log = vi.fn();
-    await expect(runServe({ ...options, tailscale: true }, log)).rejects.toThrow("Fixture spawn failure");
-    expect(started).toMatchObject({ OMB_TAILNET_NAME: "fixture.tail.ts.net", OMB_PUBLIC_URL: "http://fixture.tail.ts.net:18451" });
-    expect(log).toHaveBeenCalledWith("tailscale: listening");
-    expect(mocks.tailscaleStop).not.toHaveBeenCalled();
+    await expect(runServe({ ...options, jdxb: true }, log)).rejects.toThrow("Fixture spawn failure");
+    expect(started).toMatchObject({ OMB_PRIVATE_NET_NAME: "10.20.30.2", OMB_PRIVATE_NET_ADDRESSES: "10.20.30.2", OMB_PUBLIC_URL: "http://10.20.30.2:18451" });
+    expect(log).toHaveBeenCalledWith("jdxb: listening");
   });
 
-  it("stops with Tailscale's reason when listening on the tailnet can't help either", async () => {
-    mocks.tailscaleServe.mockResolvedValue({ failure: "unknown" });
-    await expect(runServe({ ...options, tailscale: true }, vi.fn())).rejects.toThrow("--tailscale: ");
+  it("exits with code 1 when 节点小宝 status fails", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
+    mocks.jdxbStatus.mockResolvedValue({ failure: "not-installed", candidates: [], lanCandidates: [] });
+    expect(await runServe({ ...options, jdxb: true }, vi.fn())).toBe(1);
     expect(mocks.spawn).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { outcome: "success", result: { origin: "https://fixture.tail.test", stop: mocks.tailscaleStop }, stops: 1 },
-    { outcome: "failure", result: { failure: "unknown" }, stops: 0 },
-  ])("cleans up and never spawns when Tailscale returns $outcome after startup cancellation", async ({ result, stops }) => {
+  it("cancels cleanly and never spawns when interrupted before spawn", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({}, { status: 503 })));
-    mocks.tailscaleServe.mockImplementation(async () => {
-      await Promise.resolve();
+    mocks.jdxbServeEnv.mockImplementation(() => {
       interrupt();
-      return result;
+      return { origin: "http://10.20.30.2:18451", env: {}, line: "jdxb: listening" };
     });
-    expect(await runServe({ ...options, tailscale: true }, vi.fn())).toBe(130);
-    expect(mocks.tailscaleServe).toHaveBeenCalledOnce();
-    expect(mocks.tailscaleStop).toHaveBeenCalledTimes(stops);
+    expect(await runServe({ ...options, jdxb: true }, vi.fn())).toBe(130);
     expect(mocks.spawn).not.toHaveBeenCalled();
     for (const [signal, before] of signalListeners) {
       expect(process.listeners(signal).filter((handler) => !before.has(handler))).toEqual([]);

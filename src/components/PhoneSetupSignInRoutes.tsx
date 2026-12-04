@@ -18,18 +18,18 @@ export function PhoneSetupSignInRoutes({ c }: { c: PhoneSetupController }) {
       <p className="mt-2 text-center text-[11px] leading-relaxed text-ink-secondary">
         {t("phone.signIn.wifiNote")}
       </p>
-      {c.tailscaleAvailable && (
+      {c.jdxbAvailable && (
         <button
           disabled={c.busy || c.accountBusy}
-          onClick={c.useTailscale}
+          onClick={c.useJdxb}
           className="mt-2 flex items-center justify-center gap-2 rounded-lg border border-hairline/50 py-2.5 text-[13px] text-ink hover:bg-control disabled:opacity-40"
         >
-          {t("phone.signIn.tailscaleInstead")}
+          {t("phone.signIn.jdxbInstead")}
         </button>
       )}
-      {c.tailscaleAvailable && (
+      {c.jdxbAvailable && (
         <p className="mt-2 text-center text-[11px] leading-relaxed text-ink-secondary">
-          {t("phone.signIn.sameTailscaleNote")}
+          {t("phone.signIn.sameJdxbNote")}
         </p>
       )}
     </>

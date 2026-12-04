@@ -64,8 +64,8 @@ export async function runPhoneSetup(
     if (device === 0) return skip();
     const phone: PhoneKind = device === 1 ? "ios" : "android";
     if (options.tunnel) return await signIn() ? selected(phone) : skip();
-    if (options.tailscale) {
-      io.log("Keep Tailscale connected on both this computer and your phone, on the same tailnet.");
+    if (options.jdxb) {
+      io.log("Keep 节点小宝 connected on both this computer and your phone, in the same private network.");
       return selected(phone);
     }
     const existing = options.publicUrl ? normalizePhoneOrigin(options.publicUrl) : null;
@@ -78,7 +78,7 @@ export async function runPhoneSetup(
     while (!back) {
       const route = await io.choose("How should your phone reach this computer?", [
         "Managed HTTPS address — protected by pairing",
-        "Existing Tailscale — only your tailnet",
+        "Existing 节点小宝 — your private network",
         "Existing HTTPS address — advanced",
         "Back to phone choice",
         "Skip for now",
@@ -90,12 +90,12 @@ export async function runPhoneSetup(
         io.log("Starting it may download the Cloudflare connector. It stays active while Lantera runs; stop Lantera to close the connection.");
         if (!await io.confirm("Allow this managed public endpoint and connector download?", false)) continue;
         if (!await signIn()) return skip();
-        return selected(phone, { tunnel: true, tailscale: false, publicUrl: undefined });
+        return selected(phone, { tunnel: true, jdxb: false, publicUrl: undefined });
       }
       if (route === 1) {
-        io.log("Tailscale must already be installed and signed in on this computer and phone, with HTTPS certificates enabled for the tailnet.");
-        if (!await io.confirm("Allow Lantera to serve HTTPS to your tailnet while it runs?", false)) continue;
-        return selected(phone, { tailscale: true, tunnel: false, publicUrl: undefined });
+        io.log("节点小宝 must already be installed and joined to the same private network on this computer and phone.");
+        if (!await io.confirm("Allow Lantera to listen on your 节点小宝 private network while it runs?", false)) continue;
+        return selected(phone, { jdxb: true, tunnel: false, publicUrl: undefined });
       }
       io.log("Use an HTTPS reverse proxy you already configured for this server. Enter only its origin, without a password, pairing code, path, query or fragment.");
       const answer = await io.ask("Existing HTTPS address (Enter goes back): ");
@@ -106,7 +106,7 @@ export async function runPhoneSetup(
         continue;
       }
       io.log("This does not create a proxy or open a LAN listener. Its connection will be checked before pairing.");
-      return selected(phone, { publicUrl: origin, tunnel: false, tailscale: false });
+      return selected(phone, { publicUrl: origin, tunnel: false, jdxb: false });
     }
   }
 }

@@ -14,7 +14,7 @@ import { PhoneCodeCard, TypedCode, Waiting } from "./CodeCard";
 /** One copyable line to run on a new server: the sign-in a tunnel needs, then the server, in one go. */
 export const SERVER_COMMANDS = {
   anywhere: "npx lantera account login && npx lantera serve --tunnel",
-  tailscale: "npx lantera serve --tailscale",
+  jdxb: "npx lantera serve --jdxb",
 } as const;
 
 /** How often an open code checks whether a device has used it. */

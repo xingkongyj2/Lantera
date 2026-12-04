@@ -29,7 +29,7 @@ const route = (name: CompanionRoute): { read(): unknown; write(on: boolean): unk
   write: (on) => {
     const bridge = companion();
     if (!bridge) return;
-    if (name === "tailscale") return bridge.setTailscale ? bridge.setTailscale(on) : on ? bridge.refreshTailscale() : bridge.state();
+    if (name === "jdxb") return bridge.setJdxb ? bridge.setJdxb(on) : on ? bridge.refreshJdxb() : bridge.state();
     return bridge.setRoute ? bridge.setRoute(name, on) : on ? bridge.start([name]) : bridge.state();
   },
 });
@@ -83,7 +83,7 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
   "general.openAtLogin": { read: async () => { const state = await ogb()?.openAtLogin?.state(); return state?.available ? state.on : undefined; }, write: (on) => ogb()?.openAtLogin?.set(on) },
   "remote.wifi": route("wifi"),
   "remote.relay": route("relay"),
-  "remote.tailscale": route("tailscale"),
+  "remote.jdxb": route("jdxb"),
   "remote.keepAwake": { read: async () => (await companion()?.state())?.keepAwake, write: (on) => companion()?.keepAwake(on) },
 };
 

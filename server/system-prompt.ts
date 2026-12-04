@@ -223,7 +223,7 @@ export function cloudHomePrompt(sharedComputerTools: boolean, synced: ReadonlyAr
 }
 
 function offTheirNetwork(sharedComputerTools: boolean, theirs: string): string {
-  const facts = " This Cloud is not on their network: a Tailscale name or address (100.x.x.x, *.ts.net), a home or office LAN address, or an SSH host that works from their own computer does not work from here, even when your memory or notes give the address.";
+  const facts = " This Cloud is not on their network: a 节点小宝 virtual network IP (10.x.x.x / 100.x.x.x), a home or office LAN address, or an SSH host that works from their own computer does not work from here, even when your memory or notes give the address.";
   if (!sharedComputerTools) return `${facts} If they ask for something that needs one, say so in one sentence.`;
   return `${facts} To reach one, run the command (ssh too) on ${theirs} with shared_computer's run_command, and never from a shell here. It runs there without their SSH agent, so a key that needs the agent fails on sign-in: if it does, say so in one sentence instead of trying other keys.`;
 }

@@ -12,7 +12,7 @@ import { createControlServer, hostCandidates, initialControlToken } from "./cont
 import { createConnectedDeviceTracker } from "./connected-devices.ts";
 import { DeviceRegistry } from "./devices.ts";
 import { companionEndpointCandidates, hostedCompanionUrl } from "./endpoints.ts";
-import { tailnetName, tailscaleAddress } from "./listener.ts";
+import { jdxbAddress, jdxbVirtualAddress } from "./listener.ts";
 import { acceptsConnection, anyDirectRoute, directRoutes, directRoutesFromEnv, routedAddresses, setDirectRoutes } from "./direct-routes.ts";
 import {
   advertisableAddresses,
@@ -194,7 +194,7 @@ companion.on("connection", (socket) => {
 });
 let directListening = false;
 
-/** Binds the device port while Same Wi-Fi or Tailscale is on, and drops connections on a way in just turned off. */
+/** Binds the device port while Same Wi-Fi or 节点小宝 is on, and drops connections on a way in just turned off. */
 async function syncDirectListener(): Promise<void> {
   for (const socket of directSockets) if (!acceptsConnection(socket.localAddress, socket.remoteAddress)) socket.destroy();
   if (anyDirectRoute() && !directListening) {
@@ -290,7 +290,7 @@ const control = createControlServer({
   revoked: deviceRevoked,
   setDirectRoutes: (body) => {
     const next = body && typeof body === "object" ? (body as Record<string, unknown>) : null;
-    if (!next || typeof next.wifi !== "boolean" || typeof next.tailscale !== "boolean") return false;
+    if (!next || typeof next.wifi !== "boolean" || typeof next.jdxb !== "boolean") return false;
     setDirectRoutes(next);
     void syncDirectListener().catch((error: Error) => console.warn(`companion: ${error.message}`));
     void watcher.check();
@@ -385,9 +385,9 @@ async function main(): Promise<void> {
   nameTimer.unref?.();
 
   const addresses = routedAddresses();
-  const tailscale = tailscaleAddress(addresses);
-  const reach = tailnetName() ?? tailscale ?? addresses[0];
-  const on = Object.entries(directRoutes()).filter(([name, value]) => name !== "tailnetName" && value).map(([name]) => name);
+  const jdxbIp = jdxbVirtualAddress(addresses);
+  const reach = jdxbAddress() ?? jdxbIp ?? addresses[0];
+  const on = Object.entries(directRoutes()).filter(([name, value]) => name !== "jdxbAddress" && value).map(([name]) => name);
   console.log(directListening
     ? `companion  http://0.0.0.0:${COMPANION_PORT} (${on.join(", ")})  →  harness 127.0.0.1:${HARNESS_PORT}`
     : `companion  no direct way in is on  →  harness 127.0.0.1:${HARNESS_PORT}`);

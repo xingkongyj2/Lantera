@@ -30,18 +30,18 @@ describe("hostedCompanionUrl", () => {
 });
 
 describe("companionEndpointCandidates", () => {
-  it("puts hosted HTTPS first, followed by tailnet, LAN, and Bonjour routes", () => {
+  it("puts hosted HTTPS first, followed by 节点小宝, LAN, and Bonjour routes", () => {
     expect(
       companionEndpointCandidates(
         8810,
-        ["100.121.5.6", "192.168.1.42", "10.0.0.7"],
-        "macbook.tail1234.ts.net",
+        ["10.20.30.2", "192.168.1.42", "10.0.0.7"],
+        "10.20.30.2",
         "https://device-123.companion.example",
         "lantera-abcd1234.local",
       ),
     ).toEqual([
       { url: "https://device-123.companion.example", kind: "hosted", priority: 0 },
-      { url: "http://macbook.tail1234.ts.net:8810", kind: "tailnet", priority: 100 },
+      { url: "http://10.20.30.2:8810", kind: "jdxb", priority: 100 },
       { url: "http://192.168.1.42:8810", kind: "lan", priority: 201 },
       { url: "http://10.0.0.7:8810", kind: "lan", priority: 202 },
       { url: "http://lantera-abcd1234.local:8810", kind: "bonjour", priority: 300 },

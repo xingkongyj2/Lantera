@@ -15,7 +15,7 @@ export type ServerInput =
   | { ok: true; candidates: string[]; code: string | null; credential: string | null }
   | { ok: false; problem: ServerInputProblem; code?: string; host?: string };
 
-export type ServerTransport = "https" | "tailscale" | "private-http" | "loopback";
+export type ServerTransport = "https" | "jdxb" | "private-http" | "loopback";
 
 export declare function isLoopbackHost(host: string): boolean;
 export declare function isPrivateHost(host: string): boolean;

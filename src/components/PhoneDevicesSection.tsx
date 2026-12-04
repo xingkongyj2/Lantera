@@ -34,8 +34,8 @@ export interface CompanionPanelStatus {
   good: boolean;
 }
 
-export interface TailscalePairingStatus {
-  kind: "off" | "not-installed" | "signed-out" | "magicdns" | "waiting" | "ready" | "error";
+export interface JdxbPairingStatus {
+  kind: "off" | "not-installed" | "not-running" | "needs-address" | "waiting" | "ready" | "error";
   title: string;
   detail: string;
 }
@@ -44,25 +44,21 @@ export interface TailscalePairingStatus {
 export const companionRoutesOn = (state: Pick<CompanionState, "enabled" | "routes">): boolean =>
   state.routes ? Object.values(state.routes).some((route) => route.on) : state.enabled;
 
-export function deriveTailscalePairingStatus(
-  state: Pick<CompanionState, "enabled" | "routes" | "tailscaleProblem" | "error">,
-): TailscalePairingStatus {
-  if (state.tailscaleProblem === "not-installed") return { kind: "not-installed", title: t("remote.tailscale.notInstalled"), detail: "" };
-  if (state.tailscaleProblem === "no-cli") return { kind: "signed-out", title: t("remote.tailscale.noCli"), detail: "" };
-  if (state.tailscaleProblem === "not-running") return { kind: "signed-out", title: t("remote.tailscale.notRunning"), detail: "" };
-  if (state.tailscaleProblem === "needs-permission") return { kind: "signed-out", title: t("remote.tailscale.needsPermission", { app: productName() }), detail: "" };
-  if (state.tailscaleProblem === "needs-approval") return { kind: "signed-out", title: t("remote.tailscale.needsApproval"), detail: "" };
-  if (state.tailscaleProblem === "signed-out") return { kind: "signed-out", title: t("remote.tailscale.signIn"), detail: "" };
-  if (state.tailscaleProblem === "custom-name") return { kind: "magicdns", title: t("remote.tailscale.customName"), detail: t("remote.tailscale.customNameDetail") };
-  if (state.tailscaleProblem === "magicdns") return { kind: "magicdns", title: t("remote.tailscale.magicDns"), detail: t("remote.tailscale.magicDnsDetail") };
+export function deriveJdxbPairingStatus(
+  state: Pick<CompanionState, "enabled" | "routes" | "jdxbProblem" | "error">,
+): JdxbPairingStatus {
+  if (state.jdxbProblem === "not-installed") return { kind: "not-installed", title: t("remote.jdxb.notInstalled"), detail: "" };
+  if (state.jdxbProblem === "not-running") return { kind: "not-running", title: t("remote.jdxb.notRunning"), detail: "" };
+  if (state.jdxbProblem === "invalid-address") return { kind: "needs-address", title: t("devicesPage.network.line.invalidAddress"), detail: "" };
+  if (state.jdxbProblem === "needs-address") return { kind: "needs-address", title: t("remote.jdxb.needsAddress"), detail: t("remote.jdxb.needsAddressDetail") };
   if (state.error) return { kind: "error", title: t("remote.status.attention"), detail: state.error };
-  const route = state.routes?.tailscale;
+  const route = state.routes?.jdxb;
   if (!route?.on) return { kind: "off", title: t("remote.status.off"), detail: "" };
-  if (!route.name) return { kind: "magicdns", title: t("remote.tailscale.magicDns"), detail: t("remote.tailscale.magicDnsDetail") };
-  const title = t("remote.tailscale.ready", { name: route.name });
+  if (!route.address) return { kind: "needs-address", title: t("remote.jdxb.needsAddress"), detail: t("remote.jdxb.needsAddressDetail") };
+  const title = t("remote.jdxb.ready", { name: route.address });
   return state.enabled
-    ? { kind: "ready", title, detail: t("remote.tailscale.readyDetail") }
-    : { kind: "waiting", title, detail: t("remote.tailscale.linkOff") };
+    ? { kind: "ready", title, detail: t("remote.jdxb.readyDetail") }
+    : { kind: "waiting", title, detail: t("remote.jdxb.linkOff") };
 }
 
 /** The control plane gives a build with the encrypted connection no free web address (`relay_capable`): there the row
@@ -72,15 +68,15 @@ export function showHttpsAddressRow(_state: Pick<CompanionState, "routes">, _acc
 }
 
 /** Older app builds have no switch: on falls back to the check that turns it on, and off cannot be asked of them. */
-export function setCompanionTailscale(companion: CompanionBridge, on: boolean): Promise<CompanionState> {
-  if (companion.setTailscale) return companion.setTailscale(on);
-  return on ? companion.refreshTailscale() : companion.state();
+export function setCompanionJdxb(companion: CompanionBridge, on: boolean): Promise<CompanionState> {
+  if (companion.setJdxb) return companion.setJdxb(on);
+  return on ? companion.refreshJdxb() : companion.state();
 }
 
 const NOTICE_KEY = {
   wifi: "remote.notice.wifi",
   relay: "remote.notice.relay",
-  tailscale: "remote.notice.tailscale",
+  jdxb: "remote.notice.jdxb",
   https: "remote.notice.https",
 } as const;
 
@@ -94,7 +90,7 @@ export function RouteNotices({ c, notices }: { c: PhoneSetupController; notices:
           <span className="min-w-0">{t(NOTICE_KEY[route])}</span>
           <span className="flex shrink-0 gap-2">
             <button type="button" disabled={c.busy} className="rounded-lg border border-hairline/40 px-2.5 py-1 text-[12px] hover:bg-control disabled:opacity-40"
-              onClick={() => void c.act((companion) => (route === "tailscale" ? setCompanionTailscale(companion, false) : companion.setRoute?.(route, false) ?? companion.state()))}>
+              onClick={() => void c.act((companion) => (route === "jdxb" ? setCompanionJdxb(companion, false) : companion.setRoute?.(route, false) ?? companion.state()))}>
               {t("remote.notice.turnOff")}
             </button>
             <button type="button" disabled={c.busy} className="rounded-lg px-2.5 py-1 text-[12px] text-ink-secondary hover:bg-control disabled:opacity-40"
@@ -109,12 +105,12 @@ export function RouteNotices({ c, notices }: { c: PhoneSetupController; notices:
 }
 
 export function pairingSurfaceCopy(
-  route: Pick<PhoneSetupController, "localFallback" | "tailscaleFallback">,
+  route: Pick<PhoneSetupController, "localFallback" | "jdxbFallback">,
 ): { title: string; subtitle: string } {
-  if (route.tailscaleFallback) {
+  if (route.jdxbFallback) {
     return {
-      title: t("remote.pairing.tailscale.title"),
-      subtitle: t("remote.pairing.tailscale.subtitle"),
+      title: t("remote.pairing.jdxb.title"),
+      subtitle: t("remote.pairing.jdxb.subtitle"),
     };
   }
   if (route.localFallback) {
@@ -182,7 +178,7 @@ export function routeStateText(route: { on: boolean; since: number | null } | un
 }
 
 export function setRoute(companion: CompanionBridge, route: CompanionRoute, on: boolean): Promise<CompanionState> {
-  if (route === "tailscale") return setCompanionTailscale(companion, on);
+  if (route === "jdxb") return setCompanionJdxb(companion, on);
   return companion.setRoute?.(route, on) ?? (on ? companion.start([route]) : companion.state());
 }
 
@@ -248,7 +244,7 @@ function RouteCard({ route, chosen, disabled, onChoose, needs, action, hint }: {
 
 /** Where Add a phone starts: at the code when a way in is already on (or the HTTPS address was asked for), else at the choice. */
 export const firstPairStep = (state: CompanionState, secureAddress: boolean): PairStep =>
-  (["wifi", "relay"] as const).some((route) => state.routes?.[route]?.on) || state.routes?.tailscale?.on === true || secureAddress ? "pairing" : "consent";
+  (["wifi", "relay"] as const).some((route) => state.routes?.[route]?.on) || state.routes?.jdxb?.on === true || secureAddress ? "pairing" : "consent";
 
 /** What a control outside the steps asked them to start with: the free web address (HTTPS Set up) or the sign-in Anywhere needs. */
 export type PairAsk = "https" | "sign-in" | null;
@@ -344,7 +340,7 @@ export function reachLine(state: Pick<CompanionState, "routes">): string {
   const on = (route: CompanionRoute) => state.routes?.[route]?.on === true;
   const ways = [
     on("wifi") && t("devices.reach.sameWifi"),
-    on("tailscale") && t("devices.reach.privateNetwork"),
+    on("jdxb") && t("devices.reach.privateNetwork"),
     on("https") && t("devices.reach.https", { app: productName() }),
     on("relay") && t("devices.reach.relay", { app: productName() }),
   ].filter((way): way is string => Boolean(way));

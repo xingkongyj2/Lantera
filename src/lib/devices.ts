@@ -10,7 +10,7 @@ export type DeviceKind = "laptop" | "desktop" | "server" | "cloud" | "phone" | "
 export type DeviceStatus = "online" | "offline" | "attention" | "unknown";
 /** How a device reaches the place on screen: `here` is the place itself. `paired` is a device signed in with a code,
  * whose way in the server does not record. */
-export type DeviceRoute = "here" | "local" | "tailscale" | "relay" | "cloud" | "internet" | "ssh" | "paired";
+export type DeviceRoute = "here" | "local" | "jdxb" | "relay" | "cloud" | "internet" | "ssh" | "paired";
 /** What needs the person, when `status` is `attention` (or `offline` with a way to try again). `no-way-in`: a phone with
  * none of its ways to this computer turned on. */
 export type DeviceNote = "update" | "signed-out" | "insecure" | "unreachable" | "reconnecting" | "no-way-in";
@@ -140,7 +140,7 @@ export function kindFromLabel(label: string): DeviceKind {
 function placeRoute(entry: SavedPlace): DeviceRoute {
   if (!entry.origin) return "local";
   const transport = serverTransport(entry.origin);
-  return transport === "tailscale" ? "tailscale" : transport === "https" ? "internet" : "local";
+  return transport === "jdxb" ? "jdxb" : transport === "https" ? "internet" : "local";
 }
 
 const byHand = (entry: SavedPlace) => Boolean(entry.origin);
@@ -183,12 +183,12 @@ function phoneWays(device: PhoneDevice, routes: CompanionState["routes"] | undef
   return [
     ...(anywhere && routes.relay?.on ? ["relay" as const] : []),
     ...(routes.wifi?.on ? ["local" as const] : []),
-    ...(routes.tailscale?.on ? ["tailscale" as const] : []),
+    ...(routes.jdxb?.on ? ["jdxb" as const] : []),
     ...(anywhere && routes.https?.on ? ["internet" as const] : []),
   ];
 }
 
-const RECORDED: Record<NonNullable<PhoneDevice["route"]>, DeviceRoute> = { wifi: "local", tailscale: "tailscale", relay: "relay" };
+const RECORDED: Record<NonNullable<PhoneDevice["route"]>, DeviceRoute> = { wifi: "local", jdxb: "jdxb", relay: "relay" };
 
 function fromPhone(device: PhoneDevice, connected: ReadonlySet<string>, routes: CompanionState["routes"] | undefined): Device {
   const ways = phoneWays(device, routes);
@@ -299,7 +299,7 @@ export function buildDevices(sources: DeviceSources): Device[] {
   const connected = new Set(sources.companion?.connectedDeviceIds ?? []);
   const phones = (sources.companion?.devices ?? []).map((device) => fromPhone(device, connected, sources.companion?.routes));
   const apps = (sources.phoneApps ?? []).map(fromPhoneApp);
-  const remote: DeviceRoute = here.kind === "computer" ? (sources.companion?.routes?.tailscale?.on ? "tailscale" : "local") : here.kind === "server" ? "internet" : "cloud";
+  const remote: DeviceRoute = here.kind === "computer" ? (sources.companion?.routes?.jdxb?.on ? "jdxb" : "local") : here.kind === "server" ? "internet" : "cloud";
   // A Cloud lists only the devices that can manage it: its chat-only sessions are teammates' (ServerPairingCard's rule).
   const signedIn = (sources.sessions?.sessions ?? [])
     .filter((session) => session.id !== sources.sessions?.current && !session.token && (here.kind === "computer" || here.kind === "server" || session.scopes.includes("admin")))
@@ -309,26 +309,37 @@ export function buildDevices(sources: DeviceSources): Device[] {
   return [self, ...mergeAll([places, lent, phones, apps, signedIn, vps], aliases)];
 }
 
-/** The private network as the map draws it. `unknown`: not asked yet, since the app asks Tailscale only when told to. */
-export type PrivateNetworkState = "unknown" | "not-installed" | "no-cli" | "signed-out" | "not-running" | "needs-approval" | "needs-permission" | "magicdns" | "custom-name" | "ready";
+/** The private network (节点小宝) as the map draws it. `unknown`: not asked yet, since the app checks 节点小宝 only when told to. */
+export type PrivateNetworkState = "unknown" | "not-installed" | "not-running" | "needs-address" | "invalid-address" | "ready";
 
 export interface PrivateNetwork {
   state: PrivateNetworkState;
-  /** This computer's name on it, once ready. */
-  name: string | null;
-  /** Other computers on it may open this one (Your other computers is on). */
+  /** This computer's 节点小宝 address (virtual IP or HTTPS tunnel origin), once ready. */
+  address: string | null;
+  /** True when the configured address is an HTTPS 节点小宝 tunnel origin. */
+  https: boolean;
+  /** Other computers on 节点小宝 may open this one (Your other computers is on). */
   shared: boolean;
+  /** Detected candidate virtual private-network IPs on this computer. */
+  candidates: string[];
+  /** Detected LAN IPs usable with 节点小宝 subnet/gateway mode. */
+  lanCandidates: string[];
 }
 
-/** `problem`: the reason the last Turn on or Check again gave, which only that answer carries. */
-export function privateNetwork(companion: Pick<CompanionState, "routes" | "tailnetShare"> | null | undefined, problem: CompanionState["tailscaleProblem"] | null): PrivateNetwork | null {
+/** `problem`: the reason the last Check again or Save gave, which only that answer carries. */
+export function privateNetwork(
+  companion: Pick<CompanionState, "routes" | "privateNetShare" | "jdxbCandidates" | "jdxbLanCandidates"> | null | undefined,
+  problem: CompanionState["jdxbProblem"] | null,
+): PrivateNetwork | null {
   if (!companion) return null;
-  const route = companion.routes?.tailscale;
+  const route = companion.routes?.jdxb;
   const shared = route?.on === true && route.computers === true;
-  if (problem) return { state: problem, name: null, shared };
-  if (!route?.on) return { state: "unknown", name: null, shared: false };
-  if (!route.name) return { state: "magicdns", name: null, shared };
-  return { state: "ready", name: route.name, shared };
+  const candidates = companion.jdxbCandidates ?? [];
+  const lanCandidates = companion.jdxbLanCandidates ?? [];
+  if (problem) return { state: problem, address: route?.address ?? null, https: route?.https === true, shared, candidates, lanCandidates };
+  if (!route?.on) return { state: "unknown", address: null, https: false, shared: false, candidates, lanCandidates };
+  if (!route.address) return { state: "needs-address", address: null, https: false, shared, candidates, lanCandidates };
+  return { state: "ready", address: route.address, https: route.https === true || /^https:\/\//i.test(route.address), shared, candidates, lanCandidates };
 }
 
 /** The map's groups, by what a person calls each device. */

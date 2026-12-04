@@ -22,7 +22,7 @@ describe("scrubText", () => {
     const leaked = [
       "Work in /Users/arjunmehta/WorkSpace/clients/northwind before anything else.",
       "Write the report to /Users/arjunmehta/.lantera/workspaces/0b9c3a52-8d61-4f0e-a2b7-5c1e9d4f3a10/reports/q4.md",
-      "Also check /Users/arjunmehta/.lantera/workspaces/0b9c3a52-8d61-4f0e-a2b7-5c1e9d4f3a10/reports/q3.md",
+      "Also check /Users/arjunmehta/.lantera-work/workspaces/0b9c3a52-8d61-4f0e-a2b7-5c1e9d4f3a10/reports/q3.md",
       "Contact arjun.mehta@northwind-labs.com or +91 98765 43210.",
     ].join("\n");
     const { text, counts } = scrubText(leaked);

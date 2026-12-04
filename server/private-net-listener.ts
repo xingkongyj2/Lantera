@@ -1,16 +1,16 @@
-// This server on the tailnet: either `tailscale serve` fronts it with HTTPS (nothing is bound here, the origin goes into
-// links), or it listens on each tailnet address itself.
+// This server on the 节点小宝 (JDXB) private network: either 节点小宝 HTTPS tunnel fronts it (nothing extra is bound
+// here, the origin goes into links), or it listens directly on the configured private IP address(es).
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { isIP, type Socket } from "node:net";
 import { networkInterfaces } from "node:os";
 
 import { IDLE_HTTP_SERVER } from "./due-timer.ts";
-import { bareAddress, inTailscaleRange, isTailnetName, tailnetHosts, tailnetInterfaceAddresses, tailnetOrigin } from "../electron/tailnet.mjs";
+import { bareAddress, inPrivateNetworkRange, parseJdxbAddress, privateNetHosts, privateNetOrigin, privateNetworkAddresses } from "../electron/private-network.mjs";
 
-/** `addresses: "interface"` follows whatever Tailscale's own interface carries. */
-export type TailnetShareConfig = { name: string; served: string } | { name: string; addresses: string[] | "interface" };
+/** `addresses: "interface"` follows whatever virtual private-network interface this computer carries. */
+export type PrivateNetShareConfig = { name: string; served: string } | { name: string; addresses: string[] | "interface" };
 
-export interface TailnetShareState {
+export interface PrivateNetShareState {
   origin: string | null;
   listening: string[];
   error: string | null;
@@ -19,50 +19,57 @@ export interface TailnetShareState {
 const FOLLOW_MS = 15_000;
 const CLOSE_MS = 1_000;
 
-/** A served origin must be `https://<name>[:port]` and nothing more. */
+/** A served origin must be `https://<host>[:port]` and nothing more. */
 function servedOrigin(name: string, value: unknown): string | null {
   if (typeof value !== "string") return null;
   try {
     const url = new URL(value);
     const bare = url.protocol === "https:" && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash;
-    return bare && url.hostname === name ? url.origin : null;
+    return bare && bareAddress(url.hostname) === bareAddress(name) ? url.origin : null;
   } catch {
     return null;
   }
 }
 
-/** Fails closed: anything malformed is no share at all, and an address must be Tailscale's. `standIn` is a test rig's own
- * address playing a tailnet one, where CI has no Tailscale. */
-export function readTailnetShare(input: unknown, standIn = process.env.OMB_TEST_TAILNET_STAND_IN): TailnetShareConfig | null {
+/** Fails closed: anything malformed is no share at all, and every directly bound address must be a private-network IP. */
+export function readPrivateNetShare(input: unknown, standIn = process.env.OMB_TEST_PRIVATE_NET_STAND_IN): PrivateNetShareConfig | null {
   if (!input || typeof input !== "object") return null;
   const raw = input as Record<string, unknown>;
   const name = typeof raw.name === "string" ? raw.name.trim().toLowerCase().replace(/\.$/, "") : "";
-  if (!isTailnetName(name)) return null;
+  if (!name) return null;
   if (raw.served !== undefined) {
     const served = servedOrigin(name, raw.served);
-    return served ? { name, served } : null;
+    return served ? { name: bareAddress(name), served } : null;
   }
-  if (raw.addresses === undefined || raw.addresses === "interface") return { name, addresses: "interface" };
+  const parsedName = parseJdxbAddress(name);
+  if (!parsedName && bareAddress(name) !== standIn) return null;
+  const normalizedName = parsedName ? parsedName.host : bareAddress(name);
+  if (raw.addresses === undefined || raw.addresses === "interface") return { name: normalizedName, addresses: "interface" };
   if (!Array.isArray(raw.addresses) || raw.addresses.length === 0 || raw.addresses.length > 8) return null;
   const addresses = raw.addresses.map((address) => bareAddress(String(address)));
-  return addresses.every((address) => isIP(address) !== 0 && (inTailscaleRange(address) || address === standIn)) ? { name, addresses: [...new Set(addresses)] } : null;
+  return addresses.every((address) => isIP(address) !== 0 && (inPrivateNetworkRange(address) || address === standIn))
+    ? { name: normalizedName, addresses: [...new Set(addresses)] }
+    : null;
 }
 
-/** `OMB_TAILNET_NAME`, set by `lantera serve --tailscale`, follows Tailscale's interface. With `OMB_TAILNET_SERVED`
- * (the HTTPS origin `tailscale serve` gives it) nothing is bound; `OMB_TAILNET_ADDRESSES` (a comma list) pins the addresses. */
-export function tailnetShareFromEnv(env: NodeJS.ProcessEnv): TailnetShareConfig | null {
-  if (!env.OMB_TAILNET_NAME) return null;
-  const addresses = env.OMB_TAILNET_ADDRESSES?.split(",").map((part) => part.trim()).filter(Boolean);
-  return readTailnetShare({ name: env.OMB_TAILNET_NAME, ...(env.OMB_TAILNET_SERVED ? { served: env.OMB_TAILNET_SERVED } : {}), ...(addresses?.length ? { addresses } : {}) });
+/** `OMB_PRIVATE_NET_NAME`, set by `lantera serve --jdxb`, configures the private-network share. */
+export function privateNetShareFromEnv(env: NodeJS.ProcessEnv): PrivateNetShareConfig | null {
+  if (!env.OMB_PRIVATE_NET_NAME) return null;
+  const addresses = env.OMB_PRIVATE_NET_ADDRESSES?.split(",").map((part) => part.trim()).filter(Boolean);
+  return readPrivateNetShare({
+    name: env.OMB_PRIVATE_NET_NAME,
+    ...(env.OMB_PRIVATE_NET_SERVED ? { served: env.OMB_PRIVATE_NET_SERVED } : {}),
+    ...(addresses?.length ? { addresses } : {}),
+  });
 }
 
 /**
- * Security: a peer is answered only when it is a Tailscale address or this machine itself (a connection to one of its own
- * addresses comes from that address). Tailscale delivers a peer's packets only with that peer's own source address.
+ * Security: a peer is answered only when it is in a private network range (RFC 1918, CGNAT 100.64/10, IPv6 ULA) or
+ * this machine itself (loopback / bound address). Public internet clients are refused on the direct listener.
  */
-export function tailnetPeerAllowed(remoteAddress: string | undefined, bound: readonly string[]): boolean {
+export function privateNetPeerAllowed(remoteAddress: string | undefined, bound: readonly string[]): boolean {
   const remote = bareAddress(remoteAddress);
-  return Boolean(remote) && (inTailscaleRange(remote) || bound.includes(remote));
+  return Boolean(remote) && (inPrivateNetworkRange(remote) || bound.includes(remote));
 }
 
 export function hostAllowed(host: string | string[] | undefined, allowed: ReadonlySet<string>): boolean {
@@ -72,7 +79,7 @@ export function hostAllowed(host: string | string[] | undefined, allowed: Readon
 
 type Handle = (req: IncomingMessage, res: ServerResponse) => Promise<unknown>;
 
-export interface TailnetShareOptions {
+export interface PrivateNetShareOptions {
   port: number;
   handle: Handle;
   /** WebSocket upgrades through the same handler. */
@@ -81,11 +88,11 @@ export interface TailnetShareOptions {
   interfaces?: () => ReturnType<typeof networkInterfaces>;
 }
 
-export function createTailnetShare(options: TailnetShareOptions) {
+export function createPrivateNetShare(options: PrivateNetShareOptions) {
   const log = options.log ?? (() => {});
   const interfaces = options.interfaces ?? networkInterfaces;
   let started = false;
-  let desired: TailnetShareConfig | null = null;
+  let desired: PrivateNetShareConfig | null = null;
   let listeners = new Map<string, Server>();
   const connections = new WeakMap<Server, Set<Socket>>();
   let allowed: ReadonlySet<string> = new Set();
@@ -95,25 +102,24 @@ export function createTailnetShare(options: TailnetShareOptions) {
   let tellParent: ((answer: object) => void) | null = null;
   let toldParent = "";
 
-  /** The desktop app hears what changed by itself: the share comes up after its message, or Tailscale's interface moves. */
   function announce(): void {
     const answer = JSON.stringify(share.state());
     if (!tellParent || answer === toldParent) return;
     toldParent = answer;
-    tellParent({ type: "lantera:tailnet-share-state", ...share.state() });
+    tellParent({ type: "openmausbot:private-net-share-state", ...share.state() });
   }
 
   const guarded: Handle = async (req, res) => {
     if (!hostAllowed(req.headers.host, allowed)) {
       res.writeHead(421, { "content-type": "application/json", "cache-control": "no-store" });
-      res.end(JSON.stringify({ error: "misdirected: this listener answers only this computer's tailnet name" }));
+      res.end(JSON.stringify({ error: "misdirected: this listener answers only this computer's private network address" }));
       return;
     }
     return options.handle(req, res);
   };
 
-  /** Node's closeAllConnections skips upgraded sockets and close() waits for them, so an open WebSocket would outlive the
-   * share and hold up every later change. */
+  /** Node's closeAllConnections skips upgraded sockets and close() waits for them, so an open WebSocket would outlive
+   * the share and hold up every later change. */
   const close = (server: Server) => {
     for (const socket of connections.get(server) ?? []) socket.destroy();
     return Promise.race([
@@ -128,7 +134,7 @@ export function createTailnetShare(options: TailnetShareOptions) {
     const held = new Set<Socket>();
     connections.set(server, held);
     server.on("connection", (socket) => {
-      if (!tailnetPeerAllowed(socket.remoteAddress, [...listeners.keys()])) return void socket.destroy();
+      if (!privateNetPeerAllowed(socket.remoteAddress, [...listeners.keys()])) return void socket.destroy();
       held.add(socket);
       socket.once("close", () => held.delete(socket));
     });
@@ -136,14 +142,14 @@ export function createTailnetShare(options: TailnetShareOptions) {
       server.once("error", reject);
       server.listen({ port: options.port, host: address, ipv6Only: address.includes(":") }, () => {
         server.off("error", reject);
-        server.on("error", (failure) => log(`tailnet: ${address} ${failure.message}`));
+        server.on("error", (failure) => log(`private-net: ${address} ${failure.message}`));
         resolve(server);
       });
     });
   }
 
-  async function bind(config: TailnetShareConfig | null): Promise<void> {
-    const wanted = config && "addresses" in config ? (config.addresses === "interface" ? tailnetInterfaceAddresses(interfaces()) : config.addresses) : [];
+  async function bind(config: PrivateNetShareConfig | null): Promise<void> {
+    const wanted = config && "addresses" in config ? (config.addresses === "interface" ? privateNetworkAddresses(interfaces()) : config.addresses) : [];
     for (const [address, server] of listeners) {
       if (!wanted.includes(address)) {
         listeners.delete(address);
@@ -155,19 +161,19 @@ export function createTailnetShare(options: TailnetShareOptions) {
       if (listeners.has(address)) continue;
       try {
         listeners.set(address, await open(address));
-        log(`tailnet: listening on ${address.includes(":") ? `[${address}]` : address}:${options.port} for ${config!.name}`);
+        log(`private-net: listening on ${address.includes(":") ? `[${address}]` : address}:${options.port} for ${config!.name}`);
       } catch (failure) {
         failures.push(`${address}: ${(failure as NodeJS.ErrnoException).code ?? (failure as Error).message}`);
       }
     }
-    allowed = config ? tailnetHosts({ name: config.name, addresses: [...listeners.keys()], port: options.port }) : new Set();
+    allowed = config ? privateNetHosts({ name: config.name, addresses: [...listeners.keys()], port: options.port }) : new Set();
     error = config && "addresses" in config && listeners.size === 0
-      ? failures.length ? `could not listen on the tailnet (${failures.join("; ")})` : "Tailscale's interface has no address on this computer"
+      ? failures.length ? `could not listen on the private network (${failures.join("; ")})` : "节点小宝 virtual network interface has no address on this computer"
       : failures.length ? `could not listen on ${failures.join("; ")}` : null;
-    if (error) log(`tailnet: ${error}`);
+    if (error) log(`private-net: ${error}`);
   }
 
-  function follow(config: TailnetShareConfig | null) {
+  function follow(config: PrivateNetShareConfig | null) {
     if (timer) clearInterval(timer);
     timer = null;
     if (!config || !("addresses" in config) || config.addresses !== "interface") return;
@@ -176,39 +182,38 @@ export function createTailnetShare(options: TailnetShareOptions) {
   }
 
   const reconcile = () => {
-    applying = applying.then(() => (started ? bind(desired) : undefined)).catch((failure: Error) => log(`tailnet: ${failure.message}`));
+    applying = applying.then(() => (started ? bind(desired) : undefined)).catch((failure: Error) => log(`private-net: ${failure.message}`));
     return applying;
   };
 
   const share = {
-    /** Takes effect once the main listener is up; until then it is remembered. */
-    apply(config: TailnetShareConfig | null): Promise<void> {
+    apply(config: PrivateNetShareConfig | null): Promise<void> {
       desired = config;
       follow(config);
       return reconcile();
     },
     start(env: NodeJS.ProcessEnv = {}): Promise<void> {
       started = true;
-      const fromEnv = desired ?? tailnetShareFromEnv(env);
+      const fromEnv = desired ?? privateNetShareFromEnv(env);
       return (fromEnv ? share.apply(fromEnv) : reconcile()).then(announce);
     },
-    /** The origin a pairing link uses: the served HTTPS one, or this listener's while it listens somewhere. */
     origin(): string | null {
       if (!desired) return null;
       if ("served" in desired) return desired.served;
-      return listeners.size ? tailnetOrigin(desired.name, options.port) : null;
+      if (!listeners.size) return null;
+      const primary = [...listeners.keys()][0]!;
+      return privateNetOrigin(desired.name, options.port) ?? `http://${primary.includes(":") ? `[${primary}]` : primary}:${options.port}`;
     },
-    state(): TailnetShareState {
+    state(): PrivateNetShareState {
       return { origin: share.origin(), listening: [...listeners.keys()], error: desired && "served" in desired ? null : error };
     },
-    /** The desktop app's private message; anything else is not ours. Replies with the state once it is applied. */
     receive(message: unknown, reply: (answer: object) => void): boolean {
-      if (!message || typeof message !== "object" || (message as { type?: unknown }).type !== "lantera:tailnet-share") return false;
+      if (!message || typeof message !== "object" || (message as { type?: unknown }).type !== "openmausbot:private-net-share") return false;
       tellParent = reply;
-      const config = readTailnetShare((message as { share?: unknown }).share);
+      const config = readPrivateNetShare((message as { share?: unknown }).share);
       void share.apply(config).then(() => {
         toldParent = JSON.stringify(share.state());
-        reply({ type: "lantera:tailnet-share-state", ...share.state() });
+        reply({ type: "openmausbot:private-net-share-state", ...share.state() });
       });
       return true;
     },
@@ -216,10 +221,10 @@ export function createTailnetShare(options: TailnetShareOptions) {
       started = false;
       follow(null);
       await applying;
-      const open = [...listeners.values()];
+      const openListeners = [...listeners.values()];
       listeners = new Map();
       allowed = new Set();
-      await Promise.all(open.map(close));
+      await Promise.all(openListeners.map(close));
     },
   };
   return share;

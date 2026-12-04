@@ -136,7 +136,7 @@ describe("the sidecar's end-to-end connection, through the real relay", () => {
     second.shutdown();
   }, 40_000);
 
-  it("tells a phone it is restricted to Wi-Fi and Tailscale inside its sessions, then the relay drops it (4404); direct stays", async () => {
+  it("tells a phone it is restricted to Wi-Fi and 节点小宝 inside its sessions, then the relay drops it (4404); direct stays", async () => {
     const current = await state();
     const relayed = await rig.viaRelay(current, deviceToken);
     const direct = await rig.direct(current, deviceToken);
