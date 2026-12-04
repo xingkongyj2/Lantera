@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { api, useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { convertUsd, toUsdFromBilling, useBillingCurrency, type BillingCurrency } from "@/lib/currency";
+import { cnyToUsd, usdToCny } from "@/lib/currency";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { formatTokens, formatUsd } from "@/lib/usage";
@@ -38,52 +38,49 @@ export interface UsageCapView {
   caps: CapState[];
 }
 
-const FIELDS: ReadonlyArray<{ field: CapField; usdLabel: LocaleKey; cnyLabel: LocaleKey; whole: boolean }> = [
-  { field: "dailyUsd", usdLabel: "usage.caps.dailyUsd", cnyLabel: "usage.caps.dailyCny", whole: false },
-  { field: "dailyTokens", usdLabel: "usage.caps.dailyTokens", cnyLabel: "usage.caps.dailyTokens", whole: true },
-  { field: "monthlyUsd", usdLabel: "usage.caps.monthlyUsd", cnyLabel: "usage.caps.monthlyCny", whole: false },
-  { field: "monthlyTokens", usdLabel: "usage.caps.monthlyTokens", cnyLabel: "usage.caps.monthlyTokens", whole: true },
+const FIELDS: ReadonlyArray<{ field: CapField; label: LocaleKey; whole: boolean }> = [
+  { field: "dailyUsd", label: "usage.caps.dailyCny", whole: false },
+  { field: "dailyTokens", label: "usage.caps.dailyTokens", whole: true },
+  { field: "monthlyUsd", label: "usage.caps.monthlyCny", whole: false },
+  { field: "monthlyTokens", label: "usage.caps.monthlyTokens", whole: true },
 ];
-
-const fieldLabel = (entry: (typeof FIELDS)[number], currency: BillingCurrency): LocaleKey =>
-  currency === "CNY" ? entry.cnyLabel : entry.usdLabel;
 
 const roundDisplay = (value: number) => Math.round(value * 100) / 100;
 
 type Draft = Record<CapField, string>;
-const draftOf = (limits: CapLimits | undefined, currency: BillingCurrency): Draft =>
+const draftOf = (limits: CapLimits | undefined): Draft =>
   Object.fromEntries(FIELDS.map(({ field, whole }) => {
     const saved = limits?.[field];
     if (!saved) return [field, ""];
-    return [field, whole ? String(saved) : String(roundDisplay(convertUsd(saved, currency)))];
+    return [field, whole ? String(saved) : String(roundDisplay(usdToCny(saved)))];
   })) as Draft;
 
 /** The numbers a row of inputs holds, or null when one is not a cap: empty means none, spend 0 or more, tokens whole. */
-export function limitsOf(draft: Draft, currency: BillingCurrency = "USD"): CapLimits | null {
+export function limitsOf(draft: Draft): CapLimits | null {
   const limits: CapLimits = {};
   for (const { field, whole } of FIELDS) {
     const raw = draft[field].trim().replace(/,/g, "");
     if (raw === "") continue;
     const value = Number(raw);
     if (!Number.isFinite(value) || value < 0 || (whole && !Number.isInteger(value))) return null;
-    if (value > 0) limits[field] = whole ? value : toUsdFromBilling(value, currency);
+    if (value > 0) limits[field] = whole ? value : cnyToUsd(value);
   }
   return limits;
 }
 
 export const capTone = (cap: Pick<CapState, "warn" | "reached">): "quiet" | "warning" | "danger" => (cap.reached ? "danger" : cap.warn ? "warning" : "quiet");
 
-const amount = (cap: Pick<CapState, "unit">, value: number, currency: BillingCurrency) =>
-  (cap.unit === "usd" ? formatUsd(value, currency) : t("usage.caps.tokens", { count: formatTokens(Math.round(value)) }));
+const amount = (cap: Pick<CapState, "unit">, value: number) =>
+  (cap.unit === "usd" ? formatUsd(value) : t("usage.caps.tokens", { count: formatTokens(Math.round(value)) }));
 const resets = (at: number) => new Date(at).toLocaleString(documentLanguage(activeLocale()), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-function CapUse({ cap, name, currency }: { cap: CapState; name: string; currency: BillingCurrency }) {
+function CapUse({ cap, name }: { cap: CapState; name: string }) {
   const tone = capTone(cap);
   return (
     <li data-testid="usage-cap" data-cap={cap.id}>
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">
         <span className="text-ink">{t(cap.period === "day" ? "usage.caps.useDay" : "usage.caps.useMonth", { who: name })}</span>
-        <span className="tabular-nums text-ink-secondary">{t("usage.caps.used", { used: amount(cap, cap.used, currency), limit: amount(cap, cap.limit, currency), percent: String(cap.percent) })}</span>
+        <span className="tabular-nums text-ink-secondary">{t("usage.caps.used", { used: amount(cap, cap.used), limit: amount(cap, cap.limit), percent: String(cap.percent) })}</span>
       </div>
       <div className="h-2 w-full overflow-hidden rounded-full bg-inset" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, cap.percent)}>
         <div className={cn("h-full rounded-full", tone === "danger" ? "bg-danger" : tone === "warning" ? "bg-warning" : "bg-accent")} style={{ width: `${Math.min(100, cap.percent)}%` }} />
@@ -99,19 +96,16 @@ function CapUse({ cap, name, currency }: { cap: CapState; name: string; currency
 
 const INPUT = "w-28 rounded-lg border border-hairline/40 bg-inset px-2 py-1.5 text-[13px] tabular-nums text-ink focus:outline-none disabled:opacity-50";
 
-function LimitInputs({ who, draft, currency, locked, disabled, onChange }: { who: string; draft: Draft; currency: BillingCurrency; locked?: readonly CapField[]; disabled: boolean; onChange: (field: CapField, value: string) => void }) {
+function LimitInputs({ who, draft, locked, disabled, onChange }: { who: string; draft: Draft; locked?: readonly CapField[]; disabled: boolean; onChange: (field: CapField, value: string) => void }) {
   return (
     <div className="flex flex-wrap items-end gap-2">
-      {FIELDS.map((entry) => {
-        const label = fieldLabel(entry, currency);
-        return (
-          <label key={entry.field} className="flex flex-col gap-1 text-[12px] text-ink-secondary">
-            {t(label)}
-            <input value={draft[entry.field]} onChange={(event) => onChange(entry.field, event.target.value)} inputMode={entry.whole ? "numeric" : "decimal"} placeholder={t("usage.caps.noCap")}
-              aria-label={`${who}: ${t(label)}`} disabled={disabled || locked?.includes(entry.field)} className={INPUT} />
-          </label>
-        );
-      })}
+      {FIELDS.map((entry) => (
+        <label key={entry.field} className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+          {t(entry.label)}
+          <input value={draft[entry.field]} onChange={(event) => onChange(entry.field, event.target.value)} inputMode={entry.whole ? "numeric" : "decimal"} placeholder={t("usage.caps.noCap")}
+            aria-label={`${who}: ${t(entry.label)}`} disabled={disabled || locked?.includes(entry.field)} className={INPUT} />
+        </label>
+      ))}
     </div>
   );
 }
@@ -136,21 +130,20 @@ export function capsToSave(view: UsageCapView, stops: UsageCapView["stops"], ser
   return { stops: view.env.stops ? view.savedStops ?? "unattended" : stops, server: own, bots };
 }
 
-const botRows = (view: UsageCapView, currency: BillingCurrency) => Object.entries(view.bots).map(([botId, limits]) => ({ botId, draft: draftOf(limits, currency) }));
+const botRows = (view: UsageCapView) => Object.entries(view.bots).map(([botId, limits]) => ({ botId, draft: draftOf(limits) }));
 
 function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void }) {
   const { state } = useStore();
-  const currency = useBillingCurrency();
   const [stops, setStops] = useState(view.stops);
-  const [server, setServer] = useState(() => draftOf(serverInForce(view), currency));
-  const [bots, setBots] = useState(() => botRows(view, currency));
+  const [server, setServer] = useState(() => draftOf(serverInForce(view)));
+  const [bots, setBots] = useState(() => botRows(view));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const saved = JSON.stringify([view.stops, view.server, view.bots, view.env, currency]);
+  const saved = JSON.stringify([view.stops, view.server, view.bots, view.env]);
   useEffect(() => {
     setStops(view.stops);
-    setServer(draftOf(serverInForce(view), currency));
-    setBots(botRows(view, currency));
+    setServer(draftOf(serverInForce(view)));
+    setBots(botRows(view));
   }, [saved]);
 
   const botName = (botId: string | undefined) => state.bots?.find((bot) => bot.id === botId)?.name ?? t("usage.caps.goneBot");
@@ -158,10 +151,10 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
 
   const save = async () => {
     if (saving) return;
-    const serverLimits = limitsOf(server, currency);
-    const botLimits = bots.map((row) => [row.botId, limitsOf(row.draft, currency)] as const);
+    const serverLimits = limitsOf(server);
+    const botLimits = bots.map((row) => [row.botId, limitsOf(row.draft)] as const);
     if (!serverLimits || botLimits.some(([, limits]) => !limits)) {
-      setError(t(currency === "CNY" ? "usage.caps.invalidCny" : "usage.caps.invalid"));
+      setError(t("usage.caps.invalidCny"));
       return;
     }
     setSaving(true);
@@ -180,7 +173,7 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
     <Card title={t("usage.caps.title")} subtitle={t("usage.caps.subtitle")}>
       {view.caps.length ? (
         <ul className="mb-4 flex flex-col gap-3">
-          {view.caps.map((cap) => <CapUse key={cap.id} cap={cap} currency={currency} name={cap.scope === "server" ? t("usage.caps.server") : botName(cap.botId)} />)}
+          {view.caps.map((cap) => <CapUse key={cap.id} cap={cap} name={cap.scope === "server" ? t("usage.caps.server") : botName(cap.botId)} />)}
         </ul>
       ) : <p className="mb-4 text-[13px] text-ink-secondary">{t("usage.caps.none")}</p>}
       <form className="flex flex-col gap-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
@@ -193,7 +186,7 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
         </label>
         <div>
           <div className="mb-1.5 text-[13px] text-ink">{t("usage.caps.server")}</div>
-          <LimitInputs who={t("usage.caps.server")} draft={server} currency={currency} locked={view.env.server} disabled={saving} onChange={(field, value) => setServer((current) => ({ ...current, [field]: value }))} />
+          <LimitInputs who={t("usage.caps.server")} draft={server} locked={view.env.server} disabled={saving} onChange={(field, value) => setServer((current) => ({ ...current, [field]: value }))} />
           {(view.env.server.length > 0 || view.env.stops) && <p className="mt-1 text-[12px] text-ink-secondary">{t("usage.caps.fromEnv")}</p>}
         </div>
         {bots.map((row) => (
@@ -203,7 +196,7 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
               <button type="button" onClick={() => setBots((current) => current.filter((other) => other.botId !== row.botId))} aria-label={t("usage.caps.removeBot", { bot: botName(row.botId) })} disabled={saving}
                 className="rounded-md p-1 text-ink-secondary hover:bg-control hover:text-danger disabled:opacity-50"><Trash2 size={13} /></button>
             </div>
-            <LimitInputs who={botName(row.botId)} draft={row.draft} currency={currency} disabled={saving}
+            <LimitInputs who={botName(row.botId)} draft={row.draft} disabled={saving}
               onChange={(field, value) => setBots((current) => current.map((other) => (other.botId === row.botId ? { ...other, draft: { ...other.draft, [field]: value } } : other)))} />
           </div>
         ))}
@@ -211,7 +204,7 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
           {free.length > 0 && (
             <label className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
               <Plus size={13} />
-              <Select size="sm" value="" onChange={(event) => { const botId = event.target.value; if (botId) setBots((current) => [...current, { botId, draft: draftOf(undefined, currency) }]); }} disabled={saving} aria-label={t("usage.caps.addBot")}>
+              <Select size="sm" value="" onChange={(event) => { const botId = event.target.value; if (botId) setBots((current) => [...current, { botId, draft: draftOf(undefined) }]); }} disabled={saving} aria-label={t("usage.caps.addBot")}>
                 <option value="">{t("usage.caps.addBot")}</option>
                 {free.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
               </Select>
@@ -222,7 +215,7 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
           </button>
         </div>
       </form>
-      <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t(currency === "CNY" ? "usage.caps.hintCny" : "usage.caps.hint")}</p>
+      <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("usage.caps.hintCny")}</p>
       {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
     </Card>
   );

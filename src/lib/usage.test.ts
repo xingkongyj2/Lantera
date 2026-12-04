@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resetBillingCurrencyForTest, setBillingCurrency } from "@/lib/currency";
 import { setLocale } from "@/lib/i18n";
 
 import { botUsage, cachedInput, cachedUsageNote, headlineTokens, tokensColumnLabel, contextChip, contextDetail, contextShare, costCaption, formatTaskTokens, formatTokens, formatUsd, uncachedInput, lastTurnDetail, sumUsage, usageChip, usageDetail } from "./usage";
@@ -45,32 +44,20 @@ describe("usage formatting", () => {
     expect(formatTaskTokens(123_456_789)).toBe("123.5M");
   });
 
-  it("formats CNY by default and keeps small dollar amounts visible in USD mode", () => {
-    resetBillingCurrencyForTest();
+  it("formats costs in CNY and keeps small amounts visible", () => {
     expect(formatUsd(0)).toBe("¥0");
     expect(formatUsd(0.001)).toBe("¥0.007");
     expect(formatUsd(10)).toBe("¥72.00");
-
-    setBillingCurrency("USD");
-    try {
-      expect(formatUsd(0)).toBe("$0");
-      expect(formatUsd(0.004)).toBe("$0.004");
-      expect(formatUsd(0.31)).toBe("$0.31");
-      expect(formatUsd(1234.5)).toBe("$1234.50");
-    } finally {
-      resetBillingCurrencyForTest();
-    }
   });
 
-  describe("in English USD mode, the cost keeps its own rounding and symbol whatever the region", () => {
-    afterEach(() => { vi.unstubAllGlobals(); setLocale("en"); resetBillingCurrencyForTest(); });
-    const english = () => [0.015, 0.005, 1234.5, 0.0009, 0, -0.5].map((value) => formatUsd(value, "USD"));
-    it("matches toFixed exactly, before and after an en-GB region", () => {
-      setBillingCurrency("USD");
-      expect(english()).toEqual(["$0.01", "$0.005", "$1234.50", "$0.001", "$0", "$-0.500"]);
+  describe("CNY cost keeps its own rounding and symbol whatever the region", () => {
+    afterEach(() => { vi.unstubAllGlobals(); setLocale("en"); });
+    const formatted = () => [0.015, 0.001, 100, 0, -0.5].map((value) => formatUsd(value));
+    it("matches ¥ formatting before and after an en-GB region", () => {
+      expect(formatted()).toEqual(["¥0.11", "¥0.007", "¥720.00", "¥0", "-¥3.600"]);
       vi.stubGlobal("navigator", { language: "en-GB" });
       setLocale("en");
-      expect(english()).toEqual(["$0.01", "$0.005", "$1234.50", "$0.001", "$0", "$-0.500"]);
+      expect(formatted()).toEqual(["¥0.11", "¥0.007", "¥720.00", "¥0", "-¥3.600"]);
     });
   });
 

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { convertUsd, formatCurrencyAmount, formatDisplayCost, useBillingCurrency, type BillingCurrency } from "@/lib/currency";
+import { formatCnyAmount, formatDisplayCny, usdToCny } from "@/lib/currency";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
 import { modelColor, modelFamily } from "@/lib/model-color";
 import { formatTokens } from "@/lib/usage";
@@ -55,12 +55,12 @@ const locale = () => documentLanguage(activeLocale());
 const tokensOf = (value: Pick<InsightTotals, "input" | "cachedInput" | "output">) => value.input + value.cachedInput + value.output;
 const cacheRate = (value: Pick<InsightTotals, "input" | "cachedInput">) => value.input + value.cachedInput > 0 ? value.cachedInput / (value.input + value.cachedInput) : null;
 const percent = (share: number) => share > 0 && share < 0.01 ? "<1%" : `${Math.round(share * 100)}%`;
-const metricText = (metric: InsightMetric, value: number, currency: BillingCurrency) =>
-  metric === "cost" ? formatCost(value, currency) : formatTokens(value);
-const displayMetricText = (metric: InsightMetric, value: number, currency: BillingCurrency) =>
-  metric === "cost" ? formatDisplayCost(value, currency) : formatTokens(value);
-const tickText = (metric: InsightMetric, tick: number, step: number, currency: BillingCurrency) =>
-  metric === "cost" && tick > 0 ? formatCurrencyAmount(tick, Math.max(2, -Math.floor(Math.log10(step))), currency) : displayMetricText(metric, tick, currency);
+const metricText = (metric: InsightMetric, value: number) =>
+  metric === "cost" ? formatCost(value) : formatTokens(value);
+const displayMetricText = (metric: InsightMetric, value: number) =>
+  metric === "cost" ? formatDisplayCny(value) : formatTokens(value);
+const tickText = (metric: InsightMetric, tick: number, step: number) =>
+  metric === "cost" && tick > 0 ? formatCnyAmount(tick, Math.max(2, -Math.floor(Math.log10(step)))) : displayMetricText(metric, tick);
 
 function bucketLabel(start: string, style: "axis" | "long"): string {
   if (start.length > 10) {
@@ -204,11 +204,11 @@ function axisAnchor(index: number, count: number): "start" | "end" | "middle" {
   return index === count - 1 ? "end" : "middle";
 }
 
-function ProviderChart({ data, metric, providers, currency }: { data: UsageInsights; metric: InsightMetric; providers: readonly Provider[]; currency: BillingCurrency }) {
+function ProviderChart({ data, metric, providers }: { data: UsageInsights; metric: InsightMetric; providers: readonly Provider[] }) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const buckets = data.buckets;
-  const toDisplay = (value: number) => (metric === "cost" ? convertUsd(value, currency) : value);
+  const toDisplay = (value: number) => (metric === "cost" ? usdToCny(value) : value);
   const series = providers.map((provider) => ({ ...provider, values: buckets.map((bucket) => toDisplay(bucketValue(bucket, metric, provider.models))) }))
     .filter((item) => item.values.some((value) => value > 0));
   const peak = Math.max(0, ...series.flatMap((item) => item.values));
@@ -247,7 +247,7 @@ function ProviderChart({ data, metric, providers, currency }: { data: UsageInsig
             {ticks.map((tick) => (
               <g key={tick}>
                 <line x1={axis} x2={width} y1={yAt(tick)} y2={yAt(tick)} stroke="var(--settings-edge, var(--color-hairline))" strokeWidth={1} />
-                <text x={axis - 10} y={yAt(tick)} dy="0.32em" textAnchor="end" className="fill-ink-tertiary text-[11px] tabular-nums">{tickText(metric, tick, ticks[1] ?? tick, currency)}</text>
+                <text x={axis - 10} y={yAt(tick)} dy="0.32em" textAnchor="end" className="fill-ink-tertiary text-[11px] tabular-nums">{tickText(metric, tick, ticks[1] ?? tick)}</text>
               </g>
             ))}
             {[...series].reverse().map((item) => {
@@ -275,8 +275,8 @@ function ProviderChart({ data, metric, providers, currency }: { data: UsageInsig
         {hover !== null && series.length > 0 && (
           <Tooltip left={Math.min(Math.max(xAt(hover) + 12, axis), Math.max(axis, width - 176))} top={Math.max(84, yAt(Math.max(...series.map((item) => item.values[hover]!))) - 8)}>
             <div className="mb-1 text-ink-secondary">{bucketLabel(buckets[hover]!.start, "long")}</div>
-            {series.map((item) => <TooltipRow key={item.key} color={item.color} label={item.label} value={displayMetricText(metric, item.values[hover]!, currency)} />)}
-            {series.length > 1 && <TooltipRow label={t("insights.total")} value={displayMetricText(metric, totals[hover]!, currency)} strong />}
+            {series.map((item) => <TooltipRow key={item.key} color={item.color} label={item.label} value={displayMetricText(metric, item.values[hover]!)} />)}
+            {series.length > 1 && <TooltipRow label={t("insights.total")} value={displayMetricText(metric, totals[hover]!)} strong />}
           </Tooltip>
         )}
         <table className="sr-only">
@@ -284,7 +284,7 @@ function ProviderChart({ data, metric, providers, currency }: { data: UsageInsig
           <thead><tr><th scope="col">{t("insights.when")}</th>{series.map((item) => <th key={item.key} scope="col">{item.label}</th>)}</tr></thead>
           <tbody>
             {buckets.map((bucket, index) => (
-              <tr key={bucket.start}><th scope="row">{bucketLabel(bucket.start, "long")}</th>{series.map((item) => <td key={item.key}>{displayMetricText(metric, item.values[index]!, currency)}</td>)}</tr>
+              <tr key={bucket.start}><th scope="row">{bucketLabel(bucket.start, "long")}</th>{series.map((item) => <td key={item.key}>{displayMetricText(metric, item.values[index]!)}</td>)}</tr>
             ))}
           </tbody>
         </table>
@@ -293,10 +293,10 @@ function ProviderChart({ data, metric, providers, currency }: { data: UsageInsig
   );
 }
 
-function Overview({ data, metric, currency }: { data: UsageInsights; metric: InsightMetric; currency: BillingCurrency }) {
+function Overview({ data, metric }: { data: UsageInsights; metric: InsightMetric }) {
   const providers = useMemo(() => providersOf(data.models, metric), [data.models, metric]);
   const total = metric === "cost" ? data.totals.costUsd ?? 0 : tokensOf(data.totals);
-  const totalText = metric === "cost" ? formatCost(data.totals.costUsd, currency) : formatTokens(total);
+  const totalText = metric === "cost" ? formatCost(data.totals.costUsd) : formatTokens(total);
   const before = metric === "cost" ? data.previous.costUsd ?? 0 : tokensOf(data.previous);
   const size = (provider: Provider) => metric === "cost" ? provider.costUsd : provider.tokens;
   const whole = providers.reduce((sum, provider) => sum + size(provider), 0);
@@ -317,7 +317,7 @@ function Overview({ data, metric, currency }: { data: UsageInsights; metric: Ins
               <span className="flex items-center gap-2 text-[13px] leading-5">
                 <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: provider.color }} />
                 <span className="min-w-0 flex-1 truncate text-ink">{provider.label}</span>
-                <span className="font-medium tabular-nums text-ink">{metricText(metric, size(provider), currency)}</span>
+                <span className="font-medium tabular-nums text-ink">{metricText(metric, size(provider))}</span>
               </span>
               <span className="pl-4 text-[11px] leading-4 tabular-nums text-ink-tertiary">
                 {t(metric === "cost" ? "insights.shareOfSpend" : "insights.shareOfTokens", { share: whole > 0 ? percent(size(provider) / whole) : "0%" })}
@@ -327,7 +327,7 @@ function Overview({ data, metric, currency }: { data: UsageInsights; metric: Ins
           ))}
         </ul>
       </div>
-      <ProviderChart data={data} metric={metric} providers={providers} currency={currency} />
+      <ProviderChart data={data} metric={metric} providers={providers} />
     </div>
   );
 }
@@ -366,7 +366,7 @@ function Tile({ label, value, sub, spark }: { label: string; value: string; sub:
   );
 }
 
-function InsightTiles({ data, currency }: { data: UsageInsights; currency: BillingCurrency }) {
+function InsightTiles({ data }: { data: UsageInsights }) {
   const { totals, previous, buckets } = data;
   const rate = cacheRate(totals);
   const before = cacheRate(previous);
@@ -380,7 +380,7 @@ function InsightTiles({ data, currency }: { data: UsageInsights; currency: Billi
     <dl data-testid="usage-totals" className="grid grid-cols-2 @min-[720px]/insights:grid-cols-4 [&>*]:border-(--settings-edge) [&>*:nth-child(even)]:border-l-[0.5px] [&>*:nth-child(n+3)]:border-t-[0.5px] @min-[720px]/insights:[&>*:nth-child(n+2)]:border-l-[0.5px] @min-[720px]/insights:[&>*:nth-child(n+3)]:border-t-0">
       <Tile label={t("insights.turns")} value={totals.turns.toLocaleString(locale())}
         sub={<Delta now={totals.turns} before={previous.turns} />} spark={buckets.map((bucket) => bucket.turns)} />
-      <Tile label={t("insights.costPerTurn")} value={formatCost(costPerTurn, currency)}
+      <Tile label={t("insights.costPerTurn")} value={formatCost(costPerTurn)}
         sub={<Delta now={costPerTurn ?? Number.NaN} before={perTurn(previous) ?? 0} />}
         spark={buckets.map((bucket) => perTurn(bucket) ?? 0)} />
       <Tile label={t("insights.cacheRate")} value={rate === null ? "—" : percent(rate)}
@@ -516,7 +516,7 @@ function ShareBar({ title, parts, format, testId, empty = t("insights.empty") }:
   );
 }
 
-function Shares({ data, metric, groupLabel, currency }: { data: UsageInsights; metric: InsightMetric; groupLabel: GroupLabel; currency: BillingCurrency }) {
+function Shares({ data, metric, groupLabel }: { data: UsageInsights; metric: InsightMetric; groupLabel: GroupLabel }) {
   const { totals } = data;
   const size = (entry: InsightEntry) => metric === "cost" ? entry.costUsd ?? 0 : tokensOf(entry);
   const people = [...data.people].sort((a, b) => size(b) - size(a));
@@ -529,7 +529,7 @@ function Shares({ data, metric, groupLabel, currency }: { data: UsageInsights; m
         { key: "cached", label: t("insights.cachedInput"), value: totals.cachedInput, color: TYPE_COLORS.cached },
         { key: "output", label: t("insights.output"), value: totals.output, color: TYPE_COLORS.output },
       ]} />
-      <ShareBar title={t(metric === "cost" ? "insights.spendByPerson" : "insights.tokensByPerson")} format={(value) => metricText(metric, value, currency)}
+      <ShareBar title={t(metric === "cost" ? "insights.spendByPerson" : "insights.tokensByPerson")} format={(value) => metricText(metric, value)}
         empty={totals.turns ? "—" : undefined} parts={[
         ...shown.map((entry, index) => ({ key: entry.key, label: groupLabel("user", entry), value: size(entry), color: CATEGORICAL[index]! })),
         ...(rest > 0 ? [{ key: "rest", label: t("insights.other"), value: rest, color: OTHER_COLOR }] : []),
@@ -562,7 +562,7 @@ function entryLabel(board: Board, entry: InsightEntry, instances: Parameters<typ
   return groupBy ? groupLabel(groupBy, entry) : entry.label;
 }
 
-function Breakdown({ data, metric, groupLabel, currency }: { data: UsageInsights; metric: InsightMetric; groupLabel: GroupLabel; currency: BillingCurrency }) {
+function Breakdown({ data, metric, groupLabel }: { data: UsageInsights; metric: InsightMetric; groupLabel: GroupLabel }) {
   const { state } = useStore();
   const [board, setBoard] = useState<Board>("models");
   const size = (value: { costUsd: number | null } & Pick<InsightTotals, "input" | "cachedInput" | "output">) => metric === "cost" ? value.costUsd ?? 0 : tokensOf(value);
@@ -581,7 +581,7 @@ function Breakdown({ data, metric, groupLabel, currency }: { data: UsageInsights
         <span role="cell" className={cn(wide, "text-right tabular-nums text-ink-secondary")}>{bucket.errors || "—"}</span>
         <span role="cell" className={cn(wide, "text-right tabular-nums text-ink-secondary")}>{percent(cacheRate(bucket) ?? 0)}</span>
         <span role="cell" className={cn(wide, "text-right tabular-nums text-ink-secondary")}>{formatTokens(tokensOf(bucket))}</span>
-        <span role="cell" className="text-right font-medium tabular-nums text-ink">{formatCost(bucket.costUsd, currency)}</span>
+        <span role="cell" className="text-right font-medium tabular-nums text-ink">{formatCost(bucket.costUsd)}</span>
       </div>
     ));
   } else {
@@ -608,8 +608,8 @@ function Breakdown({ data, metric, groupLabel, currency }: { data: UsageInsights
           <span role="cell" className="text-right tabular-nums text-ink-secondary">{entry.turns}</span>
           <span role="cell" className={cn(wide, "text-right tabular-nums text-ink-secondary")}>{entry.errors || "—"}</span>
           <span role="cell" className={cn(wide, "text-right tabular-nums text-ink-secondary")}>{whole > 0 ? percent(size(entry) / whole) : "—"}</span>
-          <span role="cell" className={cn(wide, "text-right tabular-nums text-ink-secondary")}>{metric === "cost" ? formatTokens(tokensOf(entry)) : formatCost(entry.costUsd, currency)}</span>
-          <span role="cell" className="text-right font-medium tabular-nums text-ink">{metricText(metric, size(entry), currency)}</span>
+          <span role="cell" className={cn(wide, "text-right tabular-nums text-ink-secondary")}>{metric === "cost" ? formatTokens(tokensOf(entry)) : formatCost(entry.costUsd)}</span>
+          <span role="cell" className="text-right font-medium tabular-nums text-ink">{metricText(metric, size(entry))}</span>
         </div>
       );
     });
@@ -646,7 +646,6 @@ export function UsageInsightsPanel({ range, version, metric, groupLabel, card }:
   groupLabel: GroupLabel;
   card: string;
 }) {
-  const currency = useBillingCurrency();
   const { data, error, loading } = useUsageInsights(range, version);
   if (!data) {
     return (
@@ -657,16 +656,16 @@ export function UsageInsightsPanel({ range, version, metric, groupLabel, card }:
   }
   return (
     <div className={cn("@container/insights flex flex-col gap-4 transition-opacity duration-150 motion-reduce:transition-none", loading && "opacity-50 delay-150")} data-testid="usage-insights">
-      <div className={card}><Overview data={data} metric={metric} currency={currency} /></div>
+      <div className={card}><Overview data={data} metric={metric} /></div>
       <div className={card}>
-        <InsightTiles data={data} currency={currency} />
+        <InsightTiles data={data} />
         <InsightFacts data={data} />
       </div>
       <div className="grid gap-4 @min-[720px]/insights:grid-cols-2">
         <div className={card}><ActivityHeatmap data={data} /></div>
-        <div className={card}><Shares data={data} metric={metric} groupLabel={groupLabel} currency={currency} /></div>
+        <div className={card}><Shares data={data} metric={metric} groupLabel={groupLabel} /></div>
       </div>
-      <div className={card}><Breakdown data={data} metric={metric} groupLabel={groupLabel} currency={currency} /></div>
+      <div className={card}><Breakdown data={data} metric={metric} groupLabel={groupLabel} /></div>
     </div>
   );
 }

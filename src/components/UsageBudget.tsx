@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { api, type ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
-import { convertUsd, toUsdFromBilling, useBillingCurrency } from "@/lib/currency";
+import { cnyToUsd, usdToCny } from "@/lib/currency";
 import { t } from "@/lib/i18n";
 import { formatUsd } from "@/lib/usage";
 import { Card } from "./SettingsPrimitives";
@@ -35,9 +35,8 @@ export function budgetTone(state: BudgetState | null): "quiet" | "warning" | "da
 
 export function BudgetCard({ budget }: { budget: BudgetState | null }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
-  const billingCurrency = useBillingCurrency();
   const saved = state.config?.budgets ?? {};
-  const toInput = (usd: number | undefined) => (usd === undefined ? "" : String(Math.round(convertUsd(usd, billingCurrency) * 100) / 100));
+  const toInput = (usd: number | undefined) => (usd === undefined ? "" : String(Math.round(usdToCny(usd) * 100) / 100));
   const [monthly, setMonthly] = useState(() => toInput(saved.monthlyUsd));
   const [warnAt, setWarnAt] = useState(saved.warnAtPercent === undefined ? "80" : String(saved.warnAtPercent));
   const [saving, setSaving] = useState(false);
@@ -45,7 +44,7 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
   useEffect(() => {
     setMonthly(toInput(saved.monthlyUsd));
     setWarnAt(saved.warnAtPercent === undefined ? "80" : String(saved.warnAtPercent));
-  }, [saved.monthlyUsd, saved.warnAtPercent, billingCurrency]);
+  }, [saved.monthlyUsd, saved.warnAtPercent]);
 
   const save = async () => {
     if (saving) return;
@@ -55,7 +54,7 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
       setError(t("usage.budget.invalid"));
       return;
     }
-    const monthlyUsd = toUsdFromBilling(rawMonthly, billingCurrency);
+    const monthlyUsd = cnyToUsd(rawMonthly);
     setSaving(true);
     setError(null);
     try {
@@ -69,7 +68,7 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
   };
 
   const tone = budgetTone(budget);
-  const monthlyLabel = t(billingCurrency === "CNY" ? "usage.budget.monthlyCny" : "usage.budget.monthly");
+  const monthlyLabel = t("usage.budget.monthlyCny");
   return (
     <Card title={t("usage.budget.title")} subtitle={t("usage.budget.subtitle")}>
       {budget ? (
@@ -78,7 +77,7 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
             <span className={cn(tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-ink")}>
               {budget.exceeded ? t("usage.budget.reached") : budget.warn ? t("usage.budget.nearing") : t("usage.budget.within")}
             </span>
-            <span className="tabular-nums text-ink-secondary">{t("usage.budget.spent", { spent: formatUsd(budget.spentUsd, billingCurrency), cap: formatUsd(budget.monthlyUsd, billingCurrency), percent: String(budget.percent) })}</span>
+            <span className="tabular-nums text-ink-secondary">{t("usage.budget.spent", { spent: formatUsd(budget.spentUsd), cap: formatUsd(budget.monthlyUsd), percent: String(budget.percent) })}</span>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-inset" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, budget.percent)}>
             <div className={cn("h-full rounded-full", tone === "danger" ? "bg-danger" : tone === "warning" ? "bg-warning" : "bg-accent")} style={{ width: `${Math.min(100, budget.percent)}%` }} />

@@ -1,7 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resetBillingCurrencyForTest, setBillingCurrency } from "@/lib/currency";
 import type { ConfigStatus } from "@/state/store";
 import { budgetTone, entitledTo, UsageBudgetCards, type BudgetState } from "./UsageBudget";
 
@@ -11,7 +10,6 @@ vi.mock("@/state/store", async (importOriginal) => ({
   useStore: () => ({ state: { config: fixture.config }, dispatch: () => {} }),
 }));
 afterEach(() => {
-  resetBillingCurrencyForTest();
   vi.unstubAllGlobals();
 });
 
@@ -27,7 +25,7 @@ function config(features: string[], extra: Partial<ConfigStatus> = {}): ConfigSt
 const budget: BudgetState = { month: "2026-09", monthlyUsd: 50, spentUsd: 42.5, percent: 85, warnAtPercent: 80, warn: true, exceeded: false };
 
 describe("usage budget and prices cards", () => {
-  it("renders budget and sell prices cards in CNY by default", () => {
+  it("renders budget and sell prices cards in CNY", () => {
     fixture.config = config([], { budgets: { monthlyUsd: 50, warnAtPercent: 80 } });
     expect(entitledTo(fixture.config, "budgets")).toBe(true);
     const html = renderToStaticMarkup(createElement(UsageBudgetCards, { budget }));
@@ -41,17 +39,16 @@ describe("usage budget and prices cards", () => {
     expect(html).toContain('value="CNY"');
   });
 
-  it("shows USD amounts when switched to USD and keeps explicit sell-price currency", () => {
-    setBillingCurrency("USD");
+  it("shows reached state in CNY and keeps explicit sell-price currency", () => {
     fixture.config = config(["budgets", "billing"], {
       budgets: { monthlyUsd: 50, warnAtPercent: 80 },
       billing: { currency: "EUR", prices: { "claude-sonnet-5": { inputPerMillion: 4, outputPerMillion: 20 } } },
     });
     const html = renderToStaticMarkup(createElement(UsageBudgetCards, { budget: { ...budget, spentUsd: 50, percent: 100, exceeded: true } }));
     expect(html).toContain("Limit reached");
-    expect(html).toContain("$50.00 of $50.00 (100%)");
-    expect(html).toContain("Limit per month (USD)");
-    expect(html).toContain('value="50"');
+    expect(html).toContain("¥360.00 of ¥360.00 (100%)");
+    expect(html).toContain("Limit per month (CNY)");
+    expect(html).toContain('value="360"');
     expect(html).toContain('value="claude-sonnet-5"');
     expect(html).toContain('value="EUR"');
   });

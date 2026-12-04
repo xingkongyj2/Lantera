@@ -2,7 +2,6 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Segmented, SettingsEmptyRow, SettingsGroup, SettingsLook, SettingsRows, SIMPLE_CARD } from "./SettingsPrimitives";
 import { ArrowLeft, ChevronRight, Download, Loader2 } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { setBillingCurrency, useBillingCurrency, type BillingCurrency } from "@/lib/currency";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
 import { listenLiveFrames } from "@/lib/live-events";
 import { modelColor, modelFamily } from "@/lib/model-color";
@@ -50,14 +49,13 @@ interface UsageSummary {
 
 /** What the period's spend leaves out or overstates, one line each; nothing when the total is complete and billed. */
 export function CostCaveats({ summary }: { summary: Pick<UsageSummary, "total" | "notBilled"> | null }) {
-  const currency = useBillingCurrency();
   const plan = summary?.notBilled?.usd ?? 0;
   const unpriced = summary?.total?.unpriced ?? 0;
   if (!(plan > 0) && !unpriced) return null;
   return (
     <div data-testid="usage-caveats" className="flex flex-col gap-0.5 px-1 text-[12px] leading-5 text-ink-secondary">
-      {plan > 0 && <p>{t("usage.page.notBilled", { cost: formatCost(plan, currency) })}</p>}
-      {unpriced > 0 && <p>{t(currency === "CNY" ? "usage.page.unpricedCny" : "usage.page.unpriced", { count: String(unpriced) })}</p>}
+      {plan > 0 && <p>{t("usage.page.notBilled", { cost: formatCost(plan) })}</p>}
+      {unpriced > 0 && <p>{t("usage.page.unpricedCny", { count: String(unpriced) })}</p>}
     </div>
   );
 }
@@ -148,7 +146,6 @@ function Bar({ group, width, color }: { group: UsageGroup; width: number; color?
 /** The six largest groups as proportional bars, with a model colour dot when the grouping is by model. */
 export function GroupBars({ groupBy, groups }: { groupBy: UsageGroupBy; groups: readonly UsageGroup[] }) {
   const { state } = useStore();
-  const currency = useBillingCurrency();
   const settings = useContext(SettingsLook);
   const top = [...groups].sort((a, b) => barTokens(b) - barTokens(a)).slice(0, 6);
   const max = Math.max(...top.map(barTokens), 0);
@@ -173,7 +170,7 @@ export function GroupBars({ groupBy, groups }: { groupBy: UsageGroupBy; groups: 
             </span>
             <span className="min-w-[4.5rem] text-right tabular-nums text-ink-secondary">
               {formatTokens(barTokens(group))}
-              {hasFiniteCost(group.costUsd) && group.costUsd > 0 && ` · ${formatCost(group.costUsd, currency)}`}
+              {hasFiniteCost(group.costUsd) && group.costUsd > 0 && ` · ${formatCost(group.costUsd)}`}
             </span>
           </li>
         );
@@ -253,7 +250,6 @@ function startedLabel(at: number): string {
 
 export function RunRow({ root, onOpen }: { root: TraceRootSummary; onOpen: () => void }) {
   const { state } = useStore();
-  const currency = useBillingCurrency();
   const title = runTitle(root, state.bots);
   const names = root.bots.map((entry) => currentBotName(state.bots, entry.id, entry.name)).join(", ");
   return (
@@ -276,7 +272,7 @@ export function RunRow({ root, onOpen }: { root: TraceRootSummary; onOpen: () =>
           {root.errors > 0 && <span className="rounded-md bg-danger/12 px-1.5 py-0.5 text-[12px] font-medium text-danger">{t("trace.groupErrors", { count: String(root.errors) })}</span>}
           {root.timed ? <span className="hidden min-w-[3.5rem] text-right sm:inline">{formatDuration(root.durationMs)}</span>
             : <span className="hidden rounded bg-raised px-1.5 text-[11px] sm:inline">{t("trace.notTimed")}</span>}
-          <span className="min-w-[3.5rem] text-right text-ink">{formatCost(root.costUsd, currency)}</span>
+          <span className="min-w-[3.5rem] text-right text-ink">{formatCost(root.costUsd)}</span>
           <ChevronRight size={14} className="text-ink-tertiary" />
         </span>
       </button>
@@ -287,7 +283,6 @@ export function RunRow({ root, onOpen }: { root: TraceRootSummary; onOpen: () =>
 /** The Usage page: the period's analytics, every run as a trace, and the limits that apply. */
 export function UsageSection() {
   const settings = useContext(SettingsLook);
-  const currency = useBillingCurrency();
   const [period, setPeriod] = useState<UsagePeriod>("days30");
   const [metric, setMetric] = useState<InsightMetric>("cost");
   const range = useMemo(() => localPeriodRange(period), [period]);
@@ -331,8 +326,6 @@ export function UsageSection() {
       </Select>
       <Segmented<InsightMetric> value={metric} onChange={setMetric} label={t("insights.measure")}
         options={[{ value: "cost", label: t("insights.spend") }, { value: "tokens", label: t("insights.tokens") }]} />
-      <Segmented<BillingCurrency> value={currency} onChange={setBillingCurrency} label={t("usage.currency.aria")}
-        options={[{ value: "CNY", label: t("usage.currency.cny") }, { value: "USD", label: t("usage.currency.usd") }]} />
     </div>
   );
   const insights = <UsageInsightsPanel range={range} version={version} metric={metric} groupLabel={usageGroupLabel}

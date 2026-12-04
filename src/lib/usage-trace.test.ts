@@ -2,7 +2,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TraceDetail, TraceTurn } from "../../shared/usage-trace";
-import { resetBillingCurrencyForTest, setBillingCurrency } from "@/lib/currency";
 import { loadLocale, setLocale } from "@/lib/i18n";
 import { toolStepLabel } from "@/lib/tool-step-label";
 import { formatCost, formatDuration, formatTick, groupLabel, timeAxis, toolLabel, traceBadges, traceRows, usagePeriodRange } from "./usage-trace";
@@ -44,7 +43,7 @@ const detail: TraceDetail = {
 };
 
 describe("trace helpers", () => {
-  afterEach(() => { vi.unstubAllGlobals(); setLocale("en"); resetBillingCurrencyForTest(); });
+  afterEach(() => { vi.unstubAllGlobals(); setLocale("en"); });
   it("names a turn's model from its own engine when engines share a model id", () => {
     const engine = (driverKind: string, label: string) => ({ driverKind, models: { default: "agent-default", options: [{ id: "agent-default", label }] } }) as never;
     const instances = [engine("commandCodeAgent", "Command Code default"), engine("devinAgent", "Devin default")];
@@ -56,9 +55,6 @@ describe("trace helpers", () => {
     expect([450, 6_900, 51_000, 100_000, 3_600_000, 7_500_000].map(formatDuration)).toEqual(["450ms", "6.9s", "51s", "1m 40s", "1h", "2h 5m"]);
     expect([0, 20_000, 90_000, 5_400_000].map(formatTick)).toEqual(["0s", "20s", "1m 30s", "1h 30m"]);
     expect([formatCost(0.0001), formatCost(0.001), formatCost(10)]).toEqual(["<¥0.001", "¥0.007", "¥72.00"]);
-    setBillingCurrency("USD");
-    expect([formatCost(0.0004), formatCost(0.0009), formatCost(0.005), formatCost(0.015), formatCost(1234.5)]).toEqual(["<$0.001", "<$0.001", "$0.005", "$0.01", "$1234.50"]);
-    resetBillingCurrencyForTest();
     vi.stubGlobal("navigator", { language: "en-GB" });
     setLocale("en");
     expect([450, 6_900, 51_000, 100_000, 3_600_000, 7_500_000].map(formatDuration), "an English app in an en-GB region").toEqual(["450ms", "6.9s", "51s", "1m 40s", "1h", "2h 5m"]);
