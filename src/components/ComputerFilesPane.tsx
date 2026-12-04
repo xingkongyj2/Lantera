@@ -1,9 +1,10 @@
-import { FileText, FolderOpen } from "lucide-react";
+import { FileText } from "lucide-react";
 import { useMemo } from "react";
 import { useStore, visibleMessages, type Bot } from "@/state/store";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { collectMessageFiles, fileIdentity, splitMessageAttachments, type GalleryFile } from "./AttachmentGallery";
 import { AttachedFileChip, type MessageAttachmentContext } from "./AttachmentPreview";
+import { FolderWorkspaceIcon } from "./PlaceIcons";
 import { shortPath } from "@/lib/short-path";
 import { t } from "@/lib/i18n";
 import { openBotSettings } from "./bot-panel/panel-link";
@@ -86,38 +87,62 @@ export function ComputerFilesPane({ bot }: { bot: Bot }) {
   const files = recentChangedFiles(bot);
   const shared = useMemo(() => sharedFileReferences(bot), [bot.messages, bot.activeLeafId, bot.threadId, bot.tasks, bot.cwd]);
   return (
-    <div className="flex-1 overflow-y-auto px-5 pb-5" data-testid="computer-files">
-      <div className="mt-2 rounded-xl bg-card p-4">
-        <div className="text-[13px] font-medium text-ink">{t("computer.files.folder")}</div>
-        <div className="mt-2 flex items-center gap-2">
-          <FolderOpen size={15} className="shrink-0 text-ink-secondary" aria-hidden="true" />
-          <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink" title={cwd ?? undefined}>
-            {cwd ? shortPath(cwd, home) : cwd === null ? t("computer.files.homeFolder") : t("computer.files.privateFolder", { name: bot.name })}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              dispatch({ type: "toggleComputer", open: false });
-              openBotSettings(dispatch, "access", { page: "folder" });
-            }}
-            className="shrink-0 rounded-lg bg-control px-2.5 py-1 text-[12px] text-ink hover:bg-raised-hover"
-          >
-            {t(pinned === undefined ? "computer.files.changeFolder" : "computer.files.changeDefaultFolder")}
-          </button>
+    <div className="flex-1 overflow-y-auto px-4 pb-5 pt-1" data-testid="computer-files">
+      <div className="mt-1">
+        <div className="mb-2 px-0.5 text-[13.5px] font-semibold leading-5 tracking-[-0.01em] text-ink">
+          {t("computer.files.folder")}
         </div>
-        {pinned !== undefined && <p className="mt-2 text-[12px] leading-5 text-ink-secondary">{t("computer.files.pinnedFolderHint")}</p>}
+        <div className="computer-surface-card rounded-xl px-3.5 py-3">
+          <div className="flex items-center gap-2.5">
+            <span className="computer-place-icon-box flex size-8 shrink-0 items-center justify-center rounded-lg">
+              <FolderWorkspaceIcon size={17} />
+            </span>
+            <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink" title={cwd ?? undefined}>
+              {cwd ? shortPath(cwd, home) : cwd === null ? t("computer.files.homeFolder") : t("computer.files.privateFolder", { name: bot.name })}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                dispatch({ type: "toggleComputer", open: false });
+                openBotSettings(dispatch, "access", { page: "folder" });
+              }}
+              className="computer-screen-cta inline-flex h-[30px] shrink-0 items-center rounded-full px-3 text-[12px] font-medium transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              {t(pinned === undefined ? "computer.files.changeFolder" : "computer.files.changeDefaultFolder")}
+            </button>
+          </div>
+          {pinned !== undefined && (
+            <p className="mt-2.5 border-t border-ink/[0.06] pt-2 text-[11.5px] leading-[17px] text-ink-tertiary">
+              {t("computer.files.pinnedFolderHint")}
+            </p>
+          )}
+        </div>
       </div>
-      <div className="mt-3 rounded-xl bg-card p-4">
-        <div className="text-[13px] font-medium text-ink">{t("computer.files.recent")}</div>
+
+      <div className="mt-5">
+        <div className="mb-2 flex items-center justify-between gap-2 px-0.5">
+          <div className="text-[13.5px] font-semibold leading-5 tracking-[-0.01em] text-ink">
+            {t("computer.files.recent")}
+          </div>
+          {files.length > 0 && <span className="text-[11.5px] tabular-nums text-ink-tertiary">{files.length}</span>}
+        </div>
         {files.length === 0 ? (
-          <p className="mt-2 text-[12px] leading-5 text-ink-secondary">{t("computer.files.empty", { name: bot.name })}</p>
+          <div
+            data-screen-empty="true"
+            className="computer-screen-frame flex flex-col items-center justify-center gap-2.5 rounded-xl px-6 py-10 text-center"
+          >
+            <FolderWorkspaceIcon size={24} className="text-ink/70" />
+            <p className="max-w-[244px] text-[12px] leading-[18px] text-ink-secondary">
+              {t("computer.files.empty", { name: bot.name })}
+            </p>
+          </div>
         ) : (
-          <ul className="mt-2 flex flex-col gap-1">
+          <ul className="computer-surface-card flex flex-col divide-y divide-ink/[0.05] rounded-xl p-1.5">
             {files.map((path) => {
               const { name, folder } = splitPath(path);
               const reference = shared.get(path);
               return (
-                <li key={path} className="min-w-0 rounded-lg py-1" title={path}>
+                <li key={path} className="min-w-0 py-1 first:pt-0.5 last:pb-0.5" title={path}>
                   {reference ? (
                     <AttachedFileChip
                       key={`${reference.message.threadId}:${reference.message.messageId}:${reference.file.path}`}
@@ -127,13 +152,13 @@ export function ComputerFilesPane({ bot }: { bot: Bot }) {
                       className="w-full max-w-none"
                     />
                   ) : (
-                    <div className="flex min-w-0 items-center gap-2 px-2.5 py-2" title={t("computer.files.notSharedHint")}>
+                    <div className="flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 transition-colors hover:bg-ink/[0.03]" title={t("computer.files.notSharedHint")}>
                       <FileText size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
                       <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{name}</span>
                       <span className="shrink-0 text-[11px] text-ink-tertiary">{t("computer.files.notShared")}</span>
                     </div>
                   )}
-                  {folder && <div className="mt-1 truncate px-2.5 text-[11px] text-ink-tertiary">{shortPath(folder, home)}</div>}
+                  {folder && <div className="mt-0.5 truncate px-2.5 pb-1 font-mono text-[11px] text-ink-tertiary">{shortPath(folder, home)}</div>}
                 </li>
               );
             })}

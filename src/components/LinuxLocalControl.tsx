@@ -59,11 +59,11 @@ export function LinuxLocalControl() {
   };
 
   return (
-    <section className="mt-4 rounded-xl bg-card p-4" aria-labelledby="linux-local-control-title">
+    <section className="computer-surface-card mt-3.5 rounded-xl p-3.5" aria-labelledby="linux-local-control-title">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div id="linux-local-control-title" className="flex items-center gap-2 text-[15px] font-medium text-ink">
-            <MonitorCog size={16} className={ready ? "text-success" : "text-ink-secondary"} />
+          <div id="linux-local-control-title" className="flex items-center gap-2 text-[13.5px] font-semibold text-ink">
+            <MonitorCog size={15} className={ready ? "text-success" : "text-ink-secondary"} />
             {t("computer.linux.title")}
           </div>
           <div className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
@@ -74,7 +74,7 @@ export function LinuxLocalControl() {
         </div>
         <span
           className={cn(
-            "shrink-0 rounded-full px-2 py-1 text-[10px] font-medium",
+            "shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium",
             ready
               ? "bg-success/10 text-success"
               : waylandSafetyBlocked
@@ -83,7 +83,7 @@ export function LinuxLocalControl() {
                   ? "bg-warning/10 text-warning"
                   : local.enabled
                   ? "bg-warning/10 text-warning"
-                  : "bg-raised text-ink-secondary",
+                  : "bg-ink/[0.06] text-ink-secondary",
           )}
         >
           {ready
@@ -172,7 +172,7 @@ export function LinuxLocalControl() {
             type="button"
             disabled={busy}
             onClick={() => void run("enable")}
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-raised py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+            className="computer-action-btn flex flex-1 items-center justify-center gap-2 rounded-xl py-2 text-[12.5px] font-medium disabled:opacity-50"
           >
             {pending === "enable" ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
             {t("computer.linux.tryAgain")}
@@ -182,7 +182,7 @@ export function LinuxLocalControl() {
             type="button"
             disabled={busy}
             onClick={() => void run("enable")}
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-accent py-2 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+            className="computer-action-primary flex flex-1 items-center justify-center gap-2 rounded-xl py-2 text-[12.5px] font-medium disabled:opacity-50"
           >
             {pending === "enable" ? <Loader2 size={14} className="animate-spin" /> : <Power size={14} />}
             {t("computer.linux.enable")}
@@ -194,7 +194,7 @@ export function LinuxLocalControl() {
                 type="button"
                 disabled={busy}
                 onClick={() => void run("retry")}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-raised py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+                className="computer-action-btn flex flex-1 items-center justify-center gap-2 rounded-xl py-2 text-[12.5px] font-medium disabled:opacity-50"
               >
                 {pending === "retry" ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
                 {t("computer.linux.tryAgain")}
@@ -204,7 +204,7 @@ export function LinuxLocalControl() {
               type="button"
               disabled={pending !== null}
               onClick={() => void run("disable")}
-              className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-raised py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+              className="computer-action-btn flex flex-1 items-center justify-center gap-2 rounded-xl py-2 text-[12.5px] font-medium disabled:opacity-50"
             >
               {pending === "disable" ? <Loader2 size={14} className="animate-spin" /> : <Power size={14} />}
               {t("computer.linux.disable")}
@@ -216,7 +216,7 @@ export function LinuxLocalControl() {
       <button
         type="button"
         onClick={() => window.open(hyprland ? OMARCHY_DOCS_URL : LINUX_GUIDE_URL, "_blank", "noopener,noreferrer")}
-        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] text-ink-secondary hover:bg-raised hover:text-ink"
+        className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink"
       >
         {capabilities.host.packaged ? t("computer.linux.guide") : t("computer.linux.driverSetup")}{" "}
         <ExternalLink size={11} />

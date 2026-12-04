@@ -1,8 +1,9 @@
 // The tab strip and address bar above a bot's browser. The address bar follows pingdotgg/t3code@00cdceb1
 // apps/web/src/components/preview/PreviewChromeRow.tsx, MIT License, Copyright (c) 2026 T3 Tools Inc. (full text in
 // third_party/t3-code/LICENSE); modified: OpenMausBot's tabs, control pill and profile button.
-import { AppWindow, ArrowLeft, ArrowRight, Globe, Hand, Loader2, Maximize, Minimize, Plus, RotateCw, Shrink, UserRound, X } from "lucide-react";
+import { AppWindow, ArrowLeft, ArrowRight, Hand, Loader2, Maximize, Minimize, Plus, RotateCw, Shrink, UserRound, X } from "lucide-react";
 import { forwardRef, useState, type ReactNode } from "react";
+import { BrowserWindowIcon } from "../PlaceIcons";
 
 import type { PreviewStreamControl } from "@/lib/browser-stream-client";
 import type { BrowserTakeStatus } from "@/lib/browser-control";
@@ -22,10 +23,10 @@ export interface BrowserNav {
   canGoForward: boolean;
 }
 
-const iconButtonBase = "inline-flex h-7 w-7 shrink-0 items-center justify-center text-ink-secondary hover:bg-inset hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
-const button = `${iconButtonBase} rounded-md`;
-const profileButton = `${iconButtonBase} rounded-xl bg-inset`;
-const tabCloseButton = "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.06] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
+const iconButtonBase = "inline-flex h-7 w-7 shrink-0 items-center justify-center text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
+const button = `${iconButtonBase} rounded-lg`;
+const profileButton = `${iconButtonBase} rounded-lg bg-ink/[0.045]`;
+const tabCloseButton = "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.07] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
 
 export type PillState = "connecting" | "watching" | "bot" | "yours" | "held" | "elsewhere" | "taking" | "waiting";
 
@@ -84,17 +85,20 @@ export function BrowserControlPill({
     return (
       <div
         data-control-status={pill}
-        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 ${
+        data-selected={handsBack ? "true" : undefined}
+        className={`flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 transition-shadow duration-150 ${
           handsBack
-            ? "bg-accent/10 text-accent-text ring-1 ring-inset ring-accent-border/40"
-            : "bg-card text-ink-secondary"
+            ? "computer-place-card"
+            : "computer-surface-card text-ink-secondary"
         }`}
       >
-        <span className="flex min-w-0 items-center gap-2 text-[13px]">
+        <span className="flex min-w-0 items-center gap-2 text-[12.5px]">
           {busy ? (
-            <Loader2 size={15} className="shrink-0 animate-spin text-ink-secondary" aria-hidden="true" />
+            <Loader2 size={14} className="shrink-0 animate-spin text-ink-secondary" aria-hidden="true" />
+          ) : handsBack ? (
+            <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden="true" />
           ) : (
-            <Hand size={15} className={handsBack ? "shrink-0 text-accent-text" : "shrink-0 text-ink-secondary"} aria-hidden="true" />
+            <Hand size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
           )}
           <span className="truncate font-medium text-ink">{PILL_TEXT[pill](botName)}</span>
         </span>
@@ -107,10 +111,10 @@ export function BrowserControlPill({
           disabled={disabled}
           onClick={handsBack ? onHandBack : onTake}
           data-pill={pill}
-          className={`shrink-0 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-[background-color,box-shadow,opacity,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${
             handsBack
-              ? "bg-accent text-accent-ink hover:brightness-110"
-              : "bg-ink text-app hover:bg-ink/90"
+              ? "computer-screen-cta"
+              : "computer-action-primary"
           }`}
         >
           {buttonLabel}
@@ -128,12 +132,12 @@ export function BrowserControlPill({
       title={yours && hint ? hint : t(handsBack ? "browser.control.handBack" : "browser.control.take")}
       disabled={disabled}
       onClick={handsBack ? onHandBack : onTake}
-      className={`flex max-w-56 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] disabled:cursor-default ${handsBack ? "border-accent-border bg-accent/15 text-accent-text" : "border-hairline text-ink-secondary hover:bg-inset hover:text-ink"}`}
+      className={`flex max-w-56 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium disabled:cursor-default ${handsBack ? "computer-action-primary" : "computer-screen-cta"}`}
       data-pill={pill}
     >
       {busy ? <Loader2 size={12} className="shrink-0 animate-spin" aria-hidden="true" /> : <Hand size={12} className="shrink-0" aria-hidden="true" />}
       <span className="truncate">{PILL_TEXT[pill](botName)}</span>
-      {canTake ? <span className="shrink-0 text-ink">· {t("browser.control.take")}</span> : handsBack ? <span className="shrink-0">· {t("browser.control.handBack")}</span> : null}
+      {canTake ? <span className="shrink-0">· {t("browser.control.take")}</span> : handsBack ? <span className="shrink-0">· {t("browser.control.handBack")}</span> : null}
     </button>
   );
 }
@@ -169,7 +173,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   const [editing, setEditing] = useState(false);
   const shown = nav.url === "about:blank" ? "" : nav.url;
   return (
-    <div className="shrink-0 border-b border-hairline/40">
+    <div className="computer-browser-chrome shrink-0 border-b border-ink/[0.06]">
       <div className="flex h-10 items-center gap-1 px-2">
         <div
           className="flex h-7 min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -182,12 +186,12 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           }}
         >
           {tabs.length ? tabs.map((tab) => (
-            <div key={tab.tabId} className={`flex h-7 max-w-52 shrink-0 items-center gap-1 rounded-xl px-1.5 text-[12px] ${tab.active ? "bg-inset text-ink" : "text-ink-secondary"}`}>
-              <Globe size={13} className="ml-0.5 shrink-0 opacity-60" aria-hidden="true" />
+            <div key={tab.tabId} className={`flex h-7 max-w-52 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] ${tab.active ? "computer-browser-tab-active font-medium text-ink" : "text-ink-secondary hover:bg-ink/[0.04]"}`}>
+              <BrowserWindowIcon size={13} className="shrink-0 opacity-65" />
               <button type="button" role="tab" aria-selected={tab.active} className="truncate px-1 leading-none text-left disabled:cursor-default" disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabSelect", tabId: tab.tabId })} title={tab.title || tab.url}>{tab.title || t("browser.panel.newTab")}</button>
               <button type="button" className={tabCloseButton} aria-label={t("browser.panel.closeTab", { title: tab.title || t("browser.panel.tab") })} disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabClose", tabId: tab.tabId })}><X size={13} /></button>
             </div>
-          )) : <div className="flex h-7 items-center gap-2 rounded-xl bg-inset px-3 text-[12px] text-ink-secondary"><Globe size={13} aria-hidden="true" />{t("browser.panel.newTab")}</div>}
+          )) : <div className="computer-browser-tab-active flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] text-ink-secondary"><BrowserWindowIcon size={13} className="opacity-70" />{t("browser.panel.newTab")}</div>}
           <button type="button" className={button} disabled={!commandsReady} aria-label={t("browser.panel.newTab")} title={t("browser.panel.newTab")} onClick={() => props.onCommand({ type: "tabNew" })}><Plus size={16} /></button>
         </div>
         {!props.pillBelow && (
@@ -240,10 +244,10 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           }}
           placeholder={t(connected ? "browser.panel.searchOrAddress" : "browser.panel.connecting")}
           spellCheck={false}
-          className="mx-1 min-w-0 flex-1 rounded-lg bg-inset px-2 py-1.5 text-left text-[12px] outline-none placeholder:text-ink-secondary"
+          className="computer-browser-address mx-1 min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-left text-[12px] outline-none placeholder:text-ink-tertiary"
         />
         {props.menu}
-        <div aria-hidden="true" data-loading={nav.loading} className={`pointer-events-none absolute bottom-0 left-0 h-0.5 bg-accent transition-[width,opacity] duration-500 ${nav.loading ? "w-2/3 opacity-100" : "w-full opacity-0"}`} />
+        <div aria-hidden="true" data-loading={nav.loading} className={`pointer-events-none absolute bottom-0 left-0 h-0.5 bg-ink transition-[width,opacity] duration-500 ${nav.loading ? "w-2/3 opacity-100" : "w-full opacity-0"}`} />
       </form>
     </div>
   );

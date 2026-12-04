@@ -74,6 +74,7 @@ import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { ChromeRailToggle } from "./ChromeRailToggle";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
+import { DepartmentMarkIcon } from "./PlaceIcons";
 import { SidebarInboxRow } from "./SidebarInboxRow"; import { SidebarActiveThreads } from "./SidebarActiveThreads"; import { setAttentionPinned, useAttentionPinned } from "./inbox/attention-pinned"; import { closeInbox, useInboxPanel, useInboxSupport } from "@/state/inbox";
 import { TeamMenuItems } from "./SidebarTeamMenu";
 import { MENU_ITEM, MENU_ITEM_SEPARATOR, MENU_SHEET } from "./menu-recipe";
@@ -1353,7 +1354,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
           {simpleDesk && managerBots.length > 0 && (
             <div data-sidebar-section-manager="" className="mb-1 flex flex-col gap-0.5 pt-2">
               <div className="flex h-[30px] items-center ps-2 pe-2.5">
-                <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-ink-secondary">
+                <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium leading-5 text-ink">
                   {t("sidebar.section.manager")}
                 </span>
               </div>
@@ -1417,6 +1418,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
                 {density !== "icons" && !headless && (
                   <SidebarSectionHeader
                     name={headingName}
+                    leadingIcon={sectionName ? <DepartmentMarkIcon size={15} /> : undefined}
                     line={simple}
                     onMenu={simple && !remoteClient && editable ? (button) => {
                       const rect = button.getBoundingClientRect();

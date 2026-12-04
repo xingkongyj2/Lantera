@@ -120,22 +120,25 @@ export function LocalScreenPreview() {
     phase === "cancelled" || phase === "ended" || phase === "unavailable" || phase === "error";
 
   return (
-    <section className="mt-4 rounded-xl bg-card p-4" aria-labelledby="local-preview-title">
+    <section className="computer-surface-card mt-3.5 rounded-xl p-3.5" aria-labelledby="local-preview-title">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div id="local-preview-title" className="text-[15px] font-medium text-ink">
+          <div id="local-preview-title" className="text-[13.5px] font-semibold text-ink">
             {t("computer.screen.title")}
           </div>
           <div className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">
             {t("computer.screen.subtitle")}
           </div>
         </div>
-        <span className="shrink-0 rounded-full bg-raised px-2 py-1 text-[10px] font-medium text-ink-secondary">
+        <span className="computer-status-pill shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium">
           {t("computer.screen.badge")}
         </span>
       </div>
 
-      <div className="relative mt-3 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-lg bg-panel">
+      <div
+        data-screen-empty={phase !== "streaming" ? "true" : undefined}
+        className="computer-screen-frame relative mt-3 flex aspect-[16/10] items-center justify-center overflow-hidden rounded-xl"
+      >
         <video
           ref={videoRef}
           autoPlay
@@ -179,7 +182,7 @@ export function LocalScreenPreview() {
             ? () => releaseStream("idle", phaseCopy.idle)
             : () => void start()
         }
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-lg bg-raised py-2 text-[13px] text-ink hover:bg-raised-hover disabled:cursor-not-allowed disabled:opacity-50"
+        className="computer-action-btn mt-3 flex w-full items-center justify-center gap-2 rounded-xl py-2 text-[12.5px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
       >
         {phase === "requesting" ? (
           <Loader2 size={14} className="animate-spin" />

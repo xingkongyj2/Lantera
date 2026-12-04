@@ -36,7 +36,7 @@ export function FullScreenButton({ held, frame, name, disabled, takeDisabled, er
         type="button"
         onClick={() => (held ? onTakeControl(true) : setWatching(true))}
         disabled={disabled}
-        className="flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+        className="computer-action-btn flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"
         title={t(held ? "computer.openLiveDesktop" : "computer.watchFullScreenTitle")}
       >
         <Maximize2 size={14} />

@@ -113,12 +113,12 @@ describe("SidebarSectionHeader as a Simple-mode line", () => {
     name: "Work", collapsed: false, onToggle: () => {}, reorderable: true, dragging: false, line: true, ...props,
   }) as ReactElement<Props>;
 
-  it("draws a quiet 13px name with no hairline, and a ⋯ team menu button that shows on hover, with no trash or grip", () => {
+  it("draws a crisp 13.5px medium name matching Inbox with no hairline, and a ⋯ team menu button that shows on hover, with no trash or grip", () => {
     const onMenu = vi.fn();
     const element = line({ onMenu, onDelete: () => {} });
     const html = renderToStaticMarkup(element);
     expect(html).toContain('data-sidebar-section-line=""');
-    expect(html).toMatch(/text-\[13px\] leading-\[18px\] text-ink-secondary/);
+    expect(html).toMatch(/text-\[13\.5px\] font-medium leading-5 text-ink/);
     expect(html).not.toContain("bg-hairline");
     expect(html).toContain('aria-label="Actions for Work department" title="Actions for Work department" aria-haspopup="menu" aria-expanded="false"');
     expect(html).toMatch(/aria-label="Actions for Work department"[^>]*class="[^"]*\bopacity-0\b[^"]*\bgroup-hover\/section:opacity-100\b[^"]*\baria-expanded:opacity-100\b/);
@@ -228,6 +228,12 @@ describe("SidebarSectionHeader as a Simple-mode line", () => {
   it("draws the working pulse still when motion is reduced", () => {
     const html = renderToStaticMarkup(line({ collapsed: true, attention: { waiting: 0, unread: 0, working: 1 } }));
     expect(html).toMatch(/animate-pulse[^"]*motion-reduce:animate-none/);
+  });
+
+  it("renders a subtle leading icon before the title when provided", () => {
+    const html = renderToStaticMarkup(line({ name: "Python 研发团队", leadingIcon: createElement("svg", { "data-dept-icon": "" }) }));
+    expect(html).toContain('data-section-icon=""');
+    expect(html.indexOf('data-section-icon=""')).toBeLessThan(html.indexOf(">Python 研发团队</span>"));
   });
 
   it("lets a routine alert stand alone instead of a second dot", () => {

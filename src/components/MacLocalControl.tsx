@@ -1,8 +1,9 @@
 import { useContext, useEffect, useState, useSyncExternalStore } from "react";
-import { AlertTriangle, Loader2, Shield } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { macCuaPermissionMessage, missingMacCuaPermissions } from "@/lib/mac-cua-permissions";
 import { MacCuaRecoveryActions } from "./MacCuaRecoveryActions";
+import { PermissionShieldIcon } from "./PlaceIcons";
 import { SettingsLook } from "./SettingsPrimitives";
 import { t } from "@/lib/i18n";
 
@@ -103,29 +104,40 @@ export function MacLocalControl() {
   }
 
   return (
-    <section className="mt-4 rounded-xl border border-warning/25 bg-warning/10 p-4">
+    <section className="computer-notice-card mt-3.5 rounded-xl p-3.5">
       <div className="flex items-start gap-3">
-        <Shield size={16} className="mt-0.5 shrink-0 text-warning" />
+        <span className="computer-notice-icon flex size-8 shrink-0 items-center justify-center rounded-lg">
+          <PermissionShieldIcon size={17} />
+        </span>
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-medium text-ink">{t("computer.mac.allowTitle")}</div>
-          <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
+          <div className="text-[13px] font-semibold leading-5 text-ink">{t("computer.mac.allowTitle")}</div>
+          <p className="mt-1 text-[12px] leading-[18px] text-ink-secondary">
             {permissionMessage ?? t("computer.mac.permission.generic")}
           </p>
-          {reason && <details className="mt-2 text-[12px] text-ink-secondary"><summary className="cursor-pointer">{t("computer.mac.permission.driverDetail")}</summary><p className="mt-1 break-words">{reason}</p></details>}
+          {reason && (
+            <details className="mt-2 text-[11.5px] text-ink-tertiary">
+              <summary className="cursor-pointer select-none transition-colors hover:text-ink-secondary">
+                {t("computer.mac.permission.driverDetail")}
+              </summary>
+              <p className="mt-1.5 break-words rounded-lg bg-ink/[0.035] px-2.5 py-2 font-mono text-[11px] leading-4 text-ink-secondary">
+                {reason}
+              </p>
+            </details>
+          )}
           {error && (
             <div className="mt-2 flex gap-1.5 text-[12px] text-danger">
               <AlertTriangle size={13} className="mt-0.5 shrink-0" />
               <span>{error}</span>
             </div>
           )}
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             {permissionMessage && reason && <MacCuaRecoveryActions reason={reason} />}
             {!permissionMessage && (
               <button
                 type="button"
                 onClick={() => void openSettings()}
                 disabled={pending}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+                className="computer-action-primary inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition-[opacity,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"
               >
                 {t("computer.mac.openSystemSettings")}
               </button>
@@ -134,12 +146,20 @@ export function MacLocalControl() {
               type="button"
               onClick={() => void retry()}
               disabled={pending}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline/50 px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-raised disabled:opacity-50"
+              className="computer-screen-cta inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"
             >
-              {pending && <Loader2 size={13} className="animate-spin" />}
+              {pending && <Loader2 size={12} className="animate-spin" />}
               {t("commandAllowlist.retry")}
             </button>
-            {!pending && <button type="button" onClick={hideMacLocalControlUntilRelaunch} className="inline-flex items-center rounded-lg px-3 py-1.5 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink">{t("phone.intro.notNow")}</button>}
+            {!pending && (
+              <button
+                type="button"
+                onClick={hideMacLocalControlUntilRelaunch}
+                className="inline-flex h-8 items-center rounded-full px-2.5 text-[12px] text-ink-tertiary transition-colors hover:bg-ink/[0.05] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                {t("phone.intro.notNow")}
+              </button>
+            )}
           </div>
         </div>
       </div>

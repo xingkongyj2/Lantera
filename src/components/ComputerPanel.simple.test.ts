@@ -180,6 +180,10 @@ const grid = (rendered: ReturnType<typeof render>) => {
   if (!card) return [];
   return nodes(card.props.children).filter((node) => node.type === "button");
 };
+const placeLabel = (button: Node) => {
+  const label = nodes(button.props.children).find((node) => node.props["data-place-label"]);
+  return label ? text(label.props.children) : text(button.props.children);
+};
 
 beforeEach(() => {
   fixture.advanced = false;
@@ -373,32 +377,32 @@ function browserSwitch(rendered: ReturnType<typeof render>) {
 }
 
 describe("Where the bot works", () => {
-  it("offers five places in a 3-column grid with plain names", () => {
+  it("offers five places in a balanced 1+4 two-column grid with plain names and no redundant footer prose", () => {
     const rendered = render(makeBot());
     const card = rendered.nodes.find((node) => node.props["data-testid"] === "where-works")!;
     expect(rendered.html).toContain("Where Scout works");
-    expect(nodes(card.props.children).find((node) => node.props.role === "group")!.props.className).toContain("grid-cols-3");
-    expect(grid(rendered).map((node) => text(node.props.children))).toEqual(["Auto", "Cloud desktop", "This Mac", "Browser", "Off"]);
-    expect(placeLine(rendered)).toBe("Uses the built-in browser, a cloud desktop, or this computer's screen, whichever the task needs.");
+    expect(nodes(card.props.children).find((node) => node.props.role === "group")!.props.className).toContain("grid-cols-2");
+    expect(grid(rendered)[0]!.props.className).toContain("col-span-2");
+    expect(grid(rendered).map(placeLabel)).toEqual(["Auto", "Cloud desktop", "This Mac", "Browser", "Off"]);
+    expect(rendered.nodes.some((node) => node.props["data-testid"] === "place-line")).toBe(false);
   });
 
-  it("says This PC off a Mac, and never names a Local VM in Auto's line there", () => {
+  it("says This PC off a Mac, and never names a Local VM", () => {
     fixture.platform = "win32";
     const rendered = render(makeBot());
-    expect(grid(rendered).map((node) => text(node.props.children))).toContain("This PC");
-    expect(placeLine(rendered)).not.toMatch(/Local VM|Boat|cloud box/i);
+    expect(grid(rendered).map(placeLabel)).toContain("This PC");
+    expect(rendered.html).not.toMatch(/Local VM|Boat|cloud box/i);
   });
 
   it("leaves This Mac out on another server's page, where this computer can never be a bot's place", () => {
     fixture.localComputer = { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "remote-server" };
     const rendered = render(makeBot());
-    expect(grid(rendered).map((node) => text(node.props.children))).toEqual(["Auto", "Cloud desktop", "Browser", "Off"]);
-    expect(placeLine(rendered)).toBe("Uses the built-in browser, or a cloud desktop when a task needs one.");
+    expect(grid(rendered).map(placeLabel)).toEqual(["Auto", "Cloud desktop", "Browser", "Off"]);
   });
 
   it("shows a bot set to This Mac as Auto on another server's page, without changing its setting", () => {
     fixture.localComputer = { available: false, support: "unsupported", enabled: false, status: "unavailable", reasonCode: "remote-server" };
-    const pressed = grid(render(makeBot({ computer: "local" }))).filter((node) => node.props["aria-pressed"]).map((node) => text(node.props.children));
+    const pressed = grid(render(makeBot({ computer: "local" }))).filter((node) => node.props["aria-pressed"]).map(placeLabel);
     expect(pressed).toEqual(["Auto"]);
     expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "updateBot" }));
   });
@@ -507,7 +511,7 @@ describe("Where the bot works", () => {
   it("asks before letting an auto-approving bot use this Mac", () => {
     const start = makeBot({ computer: "off", approvalMode: "auto" } as Partial<Bot>);
     const rendered = render(start);
-    (grid(rendered).find((node) => text(node.props.children) === "This Mac")!.props.onClick as () => void)();
+    (grid(rendered).find((node) => placeLabel(node) === "This Mac")!.props.onClick as () => void)();
     expect(fixture.dispatch).not.toHaveBeenCalled();
     const warning = render(start).nodes.find((node) => node.type === LocalComputerAutoWarning)!;
     expect(warning.props.open).toBe(true);

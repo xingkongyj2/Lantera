@@ -3,7 +3,8 @@ import { canWorkOnCloud } from "../../shared/cloud-computer";
 import { Switch } from "./SettingsPrimitives";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
-import { CalendarClock, ChevronRight, Globe, Hand, Loader2, Maximize2, Monitor, Moon, Power, Settings, X } from "lucide-react";
+import { CalendarClock, Check, ChevronRight, Hand, Loader2, Maximize2, Moon, Settings, X } from "lucide-react";
+import { AutoPlaceIcon, BrowserWindowIcon, CloudDesktopIcon, LocalMacIcon, ScreenOffIcon } from "./PlaceIcons";
 import { api, ApiError, currentTaskBot, useStore, visibleMessages, type Bot, type ConfigStatus } from "@/state/store";
 import { useLiveToolIds } from "@/hooks/use-live-tool-ids";
 import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
@@ -56,7 +57,10 @@ import type { PlaceActionId, PlaceFacts, PlaceView } from "../../shared/place-vi
 import { t } from "@/lib/i18n";
 import { LocalizedPanelError, panelErrorText } from "@/lib/computer-messages";
 
-const SECTION_TITLE = "text-[15px] font-medium leading-6 text-ink";
+const SECTION_TITLE = "text-[13.5px] font-semibold leading-5 tracking-[-0.01em] text-ink";
+const SCREEN_CTA_CLS = "computer-screen-cta mt-2 inline-flex h-[30px] items-center gap-1 rounded-full px-3.5 text-[12px] font-medium transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
+const PANEL_ACTION_BTN_CLS = "computer-action-btn flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
+const PANEL_PRIMARY_BTN_CLS = "computer-action-primary flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3 py-2 text-[13px] font-medium transition-[opacity,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
 
 interface VpsComputerStatus {
   configured: boolean;
@@ -901,8 +905,8 @@ export function ComputerPanel({
     dispatch({ type: "updateBot", botId: profileBot.id, patch: { browser: false } });
   };
   const browserSwitchRow = (
-    <div data-testid="browser-switch-row" className="mb-3 flex items-center gap-3 rounded-xl bg-card px-3.5 py-2.5">
-      <Globe size={15} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+    <div data-testid="browser-switch-row" className="computer-surface-card mb-3 flex items-center gap-3 rounded-xl px-3.5 py-2.5">
+      <BrowserWindowIcon size={17} className="shrink-0 text-ink-secondary" />
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-ink">{t("computer.browserSwitch.title", { name: bot.name })}</div>
         {!browserCanTurnOn && <div className="text-[12px] text-ink-secondary">{browserUnavailableReason(state.config)}</div>}
@@ -946,6 +950,9 @@ export function ComputerPanel({
     return { mode, labelKey, descriptionKey, Icon, simpleLabel: worksOnSimpleLabel(mode ?? undefined, capabilities.host.platform), selected, disabled, unavailableTitle, view, issue };
   });
   const worksOnView = placeOptions.find(({ selected }) => selected)?.view ?? autoView;
+  const selectedPlaceOption = placeOptions.find(({ selected }) => selected);
+  const selectedPlaceLabel = selectedPlaceOption?.simpleLabel ?? t(placeLabelKey(profileBot.computer ?? "auto"));
+  const nonAutoPlaceCount = placeOptions.filter((option) => option.mode !== null).length;
   const runPlaceAction = (id: PlaceActionId) => {
     if (id === "start" || id === "wake") return startCloudComputer();
     if (id === "try-again") return setRetry((n) => n + 1);
@@ -954,7 +961,7 @@ export function ComputerPanel({
   };
   const panelOffers = (id: PlaceActionId | undefined): id is PlaceActionId => Boolean(id) && id !== "watch" && id !== "open-computer-panel"
     && ((id !== "start" && id !== "wake") || (canManageCloud && !profileBot.busy));
-  const placeActionButton = (view: PlaceView, className = "mt-1 rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover") =>
+  const placeActionButton = (view: PlaceView, className = SCREEN_CTA_CLS) =>
     view.action && panelOffers(view.action.id) ? (
       <button type="button" data-testid="place-action" onClick={() => runPlaceAction(view.action!.id)} className={className}>
         {view.action.label}
@@ -974,9 +981,46 @@ export function ComputerPanel({
   };
   const heldPin = livePin && profileBot.computer !== "off" && livePin !== profileBot.computer ? livePin : undefined;
 
+  const isEmptyScreen = !showingLiveBrowser
+    && !(liveHere && liveTarget)
+    && !(cloudPreviewReady || (bot.computer === "cloud" && phase === "starting"))
+    && !frameSrc;
+
+  const screenStatus = (() => {
+    if (liveHere) return { label: t("computer.inControl"), active: true };
+    if (showingLiveBrowser) return { label: t("computer.badge.browser"), active: true };
+    if (phase === "off") return { label: t("computer.badge.off"), active: false };
+    if (currentTeamComputer) return { label: autoView.short, active: true };
+    if (phase === "local") return { label: worksOnSimpleLabel("local", capabilities.host.platform), active: true };
+    if (phase === "local-unavailable") return { label: worksOnSimpleLabel("local", capabilities.host.platform), active: false };
+    if (!profileBot.computer) return { label: t("computer.badge.auto"), active: phase !== "error" && phase !== "auto-unavailable" };
+    if (profileBot.computer === "browser") return { label: t("computer.badge.browser"), active: browserEnabled };
+    if (profileBot.computer === "cloud") {
+      return {
+        label: cloudBackend === "vps" ? t("computer.badge.vps") : t("computer.badge.cloud"),
+        active: phase === "ready" || phase === "starting" || phase === "cloud-new" || phase === "cloud-asleep"
+          || phase === "show-ready-boat" || phase === "show-sleeping-boat",
+      };
+    }
+    return { label: t("computer.badge.auto"), active: true };
+  })();
+
+  const renderEmptyScreenIcon = () => {
+    if (phase === "checking" || phase === "starting" || (phase === "busy-boat" && busyBoat.spinner) || (phase === "local" && !isLinux)) {
+      return <Loader2 size={22} className="animate-spin text-ink-secondary" />;
+    }
+    if (phase === "off") return <ScreenOffIcon size={28} className="text-ink/45" />;
+    if (phase === "browser") return <BrowserWindowIcon size={28} className="text-ink/85" />;
+    if (phase === "local" || phase === "local-unavailable") return <LocalMacIcon size={28} className="text-ink/85" />;
+    if (phase === "auto-unavailable" || (phase === "error" && bot.computer !== "cloud")) {
+      return <AutoPlaceIcon size={28} className="text-ink/75" />;
+    }
+    return <CloudDesktopIcon size={28} className="text-ink/85" />;
+  };
+
   const tabClass = (active: boolean) => cn(
-    "flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[13px] transition-colors @max-[28rem]/paneltabs:[&>svg]:hidden @max-[22rem]/paneltabs:px-2",
-    active ? "bg-raised text-ink shadow-sm" : "text-ink-secondary hover:text-ink",
+    "computer-tab-item flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[12.5px] transition-all duration-150 motion-reduce:transition-none @max-[28rem]/paneltabs:[&>svg]:hidden @max-[22rem]/paneltabs:px-2",
+    active ? "computer-tab-active font-medium text-ink" : "text-ink-secondary hover:text-ink",
   );
 
   const chooseTab = (view: ComputerPanelView) => {
@@ -1042,13 +1086,13 @@ export function ComputerPanel({
                 dispatch({ type: "toggleComputer", open: false });
                 dispatch({ type: "toggleSettings", open: true, section: "access" });
               }}
-              className="absolute left-0 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink"
+              className="absolute left-0 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-ink-tertiary transition-colors hover:bg-ink/[0.06] hover:text-ink"
               title={t("computer.botSettings")}
             >
-              <Settings size={18} />
+              <Settings size={16} />
             </button>
           )}
-          <div className="mx-9 flex min-w-0 touch-pan-x gap-0.5 overflow-x-auto whitespace-nowrap rounded-full bg-inset p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-tour="computer-tabs" data-testid="computer-tabs" role="tablist" aria-label={t("computer.tabsAria")} onWheel={scrollTabsWithWheel} onKeyDown={(event) => moveBetweenTabs(event, panelTabs, chooseTab)}>
+          <div className="computer-tab-track mx-9 flex min-w-0 touch-pan-x gap-0.5 overflow-x-auto whitespace-nowrap rounded-full p-[3px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-tour="computer-tabs" data-testid="computer-tabs" role="tablist" aria-label={t("computer.tabsAria")} onWheel={scrollTabsWithWheel} onKeyDown={(event) => moveBetweenTabs(event, panelTabs, chooseTab)}>
             {panelTabs.map((view) => {
               const { Icon, label, tour } = PANEL_TABS[view];
               const live = view === "computer" && liveSurface === "computer" ? "computer-tab-live"
@@ -1067,11 +1111,11 @@ export function ComputerPanel({
               releaseComputerPanelFocus(panelRef.current, bot.id);
               dispatch({ type: "toggleComputer", open: false });
             }}
-            className="absolute right-0 top-1/2 -translate-y-1/2 rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink"
+            className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-ink-tertiary transition-colors hover:bg-ink/[0.06] hover:text-ink"
             aria-label={t("computer.close")}
             title={t("computer.close")}
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </div>
       </div>
@@ -1094,8 +1138,8 @@ export function ComputerPanel({
       ) : panelView === "browser" ? (
         <div {...tabPanelProps("browser")} className={cn("flex-1 overflow-y-auto px-5 pb-5", TAB_PANEL_FOCUS)} data-testid="browser-off">
           {browserSwitchRow}
-          <div className="mt-2 flex flex-col items-center gap-3 rounded-xl bg-card px-6 py-8 text-center">
-            <Globe size={22} className="text-ink-secondary" aria-hidden="true" />
+          <div className="computer-screen-frame mt-2 flex flex-col items-center gap-3 rounded-xl px-6 py-8 text-center" data-screen-empty="true">
+            <BrowserWindowIcon size={24} className="text-ink-secondary" />
             <div className="text-[14px] font-medium text-ink">{t("computer.browserOff.title")}</div>
             <p className="text-[12px] leading-5 text-ink-secondary">
               {browserCanTurnOn ? t("computer.browserOff.body", { name: bot.name }) : browserUnavailableReason(state.config)}
@@ -1122,35 +1166,53 @@ export function ComputerPanel({
           <AndroidDevicePanel status={androidStatus} serverPhones={usbPhoneTakeoverEnabled(state.config)} />
         </div>
       ) : (
-      <div {...tabPanelProps("computer")} className={cn("flex-1 overflow-y-auto px-5 pb-5", TAB_PANEL_FOCUS)}>
-          <div className="mb-2 mt-2 flex items-center justify-between gap-2">
+      <div {...tabPanelProps("computer")} className={cn("flex-1 overflow-y-auto px-4 pb-5 pt-1", TAB_PANEL_FOCUS)}>
+          <div className="mb-2 mt-1 flex items-center justify-between gap-2 px-0.5">
             <div className={SECTION_TITLE}>{t("computer.screenOf", { name: bot.name })}</div>
-            <div className="flex items-center gap-1.5 text-[11px] text-ink-secondary">
-              {showingLiveBrowser ? (
-                <span data-screen-active-badge="browser" className="flex items-center gap-1.5 font-medium text-ink-secondary">
-                  <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                  {t("vm.dest.browser")}
-                </span>
-              ) : (
-                <>
-                  {currentTeamComputer && <span>{autoView.short}</span>}
-                  {phase === "local" && <span>{t("computer.badge.local")}</span>}
-                  {liveHere && <span className="flex items-center gap-1.5 font-medium text-ink"><span className="size-1.5 rounded-full bg-success" />{t("computer.inControl")}</span>}
-                  {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
-                    <span>{t("computer.badge.autoBoat")}</span>
-                  )}
-                  {computerStatusCurrent && bot.computer === "cloud" && cloudBackend === "vps" && (phase === "ready" || phase === "starting") && !liveHere && <span>{t("computer.badge.vps")}</span>}
-                </>
-              )}
-            </div>
+            {!isEmptyScreen && (
+              <div className="flex items-center gap-1.5 text-[11px] text-ink-secondary">
+                {showingLiveBrowser ? (
+                  <span data-screen-active-badge="browser" className="flex items-center gap-1.5 font-medium text-ink-secondary">
+                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
+                    {t("vm.dest.browser")}
+                  </span>
+                ) : (
+                  <>
+                    {currentTeamComputer && <span>{autoView.short}</span>}
+                    {phase === "local" && <span>{t("computer.badge.local")}</span>}
+                    {liveHere && <span className="flex items-center gap-1.5 font-medium text-ink"><span className="size-1.5 rounded-full bg-success" />{t("computer.inControl")}</span>}
+                    {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
+                      <span>{t("computer.badge.autoBoat")}</span>
+                    )}
+                    {computerStatusCurrent && bot.computer === "cloud" && cloudBackend === "vps" && (phase === "ready" || phase === "starting") && !liveHere && <span>{t("computer.badge.vps")}</span>}
+                  </>
+                )}
+              </div>
+            )}
           </div>
         <div
           data-screen-frame
+          data-screen-empty={isEmptyScreen ? "true" : undefined}
           className={cn(
-            "relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-xl bg-card",
-            liveHere && "ring-2 ring-accent",
+            "computer-screen-frame relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-xl",
+            liveHere && "ring-2 ring-ink/80",
           )}
         >
+          {isEmptyScreen && (
+            <span
+              data-screen-status-pill
+              className="computer-status-pill absolute start-3 top-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+            >
+              <span
+                className={cn(
+                  "size-1.5 rounded-full",
+                  screenStatus.active ? "bg-success" : "bg-ink-tertiary/45",
+                )}
+                aria-hidden="true"
+              />
+              {screenStatus.label}
+            </span>
+          )}
           {browserPreviewWanted && (
             <ScreenBrowserPreview
               canvasRef={browserPreview.canvasRef}
@@ -1193,7 +1255,7 @@ export function ComputerPanel({
               type="button"
               onClick={() => void takeControl()}
               disabled={controlPending || pending === "join"}
-              className="group relative flex h-full w-full cursor-pointer items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-wait"
+              className="group relative flex h-full w-full cursor-pointer items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-wait"
               aria-label={t("computer.openLiveDesktopAria", { name: bot.name })}
               title={t("computer.openLiveDesktop")}
             >
@@ -1202,7 +1264,7 @@ export function ComputerPanel({
                 alt={t("computer.screenOf", { name: bot.name })}
                 className="h-full w-full object-contain transition group-hover:brightness-75 group-focus-visible:brightness-75"
               />
-              <span className="pointer-events-none absolute right-2 top-2 flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-[11px] font-medium text-white opacity-80 shadow-sm transition group-hover:opacity-100 group-focus-visible:opacity-100">
+              <span className="pointer-events-none absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-medium text-white opacity-80 shadow-sm backdrop-blur-xs transition group-hover:opacity-100 group-focus-visible:opacity-100 touch:opacity-100">
                 {pending === "join" ? <Loader2 size={12} className="animate-spin" /> : <Maximize2 size={12} />}
                 {t("computer.open")}
               </span>
@@ -1214,15 +1276,9 @@ export function ComputerPanel({
               className="h-full w-full object-contain"
             />
           ) : (
-            <div className="flex flex-col items-center gap-2 px-6 text-center text-ink-secondary">
-              {phase === "checking" || phase === "starting" || (phase === "busy-boat" && busyBoat.spinner) || (phase === "local" && !isLinux) ? (
-                <Loader2 size={18} className="animate-spin" />
-              ) : phase === "off" ? (
-                <Power size={22} />
-              ) : (
-                <Monitor size={22} />
-              )}
-              <span className="text-[12px]">
+            <div className="flex flex-col items-center gap-2.5 px-6 pt-3 text-center text-ink-secondary">
+              {renderEmptyScreenIcon()}
+              <span className="sr-only">
                 {currentTeamComputer
                   ? autoView.line
                   : cloudPreviewReady
@@ -1243,7 +1299,7 @@ export function ComputerPanel({
               {phase === "local" && !isLinux && localMisses >= 3 && (
                 <button
                   onClick={() => window.ogb?.permOpenSettings?.("screen")}
-                  className="mt-1 rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover"
+                  className={SCREEN_CTA_CLS}
                 >
                   {t("computer.openSettings")}
                 </button>
@@ -1251,16 +1307,17 @@ export function ComputerPanel({
               {phase === "browser" && browserEnabled && (
                 <button
                   onClick={() => selectPanelView("browser")}
-                  className="mt-1 rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover"
+                  className={SCREEN_CTA_CLS}
                 >
                   {t("computer.openBrowserTab")}
+                  <ChevronRight size={13} className="opacity-65 rtl:-scale-x-100" aria-hidden="true" />
                 </button>
               )}
               {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
                 <button
                   type="button"
                   onClick={() => updateComputerSelection({ computer: "cloud" })}
-                  className="mt-1 rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover"
+                  className={SCREEN_CTA_CLS}
                 >
                   {phase === "show-sleeping-boat"
                     ? t("computer.chooseCloudWake")
@@ -1275,7 +1332,7 @@ export function ComputerPanel({
                   <p className="text-[12px]">{t("computer.simple.needsSetup", { name: bot.name })}</p>
                   {!canProvisionVps && !canReplaceVps && <button type="button"
                     onClick={SIMPLE_ONLY ? openConnectionSettings : () => setAdvancedMode(true)}
-                    className="mt-1 rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover"
+                    className={SCREEN_CTA_CLS}
                   >
                     {t(SIMPLE_ONLY ? "computer.openVpsSettings" : "computer.simple.showAdvanced")}
                   </button>}
@@ -1284,7 +1341,7 @@ export function ComputerPanel({
               {advanced && computerStatusCurrent && (phase === "vps-unconfigured" || phase === "vps-stopped") && (
                 <button
                   onClick={openConnectionSettings}
-                  className="mt-1 rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover"
+                  className={SCREEN_CTA_CLS}
                 >
                   {t("computer.openVpsSettings")}
                 </button>
@@ -1293,9 +1350,9 @@ export function ComputerPanel({
                 <button
                   onClick={() => run("provision")}
                   disabled={pending === "provision"}
-                  className="mt-1 rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover disabled:opacity-50"
+                  className={SCREEN_CTA_CLS}
                 >
-                  {pending === "provision" && <Loader2 size={13} className="mr-1.5 inline animate-spin" />}
+                  {pending === "provision" && <Loader2 size={13} className="me-1 inline animate-spin" />}
                   {phase === "vps-stopped" ? t("computer.startVps") : t("computer.prepareVps")}
                 </button>
               )}
@@ -1303,9 +1360,9 @@ export function ComputerPanel({
                 <button
                   onClick={() => void replaceVpsComputer()}
                   disabled={pending === "vps-replace"}
-                  className="mt-1 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+                  className="computer-action-primary mt-2 inline-flex h-[30px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium disabled:opacity-50"
                 >
-                  {pending === "vps-replace" && <Loader2 size={13} className="mr-1.5 inline animate-spin" />}
+                  {pending === "vps-replace" && <Loader2 size={13} className="animate-spin" />}
                   {t("computer.replaceVps")}
                 </button>
               )}
@@ -1314,25 +1371,25 @@ export function ComputerPanel({
         </div>
 
         {errorText && !cloudRefused && (
-          <div className="mt-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
+          <div className="mt-2.5 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
             {errorText}
           </div>
         )}
         {(boatKeyShown || (phase === "unconfigured" && cloudView.action?.id === "add-boat-key")) && (
-          <div data-boat-key className="mt-3 rounded-xl bg-card py-1.5">
+          <div data-boat-key className="computer-surface-card mt-3 rounded-xl py-1.5">
             <KeyRow id="box" via="computer_panel"
               onSaved={(configured) => { setBoatKeyShown(true); if (configured) setRetry((n) => n + 1); }}
             />
           </div>
         )}
         {advanced && phase === "vps-unconfigured" && (
-          <div className="mt-3 rounded-xl bg-card p-4">
+          <div className="computer-surface-card mt-3 rounded-xl p-4">
             <div className="mb-3 text-[13px] text-ink-secondary">
               {t("computer.vpsAliasHint")}
             </div>
             <button
               onClick={openConnectionSettings}
-              className="rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover"
+              className={PANEL_ACTION_BTN_CLS}
             >
               {t("computer.openVpsSettings")}
             </button>
@@ -1343,7 +1400,7 @@ export function ComputerPanel({
           ? () => cloudPreviewReady ? void takeControl() : void controlAction("take")
           : undefined)}
         {(cloudPreviewReady || currentTeamComputer) && control.held && (
-          <div className="mt-3 rounded-xl border border-accent/25 bg-accent/10 p-4">
+          <div className="computer-surface-card mt-3 rounded-xl p-3.5">
             <div className="text-[13px] leading-relaxed text-ink">
               {t("computer.youHaveWheel")}
               {cloudPreviewReady && !liveTarget && ` ${t(advanced ? "computer.useOpenDesktop" : "computer.simple.useFullScreen")}`}
@@ -1351,7 +1408,7 @@ export function ComputerPanel({
             <button
               onClick={() => void handBack()}
               disabled={controlPending || takeover.handingBack}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-accent py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+              className={cn(PANEL_PRIMARY_BTN_CLS, "mt-2.5 w-full")}
             >
               <Hand size={14} />
               {t("computer.handBack")}
@@ -1365,7 +1422,7 @@ export function ComputerPanel({
                 type="button"
                 onClick={() => void takeControl()}
                 disabled={controlPending || takeBlocked}
-                className="flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-50"
+                className={PANEL_PRIMARY_BTN_CLS}
                 title={t("computer.takeControlTitle")}
               >
                 {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
@@ -1381,7 +1438,7 @@ export function ComputerPanel({
                 type="button"
                 onClick={() => run("sleep")}
                 disabled={pending === "sleep" || profileBot.busy}
-                className="flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+                className={PANEL_ACTION_BTN_CLS}
                 title={t("computer.sleepTitle")}
               >
                 {pending === "sleep" ? <Loader2 size={14} className="animate-spin" /> : <Moon size={14} />}
@@ -1396,7 +1453,7 @@ export function ComputerPanel({
               <button
                 onClick={() => void takeControl()}
                 disabled={controlPending || pending === "join"}
-                className="flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+                className={PANEL_PRIMARY_BTN_CLS}
                 title={t("computer.takeControlTitle")}
               >
                 {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
@@ -1407,9 +1464,9 @@ export function ComputerPanel({
               <button
                 onClick={() => void takeControl(true)}
                 disabled={pending === "join"}
-                className="flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+                className={PANEL_ACTION_BTN_CLS}
               >
-                {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : liveTarget ? <Maximize2 size={14} /> : <Monitor size={14} />}
+                {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : liveTarget ? <Maximize2 size={14} /> : <CloudDesktopIcon size={14} />}
                 {t(liveTarget ? "computer.fullScreen" : "computer.openLiveDesktop")}
               </button>
             )}
@@ -1417,7 +1474,7 @@ export function ComputerPanel({
               <button
                 onClick={() => run("sleep")}
                 disabled={pending === "sleep" || profileBot.busy}
-                className="flex flex-auto items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+                className={PANEL_ACTION_BTN_CLS}
                 title={t("computer.sleepTitle")}
               >
                 {pending === "sleep" ? <Loader2 size={14} className="animate-spin" /> : <Moon size={14} />}
@@ -1435,94 +1492,141 @@ export function ComputerPanel({
 
         {advanced ? <>
           <div className="mt-5">
-            <div className={cn("mb-2", SECTION_TITLE)}>{t("computer.worksOn")}</div>
-            <div className="rounded-xl bg-card p-4">
-              <p className="text-[12px] leading-5 text-ink-secondary">
-                {t(worksOnHintKey(state.config, capabilities))}
+            <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
+              <div className={SECTION_TITLE}>{t("computer.worksOn")}</div>
+              <span className="text-[11.5px] text-ink-tertiary">{selectedPlaceLabel}</span>
+            </div>
+            <p className="px-0.5 text-[12px] leading-5 text-ink-secondary">
+              {t(worksOnHintKey(state.config, capabilities))}
+            </p>
+            <WorksOnGrid options={placeOptions} onSelect={selectPlace} />
+            {livePin && (
+              <p className="mt-2.5 px-1 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
+                {t("place.pinnedNote", { place: t(placeLabelKey(livePin)) })}
               </p>
-              <WorksOnGrid options={placeOptions} onSelect={selectPlace} />
-              {livePin && (
-                <p className="mt-2 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
-                  {t("place.pinnedNote", { place: t(placeLabelKey(livePin)) })}
-                </p>
-              )}
-              <div className="mt-3 border-t border-hairline/40 pt-3 text-[12px] leading-5 text-ink-secondary" aria-live="polite" data-testid="place-line">
-                {worksOnView.line}
-                {placeActionButton(worksOnView, "mt-1 block font-medium text-accent hover:underline")}
-              </div>
-              {profileBot.computer === "cloud" && (
+            )}
+            {placeActionButton(worksOnView, "computer-screen-cta mt-2.5 inline-flex h-[30px] items-center rounded-full px-3.5 text-[12px] font-medium")}
+            {profileBot.computer === "cloud" && (
+              <div className="mt-2.5">
                 <CloudBackendPicker
                   compact
                   value={cloudBackend}
                   onChange={(backend) => updateComputerSelection({ cloudBackend: backend })}
                 />
-              )}
-            </div>
+              </div>
+            )}
           </div>
 
-        <button type="button" onClick={() => selectPanelView("routines")} className="mt-4 flex w-full items-start gap-3 rounded-xl bg-card p-4 text-left hover:bg-raised">
-          <CalendarClock size={17} className="mt-0.5 shrink-0 text-accent" />
+        <button type="button" onClick={() => selectPanelView("routines")} className="computer-surface-card computer-card-interactive mt-4 flex w-full items-start gap-3 rounded-xl p-3.5 text-start">
+          <CalendarClock size={17} className="mt-0.5 shrink-0 text-ink-secondary" />
           <span className="min-w-0 flex-1">
-            <span className="block text-[14px] font-medium text-ink">{t("computer.tab.routines")} <span className="ml-1 text-[11px] text-ink-secondary">{botRoutines.length}</span></span>
-            <span className={cn("mt-1 block truncate text-[12px]", activeRoutineRun ? routineRunTone(activeRoutineRun) : "text-ink-secondary")}>{activeRoutineRun ? `${activeRoutineRun.routineName} · ${routineRunLabel(activeRoutineRun)}` : t("computer.routines.openTitle")}</span>
+            <span className="block text-[13.5px] font-medium text-ink">{t("computer.tab.routines")} <span className="ms-1 text-[11px] text-ink-tertiary">{botRoutines.length}</span></span>
+            <span className={cn("mt-0.5 block truncate text-[12px]", activeRoutineRun ? routineRunTone(activeRoutineRun) : "text-ink-secondary")}>{activeRoutineRun ? `${activeRoutineRun.routineName} · ${routineRunLabel(activeRoutineRun)}` : t("computer.routines.openTitle")}</span>
           </span>
-          <ChevronRight size={14} className="shrink-0 text-ink-secondary rtl:-scale-x-100" aria-hidden="true" />
+          <ChevronRight size={14} className="mt-0.5 shrink-0 text-ink-tertiary rtl:-scale-x-100" aria-hidden="true" />
         </button>
         </> : (
           <div className="mt-5" data-testid="where-works">
-            <div className={cn("mb-2", SECTION_TITLE)}>{t("computer.simple.whereWorks", { name: bot.name })}</div>
-            <div className="rounded-xl bg-card p-4">
-              <div role="group" aria-label={t("computer.destinationAria")} className="grid grid-cols-3 gap-2">
-                {placeOptions.map(({ mode, Icon, selected, disabled, unavailableTitle, simpleLabel, issue, view }) => (
+            <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
+              <div className={SECTION_TITLE}>{t("computer.simple.whereWorks", { name: bot.name })}</div>
+              <span className="text-[11.5px] text-ink-tertiary">{selectedPlaceLabel}</span>
+            </div>
+            <div role="group" aria-label={t("computer.destinationAria")} className="grid grid-cols-2 gap-2">
+              {placeOptions.map(({ mode, descriptionKey, Icon, selected, disabled, unavailableTitle, simpleLabel, issue, view }, index) => {
+                const isAuto = mode === null;
+                const isSoloTrailing = !isAuto && nonAutoPlaceCount % 2 === 1 && index === placeOptions.length - 1;
+                const fullWidth = isAuto || isSoloTrailing;
+                const subtitle = issue ? view.short : t(descriptionKey);
+
+                return (
                   <button
                     key={mode ?? "auto"}
                     type="button"
                     disabled={disabled}
                     title={unavailableTitle}
                     aria-pressed={selected}
+                    data-place-card
+                    data-place-mode={mode ?? "auto"}
+                    data-selected={selected ? "true" : undefined}
                     onClick={() => selectPlace(mode)}
                     className={cn(
-                      "flex min-w-0 flex-col items-center gap-1.5 rounded-lg border px-1.5 py-2.5 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card",
-                      selected
-                        ? "border-accent/60 bg-accent/10 text-ink"
-                        : "border-hairline/50 bg-panel/30 text-ink-secondary",
-                      disabled ? "cursor-not-allowed opacity-50" : "hover:border-accent/40 hover:bg-control/60",
+                      "computer-place-card min-w-0 rounded-xl text-start transition-[background-color,box-shadow,color,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-app",
+                      fullWidth ? "col-span-2 flex items-center gap-3 px-3.5 py-3" : "flex flex-col items-start gap-2.5 px-3.5 py-3",
+                      disabled && "cursor-not-allowed opacity-50",
                     )}
                   >
-                    <Icon size={16} className={cn("shrink-0", selected ? "text-accent" : "text-ink-secondary")} aria-hidden="true" />
-                    <span className="w-full truncate text-[12px] font-medium leading-4">{simpleLabel}</span>
-                    {issue && <span className="w-full truncate text-[11px] leading-3 text-ink-secondary">{view.short}</span>}
+                    {fullWidth ? (
+                      <>
+                        <span className="computer-place-icon-box flex size-9 shrink-0 items-center justify-center rounded-lg">
+                          <Icon size={20} active={selected} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span data-place-label className="truncate text-[13px] font-medium leading-4">
+                              {simpleLabel}
+                            </span>
+                            {isAuto && (
+                              <span className="computer-place-tag shrink-0 rounded-full px-1.5 py-[1px] text-[10px] font-medium leading-4">
+                                {t("computer.dest.recommended")}
+                              </span>
+                            )}
+                          </span>
+                          <span data-place-desc className="computer-place-desc mt-0.5 block truncate text-[11px] leading-4">
+                            {subtitle}
+                          </span>
+                        </span>
+                        <span className="computer-place-indicator flex size-[18px] shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                          {selected && <Check size={11} strokeWidth={2.7} />}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="flex w-full items-center justify-between">
+                          <span className="computer-place-icon shrink-0">
+                            <Icon size={19} active={selected} />
+                          </span>
+                          <span className="computer-place-indicator flex size-4 shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                            {selected && <Check size={10} strokeWidth={2.8} />}
+                          </span>
+                        </span>
+                        <span className="min-w-0 w-full">
+                          <span data-place-label className="block truncate text-[13px] font-medium leading-4">
+                            {simpleLabel}
+                          </span>
+                          <span data-place-desc className="computer-place-desc mt-1 block truncate text-[11px] leading-4">
+                            {subtitle}
+                          </span>
+                        </span>
+                      </>
+                    )}
                   </button>
-                ))}
-              </div>
-              <div className="mt-3 text-[12px] leading-5 text-ink-secondary" data-testid="place-line">
-                {worksOnView.line}
-                {placeActionButton(worksOnView, "mt-1 block font-medium text-accent hover:underline")}
-              </div>
-              {heldPin && (
-                <div className="mt-2 flex items-center gap-2">
-                  <p className="min-w-0 flex-1 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
-                    {t("place.pinnedNoteSimple", {
-                      place: placeOptions.find(({ mode }) => mode === heldPin)?.simpleLabel ?? t(placeLabelKey(heldPin)),
-                    })}
-                  </p>
-                  <button
-                    type="button"
-                    disabled={Boolean(bot.busy)}
-                    title={bot.busy ? t("place.busy") : undefined}
-                    onClick={unpinToWorksOn}
-                    className="shrink-0 rounded-md px-2 py-0.5 text-[12px] font-medium leading-5 text-accent-text transition-colors hover:bg-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-transparent"
-                    data-testid="place-unpin"
-                  >
-                    {t("place.unpinSimple", {
-                      place: placeOptions.find(({ selected }) => selected)?.simpleLabel ?? t(placeLabelKey(profileBot.computer ?? "auto")),
-                    })}
-                  </button>
-                </div>
-              )}
-              {vpsPhase && <SimpleVpsChoices bot={bot} backend={cloudBackend} onBackend={(backend) => updateComputerSelection({ cloudBackend: backend })}
-                onAutoStart={() => dispatch({ type: "updateBot", botId: bot.id, patch: { autoStartVps: !bot.autoStartVps } })} />}
+                );
+              })}
             </div>
+            {placeActionButton(worksOnView, "computer-screen-cta mt-2.5 inline-flex h-[30px] items-center rounded-full px-3.5 text-[12px] font-medium")}
+            {heldPin && (
+              <div className="mt-2 flex items-center gap-2 px-1">
+                <p className="min-w-0 flex-1 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
+                  {t("place.pinnedNoteSimple", {
+                    place: placeOptions.find(({ mode }) => mode === heldPin)?.simpleLabel ?? t(placeLabelKey(heldPin)),
+                  })}
+                </p>
+                <button
+                  type="button"
+                  disabled={Boolean(bot.busy)}
+                  title={bot.busy ? t("place.busy") : undefined}
+                  onClick={unpinToWorksOn}
+                  className="computer-screen-cta shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium leading-5 disabled:cursor-not-allowed disabled:opacity-45"
+                  data-testid="place-unpin"
+                >
+                  {t("place.unpinSimple", {
+                    place: placeOptions.find(({ selected }) => selected)?.simpleLabel ?? t(placeLabelKey(profileBot.computer ?? "auto")),
+                  })}
+                </button>
+              </div>
+            )}
+            {vpsPhase && <SimpleVpsChoices bot={bot} backend={cloudBackend} onBackend={(backend) => updateComputerSelection({ cloudBackend: backend })}
+              onAutoStart={() => dispatch({ type: "updateBot", botId: bot.id, patch: { autoStartVps: !bot.autoStartVps } })} />}
           </div>
         )}
       </div>

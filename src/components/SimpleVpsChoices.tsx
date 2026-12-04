@@ -14,7 +14,7 @@ export function SimpleVpsChoices({ bot, backend, onBackend, onAutoStart }: {
     <div data-testid="vps-choices">
       <CloudBackendPicker compact value={backend} onChange={onBackend} />
       {!bot.computer && (
-        <div className="mt-3 flex items-center justify-between gap-4 rounded-lg bg-inset px-3 py-2.5">
+        <div className="computer-surface-card mt-3 flex items-center justify-between gap-4 rounded-xl px-3.5 py-2.5">
           <div className="min-w-0">
             <div className="text-[13px] text-ink">{t("botAccess.cloud.startVps")}</div>
             <div className="mt-0.5 text-[12px] text-ink-secondary">{t("botAccess.cloud.startVpsDescription")}</div>

@@ -95,13 +95,13 @@ const modules = [InfiniteRowModelModule, RowSelectionModule, RowApiModule, Rende
 const gridTheme = themeQuartz.withParams({
   browserColorScheme: "var(--code-color-scheme)",
   fontFamily: "var(--font-sans)", fontSize: 13, headerFontWeight: 500,
-  backgroundColor: "var(--color-panel)", foregroundColor: "var(--color-ink)",
-  headerBackgroundColor: "var(--color-raised)", headerTextColor: "var(--color-ink)",
-  borderColor: "color-mix(in srgb, var(--color-hairline) 40%, transparent)",
-  rowBorder: { color: "color-mix(in srgb, var(--color-hairline) 20%, transparent)" },
-  rowHoverColor: "var(--color-raised-hover)",
-  selectedRowBackgroundColor: "color-mix(in srgb, var(--color-accent) 15%, transparent)",
-  accentColor: "var(--color-accent)", wrapperBorder: false, wrapperBorderRadius: 0,
+  backgroundColor: "var(--color-composer)", foregroundColor: "var(--color-ink)",
+  headerBackgroundColor: "var(--color-app)", headerTextColor: "var(--color-ink-secondary)",
+  borderColor: "color-mix(in srgb, var(--color-ink) 8%, transparent)",
+  rowBorder: { color: "color-mix(in srgb, var(--color-ink) 6%, transparent)" },
+  rowHoverColor: "color-mix(in srgb, var(--color-ink) 3%, transparent)",
+  selectedRowBackgroundColor: "color-mix(in srgb, var(--color-ink) 7%, transparent)",
+  accentColor: "var(--color-ink)", wrapperBorder: false, wrapperBorderRadius: 0,
   cellHorizontalPadding: 10,
 });
 const rowSelection = { mode: "multiRow", checkboxes: false, headerCheckbox: false, enableClickSelection: true } as const;
@@ -109,7 +109,7 @@ const defaultColDef: ColDef<DataGridRow> = { sortable: true, resizable: true, ce
 const rowsFromNodes = (nodes: IRowNode<DataGridRow>[]) => nodes.filter((node) => node.data).sort((left, right) => (left.rowIndex ?? 0) - (right.rowIndex ?? 0)).map((node) => node.data!.cells);
 
 export function DataResultFooter({ children, controls }: { children?: ReactNode; controls?: ReactNode }) {
-  return <footer className="relative flex h-11 shrink-0 items-center gap-2 border-t border-hairline/40 px-3 text-[11px] text-ink-secondary" data-testid="data-result-footer">
+  return <footer className="relative flex h-11 shrink-0 items-center gap-2 border-t border-ink/[0.06] px-4 text-[11.5px] text-ink-secondary" data-testid="data-result-footer">
     <div className="min-w-0 flex-1 truncate">{children}</div>
     <div className="flex shrink-0 items-center gap-1">{controls}</div>
   </footer>;

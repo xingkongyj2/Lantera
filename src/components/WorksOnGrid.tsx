@@ -1,5 +1,4 @@
-import { Check, Cloud, Globe, Monitor, Power, Sparkles } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Check } from "lucide-react";
 import type { Bot } from "@/state/store";
 import type { PlaceView } from "../../shared/place-view";
 import { cn } from "@/lib/cn";
@@ -7,16 +6,24 @@ import { t } from "@/lib/i18n";
 import { pageOnRemoteServer } from "@/lib/local-computer";
 import { placeOffered, type Place } from "@/lib/place";
 import type { LocaleKey } from "@/locales";
+import {
+  AutoPlaceIcon,
+  BrowserWindowIcon,
+  CloudDesktopIcon,
+  LocalMacIcon,
+  ScreenOffIcon,
+  type PlaceIconComponent,
+} from "./PlaceIcons";
 
 export type WorksOnMode = Place | "off" | null;
 
 const WORKS_ON_CHOICES = [
-  [null, "vm.dest.auto", "computer.dest.autoDesc", Sparkles],
-  ["cloud", "place.cloud", "computer.dest.cloudDesc", Cloud],
-  ["local", "vm.dest.local", "computer.dest.localDesc", Monitor],
-  ["browser", "vm.dest.browser", "computer.dest.browserDesc", Globe],
-  ["off", "vm.dest.off", "computer.dest.offDesc", Power],
-] as const satisfies ReadonlyArray<readonly [WorksOnMode, LocaleKey, LocaleKey, LucideIcon]>;
+  [null, "vm.dest.auto", "computer.dest.autoDesc", AutoPlaceIcon],
+  ["cloud", "place.cloud", "computer.dest.cloudDesc", CloudDesktopIcon],
+  ["local", "vm.dest.local", "computer.dest.localDesc", LocalMacIcon],
+  ["browser", "vm.dest.browser", "computer.dest.browserDesc", BrowserWindowIcon],
+  ["off", "vm.dest.off", "computer.dest.offDesc", ScreenOffIcon],
+] as const satisfies ReadonlyArray<readonly [WorksOnMode, LocaleKey, LocaleKey, PlaceIconComponent]>;
 
 export function worksOnChoices(config: Parameters<typeof placeOffered>[1], capabilities: DesktopCapabilities) {
   return WORKS_ON_CHOICES.filter(([mode]) => mode === null || mode === "off" || (placeOffered(mode, config) && !(mode === "local" && pageOnRemoteServer(capabilities))));
@@ -35,7 +42,7 @@ export interface WorksOnOption {
   mode: WorksOnMode;
   labelKey: LocaleKey;
   descriptionKey: LocaleKey;
-  Icon: LucideIcon;
+  Icon: PlaceIconComponent;
   selected: boolean;
   disabled: boolean;
   unavailableTitle?: string;
@@ -45,35 +52,86 @@ export interface WorksOnOption {
 }
 
 export function WorksOnGrid({ options, onSelect }: { options: readonly WorksOnOption[]; onSelect: (mode: WorksOnMode) => void }) {
+  const nonAutoCount = options.filter((option) => option.mode !== null).length;
+
   return (
-    <div role="group" aria-label={t("computer.destinationAria")} className="mt-3 grid auto-rows-fr grid-cols-2 gap-2">
-      {options.map(({ mode, labelKey, descriptionKey, Icon, selected, disabled, unavailableTitle, note, issue, view }) => (
-        <button
-          key={mode ?? "auto"}
-          disabled={disabled}
-          title={unavailableTitle}
-          onClick={() => onSelect(mode)}
-          type="button"
-          aria-pressed={selected}
-          className={cn(
-            "min-w-0 rounded-lg border px-2.5 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-card",
-            selected
-              ? "border-accent/60 bg-accent/10 text-ink"
-              : "border-hairline/50 bg-panel/30 text-ink-secondary",
-            disabled
-              ? "cursor-not-allowed"
-              : "hover:border-accent/40 hover:bg-control/60",
-          )}
-        >
-          <span className="flex items-center gap-2 text-[12px] font-medium leading-4">
-            {selected ? <Check size={14} className="shrink-0 text-accent" /> : <Icon size={14} className="shrink-0 text-ink-secondary" />}
-            <span>{t(labelKey)}</span>
-          </span>
-          <span className="mt-1.5 block text-[11px] leading-4 text-ink-secondary">
-            {note ?? (disabled ? view.line : issue ? view.short : t(descriptionKey))}
-          </span>
-        </button>
-      ))}
+    <div role="group" aria-label={t("computer.destinationAria")} className="mt-2.5 grid grid-cols-2 gap-2">
+      {options.map(({ mode, labelKey, descriptionKey, Icon, selected, disabled, unavailableTitle, note, issue, view }, index) => {
+        const isAuto = mode === null;
+        const isSoloTrailing = !isAuto && nonAutoCount % 2 === 1 && index === options.length - 1;
+        const fullWidth = isAuto || isSoloTrailing;
+        const subtitle = note ?? (disabled ? view.line : issue ? view.short : t(descriptionKey));
+
+        return (
+          <button
+            key={mode ?? "auto"}
+            disabled={disabled}
+            title={unavailableTitle}
+            onClick={() => onSelect(mode)}
+            type="button"
+            aria-pressed={selected}
+            data-place-card
+            data-place-mode={mode ?? "auto"}
+            data-selected={selected ? "true" : undefined}
+            className={cn(
+              "computer-place-card min-w-0 rounded-xl text-start transition-[background-color,box-shadow,color,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-app",
+              fullWidth ? "col-span-2 flex items-center gap-3 px-3.5 py-3" : "flex flex-col items-start gap-2.5 px-3.5 py-3",
+              disabled && "cursor-not-allowed opacity-50",
+            )}
+          >
+            {fullWidth ? (
+              <>
+                <span className="computer-place-icon-box flex size-9 shrink-0 items-center justify-center rounded-lg">
+                  <Icon size={20} active={selected} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-1.5">
+                    <span data-place-label className="truncate text-[13px] font-medium leading-4">
+                      {t(labelKey)}
+                    </span>
+                    {isAuto && (
+                      <span className="computer-place-tag shrink-0 rounded-full px-1.5 py-[1px] text-[10px] font-medium leading-4">
+                        {t("computer.dest.recommended")}
+                      </span>
+                    )}
+                  </span>
+                  <span
+                    data-place-desc
+                    className={cn("computer-place-desc mt-0.5 block text-[11px] leading-4", disabled || note ? "line-clamp-2" : "truncate")}
+                  >
+                    {subtitle}
+                  </span>
+                </span>
+                <span className="computer-place-indicator flex size-[18px] shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                  {selected && <Check size={11} strokeWidth={2.7} />}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="flex w-full items-center justify-between">
+                  <span className="computer-place-icon shrink-0">
+                    <Icon size={19} active={selected} />
+                  </span>
+                  <span className="computer-place-indicator flex size-4 shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                    {selected && <Check size={10} strokeWidth={2.8} />}
+                  </span>
+                </span>
+                <span className="min-w-0 w-full">
+                  <span data-place-label className="block truncate text-[13px] font-medium leading-4">
+                    {t(labelKey)}
+                  </span>
+                  <span
+                    data-place-desc
+                    className={cn("computer-place-desc mt-1 block text-[11px] leading-4", disabled || note ? "line-clamp-2" : "truncate")}
+                  >
+                    {subtitle}
+                  </span>
+                </span>
+              </>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }

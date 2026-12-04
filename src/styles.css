@@ -2959,6 +2959,214 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     border-top: 1px solid #f4f3f0;
   }
 
+  /* Right computer panel: de-grayed porcelain cards, dot-matrix viewfinder & ink-black active tiles */
+  .computer-tab-track {
+    border-radius: 10px;
+    background-color: #f1f0ec;
+  }
+  .computer-tab-item {
+    border-radius: 7px;
+  }
+  .computer-tab-active {
+    background-color: #ffffff;
+    color: #0b0b0c;
+    box-shadow:
+      0 1px 3px rgb(40 35 30 / 0.08),
+      0 0 0 0.5px rgb(18 18 20 / 0.05);
+  }
+  .computer-screen-frame {
+    border-radius: 14px;
+    background-color: #faf9f7;
+    box-shadow:
+      0 1px 2px rgb(28 25 22 / 0.035),
+      0 0 0 1px rgb(18 18 20 / 0.075);
+  }
+  .computer-screen-frame[data-screen-empty="true"] {
+    background-color: #faf9f7;
+    background-image: radial-gradient(rgb(18 18 20 / 0.095) 1px, transparent 1px);
+    background-size: 14px 14px;
+    box-shadow: inset 0 0 0 1px rgb(18 18 20 / 0.075);
+  }
+  .computer-status-pill {
+    background-color: #ffffff;
+    color: #57544f;
+    box-shadow:
+      0 1px 2px rgb(28 25 22 / 0.045),
+      0 0 0 1px rgb(18 18 20 / 0.075);
+  }
+  .computer-screen-cta {
+    background-color: #ffffff;
+    color: #0b0b0c;
+    box-shadow:
+      0 1px 2px rgb(28 25 22 / 0.05),
+      0 0 0 1px rgb(18 18 20 / 0.1);
+  }
+  .computer-screen-cta:enabled:hover {
+    background-color: #f7f6f3;
+    box-shadow:
+      0 2px 6px -1px rgb(28 25 22 / 0.08),
+      0 0 0 1px rgb(18 18 20 / 0.15);
+  }
+  .computer-surface-card {
+    background-color: #ffffff;
+    box-shadow:
+      0 1px 2px rgb(28 25 22 / 0.035),
+      0 4px 14px -4px rgb(28 25 22 / 0.055),
+      0 0 0 1px rgb(18 18 20 / 0.06);
+  }
+  .computer-card-interactive:enabled:hover {
+    box-shadow:
+      0 2px 6px rgb(28 25 22 / 0.05),
+      0 8px 20px -6px rgb(28 25 22 / 0.085),
+      0 0 0 1px rgb(18 18 20 / 0.11);
+  }
+  .computer-action-btn {
+    background-color: #ffffff;
+    color: #0b0b0c;
+    box-shadow:
+      0 1px 2px rgb(28 25 22 / 0.05),
+      0 0 0 1px rgb(18 18 20 / 0.09);
+  }
+  .computer-action-btn:enabled:hover {
+    background-color: #f7f6f3;
+    box-shadow:
+      0 2px 6px -1px rgb(28 25 22 / 0.08),
+      0 0 0 1px rgb(18 18 20 / 0.14);
+  }
+  .computer-action-primary {
+    background-color: #111113;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgb(11 11 12 / 0.14);
+  }
+  .computer-action-primary:enabled:hover {
+    background-color: #242428;
+  }
+  .computer-place-card {
+    background-color: #ffffff;
+    color: #0b0b0c;
+    --place-icon-cut: #ffffff;
+    box-shadow:
+      0 1px 2px rgb(28 25 22 / 0.035),
+      0 4px 14px -4px rgb(28 25 22 / 0.055),
+      0 0 0 1px rgb(18 18 20 / 0.06);
+  }
+  .computer-place-card:not([data-selected="true"]):enabled:hover {
+    box-shadow:
+      0 2px 6px rgb(28 25 22 / 0.05),
+      0 8px 20px -6px rgb(28 25 22 / 0.085),
+      0 0 0 1px rgb(18 18 20 / 0.12);
+  }
+  .computer-place-card .computer-place-icon {
+    color: #57544f;
+  }
+  .computer-place-card .computer-place-icon-box {
+    background-color: #f6f5f2;
+    color: #57544f;
+    --place-icon-cut: #f6f5f2;
+  }
+  .computer-place-card .computer-place-desc {
+    color: #7c7872;
+  }
+  .computer-place-card .computer-place-tag {
+    background-color: #f3f2ee;
+    color: #66625c;
+  }
+  .computer-place-card .computer-place-indicator {
+    box-shadow: inset 0 0 0 1.3px rgb(18 18 20 / 0.16);
+    color: transparent;
+  }
+  .computer-place-card[data-selected="true"] {
+    background-color: #ffffff;
+    color: #0b0b0c;
+    --place-icon-cut: #ffffff;
+    box-shadow:
+      0 2px 6px rgb(11 11 12 / 0.06),
+      0 8px 22px -6px rgb(11 11 12 / 0.1),
+      0 0 0 1.5px #0b0b0c;
+  }
+  .computer-place-card[data-selected="true"]:enabled:hover {
+    background-color: #ffffff;
+    box-shadow:
+      0 2px 8px rgb(11 11 12 / 0.08),
+      0 10px 24px -6px rgb(11 11 12 / 0.12),
+      0 0 0 1.5px #0b0b0c;
+  }
+  .computer-place-card[data-selected="true"] .computer-place-icon {
+    color: #0b0b0c;
+  }
+  .computer-place-card[data-selected="true"] .computer-place-icon-box {
+    background-color: #f4f3ef;
+    color: #0b0b0c;
+    box-shadow: inset 0 0 0 1px rgb(18 18 20 / 0.08);
+  }
+  .computer-place-card[data-selected="true"] .computer-place-desc {
+    color: #7c7872;
+  }
+  .computer-place-card[data-selected="true"] .computer-place-tag {
+    background-color: #f3f2ee;
+    color: #57544f;
+  }
+  .computer-place-card[data-selected="true"] .computer-place-indicator {
+    background-color: #0b0b0c;
+    color: #ffffff;
+    box-shadow: none;
+  }
+  .computer-notice-card {
+    background: linear-gradient(160deg, #fffdf9 0%, #ffffff 55%);
+    box-shadow:
+      0 1px 2px rgb(28 25 22 / 0.04),
+      0 6px 18px -6px rgb(28 25 22 / 0.07),
+      0 0 0 1px rgb(168 104 12 / 0.16);
+  }
+  .computer-notice-icon {
+    background-color: #fdf4e4;
+    color: #9a5d05;
+    box-shadow: inset 0 0 0 1px rgb(168 104 12 / 0.14);
+  }
+  .computer-browser-chrome {
+    background-color: #ffffff;
+  }
+  .computer-browser-tab-active {
+    background-color: #f4f3ef;
+  }
+  .computer-browser-address {
+    background-color: #f5f4f0;
+    color: #0b0b0c;
+    box-shadow: inset 0 0 0 1px rgb(18 18 20 / 0.05);
+    transition: background-color 140ms ease, box-shadow 140ms ease;
+  }
+  .computer-browser-address:focus {
+    background-color: #ffffff;
+    box-shadow:
+      0 1px 3px rgb(28 25 22 / 0.05),
+      inset 0 0 0 1.2px rgb(11 11 12 / 0.45);
+  }
+  .computer-browser-viewport {
+    background-color: #faf9f7;
+  }
+  .computer-browser-overlay {
+    background-color: rgb(250 249 247 / 0.94);
+    background-image: radial-gradient(rgb(18 18 20 / 0.085) 1px, transparent 1px);
+    background-size: 14px 14px;
+    backdrop-filter: blur(4px);
+  }
+  .computer-sql-editor {
+    background-color: #ffffff;
+    box-shadow:
+      0 1px 2px rgb(28 25 22 / 0.03),
+      0 0 0 1px rgb(18 18 20 / 0.08);
+    transition: box-shadow 140ms ease;
+  }
+  .computer-sql-editor:focus-within {
+    box-shadow:
+      0 2px 8px -2px rgb(28 25 22 / 0.07),
+      0 0 0 1.3px rgb(11 11 12 / 0.45);
+  }
+  .computer-place-icon-box {
+    background-color: #f6f5f2;
+    color: #57544f;
+  }
+
   /* Desktop floating workspace panels on the #f5f4f2 canvas: clean shadow, no border frame */
   @media (min-width: 768px) {
     aside[data-sidebar] {
@@ -3146,6 +3354,198 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   .chat-card-tray {
     background-color: rgb(255 255 255 / 0.025);
     border-top: 1px solid rgb(255 255 255 / 0.065);
+  }
+
+  /* Right computer panel (Midnight): monochrome high-contrast inverse cards & dark dot-matrix viewfinder */
+  .computer-tab-track {
+    border-radius: 10px;
+    background-color: #1a1a1d;
+  }
+  .computer-tab-item {
+    border-radius: 7px;
+  }
+  .computer-tab-active {
+    background-color: #26262a;
+    color: #f5f5f5;
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 0.45),
+      0 0 0 0.5px rgb(255 255 255 / 0.08);
+  }
+  .computer-screen-frame {
+    border-radius: 14px;
+    background-color: #18181b;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+  }
+  .computer-screen-frame[data-screen-empty="true"] {
+    background-color: #18181b;
+    background-image: radial-gradient(rgb(255 255 255 / 0.09) 1px, transparent 1px);
+    background-size: 14px 14px;
+  }
+  .computer-status-pill {
+    background-color: #202024;
+    color: #c8c8cf;
+    box-shadow:
+      0 1px 3px rgb(0 0 0 / 0.35),
+      0 0 0 1px rgb(255 255 255 / 0.09);
+  }
+  .computer-screen-cta {
+    background-color: #232327;
+    color: #f5f5f5;
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.35),
+      0 0 0 1px rgb(255 255 255 / 0.12);
+  }
+  .computer-screen-cta:enabled:hover {
+    background-color: #2c2c32;
+    box-shadow:
+      0 2px 6px rgb(0 0 0 / 0.45),
+      0 0 0 1px rgb(255 255 255 / 0.18);
+  }
+  .computer-surface-card {
+    background-color: #1c1c1f;
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.25),
+      0 0 0 1px rgb(255 255 255 / 0.08);
+  }
+  .computer-card-interactive:enabled:hover {
+    background-color: #222226;
+    box-shadow:
+      0 4px 14px -4px rgb(0 0 0 / 0.45),
+      0 0 0 1px rgb(255 255 255 / 0.15);
+  }
+  .computer-action-btn {
+    background-color: #1f1f23;
+    color: #f5f5f5;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+  }
+  .computer-action-btn:enabled:hover {
+    background-color: #28282d;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16);
+  }
+  .computer-action-primary {
+    background-color: #f5f5f5;
+    color: #111113;
+  }
+  .computer-action-primary:enabled:hover {
+    background-color: #e4e4e7;
+  }
+  .computer-place-card {
+    background-color: #1c1c1f;
+    color: #f5f5f5;
+    --place-icon-cut: #1c1c1f;
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.25),
+      0 0 0 1px rgb(255 255 255 / 0.08);
+  }
+  .computer-place-card:not([data-selected="true"]):enabled:hover {
+    background-color: #222226;
+    box-shadow:
+      0 4px 14px -4px rgb(0 0 0 / 0.45),
+      0 0 0 1px rgb(255 255 255 / 0.15);
+  }
+  .computer-place-card .computer-place-icon {
+    color: #a9a9b2;
+  }
+  .computer-place-card .computer-place-icon-box {
+    background-color: #252529;
+    color: #b4b4bd;
+    --place-icon-cut: #252529;
+  }
+  .computer-place-card .computer-place-desc {
+    color: #8c8c96;
+  }
+  .computer-place-card .computer-place-tag {
+    background-color: #26262b;
+    color: #b4b4bd;
+  }
+  .computer-place-card .computer-place-indicator {
+    box-shadow: inset 0 0 0 1.3px rgb(255 255 255 / 0.2);
+    color: transparent;
+  }
+  .computer-place-card[data-selected="true"] {
+    background-color: #212126;
+    color: #f5f5f5;
+    --place-icon-cut: #212126;
+    box-shadow:
+      0 4px 16px -4px rgb(0 0 0 / 0.55),
+      0 0 0 1.5px #f5f5f5;
+  }
+  .computer-place-card[data-selected="true"]:enabled:hover {
+    background-color: #26262c;
+  }
+  .computer-place-card[data-selected="true"] .computer-place-icon {
+    color: #f5f5f5;
+  }
+  .computer-place-card[data-selected="true"] .computer-place-icon-box {
+    background-color: #2b2b32;
+    color: #f5f5f5;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  }
+  .computer-place-card[data-selected="true"] .computer-place-desc {
+    color: #a1a1aa;
+  }
+  .computer-place-card[data-selected="true"] .computer-place-tag {
+    background-color: #2d2d34;
+    color: #d4d4d8;
+  }
+  .computer-place-card[data-selected="true"] .computer-place-indicator {
+    background-color: #f5f5f5;
+    color: #111113;
+    box-shadow: none;
+  }
+  .computer-notice-card {
+    background: linear-gradient(160deg, #211d17 0%, #1c1c1f 58%);
+    box-shadow:
+      0 4px 16px -4px rgb(0 0 0 / 0.45),
+      0 0 0 1px rgb(255 170 50 / 0.2);
+  }
+  .computer-notice-icon {
+    background-color: rgb(255 168 48 / 0.14);
+    color: #ffb74d;
+    box-shadow: inset 0 0 0 1px rgb(255 168 48 / 0.22);
+  }
+  .computer-browser-chrome {
+    background-color: #1c1c1f;
+  }
+  .computer-browser-tab-active {
+    background-color: #27272c;
+  }
+  .computer-browser-address {
+    background-color: #141417;
+    color: #f5f5f5;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    transition: background-color 140ms ease, box-shadow 140ms ease;
+  }
+  .computer-browser-address:focus {
+    background-color: #18181c;
+    box-shadow: inset 0 0 0 1.2px rgb(245 245 245 / 0.45);
+  }
+  .computer-browser-viewport {
+    background-color: #18181b;
+  }
+  .computer-browser-overlay {
+    background-color: rgb(24 24 27 / 0.94);
+    background-image: radial-gradient(rgb(255 255 255 / 0.085) 1px, transparent 1px);
+    background-size: 14px 14px;
+    backdrop-filter: blur(4px);
+  }
+  .computer-sql-editor {
+    background-color: #18181b;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+    transition: box-shadow 140ms ease;
+  }
+  .computer-sql-editor:focus-within {
+    box-shadow: 0 0 0 1.3px rgb(245 245 245 / 0.45);
+  }
+  .computer-place-icon-box {
+    background-color: #252529;
+    color: #b4b4bd;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) :is(.computer-place-card, .computer-screen-cta, .computer-action-btn, .computer-action-primary):enabled:active {
+    transform: scale(0.985);
   }
 }
 @media (min-width: 768px) {

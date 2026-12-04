@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, GripVertical, MoreHorizontal, Share2, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -11,6 +11,7 @@ import type { SectionNaming } from "./SidebarBotDrag";
 
 export function SidebarSectionHeader({
   name,
+  leadingIcon,
   count,
   collapsed,
   attention,
@@ -31,6 +32,8 @@ export function SidebarSectionHeader({
   dropInto = false,
 }: {
   name: string;
+  /** Optional subtle leading emblem (e.g. to distinguish user-created departments from built-in sidebar groups). */
+  leadingIcon?: ReactNode;
   /** How many rows the section holds, for a section whose size is the point of it. */
   count?: number;
   collapsed: boolean;
@@ -102,13 +105,15 @@ export function SidebarSectionHeader({
             title={toggleTitle}
             className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
           >
-            <span className={cn("min-w-0 truncate text-[13px] leading-[18px] text-ink-secondary", !counted && "flex-1")}>{name}</span>
+            {leadingIcon && <span data-section-icon="" className="flex shrink-0 items-center justify-center text-ink-secondary">{leadingIcon}</span>}
+            <span className={cn("min-w-0 truncate text-[13.5px] font-medium leading-5 text-ink", !counted && "flex-1")}>{name}</span>
             {size}
             {collapsed && <SectionAttention attention={attention} label={attentionLabel} alert={alert} />}
           </button>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className={cn("min-w-0 truncate text-[13px] leading-[18px] text-ink-secondary", !counted && "flex-1")}>{name}</span>
+            {leadingIcon && <span data-section-icon="" className="flex shrink-0 items-center justify-center text-ink-secondary">{leadingIcon}</span>}
+            <span className={cn("min-w-0 truncate text-[13.5px] font-medium leading-5 text-ink", !counted && "flex-1")}>{name}</span>
             {size}
             {attentionLabel && <span className="sr-only">{attentionLabel}</span>}
           </div>
@@ -159,7 +164,8 @@ export function SidebarSectionHeader({
           title={toggleTitle}
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-raised/50"
         >
-          <span className="truncate text-[13px] leading-[18px] text-ink-secondary">
+          {leadingIcon && <span data-section-icon="" className="flex shrink-0 items-center justify-center text-ink-secondary">{leadingIcon}</span>}
+          <span className="truncate text-[13.5px] font-medium leading-5 text-ink">
             {name}
           </span>
           {size}
@@ -168,7 +174,8 @@ export function SidebarSectionHeader({
         </button>
       ) : (
         <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-0.5">
-          <span className="truncate text-[13px] leading-[18px] text-ink-secondary">
+          {leadingIcon && <span data-section-icon="" className="flex shrink-0 items-center justify-center text-ink-secondary">{leadingIcon}</span>}
+          <span className="truncate text-[13.5px] font-medium leading-5 text-ink">
             {name}
           </span>
           {size}
@@ -250,7 +257,7 @@ function SectionNameField({ value, label, onCommit, onCancel }: SectionNaming) {
           settle(false);
         }
       }}
-      className="h-6 min-w-0 flex-1 rounded-md bg-ink/[0.05] px-1.5 text-[13px] leading-[18px] text-ink outline-none ring-1 ring-accent/60"
+      className="h-6 min-w-0 flex-1 rounded-md bg-ink/[0.05] px-1.5 text-[13.5px] font-medium leading-5 text-ink outline-none ring-1 ring-accent/60"
     />
   );
 }

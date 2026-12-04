@@ -37,16 +37,18 @@ export function MacCuaRecoveryActions({ reason }: { reason: string }) {
   };
 
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2">
-      {permissions.map((permission) => (
+    <div className="flex flex-wrap items-center gap-2">
+      {permissions.map((permission, index) => (
         <button key={permission} type="button" onClick={() => void openSettings(permission)}
-          className="rounded-full border border-current/30 px-2.5 py-1 text-[13px] hover:bg-danger/15">
+          className={index === 0
+            ? "computer-action-primary inline-flex h-8 items-center rounded-full px-3.5 text-[12px] font-medium transition-[opacity,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            : "computer-screen-cta inline-flex h-8 items-center rounded-full px-3.5 text-[12px] font-medium transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"}>
           {t(paneName[permission])}
         </button>
       ))}
       {typeof window.ogb.relaunch === "function" && (
         <button type="button" onClick={() => void relaunch()}
-          className="rounded-full border border-current/30 px-2.5 py-1 text-[13px] hover:bg-danger/15">
+          className="computer-screen-cta inline-flex h-8 items-center rounded-full px-3.5 text-[12px] font-medium transition-[background-color,box-shadow,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
           {t("computer.mac.permission.relaunch")}
         </button>
       )}
