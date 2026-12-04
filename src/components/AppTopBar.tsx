@@ -224,7 +224,14 @@ export function AppTopBar({
             <button
               type="button"
               data-top-bar-title=""
-              onClick={() => (roomPanelOpen ? closeRoomPanel() : openRoomPanel(group.id))}
+              onClick={() => {
+                if (roomPanelOpen) {
+                  closeRoomPanel();
+                } else {
+                  if (settingsOpen) dispatch({ type: "toggleSettings", open: false });
+                  openRoomPanel(group.id);
+                }
+              }}
               title={group.name}
               className="flex min-w-0 max-w-full items-center gap-1.5 rounded-full px-2.5 py-0.5 text-ink transition-colors hover:bg-ink/[0.05] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
             >
@@ -285,7 +292,14 @@ export function AppTopBar({
               type="button"
               data-top-bar-panel=""
               aria-pressed={roomPanelOpen}
-              onClick={() => (roomPanelOpen ? closeRoomPanel() : openRoomPanel(group.id))}
+              onClick={() => {
+                if (roomPanelOpen) {
+                  closeRoomPanel();
+                } else {
+                  if (settingsOpen) dispatch({ type: "toggleSettings", open: false });
+                  openRoomPanel(group.id);
+                }
+              }}
               className={cn(
                 TOP_BAR_ICON_BUTTON,
                 roomPanelOpen && "bg-ink/[0.07] text-ink",

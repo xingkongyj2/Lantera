@@ -36,6 +36,7 @@ import { NotificationRail, NotificationsPanel } from "@/components/Notifications
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { CliLoginCard } from "@/components/CliLoginCard";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
+import { SenderDetailsHost } from "@/components/SenderAvatar";
 import { newChatBot } from "@/state/new-chat";
 import { closeInbox, inboxVersion, useInboxLoader, useInboxPanel, useInboxReady, useInboxSupport } from "@/state/inbox";
 import { PlacesRail } from "@/components/PlacesRail";
@@ -180,6 +181,9 @@ function Shell() {
   const loading = loadingLine({ connected: state.connected, hydrated: state.hydrated === true, developer: import.meta.env.DEV });
   const group = state.groups.find((g) => g.id === state.selectedId);
   const bot = group || chiefStep ? undefined : (state.bots.find((b) => b.id === state.selectedId) ?? state.bots[0]);
+  const settingsBot = state.settingsBotId
+    ? state.bots.find((b) => b.id === state.settingsBotId && !b.hidden)
+    : bot;
   const chatBot = useMemo(() => bot && newChatBot(bot, state.newChat), [bot, state.newChat]);
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction, back: drawerBack, backSteps: drawerBackSteps } = useBotListDrawer({
     selectedId: state.selectedId,
@@ -203,7 +207,7 @@ function Shell() {
   const filePreview = useFilePreview();
   const preview = state.activeView === "chat" && (appPreview !== null || filePreview !== null);
   const sidePanels: OpenSidePanels = {
-    simple: !advanced, remoteClient, bot: !inboxFullPage && Boolean(bot) && state.settingsOpen, room: !inboxFullPage && roomPanelOpen, inbox: inboxShown && !inboxFullPage, inboxWide: inboxPanel.wide === true,
+    simple: !advanced, remoteClient, bot: !inboxFullPage && Boolean(settingsBot) && state.settingsOpen, room: !inboxFullPage && roomPanelOpen, inbox: inboxShown && !inboxFullPage, inboxWide: inboxPanel.wide === true,
     notifications: notificationFeed && state.notificationsOpen,
     wide: (!inboxFullPage && Boolean(bot) && (state.computerOpen || state.inspectorOpen || state.activityOpen)) || Boolean(state.forkPanel) || (!inboxFullPage && preview),
   };
@@ -414,6 +418,7 @@ function Shell() {
       )}
       <PublishTemplateHost />
       <CliLoginCard />
+      <SenderDetailsHost />
       <div className="relative z-[1] flex min-h-0 flex-1 overflow-x-clip">
       {!calendarFocus && <button
         type="button"
@@ -482,10 +487,10 @@ function Shell() {
           )}
         </main>
       )}
-      {!inboxFullPage && state.settingsOpen && bot && (
+      {!inboxFullPage && state.settingsOpen && settingsBot && (
         remoteClient
-          ? <RemoteAgentSettingsPanel bot={bot} overlay={state.computerOpen && !twoSidePanelsFit} />
-          : <BotSettingsDialog key={`settings:${bot.id}`} bot={bot} overlay={((state.inspectorOpen || state.computerOpen || (notificationFeed && state.notificationsOpen)) && !twoSidePanelsFit) || botPanelFloats(sidePanels, sidebarAndBotPanelFit)} />
+          ? <RemoteAgentSettingsPanel bot={settingsBot} overlay={state.computerOpen && !twoSidePanelsFit} />
+          : <BotSettingsDialog key={`settings:${settingsBot.id}`} bot={settingsBot} overlay={((state.inspectorOpen || state.computerOpen || (notificationFeed && state.notificationsOpen)) && !twoSidePanelsFit) || botPanelFloats(sidePanels, sidebarAndBotPanelFit)} />
       )}
       {!inboxFullPage && state.computerOpen && bot && (
         remoteClient ? (
@@ -500,7 +505,7 @@ function Shell() {
       {!inboxFullPage && <AppPreviewPanel />}
       {!inboxFullPage && <FilePreviewPanel threadId={group?.threadId ?? bot?.threadId} />}
       {!inboxFullPage && state.forkPanel && sidebarInline && !feedThreadFull && <ForkPanel />}
-      {!inboxFullPage && !state.forkPanel && roomPanelOpen && group && (
+      {!inboxFullPage && !state.forkPanel && !state.settingsOpen && roomPanelOpen && group && (
         <RoomPanel key={`room:${group.id}`} group={group} overlay={notificationFeed && state.notificationsOpen && !twoSidePanelsFit} />
       )}
       {!inboxFullPage && !remoteClient && !state.forkPanel && state.inspectorOpen && bot && <InspectorPanel key={bot.threadId} bot={bot} />}

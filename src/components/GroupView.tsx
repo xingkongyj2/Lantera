@@ -1,7 +1,6 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { Square } from "lucide-react";
 import {
   useStore,
   formatTime,
@@ -15,6 +14,7 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useStoreRef } from "@/state/store-ref";
 import { RoomTextMessage } from "./RoomTextMessage";
 import { BotAvatar } from "./Avatar";
+import { SenderAvatarButton } from "./SenderAvatar";
 import { ScreenFrame } from "./ScreenFrame";
 import { RoomHoldsBanner } from "./RoomHoldsBanner";
 import { ThreadChip } from "./ThreadChip";
@@ -113,7 +113,7 @@ export const RoomToolChip = memo(function RoomToolChip({ message, roomId, thread
 /** A text message's speaker; one still streaming names whom it @-mentions as its words arrive. */
 function TextSpeakerLabel({ threadId, message, bot, members, transcript, locale }: { threadId: string; message: Message; bot?: Bot; members: Bot[]; transcript: Message[]; locale: string }) {
   const m = useLiveRow(threadId, message);
-  return m.from ? <ClusterLabel bot={bot} name={m.from.name} color={m.from.color} to={roomAddressees(m, members, transcript)} locale={locale} /> : null;
+  return m.from ? <ClusterLabel bot={bot} botId={m.from.botId} name={m.from.name} color={m.from.color} to={roomAddressees(m, members, transcript)} locale={locale} /> : null;
 }
 
 export const Transcript = memo(function Transcript({
@@ -213,7 +213,7 @@ export const Transcript = memo(function Transcript({
               )}
               {divider}
               {first.from && cluster && (
-                <ClusterLabel bot={memberOf(first.from.botId)} name={first.from.name} color={first.from.color} locale={locale} />
+                <ClusterLabel bot={memberOf(first.from.botId)} botId={first.from.botId} name={first.from.name} color={first.from.color} locale={locale} />
               )}
               <ActivityRun messages={item.messages} forceOpen={item.messages.some((step) => step.id === focusedId)}>
                 {item.messages.map((step) => (
@@ -300,7 +300,7 @@ export const Transcript = memo(function Transcript({
             {m.from && m.kind === "text" && botTextShowsSpeaker(items, i) ? (
               <TextSpeakerLabel threadId={group.threadId} message={m} bot={memberOf(m.from.botId)} members={members} transcript={transcript} locale={locale} />
             ) : m.from && !user && m.kind !== "text" && newCluster && !(m.kind === "activity" && m.comm) && !laterTextOwns(items, i, m.from.botId, m.at) && (
-              <ClusterLabel bot={memberOf(m.from.botId)} name={m.from.name} color={m.from.color} locale={locale} />
+              <ClusterLabel bot={memberOf(m.from.botId)} botId={m.from.botId} name={m.from.name} color={m.from.color} locale={locale} />
             )}
             {fold && (
               <TurnNarrationRun
@@ -350,8 +350,6 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
   );
   const speaker = members.find((b) => b.id === group.busyBotId);
   const threadWorking = roomThreadWorking(group, group.threadId);
-  const threadSpeakerId = roomThreadSpeakerId(group, group.threadId);
-  const threadSpeaker = threadSpeakerId ? members.find((b) => b.id === threadSpeakerId) : undefined;
   const advancedMode = useAdvancedMode();
   const simpleHeader = simpleRoomHeader({ advanced: advancedMode, remoteClient, group });
 
@@ -599,14 +597,37 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
               {(speaker || presenceVisible) && (
                 <TurnPresence
                   avatar={
-                    <BotAvatar
-                      bot={presenceSpeaker ?? { color: "green" }}
-                      state={toolInFlight && !awaited ? "working" : "thinking"}
-                      size={advancedMode ? 36 : 28}
-                      forward={false}
-                      lookAround={1}
-                      trackPointer={false}
-                    />
+                    presenceSpeaker ? (
+                      <SenderAvatarButton
+                        size={advancedMode ? 36 : 28}
+                        target={{
+                          kind: "bot",
+                          bot: presenceSpeaker,
+                          botId: presenceSpeaker.id,
+                          name: presenceSpeaker.name,
+                          color: presenceSpeaker.color,
+                        }}
+                        avatar={
+                          <BotAvatar
+                            bot={presenceSpeaker}
+                            state={toolInFlight && !awaited ? "working" : "thinking"}
+                            size={advancedMode ? 36 : 28}
+                            forward={false}
+                            lookAround={1}
+                            trackPointer={false}
+                          />
+                        }
+                      />
+                    ) : (
+                      <BotAvatar
+                        bot={{ color: "green" }}
+                        state={toolInFlight && !awaited ? "working" : "thinking"}
+                        size={advancedMode ? 36 : 28}
+                        forward={false}
+                        lookAround={1}
+                        trackPointer={false}
+                      />
+                    )
                   }
                   visible={presenceVisible} threadId={group.threadId}
                   phrases={activity?.phrases}
@@ -618,20 +639,6 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
                 />
               )}
               <RoomQueueList group={group} members={members} />
-              {threadSpeaker && !group.dm && members.length > 1 && !group.holds?.[threadSpeaker.id] && (
-                <div className="flex justify-start pl-12">
-                  <button
-                    type="button"
-                    data-testid="room-stop-member"
-                    onClick={() => dispatch({ type: "setGroupHold", groupId: group.id, botId: threadSpeaker.id, held: true })}
-                    title={t("room.holds.stopTitle", { name: threadSpeaker.name })}
-                    className="ui-pill"
-                  >
-                    <Square size={11} aria-hidden="true" />
-                    <span>{t("room.holds.stop", { name: threadSpeaker.name })}</span>
-                  </button>
-                </div>
-              )}
             </div>
           </div>
 

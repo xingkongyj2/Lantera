@@ -23,6 +23,7 @@ function Name({ name, color }: { name: string; color?: string }) {
 
 interface ClusterLabelProps {
   bot?: Bot;
+  botId?: string;
   name: string;
   color: string;
   to?: readonly RoomAddressee[];
@@ -35,17 +36,18 @@ const sameAddressees = (a: readonly RoomAddressee[] = [], b: readonly RoomAddres
 
 /** Drawn again only when what it shows changes: a bot's status, words or turn leave it as it is. */
 function sameLabel(a: ClusterLabelProps, b: ClusterLabelProps): boolean {
-  return a.name === b.name && a.color === b.color && a.locale === b.locale && sameAddressees(a.to, b.to)
+  return a.botId === b.botId && a.name === b.name && a.color === b.color && a.locale === b.locale && sameAddressees(a.to, b.to)
     && (a.bot === b.bot || (a.bot !== undefined && b.bot !== undefined && sameDrawnBots([a.bot], [b.bot])));
 }
 
-export const ClusterLabel = memo(function ClusterLabel({ bot, name, color, to = [] }: ClusterLabelProps) {
+export const ClusterLabel = memo(function ClusterLabel({ bot, botId, name, color, to = [] }: ClusterLabelProps) {
   return (
-    <div className="mt-2 -mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 px-1">
+    <div className="mt-2 -mb-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 pe-1">
       <SenderAvatarButton
         size={28}
         readable={isPaletteColor(color)}
-        target={{ kind: "bot", bot, botId: bot?.id, name, color: color as Bot["color"] }}
+        className="-ms-0.5"
+        target={{ kind: "bot", bot, botId: bot?.id ?? botId, name, color: color as Bot["color"] }}
         trailing={<Name name={name} color={color} />}
       />
       {to.length > 0 && (

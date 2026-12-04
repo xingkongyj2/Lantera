@@ -6,8 +6,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { Crown, Folder, MessageSquare, Settings, Sparkles, User, X } from "lucide-react";
@@ -45,6 +45,72 @@ export type SenderTarget =
     };
 
 type AnchorBox = { left: number; top: number; right: number; bottom: number; width: number; height: number };
+
+interface ActiveSenderCard {
+  ownerId: string;
+  target: SenderTarget;
+  anchorEl: HTMLButtonElement;
+  lastRect: AnchorBox;
+}
+
+let activeSenderCard: ActiveSenderCard | null = null;
+let senderHostCount = 0;
+const senderCardListeners = new Set<() => void>();
+const senderHostListeners = new Set<() => void>();
+
+function notifySenderCard() {
+  for (const listener of senderCardListeners) listener();
+}
+
+function notifySenderHost() {
+  for (const listener of senderHostListeners) listener();
+}
+
+function subscribeSenderCard(listener: () => void) {
+  senderCardListeners.add(listener);
+  return () => { senderCardListeners.delete(listener); };
+}
+
+function subscribeSenderHost(listener: () => void) {
+  senderHostListeners.add(listener);
+  return () => { senderHostListeners.delete(listener); };
+}
+
+function snapshotRect(rect: DOMRect | AnchorBox): AnchorBox {
+  return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height };
+}
+
+function toggleHostedSenderCard(ownerId: string, target: SenderTarget, anchorEl: HTMLButtonElement) {
+  if (activeSenderCard?.ownerId === ownerId) {
+    activeSenderCard = null;
+  } else {
+    activeSenderCard = { ownerId, target, anchorEl, lastRect: snapshotRect(anchorEl.getBoundingClientRect()) };
+  }
+  notifySenderCard();
+}
+
+export function closeSenderDetailsCard() {
+  if (activeSenderCard === null) return;
+  activeSenderCard = null;
+  notifySenderCard();
+}
+
+function isAnchorInView(anchor: HTMLElement, rect: DOMRect): boolean {
+  if (rect.width === 0 && rect.height === 0) return false;
+  if (rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) {
+    return false;
+  }
+  let parent = anchor.parentElement;
+  while (parent && parent !== document.body && parent !== document.documentElement) {
+    const overflowY = getComputedStyle(parent).overflowY;
+    if (/(auto|scroll|clip|hidden)/.test(overflowY)) {
+      const bounds = parent.getBoundingClientRect();
+      if (bounds.height > 0 && (rect.bottom <= bounds.top || rect.top >= bounds.bottom)) return false;
+    }
+    parent = parent.parentElement;
+  }
+  return true;
+}
 
 export function placeSenderCard(
   anchor: AnchorBox,
@@ -111,8 +177,7 @@ function BotDetailsBody({
 
   const openProfile = () => {
     if (!liveBot) return;
-    if (!inOwnChat) openBot(dispatch, liveBot, showThreads);
-    dispatch({ type: "toggleSettings", open: true, botId: liveBot.id });
+    dispatch({ type: "toggleSettings", open: true, botId: liveBot.id, preserveSelection: true });
     onClose();
   };
 
@@ -325,37 +390,52 @@ function UserDetailsBody({
 
 function SenderDetailsPopover({
   target,
-  anchorRef,
+  anchorEl,
+  initialRect,
   cardId,
   onClose,
 }: {
   target: SenderTarget;
-  anchorRef: RefObject<HTMLButtonElement | null>;
+  anchorEl: HTMLButtonElement | null;
+  initialRect?: AnchorBox;
   cardId: string;
   onClose: () => void;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const lastRectRef = useRef<AnchorBox | null>(initialRect ?? null);
+
+  const reposition = useCallback(() => {
+    const card = cardRef.current;
+    if (!card) return;
+    let box = lastRectRef.current;
+    if (anchorEl && anchorEl.isConnected) {
+      const liveRect = anchorEl.getBoundingClientRect();
+      if (liveRect.width > 0 || liveRect.height > 0 || !box) {
+        box = snapshotRect(liveRect);
+        lastRectRef.current = box;
+        if (activeSenderCard && activeSenderCard.ownerId === cardId) {
+          activeSenderCard.lastRect = box;
+        }
+      }
+    }
+    if (!box) return;
+    const spot = placeSenderCard(
+      box,
+      { width: card.offsetWidth, height: card.offsetHeight },
+      { width: window.innerWidth, height: window.innerHeight },
+    );
+    card.style.left = `${spot.left}px`;
+    card.style.top = `${spot.top}px`;
+    card.style.visibility = "visible";
+  }, [anchorEl, cardId]);
 
   useLayoutEffect(() => {
-    const update = () => {
-      const anchor = anchorRef.current;
-      const card = cardRef.current;
-      if (!anchor || !card) return;
-      const spot = placeSenderCard(
-        anchor.getBoundingClientRect(),
-        { width: card.offsetWidth, height: card.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight },
-      );
-      card.style.left = `${spot.left}px`;
-      card.style.top = `${spot.top}px`;
-      card.style.visibility = "visible";
-    };
-    update();
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, [anchorRef]);
+    reposition();
+    window.addEventListener("resize", reposition);
+    return () => window.removeEventListener("resize", reposition);
+  }, [reposition]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -363,18 +443,26 @@ function SenderDetailsPopover({
       event.preventDefault();
       event.stopPropagation();
       closeRef.current();
-      anchorRef.current?.focus();
+      if (anchorEl?.isConnected) anchorEl.focus();
     };
     const onPointerDown = (event: PointerEvent) => {
       const node = event.target;
       if (!(node instanceof Node)) return;
-      if (cardRef.current?.contains(node) || anchorRef.current?.contains(node)) return;
+      if (cardRef.current?.contains(node)) return;
+      if (anchorEl?.isConnected && anchorEl.contains(node)) return;
       closeRef.current();
     };
     const onScroll = (event: Event) => {
       const node = event.target;
       if (node instanceof Node && cardRef.current?.contains(node)) return;
-      closeRef.current();
+      // Streaming auto-scroll fires capture scroll events; follow the anchor while visible and keep open if it remounts.
+      if (!anchorEl || !anchorEl.isConnected) return;
+      const rect = anchorEl.getBoundingClientRect();
+      if (!isAnchorInView(anchorEl, rect)) {
+        closeRef.current();
+        return;
+      }
+      reposition();
     };
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("pointerdown", onPointerDown, true);
@@ -384,7 +472,7 @@ function SenderDetailsPopover({
       window.removeEventListener("pointerdown", onPointerDown, true);
       window.removeEventListener("scroll", onScroll, true);
     };
-  }, [anchorRef]);
+  }, [anchorEl, reposition]);
 
   const title = targetDisplayName(target);
   return createPortal(
@@ -415,27 +503,60 @@ function SenderDetailsPopover({
   );
 }
 
+/** Root host so an opened sender card survives TurnPresence unmount or live-to-saved message replacement. */
+export function SenderDetailsHost() {
+  useLayoutEffect(() => {
+    senderHostCount += 1;
+    notifySenderHost();
+    return () => {
+      senderHostCount = Math.max(0, senderHostCount - 1);
+      if (senderHostCount === 0) activeSenderCard = null;
+      notifySenderHost();
+    };
+  }, []);
+  const active = useSyncExternalStore(subscribeSenderCard, () => activeSenderCard, () => null);
+  if (!active || typeof document === "undefined" || !document.body) return null;
+  return (
+    <SenderDetailsPopover
+      key={active.ownerId}
+      target={active.target}
+      anchorEl={active.anchorEl}
+      initialRect={active.lastRect}
+      cardId={active.ownerId}
+      onClose={closeSenderDetailsCard}
+    />
+  );
+}
+
 export const SenderAvatarButton = memo(function SenderAvatarButton({
   target,
   size = 28,
   readable = false,
   className,
+  avatar: customAvatar,
   trailing,
 }: {
   target: SenderTarget;
   size?: number;
   readable?: boolean;
   className?: string;
+  avatar?: ReactNode;
   trailing?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
   const anchorRef = useRef<HTMLButtonElement>(null);
   const cardId = useId();
-  const close = useCallback(() => setOpen(false), []);
+  const hosted = useSyncExternalStore(subscribeSenderHost, () => senderHostCount > 0, () => false);
+  const hostedOpen = useSyncExternalStore(subscribeSenderCard, () => activeSenderCard?.ownerId === cardId, () => false);
+  const open = hosted ? hostedOpen : localOpen;
+  const close = useCallback(() => {
+    if (hosted) closeSenderDetailsCard();
+    else setLocalOpen(false);
+  }, [hosted]);
   const name = targetDisplayName(target);
   const ariaLabel = t("sender.openDetailsAria", { name });
 
-  const avatar = target.kind === "bot" ? (
+  const avatar = customAvatar ?? (target.kind === "bot" ? (
     <BotAvatar
       bot={target.bot ?? { name: target.name, color: target.color }}
       state={normalizeState(target.bot?.mascotExpression) ?? "happy"}
@@ -456,7 +577,7 @@ export const SenderAvatarButton = memo(function SenderAvatarButton({
         className="bg-ink/[0.08] text-ink-secondary ring-[0.5px] ring-ink/[0.08]"
       />
     );
-  })();
+  })());
 
   return (
     <>
@@ -469,7 +590,10 @@ export const SenderAvatarButton = memo(function SenderAvatarButton({
         aria-controls={open ? cardId : undefined}
         aria-label={ariaLabel}
         title={name}
-        onClick={() => setOpen((current) => !current)}
+        onClick={() => {
+          if (hosted && anchorRef.current) toggleHostedSenderCard(cardId, target, anchorRef.current);
+          else setLocalOpen((current) => !current);
+        }}
         className={cn(
           trailing
             ? "inline-flex cursor-pointer items-center gap-2 rounded-full py-0.5 pe-2 ps-0.5 transition-colors hover:bg-ink/[0.05] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus"
@@ -480,8 +604,13 @@ export const SenderAvatarButton = memo(function SenderAvatarButton({
         {avatar}
         {trailing}
       </button>
-      {open && typeof document !== "undefined" && document.body && (
-        <SenderDetailsPopover target={target} anchorRef={anchorRef} cardId={cardId} onClose={close} />
+      {!hosted && open && typeof document !== "undefined" && document.body && (
+        <SenderDetailsPopover
+          target={target}
+          anchorEl={anchorRef.current}
+          cardId={cardId}
+          onClose={close}
+        />
       )}
     </>
   );

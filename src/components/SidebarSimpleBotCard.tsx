@@ -82,15 +82,18 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
   }, [renameRequest, bot.name]);
 
   useEffect(() => {
-    if (focused) {
-      if (drafting || !collapsedManually) setCollapsedManually(false);
-    } else {
+    if (!focused) {
+      setCollapsedManually(false);
       setShowArchived(false);
       setRenamingThreadId(null);
     }
-  }, [focused, drafting]);
+  }, [focused]);
 
-  const expanded = focused && (!collapsedManually || drafting);
+  useEffect(() => {
+    if (drafting && focused) setCollapsedManually(false);
+  }, [drafting, focused]);
+
+  const expanded = focused && !collapsedManually;
   const visible = useVisibleMessages(bot);
   const { waiting, working, failed, teammateWait, queued } = sidebarBotStatus(bot, pendingQueued, visible);
   const { unread, noticing } = useBotUnread(bot);
@@ -100,8 +103,8 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
 
   const chatCount = openBotChatCount(bot);
   const groups = useMemo(
-    () => (expanded ? botChatGroups(bot, pendingQueued) : null),
-    [expanded, bot, pendingQueued],
+    () => (focused ? botChatGroups(bot, pendingQueued) : null),
+    [focused, bot, pendingQueued],
   );
   const hasSubRows = Boolean(groups && (groups.open.length > 0 || groups.archived.length > 0));
   const activeThreadId = !drafting ? (bot.switchingTo ?? bot.threadId) : "";

@@ -1103,13 +1103,19 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               )}
               <TurnPresence
                 avatar={
-                  <BotAvatar
-                    bot={bot}
-                    state={toolInFlight ? "working" : "thinking"}
+                  <SenderAvatarButton
                     size={advanced ? 36 : 28}
-                    forward={false}
-                    lookAround={1}
-                    trackPointer={false}
+                    target={{ kind: "bot", bot, botId: bot.id, name: bot.name, color: bot.color }}
+                    avatar={
+                      <BotAvatar
+                        bot={bot}
+                        state={toolInFlight ? "working" : "thinking"}
+                        size={advanced ? 36 : 28}
+                        forward={false}
+                        lookAround={1}
+                        trackPointer={false}
+                      />
+                    }
                   />
                 }
                 simple={!advanced}

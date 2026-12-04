@@ -497,6 +497,8 @@ export interface AppState {
   webhookAttempts: WebhookAttempt[];
   webhookIngress: WebhookIngressStatus | null;
   settingsOpen: boolean;
+  /** Bot shown in the right-hand profile panel when opened in place from another view (e.g. a group chat). */
+  settingsBotId: string | null;
   mcpServersOpen: boolean;
   botCreationPending: boolean;
   computerOpen: boolean;
@@ -700,7 +702,7 @@ export type Action =
   | { type: "error"; message: string | null }
   | { type: "notice"; notice: AppState["notice"] }
   | { type: "revealThread"; threadId: string }
-  | { type: "toggleSettings"; open?: boolean; section?: BotSettingsSection; botId?: string }
+  | { type: "toggleSettings"; open?: boolean; section?: BotSettingsSection; botId?: string; preserveSelection?: boolean }
   | { type: "toggleMcpServers"; open?: boolean }
   | { type: "toggleComputer"; open?: boolean; botId?: string }
   | { type: "openDataResult"; botId: string; cardId: string }
@@ -900,6 +902,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         activeView: "routines",
         routinesFocus: { section: action.section, view: action.view, botId: action.botId, routineId: action.routineId, runStatus: action.runStatus, nonce: state.routinesFocus.nonce + 1 },
         settingsOpen: false,
+        settingsBotId: null,
         computerOpen: false,
         inspectorOpen: false,
         activityOpen: false,
@@ -918,7 +921,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...state,
         activeView: action.type === "showWebPanel" ? "web-panel" : action.type === "showPublishedApps" ? "published-apps" : action.type === "showSkillBurgers" ? "skill-burgers" : "team-map",
         webPanelId: action.type === "showWebPanel" ? action.id : state.webPanelId,
-        settingsOpen: false, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, mcpServersOpen: false,
+        settingsOpen: false, settingsBotId: null, computerOpen: false, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, mcpServersOpen: false,
       };
     case "routinesHydrated":
       return { ...state, routines: action.routines, routineRuns: trimRoutineRuns(action.runs), routineRunsSince: action.since ?? null, routinesLoadState: "ready", routineRunLimits: action.runLimits };
@@ -995,6 +998,7 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "select": {
       const room = state.groups.find((g) => g.id === action.id);
       if (room) {
+        const switching = action.id !== state.selectedId;
         return {
           ...(action.id === state.selectedId && state.activeView === "chat" ? state : closeUnpinnedTray(state)),
           unreadDivider: openedUnreadDivider(state, room.threadId,
@@ -1002,6 +1006,7 @@ function reduceApp(state: AppState, action: Action): AppState {
             room.messages, room.lastReadMessageId, room.hasMore),
           activeView: "chat",
           selectedId: action.id,
+          ...(switching ? { settingsOpen: false, settingsBotId: null } : {}),
           forkPanel: null,
           groups: state.groups.map((g) => {
             if (g.id !== action.id) return g;
@@ -1021,6 +1026,7 @@ function reduceApp(state: AppState, action: Action): AppState {
               : state.unreadDivider,
             activeView: "chat",
             selectedId: action.id,
+            ...(action.id !== state.selectedId ? { settingsBotId: null } : {}),
             forkPanel: null,
           },
           action.id,
@@ -1329,14 +1335,16 @@ function reduceApp(state: AppState, action: Action): AppState {
       };
     case "toggleSettings": {
       if (action.botId !== undefined && !state.bots.some((bot) => bot.id === action.botId && !bot.hidden)) return state;
-      const selectedId = action.botId ?? state.selectedId;
+      const selectedId = action.preserveSelection ? state.selectedId : (action.botId ?? state.selectedId);
       const open = action.open ?? (action.botId !== undefined || !state.settingsOpen);
+      const settingsBotId = open ? (action.botId ?? state.settingsBotId) : null;
       const freshOpen = open && !state.settingsOpen;
       const named = action.section !== undefined;
       return {
         ...state,
         selectedId,
         settingsOpen: open,
+        settingsBotId,
         computerOpen: open ? false : state.computerOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
         activityOpen: open ? false : state.activityOpen,
@@ -1355,7 +1363,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       return {
         ...state,
         mcpServersOpen: open,
-        ...(open ? { settingsOpen: false, appSettingsOpen: false, shortcutsOpen: false } : {}),
+        ...(open ? { settingsOpen: false, settingsBotId: null, appSettingsOpen: false, shortcutsOpen: false } : {}),
       };
     }
     case "botCreationPending":
@@ -1403,6 +1411,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...state, selectedId: action.botId !== undefined && state.bots.some((bot) => bot.id === action.botId) ? action.botId : state.selectedId,
         computerOpen: open,
         settingsOpen: open ? false : state.settingsOpen,
+        settingsBotId: open ? null : state.settingsBotId,
         inspectorOpen: open ? false : state.inspectorOpen,
         activityOpen: open ? false : state.activityOpen,
         forkPanel: open ? null : state.forkPanel,
@@ -1417,6 +1426,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...state,
         inspectorOpen: open,
         settingsOpen: open ? false : state.settingsOpen,
+        settingsBotId: open ? null : state.settingsBotId,
         computerOpen: open ? false : state.computerOpen,
         activityOpen: open ? false : state.activityOpen,
         forkPanel: open ? null : state.forkPanel,
@@ -1431,6 +1441,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...state,
         activityOpen: open,
         settingsOpen: open ? false : state.settingsOpen,
+        settingsBotId: open ? null : state.settingsBotId,
         computerOpen: open ? false : state.computerOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
         forkPanel: open ? null : state.forkPanel,
@@ -1445,6 +1456,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         ...state,
         notificationsOpen: open,
         settingsOpen: open ? false : state.settingsOpen,
+        settingsBotId: open ? null : state.settingsBotId,
         computerOpen: open ? false : state.computerOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
         activityOpen: open ? false : state.activityOpen,
@@ -1464,6 +1476,7 @@ function reduceApp(state: AppState, action: Action): AppState {
         appSettingsSection: action.section ?? (open ? "overview" : state.appSettingsSection),
         appSettingsPhonePairing: action.phonePairing && open ? state.appSettingsPhonePairing + 1 : 0,
         settingsOpen: open ? false : state.settingsOpen,
+        settingsBotId: open ? null : state.settingsBotId,
         computerOpen: open ? false : state.computerOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
         mcpServersOpen: open ? false : state.mcpServersOpen,
@@ -1685,7 +1698,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       return reconcileModelVariantSessions(reconcileSnapshotQueues(switched, [action.bot]));
     }
     case "newBot":
-      return action.preserveSelection ? state : { ...state, settingsOpen: false, appSettingsOpen: false, mcpServersOpen: false, shortcutsOpen: false };
+      return action.preserveSelection ? state : { ...state, settingsOpen: false, settingsBotId: null, appSettingsOpen: false, mcpServersOpen: false, shortcutsOpen: false };
     case "duplicateBot":
     case "createProject":
     case "updateProject":
@@ -1777,6 +1790,7 @@ export const initialState: AppState = {
   webhookAttempts: [],
   webhookIngress: null,
   settingsOpen: false,
+  settingsBotId: null,
   mcpServersOpen: false,
   botCreationPending: false,
   computerOpen: false,

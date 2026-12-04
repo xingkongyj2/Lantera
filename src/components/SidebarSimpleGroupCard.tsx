@@ -124,9 +124,8 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
   const finishingRename = useRef(false);
 
   useEffect(() => {
-    if (selected) {
+    if (!selected) {
       setCollapsedManually(false);
-    } else {
       setShowArchived(false);
       setRenamingThreadId(null);
     }
