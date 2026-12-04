@@ -311,3 +311,36 @@ export function DepartmentMarkIcon({ size = 15, className }: PlaceIconProps) {
     </svg>
   );
 }
+
+export function OfflineSignalIcon({ size = 14, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <path
+        d="M4.4 11.4a10.6 10.6 0 0 1 1.5-1.3M10.4 8.3a10.6 10.6 0 0 1 9.2 3.1"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <path
+        d="M7.4 14.2a6.5 6.5 0 0 1 2.3-1.5M14.7 12.9a6.5 6.5 0 0 1 1.9 1.3"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+      <circle cx="12" cy="18.6" r="1.45" fill="currentColor" />
+      <path
+        d="M3.8 4.4 19.6 20.2"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

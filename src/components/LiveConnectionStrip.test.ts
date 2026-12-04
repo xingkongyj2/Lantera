@@ -98,3 +98,31 @@ it("cancels delayed help when an initial connection recovers", async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(CONNECTION_HELP_AFTER_MS); });
   expect(container.textContent).toBe("");
 });
+
+it("aligns the floating pill horizontally over the sibling main pane without shifting layout", () => {
+  const row = document.createElement("div");
+  row.getBoundingClientRect = () => ({ left: 0, top: 38, width: 1200, height: 800, right: 1200, bottom: 838, x: 0, y: 38, toJSON: () => ({}) });
+  const mount = document.createElement("div");
+  row.append(mount);
+  const hostRoot = createRoot(mount);
+  act(() => {
+    hostRoot.render(createElement("div", { style: { display: "contents" } },
+      createElement("main", { ref: (node: HTMLElement | null) => {
+        if (node) node.getBoundingClientRect = () => ({ left: 260, top: 38, width: 620, height: 792, right: 880, bottom: 830, x: 260, y: 38, toJSON: () => ({}) });
+      } }),
+      createElement(LiveConnectionStrip, { connected: true, hydrated: true }),
+    ));
+  });
+  act(() => { window.dispatchEvent(new Event("offline")); });
+  const pill = mount.querySelector<HTMLElement>("[data-live-connection='offline']")!;
+  expect(pill).not.toBeNull();
+  const wrapper = pill.parentElement!;
+  Object.defineProperty(wrapper, "offsetParent", { configurable: true, value: row });
+  act(() => { window.dispatchEvent(new Event("resize")); });
+  expect(wrapper.className).toContain("pointer-events-none");
+  expect(wrapper.className).toContain("absolute");
+  expect(wrapper.style.left).toBe("260px");
+  expect(wrapper.style.top).toBe("12px");
+  expect(wrapper.style.width).toBe("620px");
+  act(() => hostRoot.unmount());
+});

@@ -905,7 +905,7 @@ export function ComputerPanel({
     dispatch({ type: "updateBot", botId: profileBot.id, patch: { browser: false } });
   };
   const browserSwitchRow = (
-    <div data-testid="browser-switch-row" className="computer-surface-card mb-3 flex items-center gap-3 rounded-xl px-3.5 py-2.5">
+    <div data-testid="browser-switch-row" className="computer-surface-card mb-3 flex shrink-0 items-center gap-3 rounded-xl px-3.5 py-2.5">
       <BrowserWindowIcon size={17} className="shrink-0 text-ink-secondary" />
       <div className="min-w-0 flex-1">
         <div className="text-[13px] font-medium text-ink">{t("computer.browserSwitch.title", { name: bot.name })}</div>
@@ -1125,7 +1125,7 @@ export function ComputerPanel({
           <RoutinesSection key={bot.id} bot={bot} routines={botRoutines} runs={state.routineRuns} defaultRunOn={cloudRoutineReady ? "cloud" : "maus"} />
         </div>
       ) : panelView === "browser" && browserEnabled ? (
-        <div {...tabPanelProps("browser")} className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4", TAB_PANEL_FOCUS)}>
+        <div {...tabPanelProps("browser")} className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2.5", TAB_PANEL_FOCUS)}>
           {browserSwitchRow}
           {signInHelp?.place === "browser" && <div className="-mt-1 mb-3">{signInBanner()}</div>}
           <BrowserPanel bot={bot} signIn={signInRequest} page={pageRequest} />
@@ -1136,7 +1136,7 @@ export function ComputerPanel({
           )}
         </div>
       ) : panelView === "browser" ? (
-        <div {...tabPanelProps("browser")} className={cn("flex-1 overflow-y-auto px-5 pb-5", TAB_PANEL_FOCUS)} data-testid="browser-off">
+        <div {...tabPanelProps("browser")} className={cn("flex-1 overflow-y-auto px-4 pb-5 pt-2.5", TAB_PANEL_FOCUS)} data-testid="browser-off">
           {browserSwitchRow}
           <div className="computer-screen-frame mt-2 flex flex-col items-center gap-3 rounded-xl px-6 py-8 text-center" data-screen-empty="true">
             <BrowserWindowIcon size={24} className="text-ink-secondary" />

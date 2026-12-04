@@ -111,11 +111,6 @@ export function ComputerFilesPane({ bot }: { bot: Bot }) {
               {t(pinned === undefined ? "computer.files.changeFolder" : "computer.files.changeDefaultFolder")}
             </button>
           </div>
-          {pinned !== undefined && (
-            <p className="mt-2.5 border-t border-ink/[0.06] pt-2 text-[11.5px] leading-[17px] text-ink-tertiary">
-              {t("computer.files.pinnedFolderHint")}
-            </p>
-          )}
         </div>
       </div>
 

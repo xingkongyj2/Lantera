@@ -397,10 +397,6 @@ function Shell() {
     dispatch,
   });
 
-  const strips = <>
-    <LiveConnectionStrip connected={state.connected} hydrated={state.hydrated === true} />
-    <CliLoginCard />
-  </>;
   return (
     <div data-look="app" data-app-shell={unifiedTopBar ? "unified" : undefined} className={cn("relative flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       <PlaceTint />
@@ -417,7 +413,7 @@ function Shell() {
         <WindowFrameBar notifications={notificationTray} />
       )}
       <PublishTemplateHost />
-      {!framed && strips}
+      <CliLoginCard />
       <div className="relative z-[1] flex min-h-0 flex-1 overflow-x-clip">
       {!calendarFocus && <button
         type="button"
@@ -441,7 +437,6 @@ function Shell() {
       <NewLocalFromMenu />
       <div data-window-card={framed ? "" : undefined}
         data-look={framed ? "window" : undefined} className={framed ? "relative flex min-w-0 flex-1 flex-col overflow-hidden rounded-t-[12px] rounded-bl-[12px] bg-app" : "contents"}>
-      {framed && strips}
       <div className={framed ? "relative flex min-h-0 flex-1 overflow-x-clip" : "contents"}>
       {!calendarFocus && <Sidebar
         besidePanel={sidebarBesidePanel}
@@ -451,6 +446,7 @@ function Shell() {
         searchOpen={paletteOpen}
         inboxPage={inboxFullPage}
       />}
+      <LiveConnectionStrip connected={state.connected} hydrated={state.hydrated === true} />
       {inboxFullPage ? (
         <InboxPanel fullPage />
       ) : state.activeView === "team-map" ? (
