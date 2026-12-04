@@ -457,7 +457,7 @@ async function api(path, method) {
 /** Redraw the whole page from one state object, listeners included. */
 function render(s) {
   const reach = s.jdxbAddress ?? s.jdxb ?? s.addresses[0];
-  const isUrl = reach && /^https?:\/\//i.test(reach);
+  const isUrl = typeof reach === "string" && (reach.startsWith("https://") || reach.startsWith("http://"));
   el("where").innerHTML =
     "<h2>Where to connect</h2>" +
     (reach

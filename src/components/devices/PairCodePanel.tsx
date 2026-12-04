@@ -10,6 +10,7 @@ import { api } from "@/state/api";
 import { canPairDevices, computerLink, pairingBlockedReason, phoneSecretNote, sameWifiOnlyLink, type PairingOffer } from "../ServerPairingCard";
 import { Select } from "../Select";
 import { PhoneCodeCard, TypedCode, Waiting } from "./CodeCard";
+import { privateNetDisplayName } from "../../../electron/private-network.mjs";
 
 /** One copyable line to run on a new server: the sign-in a tunnel needs, then the server, in one go. */
 export const SERVER_COMMANDS = {
@@ -35,9 +36,14 @@ export function CommandRow({ label, command }: { label: string; command: string 
   );
 }
 
-/** The computer a link opens, by its first name: "ada-macbook". */
+/** The computer a link opens, by its private-network IP or hostname. */
 const hostName = (link: string): string | null => {
-  try { return new URL(link).hostname.split(".")[0] || null; } catch { return null; }
+  try {
+    const url = new URL(link);
+    return privateNetDisplayName(url.origin) ?? (url.hostname || null);
+  } catch {
+    return null;
+  }
 };
 
 /** The address and code to type on the other computer, folded under the link. */

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The Devices page over a fake desktop bridge and a fake server: what the map draws, what its buttons call, the private
-// network's states and Add a device's pairing link, with nothing reaching a real server or Tailscale.
+// network's states and Add a device's pairing link, with nothing reaching a real server or 节点小宝.
 import { act, createElement, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,7 +12,7 @@ import { initialState, StoreContext } from "@/state/store";
 import { fullContext, resolveSettingsTarget, searchSettings } from "../settings-index";
 import { SettingsShellContext, type SettingsShell } from "../settings-shell";
 import { setDevicesSignal, useDevicesSignal } from "../devices-signal";
-import { DevicesPage, nextNetworkStep, tailscaleDownload } from "./DevicesPage";
+import { DevicesPage, jdxbDownload, nextNetworkStep } from "./DevicesPage";
 import { overrideDeviceMap, SHOW_DEVICE_MAP } from "../../devices/DeviceMap";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -41,14 +41,21 @@ let vpsState: string;
 let alwaysOn: Record<string, unknown> | null;
 
 const reply = async () => companion;
-function install(tailscaleProblem?: CompanionState["tailscaleProblem"]) {
+function install(jdxbProblem?: CompanionState["jdxbProblem"]) {
   bridge = {
-    state: vi.fn(reply), start: vi.fn(reply), stop: vi.fn(reply), keepAwake: vi.fn(reply), refreshTailscale: vi.fn(reply), pairing: vi.fn(reply),
-    cloudDesktop: vi.fn(reply), browserControl: vi.fn(reply), routes: vi.fn(reply), setRoute: vi.fn(reply), setTailscale: vi.fn(reply),
+    state: vi.fn(reply), start: vi.fn(reply), stop: vi.fn(reply), keepAwake: vi.fn(reply), refreshJdxb: vi.fn(reply), pairing: vi.fn(reply),
+    cloudDesktop: vi.fn(reply), browserControl: vi.fn(reply), routes: vi.fn(reply), setRoute: vi.fn(reply), setJdxb: vi.fn(reply),
     revoke: vi.fn(async (id: string) => { companion = { ...companion, devices: companion.devices.filter((device) => device.id !== id) }; return companion; }),
-    setTailscaleComputers: vi.fn(async () => {
-      if (tailscaleProblem) return { ...companion, tailscaleProblem };
-      companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } }, tailnetShare: { on: true, origin: "http://ada.tail1.ts.net:8799", https: false, problem: null } };
+    setJdxbAddress: vi.fn(async (address: string) => {
+      if (jdxbProblem) return { ...companion, jdxbProblem };
+      const https = /^https:\/\//i.test(address);
+      const origin = https ? address : `http://${address}:8799`;
+      companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address, computers: true } }, privateNetShare: { on: true, origin, https, problem: null } };
+      return companion;
+    }),
+    setJdxbComputers: vi.fn(async () => {
+      if (jdxbProblem) return { ...companion, jdxbProblem };
+      companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: true } }, privateNetShare: { on: true, origin: "http://10.20.30.2:8799", https: false, problem: null } };
       return companion;
     }),
   };
@@ -99,7 +106,7 @@ beforeEach(() => {
       { id: "pixel", name: "Pixel 9", createdAt: NOW, lastSeenAt: NOW - 86_400_000, cloudDesktopAccess: false, route: null },
     ],
     connectedDeviceIds: ["iphone"],
-    routes: { wifi: { on: true, since: NOW }, relay: off, tailscale: off, https: off },
+    routes: { wifi: { on: true, since: NOW }, relay: off, jdxb: off, https: off },
   };
   install();
   vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
@@ -193,13 +200,13 @@ describe("the Devices page", () => {
   });
 
   it("names a phone's way in only while that way is on", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: { on: true, since: NOW }, tailscale: off, https: off } };
+    companion = { ...companion, routes: { wifi: off, relay: { on: true, since: NOW }, jdxb: off, https: off } };
     await render();
     expect($("[data-device-row='phone:iphone'] [data-device-route]")?.textContent).toBe("Anywhere, through MausBot");
   });
 
   it("names no way for a phone kept to home whose ways are off, while Anywhere is on, and asks nothing of the person", async () => {
-    companion = { ...companion, devices: [{ ...companion.devices[0]!, routes: "local" }], routes: { wifi: off, relay: { on: true, since: NOW }, tailscale: off, https: off } };
+    companion = { ...companion, devices: [{ ...companion.devices[0]!, routes: "local" }], routes: { wifi: off, relay: { on: true, since: NOW }, jdxb: off, https: off } };
     await render();
     const iphone = $("[data-device-row='phone:iphone']")!;
     expect(iphone.querySelector("[data-device-route]")).toBeNull();
@@ -208,7 +215,7 @@ describe("the Devices page", () => {
   });
 
   it("marks a phone as needing the person while no way in is on, and its button goes to the ways in", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, routes: { wifi: off, relay: off, jdxb: off, https: off } };
     await render();
     const iphone = $("[data-device-row='phone:iphone']")!;
     expect(iphone.querySelector("[data-device-state]")?.textContent).toBe("No way in is on");
@@ -444,39 +451,47 @@ describe("the Devices page", () => {
 });
 
 describe("the private network", () => {
-  it("never asks Tailscale on its own, and shows the check's answer and its next step after Set up", async () => {
+  it("never asks 节点小宝 on its own, and shows the check's answer and its next step after Set up", async () => {
     install("not-installed");
     await render();
     expect($("[data-network-state]")?.getAttribute("data-network-state")).toBe("unknown");
-    expect(bridge.setTailscaleComputers).not.toHaveBeenCalled();
-    expect(bridge.refreshTailscale).not.toHaveBeenCalled();
+    expect(bridge.setJdxbComputers).not.toHaveBeenCalled();
+    expect(bridge.refreshJdxb).not.toHaveBeenCalled();
     await click("[data-network-action]");
-    expect(bridge.setTailscaleComputers).toHaveBeenCalledWith(true);
+    expect(bridge.setJdxbComputers).toHaveBeenCalledWith(true);
     expect($("[data-network-state]")?.textContent).toBe("Not installed");
-    expect($<HTMLAnchorElement>("a[data-network-action]")?.href).toBe("https://tailscale.com/download/mac");
+    expect($<HTMLAnchorElement>("a[data-network-action]")?.href).toBe("https://www.iepose.com/");
     expect($("[data-network-line]")?.textContent).toContain("free app");
   });
 
-  it("says when it is ready, by this computer's short name, with nothing left to press but Manage", async () => {
+  it("says when it is ready, by this computer's 节点小宝 address, with nothing left to press but the share switch", async () => {
     companion = {
-      ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } },
-      devices: [...companion.devices, { id: "tab", name: "Tablet", createdAt: NOW, lastSeenAt: NOW, cloudDesktopAccess: false, route: "tailscale" }], connectedDeviceIds: ["iphone", "tab"],
+      ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: true } },
+      devices: [...companion.devices, { id: "tab", name: "Tablet", createdAt: NOW, lastSeenAt: NOW, cloudDesktopAccess: false, route: "jdxb" }], connectedDeviceIds: ["iphone", "tab"],
     };
     await render();
     expect($("[data-network-state]")?.textContent).toBe("On");
     expect($("[data-device-row='phone:tab'] [data-device-route]")?.textContent).toBe("Private network");
-    expect($("[data-network-line]")?.textContent).toBe("Your other computers on Tailscale can connect here, as ada.");
+    expect($("[data-network-line]")?.textContent).toBe("Your other computers on 节点小宝 can connect here at 10.20.30.2.");
     expect($("[data-network-action]")).toBeNull();
-    expect(bridge.setTailscaleComputers).not.toHaveBeenCalled();
+    expect(bridge.setJdxbComputers).not.toHaveBeenCalled();
   });
 
-  it("asks Tailscale again, rather than sharing again, once its route is on", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: null, computers: true } } };
+  it("asks 节点小宝 again once its route is on without an address, and lets the user pick a detected IP or save one manually", async () => {
+    companion = {
+      ...companion,
+      routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: null, computers: true } },
+      jdxbCandidates: ["10.20.30.2"],
+      jdxbLanCandidates: ["192.168.1.20"],
+    };
     await render();
-    expect($("[data-network-state]")?.getAttribute("data-network-state")).toBe("magicdns");
+    expect($("[data-network-state]")?.getAttribute("data-network-state")).toBe("needs-address");
+    expect($("[data-jdxb-editor]")).not.toBeNull();
     await click("[data-network-action]");
-    expect(bridge.refreshTailscale).toHaveBeenCalled();
-    expect(bridge.setTailscaleComputers).not.toHaveBeenCalled();
+    expect(bridge.refreshJdxb).toHaveBeenCalled();
+    expect(bridge.setJdxbComputers).not.toHaveBeenCalled();
+    await click("[data-jdxb-candidate='10.20.30.2']");
+    expect(bridge.setJdxbAddress).toHaveBeenCalledWith("10.20.30.2");
   });
 });
 
@@ -569,7 +584,7 @@ describe("Add a device, in the page", () => {
   });
 
   it("pairs a phone on This computer with Pair a phone's own steps, in the page, never a server code", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, routes: { wifi: off, relay: off, jdxb: off, https: off } };
     await render();
     await click("[data-add-group=phones]");
     expect($("[data-add-panel] [data-pair-turn-on]")).not.toBeNull();
@@ -652,7 +667,7 @@ describe("Add a device, in the page", () => {
   });
 
   it("asks for the private network first when Add a computer comes before it, with the later steps shown but quiet", async () => {
-    install("signed-out");
+    install("not-running");
     await render();
     await click("[data-add-group=computers]");
     expect($("[data-add-network]")?.getAttribute("data-add-network")).toBe("unknown");
@@ -665,7 +680,7 @@ describe("Add a device, in the page", () => {
     await click("[data-network-action]");
     await click("[data-add-group=computers]");
     expect(requests).toContain("POST /api/auth/pairing");
-    expect($("[data-pair-link]")?.getAttribute("data-pair-link")).toBe("http://ada.tail1.ts.net:8799/pair#code=7KQ2-M9XD-H4TP");
+    expect($("[data-pair-link]")?.getAttribute("data-pair-link")).toBe("http://10.20.30.2:8799/pair#code=7KQ2-M9XD-H4TP");
     expect($("[data-pairing-code]")?.textContent).toBe("7KQ2-M9XD-H4TP");
     expect($("[data-pair-state]")?.getAttribute("data-pair-state")).toBe("waiting");
     sessions = [{ id: "s-other", label: "Chrome on Windows", scopes: ["admin", "client"], lastSeenAt: NOW }];
@@ -691,7 +706,7 @@ describe("Add a device, in the page", () => {
   });
 
   it("says the private network is still starting, with Check again, when it is on but nothing answers yet", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } }, tailnetShare: { on: true, origin: null, https: false, problem: "not-listening" } };
+    companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: true } }, privateNetShare: { on: true, origin: null, https: false, problem: "not-listening" } };
     await render();
     await click("[data-add-group=computers]");
     expect($("[data-add-network]")?.getAttribute("data-add-network")).toBe("waiting");
@@ -704,7 +719,7 @@ describe("Add a device, in the page", () => {
     await click("[data-add-device]");
     await click("[data-add-kind=server]");
     expect([...document.querySelectorAll("[data-server-command]")].map((line) => line.textContent)).toEqual([
-      "npx lantera account login && npx lantera serve --tunnel", "npx lantera serve --tailscale",
+      "npx lantera account login && npx lantera serve --tunnel", "npx lantera serve --jdxb",
     ]);
     const why = $("[data-add-server-why]")!;
     expect(why.textContent).toBe("These start MausBot on that machine. They need Node.js 24 or later; a terminal is the window where you type commands.");
@@ -752,14 +767,16 @@ describe("the private network's next step", () => {
   const run = { check: vi.fn() };
   it("is one button per state, none once everything is on, and none where an organization turned remote access off", () => {
     const step = (state: Parameters<typeof nextNetworkStep>[0], blocked = false) => nextNetworkStep(state, run, { busy: false, blocked, platform: "win32" });
-    expect(step({ state: "unknown", name: null, shared: false })?.label).toBe("Set up Tailscale");
-    expect(step({ state: "not-installed", name: null, shared: false })?.href).toBe("https://tailscale.com/download/windows");
-    expect(step({ state: "needs-approval", name: null, shared: false })?.href).toBe("https://login.tailscale.com/admin/machines");
-    expect(step({ state: "signed-out", name: null, shared: false })?.label).toBe("Check again");
-    expect(step({ state: "ready", name: "a", shared: false })?.label).toBe("Allow my other computers");
-    expect(step({ state: "ready", name: "a", shared: true })).toBeNull();
-    expect(step({ state: "unknown", name: null, shared: false }, true)).toBeNull();
-    expect(tailscaleDownload("linux")).toBe("https://tailscale.com/download/linux");
+    const base = { address: null, https: false, shared: false, candidates: [], lanCandidates: [] };
+    expect(step({ ...base, state: "unknown" })?.label).toBe("Set up 节点小宝");
+    expect(step({ ...base, state: "not-installed" })?.href).toBe("https://www.iepose.com/jdxb/pc/");
+    expect(step({ ...base, state: "not-running" })?.label).toBe("Check again");
+    expect(step({ ...base, state: "needs-address" })?.label).toBe("Check again");
+    expect(step({ ...base, state: "ready", address: "10.20.30.2", shared: false })?.label).toBe("Allow my other computers");
+    expect(step({ ...base, state: "ready", address: "10.20.30.2", shared: true })).toBeNull();
+    expect(step({ ...base, state: "unknown" }, true)).toBeNull();
+    expect(jdxbDownload("darwin")).toBe("https://www.iepose.com");
+    expect(jdxbDownload("win32")).toBe("https://www.iepose.com/jdxb/pc/");
   });
 });
 
@@ -820,7 +837,7 @@ describe("phones and how they reach this computer, on Devices", () => {
   });
 
   it("reads as one closed row while nothing is paired and no way is on, and opens in place", async () => {
-    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, relay: off, jdxb: off, https: off } };
     await render();
     expect($("[data-settings-block=reach] [data-reach-fold]")).not.toBeNull();
     expect($("[data-settings-block=more-ways]")).not.toBeNull();
@@ -834,7 +851,7 @@ describe("phones and how they reach this computer, on Devices", () => {
     expect(bridge.setRoute).toHaveBeenCalledWith("wifi", false);
     await click("[data-settings-block=reach] [role=switch][aria-label^='Keep this computer awake']");
     expect(bridge.keepAwake).toHaveBeenCalledWith(true);
-    expect($("[data-route-row=tailscale]")).toBeNull();
+    expect($("[data-route-row=jdxb]")).toBeNull();
     expect($("[data-settings-disclosure=more-ways]")).toBeNull();
     expect(layers()).toBe(0);
   });
@@ -888,35 +905,35 @@ describe("a paused web address", () => {
 });
 
 describe("Your other computers, on the private network row", () => {
-  it("is the row's switch once Tailscale is on, and turning it off asks for exactly that", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } } };
+  it("is the row's switch once 节点小宝 is on, and turning it off asks for exactly that", async () => {
+    companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: true } } };
     await render();
     expect($("[data-network-share]")?.getAttribute("aria-checked")).toBe("true");
     expect($("[data-network-action]")).toBeNull();
     await click("[data-network-share]");
-    expect(bridge.setTailscaleComputers).toHaveBeenCalledWith(false);
-    expect(bridge.refreshTailscale).not.toHaveBeenCalled();
+    expect(bridge.setJdxbComputers).toHaveBeenCalledWith(false);
+    expect(bridge.refreshJdxb).not.toHaveBeenCalled();
   });
 
-  it("turns on from the same switch when Tailscale is on but the share is not", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: false } } };
+  it("turns on from the same switch when 节点小宝 is on but the share is not", async () => {
+    companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: false } } };
     await render();
     expect($("[data-network-share]")?.getAttribute("aria-checked")).toBe("false");
     await click("[data-network-share]");
-    expect(bridge.setTailscaleComputers).toHaveBeenCalledWith(true);
+    expect(bridge.setJdxbComputers).toHaveBeenCalledWith(true);
   });
 
-  it("says in words that agree with the switch when Tailscale is on but the share is off, and turns it off for phones from one button", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: false } } };
+  it("says in words that agree with the switch when 节点小宝 is on but the share is off, and turns it off for phones from one button", async () => {
+    companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: false } } };
     await render();
     const row = $("[data-private-network]")!;
     // The same shape as every state: a short status beside the title, then one line.
     const state = $("[data-network-state]")!;
     expect(state.textContent).toBe("On · your other computers can’t connect yet");
     expect(state.querySelector(".bg-success")).not.toBeNull();
-    expect(state.parentElement?.firstChild?.textContent).toBe("Private network");
+    expect(state.parentElement?.firstChild?.textContent).toBe("Private network (节点小宝)");
     const line = row.querySelector("[data-network-line]")!;
-    expect(line.textContent).toBe("Phones can reach this computer through Tailscale.");
+    expect(line.textContent).toBe("Phones can reach this computer through 节点小宝.");
     expect(row.querySelector("label")?.textContent).toBe("Let my other computers connect");
     expect(row.textContent).not.toMatch(/tailnet|\.ts\.net|\bhost\b/);
     expect(row.textContent).not.toContain("Turn on Let my other computers connect");
@@ -924,37 +941,37 @@ describe("Your other computers, on the private network row", () => {
     expect(line.contains(off)).toBe(false);
     expect(off.className).toContain("ui-button ui-button-sm");
     expect(off.className).not.toContain("ui-button-primary");
-    expect(off.textContent).toBe("Turn Tailscale off");
-    expect(off.title).toBe("Phones stop reaching this computer through Tailscale.");
+    expect(off.textContent).toBe("Turn 节点小宝 off");
+    expect(off.title).toBe("Phones stop reaching this computer through 节点小宝.");
     await click("[data-network-phones-off]");
-    expect(bridge.setTailscale).toHaveBeenCalledWith(false);
-    expect(bridge.setTailscaleComputers).not.toHaveBeenCalled();
+    expect(bridge.setJdxb).toHaveBeenCalledWith(false);
+    expect(bridge.setJdxbComputers).not.toHaveBeenCalled();
   });
 
-  it("keeps a Tailscale problem's own words and next step while Tailscale is still on for phones", async () => {
-    install("signed-out");
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: false } } };
+  it("keeps a 节点小宝 problem's own words and next step while 节点小宝 is still on for phones", async () => {
+    install("not-running");
+    companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: false } } };
     await render();
     await click("[data-network-share]");
-    expect($("[data-network-state]")?.textContent).toBe("Signed out");
-    expect($("[data-network-line]")?.textContent).toContain("sign in");
+    expect($("[data-network-state]")?.textContent).toBe("Not running");
+    expect($("[data-network-line]")?.textContent).toContain("not running");
   });
 
-  it("is the one place Tailscale is turned on or off: How your phone reaches it has no switch of its own", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } } };
+  it("is the one place 节点小宝 is turned on or off: How your phone reaches it has no switch of its own", async () => {
+    companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: true } } };
     await render({ advanced: true });
-    expect($("[data-settings-block=reach]")?.textContent).not.toContain("Tailscale");
+    expect($("[data-settings-block=reach]")?.textContent).not.toContain("节点小宝");
     expect($("[data-network-phones-off]")).toBeNull();
     expect(document.body.textContent).not.toMatch(/tailnet|\.ts\.net|\bhost\b|being paired/);
   });
 
   it("still turns off where an organization keeps remote access off, though it never turns on there", async () => {
     config = { ...config, managedPolicy: { remoteAccess: false, organizationName: "Acme" } };
-    companion = { ...companion, routes: { ...companion.routes!, tailscale: { on: true, since: NOW, name: "ada.tail1.ts.net", computers: true } } };
+    companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: true } } };
     await render();
     expect($<HTMLButtonElement>("[data-network-share]")?.disabled).toBe(false);
     await click("[data-network-share]");
-    expect(bridge.setTailscaleComputers).toHaveBeenCalledWith(false);
+    expect(bridge.setJdxbComputers).toHaveBeenCalledWith(false);
   });
 });
 
@@ -979,7 +996,7 @@ describe("Always-on home, on Devices", () => {
     await click("[data-add-back]");
     await click("[data-always-on-add-computer]");
     expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("computer");
-    expect(bridge.setTailscaleComputers).not.toHaveBeenCalled();
+    expect(bridge.setJdxbComputers).not.toHaveBeenCalled();
     expect(layers()).toBe(0);
   });
 });
@@ -1049,7 +1066,7 @@ describe("Settings sends every old phone address to its block on Devices", () =>
     ["phone", "phones"], ["companion", "phones"], ["remote", "reach"],
   ] as const)("the old section %s opens Devices at %s, and that block is on the page in every state", async (section, anchor) => {
     expect(resolveSettingsTarget(section, ctx)).toMatchObject({ page: "devices", anchor });
-    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, relay: off, jdxb: off, https: off } };
     await render();
     expect($(`[data-settings-block=${anchor}]`)).not.toBeNull();
     await click("[data-add-device]");
@@ -1059,7 +1076,7 @@ describe("Settings sends every old phone address to its block on Devices", () =>
   });
 
   it.each([
-    ["phone", "phones"], ["pair", "phones"], ["tailscale", "network"], ["wifi", "reach"], ["always on", "always-on"],
+    ["phone", "phones"], ["pair", "phones"], ["jdxb", "network"], ["wifi", "reach"], ["always on", "always-on"],
   ] as const)("search for %s lands on Devices at %s first", async (query, anchor) => {
     const [first] = searchSettings(query, ctx, (entry) => entry.id, (page) => page.id);
     expect(first?.entry).toMatchObject({ page: "devices", anchor });
@@ -1108,10 +1125,10 @@ describe("one way back for each kind of trouble", () => {
 
 describe("Add a computer's words", () => {
   it("says why the private network is needed before it is on", async () => {
-    install("signed-out");
+    install("not-running");
     await render();
     await click("[data-add-group=computers]");
-    expect($("[data-add-network-why]")?.textContent).toContain("only through Tailscale");
+    expect($("[data-add-network-why]")?.textContent).toContain("through 节点小宝");
   });
 
   it("gives one way, the link, says where it goes and how to send it, and folds the address and code under Type it in instead", async () => {
@@ -1121,7 +1138,7 @@ describe("Add a computer's words", () => {
     const panel = $("[data-pair-panel=computer]")!;
     expect(panel.textContent).toContain("choose ＋ then Connect to another computer, and paste this link.");
     expect(panel.textContent).not.toContain("connects computers too");
-    expect($("[data-pair-send-link]")?.textContent).toBe("The link opens this computer, ada, on your private network. Send it to the other computer, for example by email or chat.");
+    expect($("[data-pair-send-link]")?.textContent).toBe("The link opens this computer, 10.20.30.2, on your private network. Send it to the other computer, for example by email or chat.");
     const fold = $<HTMLButtonElement>("[data-pair-type-instead] button[aria-expanded]")!;
     expect(fold.textContent).toBe("Type it in instead");
     expect(fold.getAttribute("aria-expanded")).toBe("false");
@@ -1132,17 +1149,17 @@ describe("Add a computer's words", () => {
     await click("[data-pair-type-instead] button[aria-expanded]");
     expect(fold.getAttribute("aria-expanded")).toBe("true");
     expect(typed.hidden).toBe(false);
-    expect(typed.querySelector("[data-pairing-address]")?.textContent).toBe("http://ada.tail1.ts.net:8799");
+    expect(typed.querySelector("[data-pairing-address]")?.textContent).toBe("http://10.20.30.2:8799");
     expect(typed.querySelector("[data-pairing-code]")?.textContent).toBe("7KQ2-M9XD-H4TP");
   });
 
-  it("reads step 2 as getting the other computer ready and step 3 as the action, and says once why Tailscale", async () => {
+  it("reads step 2 as getting the other computer ready and step 3 as the action, and says once why 节点小宝", async () => {
     await render();
     await click("[data-network-action]");
     await click("[data-add-group=computers]");
     expect([...document.querySelectorAll("[data-step]")].map((step) => step.getAttribute("data-step-state"))).toEqual(["done", "now", "now"]);
-    expect($("[data-step='2']")?.textContent).toContain("On the other computer, install MausBot and Tailscale");
-    expect($("[data-add-install-why]")?.textContent).toContain("another computer reaches this one only through Tailscale");
+    expect($("[data-step='2']")?.textContent).toContain("On the other computer, install Lantera and 节点小宝");
+    expect($("[data-add-install-why]")?.textContent).toContain("Sign in to 节点小宝");
     expect($("[data-add-network-why]")).toBeNull();
     expect($("[data-step='3'] [data-copy-link]")?.className).toContain("ui-button-primary");
     expect($("[data-step='2'] .ui-button-primary")).toBeNull();
@@ -1201,7 +1218,7 @@ describe("a server bots reach over SSH, in its details", () => {
 
 describe("the top of the page", () => {
   it("names what needs the person in its own status words, and a name opens that row with focus on it", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, routes: { wifi: off, relay: off, jdxb: off, https: off } };
     await render();
     const line = $("[data-devices-attention]")!;
     expect(line.closest("[data-settings-rows]"), "a quiet row in its own card").not.toBeNull();
@@ -1247,7 +1264,7 @@ describe("the top of the page", () => {
     await render();
     await click("[data-network-action]");
     const item = $("[data-attention-device=network]")!;
-    expect(item.textContent).toBe("Private network: Not installed");
+    expect(item.textContent).toBe("Private network (节点小宝): Not installed");
     expect($("[data-devices-attention] [data-attention-device]")).toBe(item);
     await click("[data-attention-device=network] button");
     await wait(20);
@@ -1286,7 +1303,7 @@ describe("the top of the page", () => {
 
 describe("Add a phone's ways in", () => {
   it("lets the person pick both ways, turns on each one picked, then shows the code", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, routes: { wifi: off, relay: off, jdxb: off, https: off } };
     await render();
     await click("[data-add-group=phones]");
     const box = (route: string) => $<HTMLInputElement>(`[data-route-card=${route}] input[type=checkbox]`)!;
@@ -1303,7 +1320,7 @@ describe("Add a phone's ways in", () => {
   });
 
   it("draws the ways as plain rows in the step's card, not cards of their own", async () => {
-    companion = { ...companion, routes: { wifi: off, relay: off, tailscale: off, https: off } };
+    companion = { ...companion, routes: { wifi: off, relay: off, jdxb: off, https: off } };
     await render();
     await click("[data-add-group=phones]");
     for (const row of document.querySelectorAll("[data-route-card]")) {
@@ -1356,7 +1373,7 @@ describe("the map above the list", () => {
     overrideDeviceMap(true);
     await render();
     expect($("[data-map-node=here] [data-map-network]")).not.toBeNull();
-    expect($("[data-map-node=here]")?.getAttribute("aria-label")).toContain("Private network: Not set up");
+    expect($("[data-map-node=here]")?.getAttribute("aria-label")).toContain("Private network (节点小宝): Not set up");
     expect($("[data-map-node='phone:pixel']")?.getAttribute("data-map-line")).toBe("away");
     expect($("[data-map-node='phone:iphone']")?.getAttribute("data-map-line")).toBe("on");
     expect($("[data-map-summary]")?.textContent).toBe("2 phones · 2 Clouds and your own servers");

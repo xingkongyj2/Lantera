@@ -5564,7 +5564,7 @@
   "mcp.state.on": "开启",
   "mcp.state.off": "关闭",
   "mcp.removeConfirm": "移除 MCP 服务器「{name}」？",
-  "mcp.title": "你的 MCP 服务器",
+  "mcp.title": "MCP服务",
   "mcp.subtitle": "添加一次 MCP 服务器——可以是这台电脑上运行的命令，或是一个 URL 服务器——所有兼容的机器人都能使用它的工具。",
   "mcp.refreshAria": "刷新 MCP 服务器",
   "mcp.addServer": "添加服务器",

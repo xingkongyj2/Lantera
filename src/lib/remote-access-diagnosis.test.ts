@@ -5,13 +5,13 @@ import { diagnoseRemoteAccess, remoteAccessDiagnosisText, type RemoteAccessFacts
 type Companion = NonNullable<RemoteAccessFacts["companion"]>;
 type Account = NonNullable<RemoteAccessFacts["account"]>;
 
-const route = (on: boolean, name?: string) => ({ on, since: on ? 1 : null, ...(name ? { name } : {}) });
+const route = (on: boolean, address?: string) => ({ on, since: on ? 1 : null, ...(address ? { address } : {}) });
 
 const companion = (overrides: Partial<Companion> = {}): Companion => ({
   enabled: true,
   port: 8810,
   devices: [],
-  routes: { wifi: route(true), relay: route(true), tailscale: route(false), https: route(false) },
+  routes: { wifi: route(true), relay: route(true), jdxb: route(false), https: route(false) },
   endpoints: [{ url: "http://192.168.1.23:8810", kind: "lan", priority: 0 }],
   e2e: { enabled: true, relay: "connected", node: "relay1.lantera.com", relayProblem: null, descriptor: null },
   relayToken: { state: "ready", code: null },
@@ -88,16 +88,16 @@ describe("the remote access diagnosis", () => {
   });
 
   it("does not treat Anywhere being off as a failure", () => {
-    const facts = { account: signedIn, companion: companion({ routes: { wifi: route(true), relay: route(false), tailscale: route(false), https: route(false) } }) };
+    const facts = { account: signedIn, companion: companion({ routes: { wifi: route(true), relay: route(false), jdxb: route(false), https: route(false) } }) };
     expect(results(facts)).toEqual({ computer: "ok", account: "unchecked", relay: "unchecked", route: "ok" });
     expect(diagnoseRemoteAccess(facts).steps[2].reason).toBe("Not used: Anywhere is off.");
   });
 
-  it("does not ask a person using only Same Wi-Fi or Tailscale to sign in, unless pairing asks for the account", () => {
-    const wifiOnly = companion({ routes: { wifi: route(true), relay: route(false), tailscale: route(true, "mac.tailnet.ts.net"), https: route(false) } });
+  it("does not ask a person using only Same Wi-Fi or 节点小宝 to sign in, unless pairing asks for the account", () => {
+    const wifiOnly = companion({ routes: { wifi: route(true), relay: route(false), jdxb: route(true, "10.20.30.2"), https: route(false) } });
     for (const account of [{ available: true, status: "signed-out" as const }, { available: false, status: "signed-out" as const, problem: "unreachable" as const }]) {
       const diagnosis = diagnoseRemoteAccess({ account, companion: wifiOnly });
-      expect(diagnosis.steps[1]).toMatchObject({ result: "unchecked", reason: "Not needed for Same Wi-Fi or Tailscale." });
+      expect(diagnosis.steps[1]).toMatchObject({ result: "unchecked", reason: "Not needed for Same Wi-Fi or 节点小宝." });
       expect(diagnosis.failed).toBe(false);
       expect(diagnosis.headline).toBe("Your phone can reach this computer on the same Wi-Fi.");
     }
@@ -124,15 +124,15 @@ describe("the remote access diagnosis", () => {
   });
 
   it("names the phone's way in when Wi-Fi has no address, nothing is on, or only a failing HTTPS address is", () => {
-    const routes = (wifi: boolean, relay: boolean, https = false) => ({ wifi: route(wifi), relay: route(relay), tailscale: route(false), https: route(https) });
+    const routes = (wifi: boolean, relay: boolean, https = false) => ({ wifi: route(wifi), relay: route(relay), jdxb: route(false), https: route(https) });
     const noAddress = { endpoints: [], routes: routes(true, false) };
     expect(diagnoseRemoteAccess({ account: signedIn, companion: companion(noAddress) }).headline).toBe("This computer isn't on a Wi-Fi network.");
     expect(diagnoseRemoteAccess({ account: signedIn, companion: companion({ routes: routes(false, false) }) }).headline).toBe("No way in is on.");
     const https = diagnoseRemoteAccess({ account: { available: true, status: "error", problem: "address" }, companion: companion({ endpoints: [], routes: routes(false, false, true) }) });
     expect(https.steps.map((step) => step.result)).toEqual(["ok", "ok", "unchecked", "failed"]);
     expect(https.headline).toBe("The HTTPS address isn't working.");
-    const tailnet = { account: signedIn, companion: companion({ endpoints: [], routes: { wifi: route(false), relay: route(false), tailscale: route(true, "mac.tailnet.ts.net"), https: route(false) } }) };
-    expect(results(tailnet).route).toBe("ok");
+    const jdxb = { account: signedIn, companion: companion({ endpoints: [], routes: { wifi: route(false), relay: route(false), jdxb: route(true, "10.20.30.2"), https: route(false) } }) };
+    expect(results(jdxb).route).toBe("ok");
   });
 
   it("copies the steps, what to try and the facts as one block", () => {
@@ -150,7 +150,7 @@ describe("the remote access diagnosis", () => {
 
   it("never copies an email, address, hostname, IP, pairing code, token, key or device name", () => {
     const secrets = [
-      "person@example.com", "c-0123abcd", "mausbot.si", "192.168.1.23", "100.64.0.9", "mac.tailnet.ts.net", "mac.local",
+      "person@example.com", "c-0123abcd", "mausbot.si", "192.168.1.23", "10.20.30.2", "my-mac.iepose.cn", "mac.local",
       "482913", "pairtoken_secret", "PUBKEY_secret", "hhash_secret", "eyJ2IjoxfQ", "omb_install_secret", "req_8f3a",
       "device-secret-id", "Ana's iPhone", "Bearer", "relay9.example.com", "lantera.com",
     ];
@@ -160,14 +160,14 @@ describe("the remote access diagnosis", () => {
     } as unknown as Account;
     const leaky = {
       ...companion(),
-      addresses: ["192.168.1.23", "100.64.0.9"], lan: "192.168.1.23", tailscale: "100.64.0.9", tailnetName: "mac.tailnet.ts.net",
-      hosts: ["mac.local", "mac.tailnet.ts.net"], discovery: { advertising: true, name: "mac.local" },
+      addresses: ["192.168.1.23", "10.20.30.2"], lan: "192.168.1.23", jdxb: "10.20.30.2", jdxbAddress: "https://my-mac.iepose.cn",
+      hosts: ["mac.local", "my-mac.iepose.cn"], discovery: { advertising: true, name: "mac.local" },
       endpoints: [
         { url: "http://192.168.1.23:8810", kind: "lan", priority: 0 },
         { url: "https://c-0123abcd.mausbot.si", kind: "hosted", priority: 1 },
-        { url: "http://mac.tailnet.ts.net:8810", kind: "tailnet", priority: 2 },
+        { url: "https://my-mac.iepose.cn", kind: "jdxb", priority: 2 },
       ],
-      routes: { wifi: route(true), relay: route(true), tailscale: route(true, "mac.tailnet.ts.net"), https: route(true) },
+      routes: { wifi: route(true), relay: route(true), jdxb: route(true, "https://my-mac.iepose.cn"), https: route(true) },
       pairing: { code: "482913", token: "pairtoken_secret", expiresAt: 1 },
       devices: [{ id: "device-secret-id", name: "Ana's iPhone", createdAt: 1, lastSeenAt: 1, cloudDesktopAccess: false }],
       e2e: { enabled: true, relay: "connecting", node: "relay9.example.com", relayProblem: "no_answer", descriptor: { v: 1, k: "PUBKEY_secret", h: "hhash_secret", r: ["relay1.lantera.com"] } },

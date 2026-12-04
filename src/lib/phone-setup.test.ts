@@ -35,11 +35,11 @@ const account = (status: CompanionAccountState["status"]): CompanionAccountState
 });
 
 describe("phone setup flow", () => {
-  it("refreshes Tailscale before validating an explicit tailnet route", async () => {
+  it("refreshes 节点小宝 before validating an explicit private network route", async () => {
     const calls: string[] = [];
     const initial = { enabled: true };
     const refreshed = { enabled: true, endpoints: [] };
-    const result = await preparePhonePairingRoute("tailscale", true, {
+    const result = await preparePhonePairingRoute("jdxb", true, {
       read: vi.fn(async () => {
         calls.push("read");
         return initial;
@@ -48,7 +48,7 @@ describe("phone setup flow", () => {
         calls.push("start");
         return initial;
       }),
-      refreshTailscale: vi.fn(async () => {
+      refreshJdxb: vi.fn(async () => {
         calls.push("refresh");
         return refreshed;
       }),
@@ -58,32 +58,32 @@ describe("phone setup flow", () => {
     expect(result).toBe(refreshed);
   });
 
-  it("does not probe Tailscale for HTTPS or direct Wi-Fi pairing", async () => {
+  it("does not probe 节点小宝 for HTTPS or direct Wi-Fi pairing", async () => {
     for (const route of ["automatic", "local"] as const) {
-      const refreshTailscale = vi.fn(async () => ({ enabled: true }));
+      const refreshJdxb = vi.fn(async () => ({ enabled: true }));
       await preparePhonePairingRoute(route, false, {
         read: vi.fn(async () => ({ enabled: true })),
         start: vi.fn(async () => ({ enabled: true })),
-        refreshTailscale,
+        refreshJdxb,
       });
-      expect(refreshTailscale).not.toHaveBeenCalled();
+      expect(refreshJdxb).not.toHaveBeenCalled();
     }
   });
 
-  it("does not begin a Tailscale probe after the setup attempt is cancelled", async () => {
-    const refreshTailscale = vi.fn(async () => ({ enabled: true }));
-    await preparePhonePairingRoute("tailscale", true, {
+  it("does not begin a 节点小宝 probe after the setup attempt is cancelled", async () => {
+    const refreshJdxb = vi.fn(async () => ({ enabled: true }));
+    await preparePhonePairingRoute("jdxb", true, {
       read: vi.fn(async () => ({ enabled: true })),
       start: vi.fn(async () => ({ enabled: true })),
-      refreshTailscale,
+      refreshJdxb,
       shouldContinue: () => false,
     });
-    expect(refreshTailscale).not.toHaveBeenCalled();
+    expect(refreshJdxb).not.toHaveBeenCalled();
   });
 
   it("starts a sidecar that stopped after the panel's last enabled snapshot", async () => {
     const calls: string[] = [];
-    const result = await preparePhonePairingRoute("tailscale", true, {
+    const result = await preparePhonePairingRoute("jdxb", true, {
       read: vi.fn(async () => {
         calls.push("read");
         return { enabled: false };
@@ -92,7 +92,7 @@ describe("phone setup flow", () => {
         calls.push("start");
         return { enabled: true };
       }),
-      refreshTailscale: vi.fn(async () => {
+      refreshJdxb: vi.fn(async () => {
         calls.push("refresh");
         return { enabled: true };
       }),
@@ -163,12 +163,12 @@ describe("phone setup flow", () => {
     ).toBe("sign-in");
   });
 
-  it("waits for hosted HTTPS even when Tailscale is already available", () => {
+  it("waits for hosted HTTPS even when 节点小宝 is already available", () => {
     const companion = {
       enabled: true,
       endpoints: [{
-        kind: "tailnet" as const,
-        url: "http://mac.tail1234.ts.net:8810",
+        kind: "jdxb" as const,
+        url: "http://10.20.30.2:8810",
         priority: 0,
       }],
     };
@@ -188,7 +188,7 @@ describe("phone setup flow", () => {
     expect(shouldPrepareSecureAddress("automatic", "wait", account("connecting"))).toBe(true);
     expect(shouldPrepareSecureAddress("automatic", "open", account("ready"))).toBe(true);
     expect(shouldPrepareSecureAddress("automatic", "open", null)).toBe(true);
-    for (const explicit of ["local", "tailscale"] as const) {
+    for (const explicit of ["local", "jdxb"] as const) {
       for (const any of ["wait", "open"] as const) {
         expect(shouldPrepareSecureAddress(explicit, any, account("ready"))).toBe(false);
       }
@@ -323,20 +323,20 @@ describe("phone setup flow", () => {
     ).toBe("open");
   });
 
-  it("opens Tailscale only after the explicit fallback is selected", () => {
-    const tailnet = {
+  it("opens 节点小宝 only after the explicit fallback is selected", () => {
+    const jdxb = {
       enabled: true,
       endpoints: [{
-        kind: "tailnet" as const,
-        url: "http://mac.tail1234.ts.net:8810",
+        kind: "jdxb" as const,
+        url: "http://10.20.30.2:8810",
         priority: 100,
       }],
     };
-    expect(phonePairingGate(account("signed-out"), tailnet, false)).toBe("account-required");
+    expect(phonePairingGate(account("signed-out"), jdxb, false)).toBe("account-required");
     expect(
-      phonePairingGate({ available: false, status: "signed-out" }, tailnet, false),
+      phonePairingGate({ available: false, status: "signed-out" }, jdxb, false),
     ).toBe("account-required");
-    expect(phonePairingGate(account("signed-out"), tailnet, true)).toBe("open");
+    expect(phonePairingGate(account("signed-out"), jdxb, true)).toBe("open");
   });
 
   it("arms the timeout during account IPC and explicit local setup", () => {
@@ -584,18 +584,18 @@ describe("phone setup flow", () => {
     expect(
       normalizePhoneSetupActionError(
         new Error(
-          `Error invoking remote method 'companion-account:verify-code': Error: Secure HTTPS links are temporarily full. Try again in 10 minutes, or pair on this Wi-Fi or with Tailscale. Reference: ${requestId}.`,
+          `Error invoking remote method 'companion-account:verify-code': Error: Secure HTTPS links are temporarily full. Try again in 10 minutes, or pair on this Wi-Fi or with 节点小宝. Reference: ${requestId}.`,
         ),
         "We could not finish setup. Try again.",
       ),
     ).toBe(
-      `Secure HTTPS links are temporarily full. Try again in 10 minutes, or pair on this Wi-Fi or with Tailscale. Reference: ${requestId}.`,
+      `Secure HTTPS links are temporarily full. Try again in 10 minutes, or pair on this Wi-Fi or with 节点小宝. Reference: ${requestId}.`,
     );
   });
 
   it("keeps the rate-limit explanation and its wait instead of generic setup copy", () => {
     const requestId = "66666666-6666-4666-8666-666666666666";
-    const busy = "The secure connection service is busy right now. Local Wi-Fi and Tailscale pairing still work; try again in 60 seconds.";
+    const busy = "The secure connection service is busy right now. Local Wi-Fi and 节点小宝 pairing still work; try again in 60 seconds.";
     expect(
       normalizePhoneSetupActionError(
         new Error(

@@ -229,7 +229,7 @@ describe("desktop companion pairing", () => {
         requestId: "request-https-03",
         fetchImpl,
       }),
-    ).rejects.toThrow("Lantera HTTPS companion address");
+    ).rejects.toThrow("节点小宝 private IP");
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 

@@ -8,7 +8,8 @@ describe("ways in", () => {
   it("--public-url: https anywhere, http only on a private network", () => {
     expect(publicUrlProblem("https://maus.example.com")).toBeNull();
     expect(publicUrlProblem("http://192.168.1.20:8799")).toBeNull();
-    expect(publicUrlProblem("http://box.tail1234.ts.net")).toBeNull();
+    expect(publicUrlProblem("http://10.20.30.2:8799")).toBeNull();
+    expect(publicUrlProblem("https://my-mac.iepose.cn")).toBeNull();
     expect(publicUrlProblem("http://maus.example.com")).toContain("plain http isn't encrypted");
     expect(publicUrlProblem("maus.example.com")).toContain("must start with https://");
   });

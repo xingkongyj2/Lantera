@@ -9,7 +9,7 @@ vi.mock("@/state/store", () => ({ useStore: () => ({ state: { config: {} } }) })
 vi.mock("./PhoneSetupFlow", () => ({
   companionBridge: () => f.bridge,
   companionAccountBridge: () => null,
-  usePhoneSetupController: () => ({ state: f.state, busy: false, accountBusy: false, account: f.account, accountAct: () => undefined, act: vi.fn(), accountError: null, error: null, useLocal: vi.fn(), start: vi.fn(), cancel: vi.fn(), refreshTailscale: vi.fn() }),
+  usePhoneSetupController: () => ({ state: f.state, busy: false, accountBusy: false, account: f.account, accountAct: () => undefined, act: vi.fn(), accountError: null, error: null, useLocal: vi.fn(), start: vi.fn(), cancel: vi.fn(), refreshJdxb: vi.fn() }),
   PhoneSetupFlowView: () => "PAIRING_CODE_VIEW",
   companionAccountActionError: () => null,
   loadCompanionBridgeState: () => null,
@@ -19,15 +19,15 @@ import { OpenCodeRow, PairPhoneSteps, ReachSection, reachLine, routeStateText, s
 
 const off = { on: false, since: null };
 const NOV_7 = new Date(2026, 10, 7).getTime();
-const routes = (on: Partial<Record<"wifi" | "relay" | "tailscale" | "https", boolean>> = {}) => ({
+const routes = (on: Partial<Record<"wifi" | "relay" | "jdxb" | "https", boolean>> = {}) => ({
   wifi: on.wifi ? { on: true, since: NOV_7 } : off,
   relay: on.relay ? { on: true, since: NOV_7 } : off,
-  tailscale: on.tailscale ? { on: true, since: NOV_7, name: "mac.tail1.ts.net" } : off,
+  jdxb: on.jdxb ? { on: true, since: NOV_7, address: "10.20.30.2" } : off,
   https: on.https ? { on: true, since: NOV_7 } : off,
 });
 const phone = { id: "p1", name: "Ada's iPhone", createdAt: 1, lastSeenAt: Date.now() - 60_000, cloudDesktopAccess: false, routes: "any" as const };
 const state = (overrides: Partial<CompanionState> = {}): CompanionState => ({ enabled: false, keepAwake: false, port: 8810, devices: [], pairing: null, routes: routes(), notices: [], ...overrides });
-const c = () => ({ busy: false, accountBusy: false, account: f.account, accountError: null, act: vi.fn(), useLocal: vi.fn(), start: vi.fn(), cancel: vi.fn(), refreshTailscale: vi.fn() }) as unknown as PhoneSetupController;
+const c = () => ({ busy: false, accountBusy: false, account: f.account, accountError: null, act: vi.fn(), useLocal: vi.fn(), start: vi.fn(), cancel: vi.fn(), refreshJdxb: vi.fn() }) as unknown as PhoneSetupController;
 const page = (simple = false, moreWaysAsked = false) =>
   renderToStaticMarkup(createElement(ReachSection, { c: c(), state: f.state as CompanionState, simple, moreWaysAsked, managedBy: null, onPair: () => {} })).replaceAll("&#x27;", "'");
 
@@ -53,11 +53,11 @@ describe("How your phone reaches this computer", () => {
     expect(page(false)).not.toContain('data-route-row="wifi"');
   });
 
-  it("in Advanced, with a way on, shows the ways in and the HTTPS address, and no Tailscale switch: the private network row has it", () => {
+  it("in Advanced, with a way on, shows the ways in and the HTTPS address, and no 节点小宝 switch: the private network row has it", () => {
     f.state = state({ routes: routes({ wifi: true }) });
     const html = page(false);
     expect(html).toMatch(/data-route-row="wifi"[\s\S]*?data-route-row="relay"[\s\S]*?Keep this computer awake[\s\S]*?data-settings-block="more-ways"[\s\S]*?HTTPS address/);
-    expect(html).not.toContain('data-route-row="tailscale"');
+    expect(html).not.toContain('data-route-row="jdxb"');
     expect(html).not.toContain("More ways in");
   });
 
@@ -69,10 +69,10 @@ describe("How your phone reaches this computer", () => {
   });
 
   it("shows each route on as a switch, open once a phone is paired", () => {
-    f.state = state({ routes: routes({ wifi: true, tailscale: true }) });
+    f.state = state({ routes: routes({ wifi: true, jdxb: true }) });
     let html = page(true);
     expect(html).toMatch(/Same Wi-Fi[\s\S]*?data-route-row="wifi"[\s\S]*?aria-checked="true"[\s\S]*?On · waiting for a paired device/);
-    expect(html).not.toContain('data-route-row="tailscale"');
+    expect(html).not.toContain('data-route-row="jdxb"');
     f.state = state({ enabled: true, routes: routes({ wifi: true }), devices: [phone] });
     html = page(true);
     expect(html, "a switch that is on needs no line saying so").not.toContain("On · since");
@@ -84,7 +84,7 @@ describe("Keep this computer awake", () => {
   const awake = (html: string) => html.match(/<div role="group"[^>]*>(?:(?!<div role="group").)*?Keep this computer awake[\s\S]*?<button[^>]*role="switch"[^>]*>/)![0];
 
   it("can be turned on when Your other computers is the only way in that is on", () => {
-    f.state = state({ routes: { ...routes({ tailscale: true }), tailscale: { on: true, since: NOV_7, name: "mac.tail1.ts.net", computers: true } } });
+    f.state = state({ routes: { ...routes({ jdxb: true }), jdxb: { on: true, since: NOV_7, address: "10.20.30.2", computers: true } } });
     const row = awake(page(true));
     expect(row).not.toContain("data-settings-inert");
     expect(row).not.toContain('disabled=""');
@@ -103,7 +103,7 @@ describe("the HTTPS address row", () => {
     f.bridge = current;
     f.account = { available: true, status: "ready" };
     for (const enabled of [false, true]) {
-      f.state = state({ enabled, routes: routes({ wifi: true, tailscale: true }) });
+      f.state = state({ enabled, routes: routes({ wifi: true, jdxb: true }) });
       const html = page(false);
       expect(html).toContain('data-settings-block="more-ways"');
       expect(html).not.toContain('data-route-row="https"');
@@ -115,7 +115,7 @@ describe("the HTTPS address row", () => {
     expect(showHttpsAddressRow({ routes: routes() }, held, current)).toBe(true);
     f.bridge = current;
     f.account = held;
-    f.state = state({ routes: routes({ wifi: true, tailscale: true }) });
+    f.state = state({ routes: routes({ wifi: true, jdxb: true }) });
     expect(page(false)).toMatch(/HTTPS address[\s\S]*?data-route-row="https"[\s\S]*?>Set up</);
   });
 
@@ -161,7 +161,7 @@ describe("route words", () => {
     expect(routeStateText(off, 0)).toBe("Off");
     expect(routeStateText({ on: true, since: NOV_7 }, 0)).toBe("On · waiting for a paired device");
     expect(reachLine({ routes: routes() })).toBe("No way in is on yet.");
-    expect(reachLine({ routes: routes({ tailscale: true, relay: true }) })).toBe("Reaches this computer on your private network and anywhere through MausBot.");
+    expect(reachLine({ routes: routes({ jdxb: true, relay: true }) })).toBe("Reaches this computer on your private network and anywhere through MausBot.");
     expect(reachLine({ routes: routes({ wifi: true }) })).toBe("Reaches this computer on the same Wi-Fi.");
   });
 });

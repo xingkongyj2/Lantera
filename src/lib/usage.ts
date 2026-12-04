@@ -1,5 +1,5 @@
 import type { Bot, TaskUsage } from "@/state/store";
-import { convertUsd, formatCurrencyAmount, readBillingCurrency, type BillingCurrency } from "./currency";
+import { formatCnyAmount, usdToCny } from "./currency";
 import { t } from "./i18n";
 
 export const EMPTY_USAGE: TaskUsage = { input: 0, output: 0, costUsd: null, turns: 0 };
@@ -49,13 +49,13 @@ const formatTenths = (value: number) => {
   return fraction === 0 ? `${value / 10}` : `${(value - fraction) / 10}.${fraction}`;
 };
 
-export const usdText = (usd: number, digits: number, currency: BillingCurrency = readBillingCurrency()): string =>
-  formatCurrencyAmount(convertUsd(usd, currency), digits, currency);
+export const usdText = (usd: number, digits: number): string =>
+  formatCnyAmount(usdToCny(usd), digits);
 
-export function formatUsd(usd: number, currency: BillingCurrency = readBillingCurrency()): string {
+export function formatUsd(usd: number): string {
   if (!hasFiniteCost(usd)) return "";
-  const amount = convertUsd(usd, currency);
-  return formatCurrencyAmount(amount, amount === 0 ? 0 : amount < 0.01 ? 3 : 2, currency);
+  const amount = usdToCny(usd);
+  return formatCnyAmount(amount, amount === 0 ? 0 : amount < 0.01 ? 3 : 2);
 }
 
 /** Clamped to `input`: some providers report cache reads outside their input figure. */

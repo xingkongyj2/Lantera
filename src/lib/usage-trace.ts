@@ -3,7 +3,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { namesLocale } from "@/lib/clock-time";
 import { en, type LocaleKey } from "@/locales";
 import { toolStepLabel } from "@/lib/tool-step-label";
-import { convertUsd, formatCurrencyAmount, readBillingCurrency, type BillingCurrency } from "@/lib/currency";
+import { formatCnyAmount, usdToCny } from "@/lib/currency";
 import { formatUsd, hasFiniteCost } from "@/lib/usage";
 import type {
   TraceDetail, TraceGroup, TraceList, TraceNode, TraceRootSummary, TraceStep, TraceTokens, TraceTool, TraceTurn,
@@ -31,11 +31,11 @@ export function localPeriodRange(period: UsagePeriod, now = new Date()): { from:
   return usagePeriodRange(period, shifted);
 }
 
-/** A cost as the trace prints it: a sliver of a cent reads "<¥0.001" / "<$0.001", never "¥0.000". */
-export function formatCost(usd: number | null | undefined, currency: BillingCurrency = readBillingCurrency()): string {
+/** A cost as the trace prints it: a sliver of a cent reads "<¥0.001", never "¥0.000". */
+export function formatCost(usd: number | null | undefined): string {
   if (!hasFiniteCost(usd)) return "—";
-  const amount = convertUsd(usd, currency);
-  return amount > 0 && amount < 0.001 ? `<${formatCurrencyAmount(0.001, 3, currency)}` : formatUsd(usd, currency);
+  const amount = usdToCny(usd);
+  return amount > 0 && amount < 0.001 ? `<${formatCnyAmount(0.001, 3)}` : formatUsd(usd);
 }
 
 export function usageExportHref(range: { from: string; to: string }): string {
