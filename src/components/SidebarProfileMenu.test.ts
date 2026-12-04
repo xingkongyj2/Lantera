@@ -81,7 +81,7 @@ describe("platformLabel", () => {
 describe("outward links", () => {
   it("sends Help Center to the docs the website also links to", () => {
     expect(HELP_CENTER_URL).toBe(DOCS_URL);
-    expect(DOCS_URL).toBe("https://github.com/milind-soni/OpenMausBot/tree/main/docs");
+    expect(DOCS_URL).toBe("https://github.com/milind-soni/Lantera/tree/main/docs");
   });
 
   it("sends Send Feedback to the Discord community", () => {

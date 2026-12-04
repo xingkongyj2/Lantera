@@ -13,13 +13,13 @@ export type TuanziMood = "idle" | "thinking" | "happy" | "working" | "sleep";
 export interface TuanziMascotProps {
   /** Explicit 小团子 variant key from `MASCOTS` (e.g. `blob`, `sprout-cool`, `indigo-nerd`). */
   variant?: string | null;
-  /** Fallback OpenMausBot colour when no explicit preset variant is chosen. */
+  /** Fallback Lantera colour when no explicit preset variant is chosen. */
   color?: MausColor;
   /** Optional custom hex body colour override. */
   bodyColor?: string | null;
   /** Optional face ink override (`white` | `black`). */
   faceColor?: MascotFaceColor | null;
-  /** Runtime bot state from OpenMausBot (`idle`, `working`, `thinking`, `happy`, etc.). */
+  /** Runtime bot state from Lantera (`idle`, `working`, `thinking`, `happy`, etc.). */
   state?: CursorState;
   /** Direct mood override (`idle` | `thinking` | `happy` | `working` | `sleep`). */
   mood?: TuanziMood;

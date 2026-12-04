@@ -125,7 +125,7 @@ describe("the bots' browsers' kernel memory limit", () => {
   });
 
   it("has Chrome join the group before anything else in its launcher, and only where one is given", () => {
-    const settings = { chrome: "/opt/openmausbot-browser/chrome", userAgent: "UA", screen: { width: 1920, height: 1080 } };
+    const settings = { chrome: "/opt/lantera-browser/chrome", userAgent: "UA", screen: { width: 1920, height: 1080 } };
     const lines = launcherScript({ ...settings, memoryGroup: "/sys/fs/cgroup/omb/browsers" }, "linux").split("\n");
     expect(lines.slice(0, 2)).toEqual(["#!/bin/sh", "{ echo $$ > '/sys/fs/cgroup/omb/browsers/cgroup.procs'; } 2>/dev/null"]);
     expect(launcherScript(settings, "linux")).not.toContain("cgroup");

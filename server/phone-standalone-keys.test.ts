@@ -8,7 +8,7 @@ import { expect, it } from "vitest";
 
 import { launchVerificationServer } from "../scripts/control-lantera.ts";
 
-const PHONE = { "x-openmausbot-companion": "1", "x-openmausbot-companion-device": "phone-1" };
+const PHONE = { "x-lantera-companion": "1", "x-lantera-companion-device": "phone-1" };
 
 async function provider() {
   const heard: string[] = [];

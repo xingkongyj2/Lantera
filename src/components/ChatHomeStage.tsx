@@ -1,15 +1,24 @@
 import { Crown } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 
+import { brandStatus, productName } from "@/lib/brand";
+import { DEFAULT_BOT_NAME } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
 import { MAUS_COLORS } from "@/lib/mascot";
+import { firstSentence } from "@/lib/soul";
 import type { Bot } from "@/state/store";
 import { mascotBodyColorSchema } from "../../shared/bot-avatar";
 import { isCarvedBody, isTuanziBody } from "../../shared/bot-body";
 import { engineBody } from "../../shared/object-bodies";
 import { tuanziVariantFromBodyId } from "../../shared/tuanzi-bodies";
 import { BotAvatar } from "./Avatar";
+import { HomeCausticsBackdrop } from "./HomeCausticsBackdrop";
+import { LanteraMark, LanteraWordmark } from "./SidebarSimpleTop";
 import { mascotStyle, tuanziStyleForColor } from "./tuanzi/mascots";
+
+export function isTianshuHomeBot(bot: Pick<Bot, "defaultBot" | "chiefOfStaff" | "name">): boolean {
+  return Boolean(bot.defaultBot || bot.chiefOfStaff || bot.name.trim() === DEFAULT_BOT_NAME);
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -114,6 +123,185 @@ export function mascotHomePalette(bot: Pick<Bot, "mascotBody" | "mascotBodyColor
   return silkPairFromHue(style.body, style.blush);
 }
 
+function TianshuRingBackdrop() {
+  const uid = useId();
+  const outerGradId = `tianshu-arc-outer-${uid}`;
+  const midGradId = `tianshu-arc-mid-${uid}`;
+  const glowGradId = `tianshu-glow-${uid}`;
+
+  return (
+    <div
+      aria-hidden="true"
+      data-home-wallpaper="tianshu"
+      className="tianshu-ring-backdrop pointer-events-none absolute inset-0 z-0 flex select-none items-center justify-center overflow-hidden"
+    >
+      <svg width="820" height="820" viewBox="0 0 820 820" className="-translate-y-[9%] text-ink">
+        <defs>
+          <radialGradient id={glowGradId} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0.065" />
+            <stop offset="55%" stopColor="currentColor" stopOpacity="0.02" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={outerGradId} x1="197" y1="-252.2" x2="320" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0.24" />
+          </linearGradient>
+          <linearGradient id={midGradId} x1="120.5" y1="165.8" x2="205" y2="0" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="currentColor" stopOpacity="0" />
+            <stop offset="100%" stopColor="currentColor" stopOpacity="0.22" />
+          </linearGradient>
+        </defs>
+
+        <g transform="translate(462 358)">
+          <circle cx="0" cy="0" r="240" fill={`url(#${glowGradId})`} className="tianshu-ambient-breath" />
+        </g>
+
+        <circle cx="410" cy="410" r="320" fill="none" stroke="currentColor" strokeOpacity="0.055" strokeWidth="1" />
+        <circle cx="436" cy="384" r="205" fill="none" stroke="currentColor" strokeOpacity="0.055" strokeWidth="0.95" />
+        <circle cx="462" cy="358" r="106" fill="none" stroke="currentColor" strokeOpacity="0.055" strokeWidth="0.9" />
+
+        <g transform="translate(410 410)">
+          <g className="tianshu-orbit-outer" data-tianshu-orbit="outer">
+            <path d="M 197 -252.2 A 320 320 0 0 1 320 0" fill="none" stroke={`url(#${outerGradId})`} strokeWidth="1.25" strokeLinecap="round" />
+            <circle cx="320" cy="0" r="6" fill="currentColor" fillOpacity="0.075" />
+            <circle cx="320" cy="0" r="2.2" fill="currentColor" fillOpacity="0.34" />
+          </g>
+        </g>
+
+        <g transform="translate(436 384)">
+          <g className="tianshu-orbit-mid" data-tianshu-orbit="mid">
+            <path d="M 120.5 165.8 A 205 205 0 0 0 205 0" fill="none" stroke={`url(#${midGradId})`} strokeWidth="1.15" strokeLinecap="round" />
+            <circle cx="205" cy="0" r="1.8" fill="currentColor" fillOpacity="0.3" />
+          </g>
+        </g>
+
+        <g transform="translate(462 358)">
+          <g className="tianshu-orbit-inner" data-tianshu-orbit="inner">
+            <circle cx="0" cy="0" r="106" fill="none" stroke="currentColor" strokeOpacity="0.085" strokeWidth="0.95" strokeDasharray="1.5 12" />
+          </g>
+        </g>
+
+        <g transform="translate(484 336)">
+          <circle cx="0" cy="0" r="3.5" fill="none" stroke="currentColor" strokeWidth="0.9" className="tianshu-star-pulse" />
+          <circle cx="0" cy="0" r="3.5" fill="currentColor" fillOpacity="0.18" className="tianshu-star-core" />
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+function HomeKeyHints() {
+  return (
+    <div
+      data-home-hints=""
+      className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[12px] leading-4 text-ink-tertiary"
+    >
+      <span className="inline-flex items-center gap-1.5">
+        <kbd className="rounded bg-ink/[0.05] px-1.5 py-0.5 font-mono text-[11px] leading-none text-ink-secondary">/</kbd>
+        <span>{t("home.tianshu.hintCommands")}</span>
+      </span>
+      <span className="inline-flex items-center gap-1.5">
+        <kbd className="rounded bg-ink/[0.05] px-1.5 py-0.5 font-mono text-[11px] leading-none text-ink-secondary">@</kbd>
+        <span>{t("home.tianshu.hintMention")}</span>
+      </span>
+    </div>
+  );
+}
+
+function TianshuHomeStage({
+  bot,
+  composer,
+  onOpenProfile,
+}: {
+  bot: Bot;
+  composer: ReactNode;
+  onOpenProfile: () => void;
+}) {
+  const customBrand = brandStatus().source === "file";
+  const brandName = productName("en");
+  const roleLabel = bot.chiefOfStaff ? t("sidebar.bot.chiefOfStaff") : bot.title?.trim() || "";
+  const subtitle = roleLabel ? `${bot.name} · ${roleLabel}` : bot.name;
+
+  return (
+    <div
+      data-home-stage="tianshu"
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-app"
+    >
+      <TianshuRingBackdrop />
+
+      <div className="relative z-[2] flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 pb-[14vh] pt-10 sm:px-6 sm:pb-[16vh]">
+        <div className="relative flex w-full max-w-[680px] flex-col items-center">
+          <div className="animate-rise flex flex-col items-center text-center motion-reduce:animate-none">
+            <button
+              type="button"
+              data-home-avatar=""
+              onClick={onOpenProfile}
+              title={t("chat.openBotPanel")}
+              aria-label={t("chat.openProfileAria", { name: bot.name })}
+              className="group flex cursor-pointer flex-col items-center rounded-2xl px-4 py-2 text-ink transition-opacity duration-[120ms] hover:opacity-85 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus motion-reduce:transition-none"
+            >
+              {!customBrand && (
+                <LanteraMark className="mb-4 size-[42px] transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:transition-none" />
+              )}
+              {customBrand ? (
+                <span className="text-[28px] font-semibold uppercase leading-none tracking-[0.08em] text-ink">
+                  {brandName}
+                </span>
+              ) : (
+                <LanteraWordmark label={brandName} className="h-[26px]" />
+              )}
+            </button>
+
+            <div
+              data-home-subtitle=""
+              className="mt-2 flex items-center gap-2.5 text-[12px] font-medium leading-4 tracking-[0.14em] text-ink-tertiary"
+            >
+              <span aria-hidden="true" className="h-px w-6 bg-ink/10" />
+              <span dir="auto">{subtitle}</span>
+              <span aria-hidden="true" className="h-px w-6 bg-ink/10" />
+            </div>
+          </div>
+
+          <div data-home-composer="tianshu" className="relative z-[1] mt-9 w-full sm:mt-10">
+            {composer}
+          </div>
+
+          <HomeKeyHints />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function cleanSummaryLine(line: string): string {
+  return line
+    .trim()
+    .replace(/^#{1,6}\s+/, "")
+    .replace(/^(?:[-*•]|\d+[.)])\s+/, "")
+    .replace(/[*_`]+/g, "")
+    .trim();
+}
+
+export function botHomeSummary(
+  bot: Pick<Bot, "name" | "title" | "description" | "soul">,
+  excluded: readonly string[] = [],
+): string | null {
+  const skip = new Set(
+    [bot.name, bot.title, ...excluded].map((value) => value?.trim()).filter(Boolean),
+  );
+  const direct = bot.description?.trim() ?? "";
+  if (direct && !skip.has(direct)) return direct;
+
+  const soul = bot.soul?.trim() ?? "";
+  if (!soul) return null;
+
+  const rawLines = soul.split(/\r?\n/).map((line) => line.trim()).filter((line) => Boolean(line) && !/^[-*_]{3,}$/.test(line));
+  const bodyLine = rawLines.find((line) => !/^#{1,6}\s+/.test(line)) ?? rawLines[0];
+  if (!bodyLine) return null;
+  const cleaned = firstSentence(cleanSummaryLine(bodyLine), 120);
+  return cleaned && !skip.has(cleaned) ? cleaned : null;
+}
+
 export function ChatHomeStage({
   bot,
   composer,
@@ -123,7 +311,17 @@ export function ChatHomeStage({
   composer: ReactNode;
   onOpenProfile: () => void;
 }) {
+  if (isTianshuHomeBot(bot)) {
+    return <TianshuHomeStage bot={bot} composer={composer} onOpenProfile={onOpenProfile} />;
+  }
+
   const { primary, secondary } = mascotHomePalette(bot);
+  const section = bot.section?.trim() ?? "";
+  const title = bot.title?.trim() ?? "";
+  const roleMeta = section && title && section !== title
+    ? `${section} · ${title}`
+    : title || section || (bot.chiefOfStaff ? t("sidebar.bot.chiefOfStaff") : t("home.assistant.roleFallback"));
+  const caption = botHomeSummary(bot, [roleMeta]);
 
   return (
     <div
@@ -134,39 +332,77 @@ export function ChatHomeStage({
       } as CSSProperties}
       className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-app"
     >
-      <div aria-hidden="true" data-home-wallpaper="" className="home-silk-backdrop pointer-events-none absolute inset-0 z-0 select-none">
-        <div className="home-silk-glow home-silk-primary" />
-        <div className="home-silk-glow home-silk-secondary" />
-      </div>
+      <HomeCausticsBackdrop primaryHex={primary} secondaryHex={secondary} />
 
-      <div className="relative z-[2] flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pb-12 pt-14">
-        <div className="relative flex w-full max-w-[600px] flex-col items-center">
-          <button
-            type="button"
-            data-home-avatar=""
-            onClick={onOpenProfile}
-            title={t("chat.openBotPanel")}
-            aria-label={t("chat.openProfileAria", { name: bot.name })}
-            className="home-avatar-orb group relative z-[1] flex size-[106px] cursor-pointer items-center justify-center rounded-full bg-composer/92 backdrop-blur-md transition-transform duration-200 hover:-translate-y-0.5 hover:scale-[1.04] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus motion-reduce:transition-none"
-          >
-            <BotAvatar bot={bot} state="idle" size={72} motion="none" motionKey={0} />
-            {bot.chiefOfStaff && (
-              <span className="absolute bottom-1.5 end-1.5 flex size-[22px] items-center justify-center rounded-full bg-[#E8993A] text-white shadow-sm ring-2 ring-composer">
-                <Crown size={11} strokeWidth={2} fill="currentColor" aria-hidden="true" />
+      <div className="relative z-[2] flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 pb-[14vh] pt-10 sm:px-6 sm:pb-[16vh]">
+        <div className="relative flex w-full max-w-[680px] flex-col items-center">
+          <div className="animate-rise flex flex-col items-center text-center motion-reduce:animate-none">
+            <button
+              type="button"
+              data-home-avatar=""
+              onClick={onOpenProfile}
+              title={t("chat.openBotPanel")}
+              aria-label={t("chat.openProfileAria", { name: bot.name })}
+              className="group flex cursor-pointer flex-col items-center rounded-2xl px-4 py-1.5 text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
+            >
+              <span className="relative flex size-[104px] items-center justify-center">
+                <svg
+                  aria-hidden="true"
+                  width="104"
+                  height="104"
+                  viewBox="0 0 104 104"
+                  className="pointer-events-none absolute inset-0 text-ink transition-transform duration-500 ease-out group-hover:rotate-[14deg] motion-reduce:transition-none"
+                >
+                  <circle cx="52" cy="52" r="50.5" fill="none" stroke="currentColor" strokeOpacity="0.1" strokeWidth="1" />
+                  <circle cx="53.8" cy="50.2" r="45.5" fill="none" stroke="currentColor" strokeOpacity="0.06" strokeWidth="0.85" />
+                  <circle cx="87.7" cy="16.3" r="4.8" fill="var(--color-app)" />
+                  <circle cx="87.7" cy="16.3" r="2.8" fill="var(--home-primary)" fillOpacity="0.82" />
+                </svg>
+                <span className="home-mascot-medallion relative flex size-[80px] items-center justify-center rounded-full transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:transition-none">
+                  <BotAvatar bot={bot} state="idle" size={60} motion="none" motionKey={0} />
+                </span>
+                {bot.chiefOfStaff && (
+                  <span className="absolute bottom-2.5 end-2.5 flex size-[22px] items-center justify-center rounded-full bg-[#E8993A] text-white shadow-sm ring-2 ring-app">
+                    <Crown size={11} strokeWidth={2} fill="currentColor" aria-hidden="true" />
+                  </span>
+                )}
               </span>
+              <h1
+                dir="auto"
+                className="mt-3.5 text-[24px] font-semibold leading-[1.2] tracking-[-0.02em] text-ink transition-opacity duration-[120ms] group-hover:opacity-80 motion-reduce:transition-none sm:text-[26px]"
+              >
+                {bot.name}
+              </h1>
+            </button>
+
+            <div
+              data-home-subtitle=""
+              className="mt-1.5 flex items-center gap-2.5 text-[12px] font-medium leading-4 tracking-[0.14em] text-ink-tertiary"
+            >
+              <span aria-hidden="true" className="h-px w-6 bg-ink/10" />
+              <span dir="auto">{roleMeta}</span>
+              <span aria-hidden="true" className="h-px w-6 bg-ink/10" />
+            </div>
+
+            {caption && (
+              <p
+                dir="auto"
+                data-home-description=""
+                className="mt-2.5 max-w-[440px] line-clamp-2 text-[13px] leading-[1.6] text-ink-secondary"
+              >
+                {caption}
+              </p>
             )}
-          </button>
+          </div>
 
-          <h1
-            dir="auto"
-            className="relative z-[1] mt-5 text-center text-[25px] font-medium leading-[1.25] tracking-[-0.02em] text-ink"
+          <div
+            data-home-composer=""
+            className={caption ? "relative z-[1] mt-7 w-full sm:mt-8" : "relative z-[1] mt-8 w-full sm:mt-9"}
           >
-            {bot.name}
-          </h1>
-
-          <div data-home-composer="" className="relative z-[1] mt-7 w-full">
             {composer}
           </div>
+
+          <HomeKeyHints />
         </div>
       </div>
     </div>

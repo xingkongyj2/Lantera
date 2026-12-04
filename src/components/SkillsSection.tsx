@@ -157,10 +157,10 @@ export function SkillsSection() {
         body: JSON.stringify({ everyBot: !skill.everyBot }),
       });
       const body = (await response.json()) as { error?: string };
-      if (!response.ok) throw new Error(body.error ?? "Could not update this skill.");
+      if (!response.ok) throw new Error(body.error ?? t("skills.error.update"));
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not update this skill.");
+      setError(cause instanceof Error ? cause.message : t("skills.error.update"));
     } finally {
       busy.current = false;
       setWorking("");

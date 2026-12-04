@@ -25,14 +25,14 @@ function fakeKeychain(): SecurityRunner {
   };
 }
 
-describe("openmausbot login, then status, bots, stop and threads against the desktop app's own server", () => {
+describe("lantera login, then status, bots, stop and threads against the desktop app's own server", () => {
   let fixture: VerificationServer;
   const owner = randomBytes(32).toString("base64url");
   const home = mkdtempSync(join(tmpdir(), "omb-cli-home-"));
   const security = fakeKeychain();
   const asApp = async (method: string, path: string, body?: unknown) => {
     const response = await fetch(`${fixture.info.url}${path}`, {
-      method, headers: { "content-type": "application/json", "x-openmausbot-desktop-owner": owner, origin: fixture.info.url },
+      method, headers: { "content-type": "application/json", "x-lantera-desktop-owner": owner, origin: fixture.info.url },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     return await response.json() as Record<string, any>;
@@ -46,7 +46,7 @@ describe("openmausbot login, then status, bots, stop and threads against the des
 
   beforeAll(async () => {
     const realFetch = globalThis.fetch;
-    globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-openmausbot-desktop-owner": owner } });
+    globalThis.fetch = (input, init = {}) => realFetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init.headers)), "x-lantera-desktop-owner": owner } });
     try {
       fixture = await launchVerificationServer({ ...process.env, OMB_TEST_DESKTOP_OWNER_TOKEN: owner });
     } finally {
@@ -64,7 +64,7 @@ describe("openmausbot login, then status, bots, stop and threads against the des
   it("signs in only after Allow in the app, then acts as the person; a bot's shell never uses that sign-in", async () => {
     const before = await cli(["bots", "delete", "QA Tester 1", "--url", fixture.info.url, "--yes"]);
     expect(before.code).toBe(4);
-    expect(before.out).toContain("hint: sign in once with `openmausbot login`");
+    expect(before.out).toContain("hint: sign in once with `lantera login`");
 
     let shown = "";
     const approving = (async () => {
@@ -143,7 +143,7 @@ describe("openmausbot login, then status, bots, stop and threads against the des
   });
 });
 
-describe("openmausbot login against a server started with openmausbot serve", () => {
+describe("lantera login against a server started with lantera serve", () => {
   let fixture: VerificationServer;
   const home = mkdtempSync(join(tmpdir(), "omb-cli-serve-home-"));
   const cli = async (argv: string[]) => {

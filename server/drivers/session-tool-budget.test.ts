@@ -1,5 +1,5 @@
-// The native Antigravity CLI's session budget over every server of a session: OpenMausBot's own, the connected apps and
-// the person's own servers behind OpenMausBot's relays. The CLI leaves out a session's largest tools first once their
+// The native Antigravity CLI's session budget over every server of a session: Lantera's own, the connected apps and
+// the person's own servers behind Lantera's relays. The CLI leaves out a session's largest tools first once their
 // definitions pass its budget (kept about 58,700 bytes of ~100 tools on 1.5.16 to 1.5.18), which reads as "every tool
 // over about 950 bytes is dropped" once a connected-apps server adds dozens of tools.
 import { mkdtempSync } from "node:fs";
@@ -148,7 +148,7 @@ describe("the session's tool budget over every server", () => {
     const notes: Stdio = { name: "notes", command: "npx", args: ["notes-mcp"], env: [] };
     const { planned, logged } = plan([agents, notes], mkdtempSync(join(tmpdir(), "stb-")));
     expect(planned[1]).toBe(notes);
-    expect(logged).toContain(`[mcp] notes: not relayed by OpenMausBot, so not fitted to the session's tool budget (${UNKNOWN_LIST_RESERVE} bytes set aside each)`);
+    expect(logged).toContain(`[mcp] notes: not relayed by Lantera, so not fitted to the session's tool budget (${UNKNOWN_LIST_RESERVE} bytes set aside each)`);
   });
 
   it("names the recorded tools the CLI refuses for their name, whatever their size", () => {

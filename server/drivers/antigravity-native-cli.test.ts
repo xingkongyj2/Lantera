@@ -482,14 +482,14 @@ describe.skipIf(WINDOWS)("a native CLI set as the engine's own path", () => {
     expect(launch.argv.slice(0, 2)).toEqual(["acp", "--gemini-dir"]);
     expect(launch.argv.slice(3)).toEqual(["--app-data-dir", "antigravity-acp"]);
     expect(launch.env.ANTIGRAVITY_HARNESS_PATH).toBeUndefined();
-    expect(JSON.parse(readFileSync(`${fake.dump}.initialize.json`, "utf8")).clientInfo).toEqual({ name: "openmausbot", version: "0.0.0" });
+    expect(JSON.parse(readFileSync(`${fake.dump}.initialize.json`, "utf8")).clientInfo).toEqual({ name: "lantera", version: "0.0.0" });
   }, 90_000);
 
   it.each([
     { name: "Antigravity ACP Server", own: "url" },
     { name: "antigravity-acp", own: "stdio" },
     { name: "Google Antigravity", own: "stdio" },
-  ])("gives the native CLI OpenMausBot's own servers by URL in session/new, where its ~5 s MCP preload cannot miss them ($name: $own)", async ({ name, own }) => {
+  ])("gives the native CLI Lantera's own servers by URL in session/new, where its ~5 s MCP preload cannot miss them ($name: $own)", async ({ name, own }) => {
     const fake = cli();
     const instance = await create(`antigravity-cli-mcp-${own}-${name.length}`, fake.executable, { FAKE_ACP_MODES: "default,plan", FAKE_ACP_DUMP: fake.dump, FAKE_ACP_AGENT_NAME: name });
     const recorder = recordEvents(instance.adapter);

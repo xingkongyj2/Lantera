@@ -91,7 +91,7 @@ describe("making a template", () => {
     expect(lone.card.tagline).toBe("");
     const loneSummary = quiet.share.get(lone.card.id).details.summary ?? "";
     expect(loneSummary).toMatch(/^Shared from Lantera\. The bot arrives as a new copy/);
-    expect(loneSummary).not.toMatch(/group chats|OpenMausBot/);
+    expect(loneSummary).not.toMatch(/group chats|Lantera/);
     const titled = share.export({ scope: "bot", bot: bot() }, []);
     expect(titled.card.tagline).toBe("Inbox helper");
     expect(share.get(titled.card.id).details.summary).toBe("Keeps the inbox tidy.");
@@ -218,7 +218,7 @@ describe("publishing without the person's details", () => {
 
   it("takes home folders, the app's workspace folders, emails and phone numbers out of the folder before it can be published, and says how many", async () => {
     let sent: unknown = null;
-    const words = "Work in /Users/janedoe/WorkSpace/acme. Reports go to /Users/janedoe/.openmausbot/workspaces/0b9c3a52-8d61-4f0e-a2b7-5c1e9d4f3a10/out.md. "
+    const words = "Work in /Users/janedoe/WorkSpace/acme. Reports go to /Users/janedoe/.lantera/workspaces/0b9c3a52-8d61-4f0e-a2b7-5c1e9d4f3a10/out.md. "
       + "Ask jane@acme.io or +1 (415) 555-0132. Runs at anchorAt 1794748391525.";
     const helper = clean({ description: words });
     const { share } = host({ bots: [helper], submit: async (submission) => { sent = submission; return ok; } });

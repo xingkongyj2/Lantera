@@ -257,7 +257,7 @@ describe("connecting an AI on the first screen", () => {
 });
 
 describe("the ModelGo option", () => {
-  const URL_EXACT = "https://modelgo.ai/?utm_source=openmausbot&utm_medium=sponsorship&utm_content=app&campaign_id=openmausbot&ad_group_id=app";
+  const URL_EXACT = "https://modelgo.ai/?utm_source=lantera&utm_medium=sponsorship&utm_content=app&campaign_id=lantera&ad_group_id=app";
   const option = () => host.querySelector("[data-modelgo-option]");
   const provider = (ready = false) => engine("modelgo", "modelgo", "ModelGo (API)", ready);
 

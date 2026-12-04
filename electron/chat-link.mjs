@@ -1,9 +1,9 @@
-// openmausbot://thread/<thread-id>?bot=<bot-id>, openmausbot://bot/<bot-id> and a saved app's openmausbot://app/<id>. The
+// lantera://thread/<thread-id>?bot=<bot-id>, lantera://bot/<bot-id> and a saved app's lantera://app/<id>. The
 // page checks them strictly against its chats; opening one never sends, interrupts or creates anything. A launcher's app
 // link (`?window=1`) is not the page's: it opens the app's own window (app-launches.mjs).
 import { parseAppLink } from "./app-link.mjs";
 
-const CHAT_LINK_PREFIXES = ["lantera://thread/", "lantera://bot/", "openmausbot://thread/", "openmausbot://bot/"];
+const CHAT_LINK_PREFIXES = ["lantera://thread/", "lantera://bot/"];
 const MAX_LINK_LENGTH = 1024;
 
 export function chatLinkFrom(value) {

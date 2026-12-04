@@ -7,13 +7,13 @@ import { audienceHome, audienceHomeKey, audienceHomes, homedSpawn } from "./layo
 import { chatgptAccountHome } from "../drivers/codex-account-home.ts";
 
 const linux = describe.skipIf(process.platform === "win32");
-const serverHome = "/data", dataDir = "/data/.openmausbot";
+const serverHome = "/data", dataDir = "/data/.lantera";
 const bob = audienceHome(dataDir, "team"), owner = audienceHome(dataDir, "team");
 
 linux("an audience's engine home", () => {
   it("is keyed for the team engine home", () => {
     expect(audienceHomeKey("team")).toBe("team");
-    expect(audienceHome(dataDir, "team")).toBe("/data/.openmausbot/engine-homes/team");
+    expect(audienceHome(dataDir, "team")).toBe("/data/.lantera/engine-homes/team");
   });
 
   it("is the spawn's HOME, with the engines' default folders inside it and the team's sign-ins named from the server's HOME", () => {

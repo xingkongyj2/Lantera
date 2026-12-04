@@ -67,7 +67,7 @@ export function defaultServerName(origin: string): string {
   return url.hostname.replace(/[^\w.-]/g, "-").slice(0, 80);
 }
 
-/** A server run by `openmausbot serve` with owner trust makes a code for a program on its own computer, as `connect` does. */
+/** A server run by `lantera serve` with owner trust makes a code for a program on its own computer, as `connect` does. */
 async function signInDirectly(origin: string, label: string, scopes: string[], signal: AbortSignal): Promise<Rec | null> {
   const minted = await call(origin, "/api/auth/pairing", { method: "POST", body: JSON.stringify({ label, scopes }) }, signal);
   if (minted.status !== 200 || typeof minted.body.code !== "string") return null;
@@ -114,7 +114,7 @@ export async function loginVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const saved = savedOnly(ctx);
   const scope = oneOf(flag(ctx.flags, "scope"), "--scope", ["all", "chat"] as const, "all") === "chat" ? "client" : "admin";
   const origin = await serverToSignInTo(ctx);
-  const described = await call(origin, "/.well-known/openmausbot/environment", {}, ctx.signal).catch(() => null);
+  const described = await call(origin, "/.well-known/lantera/environment", {}, ctx.signal).catch(() => null);
   if (described?.status !== 200 || typeof described.body.environmentId !== "string") {
     throw new HeadlessError(`no Lantera server answers at ${origin}`, EXIT.unreachable, "check the address, and that Lantera is running there");
   }
@@ -146,9 +146,9 @@ export async function logoutVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const name = ctx.positionals[0]?.trim() || saved.current()?.name;
   const server = name ? saved.get(name) : null;
   if (!name || !server) {
-    if (ctx.positionals[0]) throw new HeadlessError(`no saved server named "${name}"`, EXIT.notFound, "openmausbot servers lists them");
+    if (ctx.positionals[0]) throw new HeadlessError(`no saved server named "${name}"`, EXIT.notFound, "lantera servers lists them");
     return { result: { ok: true, signedOut: null }, exitCode: EXIT.done,
-      human: ["You are not signed in to any server. (To release a --tunnel address and sign this machine out of its OpenMausBot account: openmausbot account logout.)"] };
+      human: ["You are not signed in to any server. (To release a --tunnel address and sign this machine out of its Lantera account: lantera account logout.)"] };
   }
   const token = saved.token(name);
   const ended = token
@@ -166,13 +166,13 @@ export async function whoamiVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const client = await ctx.client();
   const [session, environment] = await Promise.all([
     client.json<Rec>("/api/auth/session"),
-    client.json<Rec>("/.well-known/openmausbot/environment").catch(() => ({} as Rec)),
+    client.json<Rec>("/.well-known/lantera/environment").catch(() => ({} as Rec)),
   ]);
   const where = `${environment.label ? `"${environment.label}" ` : ""}(${client.baseUrl})`;
   const who = session.kind === "session"
     ? `"${session.label || "unnamed"}" on ${where}: ${reach(session.scopes ?? [])}${typeof session.expiresAt === "number" ? `, until ${day(session.expiresAt)}` : ""}`
     : session.trust === "service" || desktopApp(environment)
-      ? `this computer, not signed in, on ${where}: you can look; a change needs openmausbot login`
+      ? `this computer, not signed in, on ${where}: you can look; a change needs lantera login`
       : `this computer's owner on ${where}`;
   return {
     result: { ok: true, url: client.baseUrl, server: { label: environment.label, environmentId: environment.environmentId }, botShell: ctx.botShell,
@@ -185,7 +185,7 @@ export async function whoamiVerb(ctx: VerbContext): Promise<VerbOutcome> {
 export async function useVerb(ctx: VerbContext): Promise<VerbOutcome> {
   const saved = savedOnly(ctx);
   const name = ctx.positionals[0]?.trim();
-  if (!name) throw usageError("name a saved server", "openmausbot servers lists them");
+  if (!name) throw usageError("name a saved server", "lantera servers lists them");
   saved.use(name);
   const server = saved.get(name)!;
   return { result: { ok: true, current: name, url: server.url }, exitCode: EXIT.done, human: [`Every command now goes to "${server.label}" (${server.url}).`] };
@@ -199,6 +199,6 @@ export async function serversVerb(ctx: VerbContext): Promise<VerbOutcome> {
     exitCode: EXIT.done,
     human: rows.length
       ? rows.map((server) => `${server.current ? "*" : " "} ${server.name}  ${server.url}  "${server.label}"  ${reach(server.scopes)}${server.expiresAt ? `, until ${day(server.expiresAt)}` : ""}`)
-      : ["No saved servers. Sign in with: openmausbot login [SERVER]"],
+      : ["No saved servers. Sign in with: lantera login [SERVER]"],
   };
 }

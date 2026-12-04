@@ -65,13 +65,13 @@ function formatResetDistance(resetsAt: string | null, now: number): string | nul
   const at = Date.parse(resetsAt);
   if (!Number.isFinite(at) || at <= now) return null;
   const minutes = Math.floor((at - now) / 60_000);
-  if (minutes < 1) return "less than a minute";
+  if (minutes < 1) return t("planUsage.reset.lessThanMinute");
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const mins = minutes % 60;
-  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
-  if (hours > 0) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-  return `${mins}m`;
+  if (days > 0) return hours > 0 ? t("planUsage.reset.daysHours", { days, hours }) : t("planUsage.reset.days", { days });
+  if (hours > 0) return mins > 0 ? t("planUsage.reset.hoursMinutes", { hours, minutes: mins }) : t("planUsage.reset.hours", { hours });
+  return t("planUsage.reset.minutes", { minutes: mins });
 }
 
 function dueResetDeadlines(report: PlanUsageReport, now: number, seen: Set<string>): string[] {

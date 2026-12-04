@@ -145,7 +145,7 @@ describe("a thread named in the web app's address", () => {
     expect(takeThreadLinkFromLocation()).toBe("lantera://thread/t%201?bot=scout");
     expect(replaceState).toHaveBeenCalledWith(null, "", "/?lang=fr#top");
     expect(parseThreadRefUrl("lantera://thread/t%201?bot=scout")).toEqual({ threadId: "t 1", botId: "scout" });
-    expect(parseThreadRefUrl("openmausbot://thread/t%201?bot=scout")).toEqual({ threadId: "t 1", botId: "scout" });
+    expect(parseThreadRefUrl("lantera://thread/t%201?bot=scout")).toEqual({ threadId: "t 1", botId: "scout" });
   });
 
   it("works without a bot, and does nothing when no thread is named", () => {
@@ -168,7 +168,7 @@ describe("canonical thread links", () => {
     expect(link).toBe(`lantera://thread/${uuid}?bot=scout`);
     expect(parseThreadRefUrl(link)).toEqual({ threadId: uuid, botId: "scout" });
     expect(parseThreadRefUrl(`lantera://thread/${uuid}`)).toEqual({ threadId: uuid });
-    expect(parseThreadRefUrl(`openmausbot://thread/${uuid}`)).toEqual({ threadId: uuid });
+    expect(parseThreadRefUrl(`lantera://thread/${uuid}`)).toEqual({ threadId: uuid });
     for (const miss of [
       `lantera://thread/${uuid}/extra?bot=scout`,
       `lantera://thread/${uuid}?bot=scout&x=1`,
@@ -207,8 +207,8 @@ describe("canonical thread links", () => {
       { text: " and " },
       { text: "#QA PR 245", ref: expect.objectContaining({ threadId: "qa" }) },
     ]);
-    expect(splitThreadRefsForDisplay("[Gone](openmausbot://thread/dead?bot=ada)", threads))
-      .toEqual([{ text: "[Gone](openmausbot://thread/dead?bot=ada)" }]);
+    expect(splitThreadRefsForDisplay("[Gone](lantera://thread/dead?bot=ada)", threads))
+      .toEqual([{ text: "[Gone](lantera://thread/dead?bot=ada)" }]);
   });
 
   it("resolves an address by its own bot first, then the mention preferences", () => {

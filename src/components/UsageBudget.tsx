@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { api, type ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
+import { convertUsd, toUsdFromBilling, useBillingCurrency } from "@/lib/currency";
 import { t } from "@/lib/i18n";
 import { formatUsd } from "@/lib/usage";
 import { Card } from "./SettingsPrimitives";
@@ -34,24 +35,27 @@ export function budgetTone(state: BudgetState | null): "quiet" | "warning" | "da
 
 export function BudgetCard({ budget }: { budget: BudgetState | null }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
+  const billingCurrency = useBillingCurrency();
   const saved = state.config?.budgets ?? {};
-  const [monthly, setMonthly] = useState(saved.monthlyUsd === undefined ? "" : String(saved.monthlyUsd));
+  const toInput = (usd: number | undefined) => (usd === undefined ? "" : String(Math.round(convertUsd(usd, billingCurrency) * 100) / 100));
+  const [monthly, setMonthly] = useState(() => toInput(saved.monthlyUsd));
   const [warnAt, setWarnAt] = useState(saved.warnAtPercent === undefined ? "80" : String(saved.warnAtPercent));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    setMonthly(saved.monthlyUsd === undefined ? "" : String(saved.monthlyUsd));
+    setMonthly(toInput(saved.monthlyUsd));
     setWarnAt(saved.warnAtPercent === undefined ? "80" : String(saved.warnAtPercent));
-  }, [saved.monthlyUsd, saved.warnAtPercent]);
+  }, [saved.monthlyUsd, saved.warnAtPercent, billingCurrency]);
 
   const save = async () => {
     if (saving) return;
-    const monthlyUsd = monthly.trim() === "" ? 0 : Number(monthly);
+    const rawMonthly = monthly.trim() === "" ? 0 : Number(monthly);
     const warnAtPercent = Number(warnAt);
-    if (!Number.isFinite(monthlyUsd) || monthlyUsd < 0 || !Number.isInteger(warnAtPercent) || warnAtPercent < 1 || warnAtPercent > 100) {
+    if (!Number.isFinite(rawMonthly) || rawMonthly < 0 || !Number.isInteger(warnAtPercent) || warnAtPercent < 1 || warnAtPercent > 100) {
       setError(t("usage.budget.invalid"));
       return;
     }
+    const monthlyUsd = toUsdFromBilling(rawMonthly, billingCurrency);
     setSaving(true);
     setError(null);
     try {
@@ -65,6 +69,7 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
   };
 
   const tone = budgetTone(budget);
+  const monthlyLabel = t(billingCurrency === "CNY" ? "usage.budget.monthlyCny" : "usage.budget.monthly");
   return (
     <Card title={t("usage.budget.title")} subtitle={t("usage.budget.subtitle")}>
       {budget ? (
@@ -73,7 +78,7 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
             <span className={cn(tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-ink")}>
               {budget.exceeded ? t("usage.budget.reached") : budget.warn ? t("usage.budget.nearing") : t("usage.budget.within")}
             </span>
-            <span className="tabular-nums text-ink-secondary">{t("usage.budget.spent", { spent: formatUsd(budget.spentUsd), cap: formatUsd(budget.monthlyUsd), percent: String(budget.percent) })}</span>
+            <span className="tabular-nums text-ink-secondary">{t("usage.budget.spent", { spent: formatUsd(budget.spentUsd, billingCurrency), cap: formatUsd(budget.monthlyUsd, billingCurrency), percent: String(budget.percent) })}</span>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-inset" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, budget.percent)}>
             <div className={cn("h-full rounded-full", tone === "danger" ? "bg-danger" : tone === "warning" ? "bg-warning" : "bg-accent")} style={{ width: `${Math.min(100, budget.percent)}%` }} />
@@ -84,8 +89,8 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
       )}
       <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
-          {t("usage.budget.monthly")}
-          <input value={monthly} onChange={(e) => setMonthly(e.target.value)} inputMode="decimal" placeholder="0" aria-label={t("usage.budget.monthly")} disabled={saving} className="w-32 rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] tabular-nums text-ink focus:outline-none disabled:opacity-50" />
+          {monthlyLabel}
+          <input value={monthly} onChange={(e) => setMonthly(e.target.value)} inputMode="decimal" placeholder="0" aria-label={monthlyLabel} disabled={saving} className="w-32 rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] tabular-nums text-ink focus:outline-none disabled:opacity-50" />
         </label>
         <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
           {t("usage.budget.warnAt")}
@@ -114,12 +119,12 @@ function rowsFrom(prices: Record<string, ModelPrice> | undefined): PriceRow[] {
 export function PricesCard() {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch();
   const saved = state.config?.billing;
-  const [currency, setCurrency] = useState(saved?.currency ?? "USD");
+  const [currency, setCurrency] = useState(saved?.currency ?? "CNY");
   const [rows, setRows] = useState<PriceRow[]>(rowsFrom(saved?.prices));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    setCurrency(saved?.currency ?? "USD");
+    setCurrency(saved?.currency ?? "CNY");
     setRows(rowsFrom(saved?.prices));
   }, [saved]);
 

@@ -1,4 +1,4 @@
-// Real server: a data folder damaged in every way the doctor repairs, then repaired by `openmausbot doctor --data --fix`
+// Real server: a data folder damaged in every way the doctor repairs, then repaired by `lantera doctor --data --fix`
 // or by the server's own first start of a new version, after which the server starts with its bots back.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -76,7 +76,7 @@ function damage(home: string): string {
   // Another save that never finished.
   writeFileSync(join(home, `webhooks.json.${dead}.${randomUUID()}.tmp`), "{}");
   // A lease a killed server left.
-  writeFileSync(join(home, "openmausbot-server.lease"), `${JSON.stringify({ version: 1, pid: dead, host: hostname(), token: randomUUID(), createdAt: Date.now() })}\n`, { mode: 0o600 });
+  writeFileSync(join(home, "lantera-server.lease"), `${JSON.stringify({ version: 1, pid: dead, host: hostname(), token: randomUUID(), createdAt: Date.now() })}\n`, { mode: 0o600 });
   // A run record whose server.json was never written.
   mkdirSync(join(home, "engine-runs", "f".repeat(32)), { recursive: true });
   writeFileSync(join(home, "engine-runs", "f".repeat(32), "server.json"), "");
@@ -109,7 +109,7 @@ async function serverHasItsBots(home: string, bots: string) {
   return server;
 }
 
-it("openmausbot doctor --data finds each problem, --fix repairs them all, and the server starts with its bots", async () => {
+it("lantera doctor --data finds each problem, --fix repairs them all, and the server starts with its bots", async () => {
   const home = freshHome();
   const first = await boot(home);
   await first.stop();

@@ -1,5 +1,5 @@
 import type { Dispatch } from "react";
-import type { Action, AppState, Bot } from "./store";
+import type { Action, AppState, Bot, Task } from "./store";
 
 /** A blank new chat with one bot: shown in place of its open conversation and made into one by the first send. */
 export type NewChat = { session: number; botId: string; projectId?: string; held: HeldAction[] };
@@ -44,6 +44,18 @@ export function newChatBot(bot: Bot, open: NewChat | null | undefined): Bot {
     }
   }
   return shown;
+}
+
+/** The surface choice pinned on a blank new chat before its first send creates the thread, or undefined if none. */
+export function newChatSurface(open: NewChat | null | undefined, botId: string | undefined): NonNullable<Task["surface"]> | null | undefined {
+  if (!open || !botId || open.botId !== botId) return undefined;
+  let surface: NonNullable<Task["surface"]> | null | undefined;
+  for (const held of open.held) {
+    if (held.type === "updateTask" && Object.hasOwn(held.patch, "surface")) {
+      surface = held.patch.surface ?? null;
+    }
+  }
+  return surface;
 }
 
 type Effects = {

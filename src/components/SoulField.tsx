@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { cn } from "@/lib/cn";
@@ -17,7 +17,7 @@ export function SoulField({
 }: {
   bot: Bot;
   onPatch: (patch: { soul?: string; description?: string }) => void;
-  simple?: { label: string; placeholder: string };
+  simple?: { label: string; placeholder: string; variant?: "modal"; onDone?: () => void };
 }) {
   const { dispatch, flushBotPatches } = useStore();
   const { request: api } = useBotEditor();
@@ -25,10 +25,21 @@ export function SoulField({
   const [draft, setDraft] = useState(bot.soul ?? "");
   const [info, setInfo] = useState<SoulRead | null>(null);
   const [resolving, setResolving] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const modal = simple?.variant === "modal";
 
   useEffect(() => {
     setDraft(bot.soul ?? "");
   }, [bot.id, bot.soul]);
+
+  useEffect(() => {
+    if (!modal) return;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.focus();
+    const end = textarea.value.length;
+    textarea.setSelectionRange(end, end);
+  }, [modal]);
 
   // Must not key off bot.soul: onPatch updates it on every keystroke, which would refetch per keystroke.
   const refresh = () => {
@@ -65,44 +76,52 @@ export function SoulField({
   const canMigrate = bot.description.length > 400 && !(bot.soul ?? "").trim();
 
   return (
-    <div className="block">
-      <div className="mb-1.5 flex items-center justify-between gap-3">
-        <label htmlFor={`bot-soul-${bot.id}`} className={simple ? "text-[12px] text-ink-secondary" : "text-[13px] text-ink-secondary"}>
-          {simple ? simple.label : t("botIdentity.soul.label")}
-        </label>
-        {!simple && canMigrate && (
-          <button
-            type="button"
-            disabled={resolving}
-            onClick={() => onPatch({ soul: bot.description, description: firstSentence(bot.description) })}
-            className="rounded-md px-1.5 py-1 text-[12px] font-medium text-accent-text hover:bg-accent/10"
-          >
-            {t("botIdentity.soul.moveToFile")}
-          </button>
-        )}
-      </div>
+    <div className={modal ? "flex min-h-0 flex-1 flex-col" : "block"}>
+      {!modal && (
+        <div className="mb-1.5 flex items-center justify-between gap-3">
+          <label htmlFor={`bot-soul-${bot.id}`} className={simple ? "text-[12px] text-ink-secondary" : "text-[13px] text-ink-secondary"}>
+            {simple ? simple.label : t("botIdentity.soul.label")}
+          </label>
+          {!simple && canMigrate && (
+            <button
+              type="button"
+              disabled={resolving}
+              onClick={() => onPatch({ soul: bot.description, description: firstSentence(bot.description) })}
+              className="rounded-md px-1.5 py-1 text-[12px] font-medium text-accent-text hover:bg-accent/10"
+            >
+              {t("botIdentity.soul.moveToFile")}
+            </button>
+          )}
+        </div>
+      )}
       {info?.drift && (
-        <div className="mb-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-[12px] text-ink">
+        <div className={cn("mb-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[12px] text-ink", modal && "mx-6 mt-1")}>
           <div className="font-medium">{t("botIdentity.soul.externalEdit")}</div>
           <div className="mt-1 text-ink-secondary">
             {t("botIdentity.soul.externalEditHelp")} {t("botIdentity.soul.fileLabel")} <span className="break-all">{info.file}</span>
           </div>
-          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-control p-2 text-[12px]">{info.fileText}</pre>
+          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-control p-2 text-[12px]">{info.fileText}</pre>
           <div className="mt-2 flex gap-2">
-            <button type="button" disabled={resolving} onClick={() => void resolve("apply-file")} className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-white hover:brightness-110 disabled:opacity-50">
+            <button type="button" disabled={resolving} onClick={() => void resolve("apply-file")} className="rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-app hover:opacity-90 disabled:opacity-50">
               {t("botIdentity.soul.useFile")}
             </button>
-            <button type="button" disabled={resolving} onClick={() => void resolve("discard-file")} className="rounded-lg bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover disabled:opacity-50">
+            <button type="button" disabled={resolving} onClick={() => void resolve("discard-file")} className="rounded-full bg-ink/[0.06] px-3 py-1.5 text-[12px] text-ink hover:bg-ink/[0.1] disabled:opacity-50">
               {t("botIdentity.soul.keepSaved")}
             </button>
           </div>
         </div>
       )}
       <textarea
+        ref={textareaRef}
         id={`bot-soul-${bot.id}`}
+        dir="auto"
+        aria-label={modal ? simple?.label : undefined}
         className={cn(
-          inputCls,
-          simple ? "min-h-[140px] resize-y rounded-xl text-[14px] leading-relaxed" : "min-h-[220px] resize-y font-mono leading-relaxed",
+          modal
+            ? "min-h-0 w-full flex-1 resize-none bg-transparent px-6 py-3 text-[14.5px] leading-[1.8] text-ink outline-none placeholder:text-ink-tertiary"
+            : simple
+              ? "min-h-[140px] w-full resize-none rounded-xl bg-ink/[0.04] px-3 py-2.5 text-[14px] leading-relaxed text-ink placeholder:text-ink-tertiary outline-none transition-colors focus:bg-ink/[0.055]"
+              : cn(inputCls, "min-h-[220px] resize-y font-mono leading-relaxed"),
           over && "ring-2 ring-red-500/60",
         )}
         placeholder={simple ? simple.placeholder : t("bot.soul.placeholder")}
@@ -110,8 +129,15 @@ export function SoulField({
         disabled={resolving}
         value={draft}
         onChange={(e) => change(e.target.value)}
+        onKeyDown={modal ? (event) => {
+          if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+            event.preventDefault();
+            event.stopPropagation();
+            simple?.onDone?.();
+          }
+        } : undefined}
       />
-      {(!simple || over) && <div className="mt-1.5 flex items-start justify-between gap-3 text-[11px] text-ink-secondary">
+      {(!simple || over) && <div className={cn("mt-1.5 flex items-start justify-between gap-3 text-[11px] text-ink-secondary", modal && "px-6")}>
         <span>
           {!simple && <>{t("botIdentity.soul.contextHelp")}{info?.file ? <> {t("botIdentity.soul.mirroredTo")} <span className="break-all">{info.file}</span>.</> : null}</>}
         </span>

@@ -162,7 +162,7 @@ async function openApp(size: readonly [string, string]) {
       "Order printed banners": { state: "failed", attempts: 3, result: "Stopped after 3 tries." },
     };
     // Written while nothing changes the board, then read again by the restarted Cloud.
-    const file = join(team.home, ".openmausbot", "board.json");
+    const file = join(team.home, ".lantera", "board.json");
     const stored = JSON.parse(readFileSync(file, "utf8")) as { version: 1; items: BoardItem[]; repeats: unknown[] };
     stored.items = stored.items.map((item) => ({ ...item, ...states[item.title] }));
     writeFileSync(file, JSON.stringify(stored, null, 2));

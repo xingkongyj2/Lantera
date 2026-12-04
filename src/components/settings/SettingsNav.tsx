@@ -69,18 +69,15 @@ export function pageLabel(page: SettingsPage, place: SettingsPlace, desktop: boo
   return t(page.labelKey);
 }
 
-function IdentityRow({ page, current, badge, name, line, onOpen, narrow }: {
-  page: SettingsPageId; current: boolean; badge: ReactNode; name: string; line: string; onOpen: () => void; narrow: boolean;
+function IdentityRow({ page, current, badge, name, onOpen, narrow }: {
+  page: SettingsPageId; current: boolean; badge: ReactNode; name: string; onOpen: () => void; narrow: boolean;
 }) {
   return (
     <button type="button" data-settings-page={page} data-settings-section={page} data-settings-identity="" aria-current={current ? "page" : undefined} onClick={onOpen}
-      className={cn("flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left", narrow ? "h-12" : "h-11", " transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
+      className={cn("flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left", narrow ? "h-11" : "h-9", " transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
         current ? "bg-menu-active" : "hover:bg-menu-hover")}>
       <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-[6px]">{badge}</span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[14px] font-medium leading-[18px] text-ink">{name}</span>
-        <span className="truncate text-[12px] leading-4 text-ink-secondary">{line}</span>
-      </span>
+      <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-[18px] text-ink">{name}</span>
       {narrow && <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-ink-tertiary rtl:-scale-x-100" />}
     </button>
   );
@@ -178,13 +175,11 @@ function moveFocus(event: ReactKeyboardEvent<HTMLElement>) {
 }
 
 export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, onKey, onQuery, onOpen, onHit, onClose, narrow, onAdvanced = setAdvancedMode }: NavProps) {
-  const placeLine = usePlaceSubLine(place);
-  const appLine = useAppSubLine(ctx.desktop);
   const devicesMark = useDevicesDot(place, !ctx.client);
   const listRef = useRef<HTMLDivElement>(null);
-  const lines: Record<SettingsOwner, { badge: ReactNode; name: string; line: string; page: SettingsPageId }> = {
-    place: { badge: <PlaceBadge place={place} size={24} />, name: place.name, line: placeLine, page: "overview" },
-    app: { badge: <AppIcon size={24} />, name: ctx.desktop ? t("settings.page.app") : t("settings.page.browser"), line: appLine, page: "app" },
+  const lines: Record<SettingsOwner, { badge: ReactNode; name: string; page: SettingsPageId }> = {
+    place: { badge: <PlaceBadge place={place} size={24} />, name: place.name, page: "overview" },
+    app: { badge: <AppIcon size={24} />, name: ctx.desktop ? t("settings.page.app") : t("settings.page.browser"), page: "app" },
   };
   const dot = (page: SettingsPageId) => (page === "devices" ? devicesMark : null);
   const searching = query.trim() !== "";
@@ -200,7 +195,7 @@ export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, 
           const identity = lines[owner];
           return (
             <div key={owner} role="group" aria-label={identity.name} data-settings-group={owner} className={cn("flex flex-col gap-0.5", index > 0 && "mt-4")}>
-              <IdentityRow page={identity.page} current={current === identity.page} badge={identity.badge} name={identity.name} line={identity.line} narrow={narrow} onOpen={() => onOpen(identity.page)} />
+              <IdentityRow page={identity.page} current={current === identity.page} badge={identity.badge} name={identity.name} narrow={narrow} onOpen={() => onOpen(identity.page)} />
               <div className="mt-0.5 flex flex-col gap-0.5">
                 {group.map((page) => narrow ? (
                   <button key={page.id} type="button" data-settings-page={page.id} data-settings-section={page.id} onClick={() => onOpen(page.id)}

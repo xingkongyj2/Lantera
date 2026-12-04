@@ -139,6 +139,7 @@ export function AddDevicePanel(props: AddDeviceProps) {
   // The devices there before this step, read once every source has answered: one that joins after is the new one.
   const [known, setKnown] = useState<ReadonlySet<string> | null>(() => (props.loaded ? new Set(devices.map((device) => device.id)) : null));
   useEffect(() => { if (props.loaded && !known) setKnown(new Set(devices.map((device) => device.id))); }, [props.loaded, known, devices]);
+  const panelRef = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLDivElement>(null);
   const left = useRef<AddKind | null>(null);
   // Keys move focus to the step's first control; a pointer leaves it on the step itself, with no ring.
@@ -146,11 +147,11 @@ export function AddDevicePanel(props: AddDeviceProps) {
   const choose = (next: AddKind) => { keys.current = lastInputWasKeys(); setKind(next); };
   // Into a step, focus goes to its heading; back on the choices, to the choice just left.
   useEffect(() => {
-    const panel = heading.current?.parentElement;
+    const panel = panelRef.current;
     const chosen = !kind && left.current ? panel?.querySelector<HTMLElement>(`[data-add-kind="${left.current}"]`) : null;
     const first = kind && keys.current ? panel?.querySelector<HTMLElement>("[data-add-card] :is(button:not([disabled]), a[href], input:not([disabled]))") : null;
     document.querySelector("[data-settings-scroll]")?.scrollTo?.({ top: 0 });
-    (chosen ?? first ?? heading.current)?.focus({ preventScroll: true });
+    (chosen ?? first ?? heading.current ?? panel)?.focus({ preventScroll: true });
   }, [kind]);
   const back = () => {
     if (kind && !start) { left.current = kind; setKind(null); return; }
@@ -163,7 +164,7 @@ export function AddDevicePanel(props: AddDeviceProps) {
   // On and shared, but nothing answers at the address yet: the step is to check again.
   const stepAction: NetworkAction | null = shared && !tailnetAddress ? (onCheck ? { label: t("remote.checkAgain"), run: onCheck, busy: checking } : null) : networkAction;
   const title = kind ? t(TITLE[kind]) : t("devicesPage.add");
-  const lede = kind ? t(LEDE[kind], { app: productName() }) : t("devicesPage.addFlow.chooseLede");
+  const lede = kind === "phone" ? null : kind ? t(LEDE[kind], { app: productName() }) : t("devicesPage.addFlow.chooseLede");
   const backRef = useRef(back);
   backRef.current = back;
   // Escape steps back wherever focus is in this page or its header (or nowhere, after a step swapped), never past it.
@@ -182,17 +183,19 @@ export function AddDevicePanel(props: AddDeviceProps) {
   }, [setSub, title, backTo]);
   useEffect(() => () => setSub?.(null), [setSub]);
   return (
-    <div data-add-panel="" data-add-step={kind ?? "choose"} className="flex flex-col gap-4">
-      <div ref={heading} tabIndex={-1} role="group" aria-label={title} className="flex flex-col gap-1 px-4 outline-none!">
-        {!setSub && <>
-          <button type="button" data-add-back="" onClick={back} aria-label={kind && !start ? t("devicesPage.addFlow.backToChoose") : t("devicesPage.addFlow.backToList")}
-            className="-ms-1.5 inline-flex h-7 w-fit cursor-pointer items-center gap-0.5 rounded-full pe-2 ps-1 text-[13px] font-medium leading-5 text-ink-secondary hover:bg-ink/[0.05] hover:text-ink">
-            <ChevronLeft size={16} aria-hidden="true" className="rtl:-scale-x-100" />{backTo}
-          </button>
-          <h3 data-add-title="" className="text-[17px] font-semibold leading-6 tracking-[-0.01em] text-ink">{title}</h3>
-        </>}
-        <p className={BODY}>{lede}</p>
-      </div>
+    <div ref={panelRef} tabIndex={-1} data-add-panel="" data-add-step={kind ?? "choose"} className="flex flex-col gap-4 outline-none!">
+      {(!setSub || lede) && (
+        <div ref={heading} tabIndex={-1} role="group" aria-label={title} className="flex flex-col gap-1 px-4 outline-none!">
+          {!setSub && <>
+            <button type="button" data-add-back="" onClick={back} aria-label={kind && !start ? t("devicesPage.addFlow.backToChoose") : t("devicesPage.addFlow.backToList")}
+              className="-ms-1.5 inline-flex h-7 w-fit cursor-pointer items-center gap-0.5 rounded-full pe-2 ps-1 text-[13px] font-medium leading-5 text-ink-secondary hover:bg-ink/[0.05] hover:text-ink">
+              <ChevronLeft size={16} aria-hidden="true" className="rtl:-scale-x-100" />{backTo}
+            </button>
+            <h3 data-add-title="" className="text-[17px] font-semibold leading-6 tracking-[-0.01em] text-ink">{title}</h3>
+          </>}
+          {lede && <p className={BODY}>{lede}</p>}
+        </div>
+      )}
       {!kind && (
         <SettingsRows icons>
           <SettingsLinkRow leading={<SettingsMark><Smartphone /></SettingsMark>} title={t("devicesPage.add.phone")} subtitle={t("devicesPage.add.phoneLine", { app: productName() })} onClick={() => choose("phone")} data={{ "data-add-kind": "phone" }} />

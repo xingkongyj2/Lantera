@@ -4,13 +4,13 @@ import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSyn
 import { homedir, hostname, uptime } from "node:os";
 import { dirname, join, posix } from "node:path";
 
-const LEASE_NAME = "openmausbot-server.lease";
-const DELEGATED_CHILD_DIR = ".openmausbot-server-child";
+const LEASE_NAME = "lantera-server.lease";
+const DELEGATED_CHILD_DIR = ".lantera-server-child";
 // Internal parent-to-child capability, obtained only from utilityServerLeaseEnvironment(); never public configuration.
-const CHILD_LEASE_ENV = "OPENMAUSBOT_INTERNAL_DATA_DIR_LEASE";
+const CHILD_LEASE_ENV = "LANTERA_INTERNAL_DATA_DIR_LEASE";
 // Beside it, the parent's boot session and hashed machine id: its child runs on the same machine in the same boot, so it
 // does not start `sysctl` and `ioreg` (macOS) or `reg.exe` (Windows) again before it can listen.
-const CHILD_HOST_ENV = "OPENMAUSBOT_INTERNAL_DATA_DIR_HOST";
+const CHILD_HOST_ENV = "LANTERA_INTERNAL_DATA_DIR_HOST";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_PID = 0x7fffffff;
 const MAX_BOOT_ID = 128;
@@ -206,7 +206,7 @@ function machineId() {
     const raw = readRawMachineId();
     cachedMachineId = raw === null
       ? null
-      : createHash("sha256").update(`openmausbot-machine:${raw.toLowerCase()}`).digest("hex").slice(0, 32);
+      : createHash("sha256").update(`lantera-machine:${raw.toLowerCase()}`).digest("hex").slice(0, 32);
   }
   return cachedMachineId;
 }
@@ -290,7 +290,7 @@ function sameMachine(record, dir) {
 
 function otherMachineAdvice(path, t) {
   if (t) return t("native.boot.sharedFolderAdvice", { path: JSON.stringify(path) });
-  return ` If OpenMausBot is not running on another computer or container that shares this folder, quit OpenMausBot, delete ${JSON.stringify(path)} and start again.`;
+  return ` If Lantera is not running on another computer or container that shares this folder, quit Lantera, delete ${JSON.stringify(path)} and start again.`;
 }
 
 function isLeaseOwner(value) {
@@ -325,7 +325,7 @@ function parseRecord(path, invalidMessage, validate) {
     raw = readFileSync(path, "utf8");
   } catch (error) {
     if (error?.code === "ENOENT") return null;
-    throw leaseError("OpenMausBot cannot read the data-directory lease; refusing to start to protect its state.", error);
+    throw leaseError("Lantera cannot read the data-directory lease; refusing to start to protect its state.", error);
   }
   let record;
   try {
@@ -340,7 +340,7 @@ function parseRecord(path, invalidMessage, validate) {
 function readOwner(path) {
   return parseRecord(
     path,
-    "The OpenMausBot data-directory lease is invalid; refusing to start to protect its state.",
+    "The Lantera data-directory lease is invalid; refusing to start to protect its state.",
     isLeaseOwner,
   );
 }
@@ -348,7 +348,7 @@ function readOwner(path) {
 function readReaper(path, targetToken) {
   return parseRecord(
     path,
-    "The OpenMausBot stale-lease recovery record is invalid; refusing to start to protect its state.",
+    "The Lantera stale-lease recovery record is invalid; refusing to start to protect its state.",
     (value) => isReaperOwner(value, targetToken),
   );
 }
@@ -361,7 +361,7 @@ function processIsAlive(pid) {
     if (error?.code === "ESRCH") return false;
     // EPERM means the pid exists but this account cannot signal it.
     if (error?.code === "EPERM") return process.platform !== "win32" || windowsProcessListed(pid) !== false;
-    throw leaseError("OpenMausBot could not verify the data-directory lease owner; refusing to start.", error);
+    throw leaseError("Lantera could not verify the data-directory lease owner; refusing to start.", error);
   }
 }
 
@@ -516,7 +516,7 @@ function publishRecord(path, record, prepareMessage, acquireMessage) {
       throw leaseError(acquireMessage, error);
     }
   } finally {
-    unlinkExact(candidatePath, "OpenMausBot could not remove its lease candidate.");
+    unlinkExact(candidatePath, "Lantera could not remove its lease candidate.");
   }
 }
 
@@ -638,10 +638,10 @@ function consumeChildCapability(environment) {
   try {
     delete environment[CHILD_LEASE_ENV];
   } catch (error) {
-    throw leaseError("OpenMausBot could not consume its private desktop lease delegation.", error);
+    throw leaseError("Lantera could not consume its private desktop lease delegation.", error);
   }
   if (environment[CHILD_LEASE_ENV] !== undefined) {
-    throw leaseError("OpenMausBot could not consume its private desktop lease delegation.");
+    throw leaseError("Lantera could not consume its private desktop lease delegation.");
   }
   return value;
 }
@@ -649,7 +649,7 @@ function consumeChildCapability(environment) {
 function validateChildDelegation(dataDir, encoded) {
   validateDataDir(dataDir);
   const capability = parseCapability(encoded);
-  const invalid = () => leaseError("The OpenMausBot desktop lease delegation is invalid; refusing to start to protect its state.");
+  const invalid = () => leaseError("The Lantera desktop lease delegation is invalid; refusing to start to protect its state.");
   if (!capability) throw invalid();
   const parentLeasePath = join(dataDir, LEASE_NAME);
   const matchesLiveParent = (owner) => Boolean(owner
@@ -813,7 +813,7 @@ function clearRecords(dataDir, stale) {
 }
 
 /**
- * Who holds the data directory's lease, read only (`openmausbot doctor`): "none"; "alive", a running process on this
+ * Who holds the data directory's lease, read only (`lantera doctor`): "none"; "alive", a running process on this
  * machine; "dead", a process of this machine that is gone, which the next acquireDataDirLease() retires; "other-machine";
  * or "invalid", a record that cannot be read, which acquireDataDirLease() refuses. Never changes a file.
  */

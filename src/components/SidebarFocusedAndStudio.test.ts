@@ -7,7 +7,7 @@ import zh from "@/locales/zh.json";
 import { loadLocale, setLocale } from "@/lib/i18n";
 import { DEFAULT_BOT_NAME } from "../../shared/default-bot";
 import { pickBotName } from "../../server/names";
-import { ChatHomeStage, mascotHomePalette } from "./ChatHomeStage";
+import { ChatHomeStage, botHomeSummary, mascotHomePalette } from "./ChatHomeStage";
 import { GroupEmptyStage } from "./GroupEmptyStage";
 import { SidebarModeIcon } from "./SidePanelIcon";
 import { SidebarStudioRail } from "./SidebarSimpleRail";
@@ -118,8 +118,8 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(botChatGroups(bot, {}).open.map((task) => task.threadId)).toEqual(["t-newest", "t-mid", "t-old-main"]);
   });
 
-  it("uses 参谋长, 我的助手, 工作空间, 天枢 default name, and 2-4 char random bot names", () => {
-    expect(zh["sidebar.section.manager"]).toBe("参谋长");
+  it("uses 首席助手, 我的助手, 工作空间, 天枢 default name, and 2-4 char random bot names", () => {
+    expect(zh["sidebar.section.manager"]).toBe("首席助手");
     expect(zh["sidebar.section.myBots"]).toBe("我的助手");
     expect(zh["sidebar.section.channels"]).toBe("工作空间");
     expect(zh["composer.placeholder.bot"]).toBe("有什么想法，告诉{name}…");
@@ -146,23 +146,78 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(split).not.toContain('d="M11.75 9.25 14.5 12l-2.75 2.75"');
   });
 
-  it("renders minimal animated ChatHomeStage with clickable mascot, bot name, and composer without extra clutter", () => {
+  it("renders concentric-ring Tianshu home stage for Tianshu and orbital mascot home stage for other bots", () => {
     const manager = sampleBot({ id: "maus", name: DEFAULT_BOT_NAME, chiefOfStaff: true });
-    const html = renderToStaticMarkup(
+    const tianshuHtml = renderToStaticMarkup(
       createElement(ChatHomeStage, {
         bot: manager,
         composer: createElement("div", { "data-test-composer": "" }, "composer"),
         onOpenProfile: () => {},
       }),
     );
-    expect(html).toContain("data-home-stage");
-    expect(html).toContain("data-home-wallpaper");
-    expect(html).toContain("data-home-avatar");
-    expect(html).toContain("天枢");
-    expect(html).toContain("data-home-composer");
-    expect(html).toContain("data-test-composer");
-    expect(html).not.toContain("data-home-clock");
-    expect(html).not.toContain("data-home-prompt");
+    expect(tianshuHtml).toContain('data-home-stage="tianshu"');
+    expect(tianshuHtml).toContain('data-home-wallpaper="tianshu"');
+    expect(tianshuHtml).toContain('data-tianshu-orbit="outer"');
+    expect(tianshuHtml).toContain('data-tianshu-orbit="mid"');
+    expect(tianshuHtml).toContain("tianshu-star-pulse");
+    expect(tianshuHtml).toContain("data-home-avatar");
+    expect(tianshuHtml).toContain('data-sidebar-brand-icon=""');
+    expect(tianshuHtml).toContain('data-sidebar-brand-title=""');
+    expect(tianshuHtml).toContain("天枢");
+    expect(tianshuHtml).toContain('data-home-composer="tianshu"');
+    expect(tianshuHtml).toContain("data-home-hints");
+    expect(tianshuHtml).toContain(">/<");
+    expect(tianshuHtml).toContain(">@<");
+    expect(tianshuHtml).not.toContain("Quick search");
+    expect(tianshuHtml).not.toContain("快速检索");
+    expect(tianshuHtml).toContain("data-test-composer");
+
+    const assistant = sampleBot({
+      id: "yunqi",
+      name: "云旗",
+      section: "增长团队",
+      title: "产品策略",
+      description: "负责增长方案与竞品分析",
+      chiefOfStaff: false,
+    });
+    const otherHtml = renderToStaticMarkup(
+      createElement(ChatHomeStage, {
+        bot: assistant,
+        composer: createElement("div", { "data-test-composer": "" }, "composer"),
+        onOpenProfile: () => {},
+      }),
+    );
+    expect(otherHtml).toContain('data-home-stage=""');
+    expect(otherHtml).toContain('data-home-wallpaper=""');
+    expect(otherHtml).toContain("home-caustics-backdrop");
+    expect(otherHtml).toContain('data-home-caustics=""');
+    expect(otherHtml).not.toContain("tianshu-ring-backdrop");
+    expect(otherHtml).toContain("home-mascot-medallion");
+    expect(otherHtml).toContain("data-home-avatar");
+    expect(otherHtml).toContain("云旗");
+    expect(otherHtml).toContain("data-home-subtitle");
+    expect(otherHtml).toContain("增长团队 · 产品策略");
+    expect(otherHtml).toContain("data-home-description");
+    expect(otherHtml).toContain("负责增长方案与竞品分析");
+    expect(otherHtml).toContain("data-home-composer");
+    expect(otherHtml).toContain("data-home-hints");
+    expect(otherHtml).toContain(">/<");
+    expect(otherHtml).toContain(">@<");
+    expect(otherHtml).toContain("data-test-composer");
+    expect(otherHtml).not.toContain('data-home-stage="tianshu"');
+    expect(otherHtml).not.toContain('data-sidebar-brand-title=""');
+    expect(otherHtml).not.toContain("data-home-clock");
+    expect(otherHtml).not.toContain("data-home-prompt");
+
+    expect(
+      botHomeSummary({
+        name: "月白风清",
+        title: "",
+        description: "",
+        soul: "# 角色定位\n- 负责梳理文档、追踪信息流与日常协作。\n- 其他细节",
+      }),
+    ).toBe("负责梳理文档、追踪信息流与日常协作。");
+    expect(botHomeSummary({ name: "云深", title: "研究助手", description: "研究助手", soul: "" })).toBeNull();
     const indigo = mascotHomePalette({ color: "purple", mascotBody: "tuanzi-indigo-chill", mascotBodyColor: null });
     const peach = mascotHomePalette({ color: "orange", mascotBody: "tuanzi-peach-spook", mascotBodyColor: null });
     const oat = mascotHomePalette({ color: "chrome", mascotBody: "tuanzi-oat-grumpy", mascotBodyColor: null });

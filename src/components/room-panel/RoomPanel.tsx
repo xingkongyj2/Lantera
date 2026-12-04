@@ -14,7 +14,7 @@ import { ManageMembersPanel } from "../ManageMembersPanel";
 import { useBulletinEditor } from "../RoomBulletin";
 import { RoomMoreMenu } from "../RoomMoreMenu";
 import { RoomWorkingFolder, roomWorkingFolder } from "../RoomWorkingFolder";
-import { buttonCls, Card, ColRow, NavRow, PageHeader, roundButtonCls, rowCls, RowText } from "../bot-panel/rows";
+import { Card, NavRow, PageHeader, roundButtonCls, rowCls, RowIcon, RowText } from "../bot-panel/rows";
 import { sidePanelCls } from "../bot-panel/side-panel";
 import { ResponderPage } from "./ResponderPage";
 
@@ -42,74 +42,165 @@ function RoomHero({ group, members }: { group: Group; members: Bot[] }) {
 function InstructionsRow({ group }: { group: Group }) {
   const bulletin = useBulletinEditor(group);
   const editRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const refocus = useRef(false);
+
   useEffect(() => {
-    if (bulletin.open || !refocus.current) return;
+    if (bulletin.open) {
+      const textarea = textareaRef.current;
+      if (textarea) {
+        textarea.focus();
+        const end = textarea.value.length;
+        textarea.setSelectionRange(end, end);
+      }
+      return;
+    }
+    if (!refocus.current) return;
     refocus.current = false;
     editRef.current?.focus();
   }, [bulletin.open]);
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+
+  const closeWithCancel = () => {
+    refocus.current = true;
+    bulletin.cancel();
+  };
+
+  const closeWithSave = () => {
+    refocus.current = true;
+    bulletin.save();
+  };
+
+  const onDialogKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
+      closeWithCancel();
+      return;
     }
-    if (event.key === "Escape" || (event.key === "Enter" && (event.metaKey || event.ctrlKey))) refocus.current = true;
-    bulletin.onKeyDown(event);
+    if (event.key === "Tab") {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const controls = [
+        ...dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ];
+      if (!controls.length) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
   };
 
-  if (bulletin.open) {
-    return (
-      <ColRow data-panel-row="instructions">
-        <RowText title={t("room.panel.instructions")} />
-        <textarea
-          autoFocus
-          dir="auto"
-          aria-label={t("room.panel.instructions")}
-          value={bulletin.draft}
-          onChange={(event) => bulletin.setDraft(event.target.value)}
-          onBlur={bulletin.save}
-          onKeyDown={onKeyDown}
-          placeholder={t("room.bulletin.placeholder")}
-          rows={6}
-          className="w-full resize-y rounded-lg border border-hairline bg-inset px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-accent-border"
-        />
-        <div className="flex justify-end">
-          <button
-            type="button"
-            data-panel-done="instructions"
-            // Keeps the field focused, so its blur does not save before Done does.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              refocus.current = true;
-              bulletin.save();
-            }}
-            className={buttonCls}
-          >
-            {t("botSettings.simple.done")}
-          </button>
-        </div>
-      </ColRow>
-    );
-  }
-  const firstLine = group.bulletin.split("\n")[0]?.trim();
+  const onTextareaKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeWithSave();
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeWithCancel();
+    }
+  };
+
   return (
-    <button
-      ref={editRef}
-      type="button"
-      data-panel-edit="instructions"
-      aria-label={`${t("botSettings.simple.edit")}: ${t("room.panel.instructions")}`}
-      onClick={bulletin.start}
-      className={cn(rowCls, "w-full text-left hover:bg-ink/[0.03]")}
-    >
-      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-ink/[0.05] text-ink-secondary max-md:size-8 max-md:rounded-full" aria-hidden="true">
-        <FileText size={15} />
-      </span>
-      <RowText
-        title={t("room.panel.instructions")}
-        hint={<span dir="auto" className="line-clamp-1">{firstLine || t("room.panel.instructionsHint")}</span>}
-      />
-      <ChevronRight size={15} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
-    </button>
+    <>
+      <button
+        ref={editRef}
+        type="button"
+        data-panel-edit="instructions"
+        aria-label={`${t("botSettings.simple.edit")}: ${t("room.panel.instructions")}`}
+        onClick={bulletin.start}
+        className={cn(rowCls, "w-full text-left hover:bg-ink/[0.03]")}
+      >
+        <RowIcon icon={FileText} />
+        <RowText title={t("room.panel.instructions")} />
+        <ChevronRight size={15} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+      </button>
+
+      {bulletin.open && createPortal(
+        <div
+          data-panel-scrim="instructions"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/28 p-5 backdrop-blur-[4px] sm:p-8"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeWithCancel();
+          }}
+        >
+          <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="room-instructions-title"
+            data-panel-dialog="instructions"
+            data-panel-row="instructions"
+            onKeyDown={onDialogKeyDown}
+            className="flex h-[min(68vh,540px)] w-full max-w-[660px] flex-col overflow-hidden rounded-[20px] bg-composer shadow-[0_24px_64px_-16px_rgb(0_0_0/0.22),0_2px_8px_rgb(0_0_0/0.06)]"
+          >
+            <div className="flex shrink-0 items-center justify-between gap-3 px-6 pt-5 pb-2">
+              <div className="flex min-w-0 items-baseline gap-2.5">
+                <h2 id="room-instructions-title" className="shrink-0 text-[16px] font-semibold tracking-[-0.015em] text-ink">
+                  {t("room.panel.instructions")}
+                </h2>
+                <span dir="auto" className="truncate text-[13px] text-ink-tertiary">
+                  {group.name}
+                </span>
+              </div>
+              <button
+                type="button"
+                data-panel-close="instructions"
+                onClick={closeWithCancel}
+                aria-label={t("botSettings.simple.close")}
+                className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-tertiary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <X size={16} className="pointer-events-none" />
+              </button>
+            </div>
+
+            <textarea
+              ref={textareaRef}
+              autoFocus
+              dir="auto"
+              aria-label={t("room.panel.instructions")}
+              value={bulletin.draft}
+              onChange={(event) => bulletin.setDraft(event.target.value)}
+              onKeyDown={onTextareaKeyDown}
+              placeholder={t("room.bulletin.placeholder")}
+              className="min-h-0 w-full flex-1 resize-none bg-transparent px-6 py-3 text-[14.5px] leading-[1.8] text-ink outline-none placeholder:text-ink-tertiary"
+            />
+
+            <div className="flex shrink-0 items-center justify-end gap-2 px-6 pt-2 pb-5">
+              <button
+                type="button"
+                data-panel-cancel="instructions"
+                onClick={closeWithCancel}
+                className="inline-flex h-8 items-center justify-center rounded-full px-3.5 text-[13px] text-ink-secondary transition-colors hover:bg-ink/[0.05] hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                {t("common.cancel")}
+              </button>
+              <button
+                type="button"
+                data-panel-done="instructions"
+                onClick={closeWithSave}
+                className="inline-flex h-8 items-center justify-center rounded-full bg-ink px-4 text-[13px] font-medium text-app transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              >
+                {t("common.save")}
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </>
   );
 }
 

@@ -85,10 +85,21 @@ export function ChatFindBar({ threadId, onClose, inForkPanel = false }: { thread
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hits]);
 
+  const statusText = loading
+    ? t("chat.find.searching")
+    : query.trim()
+      ? hits.length
+        ? t("chat.find.position", { index: index + 1, count: hits.length })
+        : t("chat.find.noResults")
+      : "";
+
   return (
-    <div className="w-full px-5 pb-2">
-      <div className="flex items-center gap-1.5 rounded-xl border border-hairline/50 bg-panel px-2 py-1.5 shadow-sm focus-within:border-focus">
-        <Search size={15} className="shrink-0 text-ink-secondary" />
+    <div className="flex w-full justify-center px-4 pb-1.5 pt-2.5">
+      <div
+        data-chat-find-bar=""
+        className="chat-find-pill flex h-10 w-full max-w-[420px] items-center gap-1.5 rounded-full bg-composer pl-3.5 pr-1.5"
+      >
+        <Search size={15} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
         <input
           ref={inputRef}
           dir="auto"
@@ -106,43 +117,42 @@ export function ChatFindBar({ threadId, onClose, inForkPanel = false }: { thread
           }}
           placeholder={t("chat.find.placeholder")}
           aria-label={t("chat.find.placeholder")}
-          className="min-w-0 flex-1 bg-transparent px-1 text-[13px] text-ink outline-none placeholder:text-ink-tertiary"
+          className="min-w-0 flex-1 bg-transparent px-1 text-[13.5px] leading-5 text-ink outline-none placeholder:text-ink-tertiary"
         />
-        <span className="min-w-[58px] text-right text-[12px] tabular-nums text-ink-secondary">
-          {loading
-            ? t("chat.find.searching")
-            : query.trim()
-              ? hits.length
-                ? t("chat.find.position", { index: index + 1, count: hits.length })
-                : t("chat.find.noResults")
-              : ""}
-        </span>
-        <button
-          type="button"
-          onClick={() => move(-1)}
-          disabled={!hits.length}
-          aria-label={t("chat.find.previous")}
-          className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-30"
-        >
-          <ChevronUp size={15} />
-        </button>
-        <button
-          type="button"
-          onClick={() => move(1)}
-          disabled={!hits.length}
-          aria-label={t("chat.find.next")}
-          className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-30"
-        >
-          <ChevronDown size={15} />
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t("chat.find.close")}
-          className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink"
-        >
-          <X size={15} />
-        </button>
+        {statusText && (
+          <span className="shrink-0 px-1 text-[12px] tabular-nums text-ink-tertiary">
+            {statusText}
+          </span>
+        )}
+        <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-ink/[0.08]" />
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => move(-1)}
+            disabled={!hits.length}
+            aria-label={t("chat.find.previous")}
+            className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
+          >
+            <ChevronUp size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={() => move(1)}
+            disabled={!hits.length}
+            aria-label={t("chat.find.next")}
+            className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
+          >
+            <ChevronDown size={15} />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t("chat.find.close")}
+            className="flex size-7 items-center justify-center rounded-full text-ink-tertiary transition-colors hover:bg-ink/[0.06] hover:text-ink"
+          >
+            <X size={14} />
+          </button>
+        </div>
       </div>
     </div>
   );

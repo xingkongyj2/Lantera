@@ -5,9 +5,9 @@ import { defaultSentinelOut, isInside } from "./paths.ts";
 describe("sentinel paths", () => {
   it("keeps Sentinel's files in the platform's state folder, outside the data dir", () => {
     expect(defaultSentinelOut("/Users/maus/.lantera", "darwin", "/Users/maus", {})).toBe("/Users/maus/Library/Application Support/lantera-sentinel");
-    expect(defaultSentinelOut("/Users/maus/.openmausbot", "darwin", "/Users/maus", {})).toBe("/Users/maus/Library/Application Support/lantera-sentinel");
+    expect(defaultSentinelOut("/Users/maus/.lantera", "darwin", "/Users/maus", {})).toBe("/Users/maus/Library/Application Support/lantera-sentinel");
     expect(defaultSentinelOut("/home/maus/.lantera", "linux", "/home/maus", {})).toBe("/home/maus/.local/state/lantera-sentinel");
-    expect(defaultSentinelOut("/home/maus/.openmausbot", "linux", "/home/maus", { XDG_STATE_HOME: "/var/state/maus" })).toBe("/var/state/maus/lantera-sentinel");
+    expect(defaultSentinelOut("/home/maus/.lantera", "linux", "/home/maus", { XDG_STATE_HOME: "/var/state/maus" })).toBe("/var/state/maus/lantera-sentinel");
     // a relative XDG_STATE_HOME is invalid by the spec and ignored
     expect(defaultSentinelOut("/home/maus/.lantera", "linux", "/home/maus", { XDG_STATE_HOME: "state" })).toBe("/home/maus/.local/state/lantera-sentinel");
     expect(defaultSentinelOut("C:\\Users\\maus\\.lantera", "win32", "C:\\Users\\maus", { LOCALAPPDATA: "D:\\Local" })).toBe("D:\\Local\\lantera-sentinel");

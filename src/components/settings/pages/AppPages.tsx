@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { productName } from "@/lib/brand";
 import { FEEDBACK_URL, HELP_CENTER_URL, openExternalLink } from "@/lib/app-links";
-import { t } from "@/lib/i18n";
+import { t, tFromServer } from "@/lib/i18n";
 import { useStoreDispatch } from "@/state/store-select";
 import { AboutDialog } from "../../AboutDialog";
 import { ChatWidthRow, FontRow, SidebarToolsLayoutRow } from "../../AppearanceSelectRows";
@@ -117,7 +117,8 @@ export function GeneralPage() {
 
 function ThemePickerRow({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   const choice = useSkinChoice();
-  const current = SKINS.find((skin) => skin.id === resolveSkin(choice))?.name;
+  const skin = SKINS.find((candidate) => candidate.id === resolveSkin(choice));
+  const current = skin ? tFromServer(`skins.name.${skin.id}`, skin.name) : undefined;
   return (
     <SettingRow title={t("settings.theme.title")} subtitle={choice === "system" ? t("settings.simple.themes.followHint") : current}>
       <button type="button" className="ui-button" aria-expanded={open} data-settings-themes="" onClick={onToggle}>{t(open ? "settings.appearance.hideThemes" : "settings.simple.themes.browse")}</button>

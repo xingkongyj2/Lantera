@@ -12,7 +12,7 @@ export const roundButtonCls = `flex size-[34px] shrink-0 items-center justify-ce
 const titleCls = "text-[14px] font-medium text-ink";
 const hintCls = "mt-px text-[13px] leading-[1.35] text-ink-secondary";
 export const buttonCls =
-  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-[8px] bg-control px-3.5 text-[13px] font-medium text-ink hover:bg-raised-hover disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink/[0.055] px-3.5 text-[13px] font-medium text-ink transition-colors hover:bg-ink/[0.09] active:bg-ink/[0.12] disabled:cursor-not-allowed disabled:opacity-45";
 /** The panel's action row, New conversation: flat like every other row, so the only fill in the
  * tab is the conversation you are in. */
 export const panelActionCls = "flex h-9 min-w-0 items-center gap-2.5 rounded-[8px] [&>svg]:size-4 px-3.5 text-[14px] font-medium text-ink transition-colors hover:bg-ink/[0.04]";
@@ -44,7 +44,7 @@ export function Card({ label, action, anchor, children }: { label?: ReactNode; a
   const advanced = useAdvancedMode();
   return (
     <section data-panel-card={anchor}>
-      {label ? <CardLabel action={action}>{label}</CardLabel> : <div className="h-3.5" />}
+      {label ? <CardLabel action={action}>{label}</CardLabel> : <div data-panel-card-spacer="" className="h-3.5" />}
       <div
         data-panel-card-surface=""
         className={cn(
@@ -204,7 +204,7 @@ export function Segmented<V extends string>({ options, value, onChange, label, a
   attr: string;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex w-full rounded-full bg-ink/[0.05] p-[3px]">
+    <div role="group" aria-label={label} data-panel-segmented="" className="flex w-full gap-0.5 rounded-full bg-ink/[0.05] p-[3px]">
       {options.map((option) => (
         <button
           key={option.value}
@@ -215,8 +215,10 @@ export function Segmented<V extends string>({ options, value, onChange, label, a
           title={option.tooltip}
           onClick={() => onChange(option.value)}
           className={cn(
-            "min-w-0 flex-auto truncate whitespace-nowrap rounded-full px-1.5 py-1.5 text-[13px] transition-colors disabled:cursor-not-allowed disabled:opacity-50",
-            value === option.value ? "bg-ink/[0.14] text-ink" : "text-ink-secondary enabled:hover:text-ink",
+            "flex h-[30px] min-w-0 flex-1 items-center justify-center truncate whitespace-nowrap rounded-full px-2.5 text-[13px] transition-[background-color,color,box-shadow] duration-[120ms] disabled:cursor-not-allowed disabled:opacity-45",
+            value === option.value
+              ? "bg-composer font-medium text-ink shadow-[0_1px_3px_rgb(0_0_0/0.08)]"
+              : "text-ink-secondary enabled:hover:text-ink",
           )}
         >
           {option.label}
@@ -324,13 +326,13 @@ export function PageHeader({ back, title, intro, onBack }: { back: string; title
         type="button"
         data-panel-back
         onClick={onBack}
-        className="mt-0.5 inline-flex items-center gap-0.5 rounded-[8px] py-1 pl-0.5 pr-2 text-[13px] text-ink-secondary hover:bg-ink/[0.04] hover:text-ink"
+        className="-ml-1.5 inline-flex items-center gap-0.5 rounded-full py-1 pl-1 pr-2.5 text-[13px] text-ink-secondary transition-colors hover:bg-ink/[0.04] hover:text-ink"
       >
         <ChevronLeft size={15} aria-hidden="true" />
         <span>{back}</span>
       </button>
-      <h3 className="mx-1 mt-1.5 text-[18px] font-semibold text-ink">{title}</h3>
-      {intro && <p className="mx-1 mt-1.5 text-[13px] leading-normal text-ink-secondary">{intro}</p>}
+      <h3 className="mt-1 px-0.5 text-[17px] font-semibold tracking-[-0.015em] text-ink">{title}</h3>
+      {intro && <p className="mt-1 px-0.5 text-[13px] leading-[1.45] text-ink-secondary">{intro}</p>}
     </div>
   );
 }

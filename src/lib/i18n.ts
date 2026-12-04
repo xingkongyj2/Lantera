@@ -34,7 +34,7 @@ export async function loadLocale(tag: string | undefined): Promise<string> {
   return asked === switches ? show(resolveLocale(tag, new Set(Object.keys(locales)))) : active;
 }
 
-const DEFAULT_BRAND_TITLES = new Set(["", "Lantera", "兰台", "MausBot", "OpenMausBot"]);
+const DEFAULT_BRAND_TITLES = new Set(["", "Lantera", "兰台", "MausBot"]);
 
 function show(resolved: string): string {
   const changed = resolved !== active || (locales[resolved] ?? en) !== activePack;

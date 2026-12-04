@@ -9,8 +9,8 @@ import { CACHE_TAG, CACHE_TAG_FILE, TOOL_CACHES, ensureToolCacheRoot, hasCacheTa
 import { engineInstallRoots } from "../engine-roots.ts";
 
 const bridge = { socat: "/usr/bin/socat", bridgeScript: "/app/dist-server/bot-box/box-bridge.js", node: "/usr/local/bin/node" };
-const dataDir = "/data/.openmausbot", home = "/data";
-const setup = { dataDir, home, codeRoots: ["/app"], engineRoots: engineInstallRoots(dataDir), bridges: [{ name: "egress", port: BOX_EGRESS_PORT, socket: "/data/.openmausbot/box/egress.sock" }] };
+const dataDir = "/data/.lantera", home = "/data";
+const setup = { dataDir, home, codeRoots: ["/app"], engineRoots: engineInstallRoots(dataDir), bridges: [{ name: "egress", port: BOX_EGRESS_PORT, socket: "/data/.lantera/box/egress.sock" }] };
 const turn = { command: "/usr/local/bin/claude", args: ["-p"], cwd: join(dataDir, "task-workspaces", "b1", "t1"), env: { PATH: "/usr/bin", HOME: home, ANTHROPIC_API_KEY: "k" } };
 // The cache folder is made on a real disk only in the BotBox.start tests below; here every HOME's is the server's.
 const runner = (toolCaches?: boolean, cacheRoot: (root: string) => boolean | null = () => true) =>
@@ -152,7 +152,7 @@ describe.skipIf(process.platform === "win32")("BotBox.start", () => {
     const lines: string[] = [];
     const box = new BotBox();
     boxes.push(box);
-    await box.start({ dataDir: join(root, ".openmausbot"), home: root, port: 8799, denyEnv: new Set(), env, log: (line) => lines.push(line), detect: () => ({ box: "bwrap", reason: null, tools: { bwrap: "/usr/bin/bwrap", socat: null } }) });
+    await box.start({ dataDir: join(root, ".lantera"), home: root, port: 8799, denyEnv: new Set(), env, log: (line) => lines.push(line), detect: () => ({ box: "bwrap", reason: null, tools: { bwrap: "/usr/bin/bwrap", socat: null } }) });
     return { box, root, lines, wrapped: box.wrap({ command: "/usr/bin/codex", args: [], env: { PATH: "/usr/bin" } })! };
   };
 

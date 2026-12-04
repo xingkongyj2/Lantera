@@ -54,18 +54,18 @@ function NavHistoryButtons() {
   );
 }
 
-const UNTITLED_TASK = "New thread";
+const UNTITLED_TASKS = new Set(["New thread", "New task"]);
 
 function botConversationTitle(bot: Bot): string {
   if (isNewChatThread(bot.threadId)) return t("task.newShort");
   const title = bot.tasks?.find((task) => task.threadId === bot.threadId)?.title?.trim();
-  if (title && title !== UNTITLED_TASK) return localizedTaskTitle(title);
+  if (title && !UNTITLED_TASKS.has(title)) return localizedTaskTitle(title);
   return visibleMessages(bot).length === 0 ? t("task.newShort") : t("task.untitledChat");
 }
 
 function groupConversationTitle(group: Group): string | null {
   const title = group.tasks?.find((task) => task.threadId === group.threadId)?.title?.trim();
-  if (title && title !== UNTITLED_TASK) return localizedTaskTitle(title);
+  if (title && !UNTITLED_TASKS.has(title)) return localizedTaskTitle(title);
   return group.messages.length === 0 ? t("task.newShort") : null;
 }
 

@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { InstanceInfo, ModelSelection } from "@/state/store";
 import { favoriteKey, favoriteModels, forgetFavoriteModelsForTest, toggleFavoriteModel } from "./favorite-models";
-import { modelName, simpleModelMenu, SIMPLE_SEARCH_AFTER } from "./simple-model-menu";
+import {
+  CURRENT_GROUP_SUGGESTIONS,
+  GROUP_SUGGESTIONS,
+  modelName,
+  SIMPLE_SEARCH_AFTER,
+  simpleModelMenu,
+  SINGLE_GROUP_SUGGESTIONS,
+} from "./simple-model-menu";
 
 vi.hoisted(() => {
   vi.stubGlobal("window", {});
@@ -20,6 +27,8 @@ const claudeModels: Option[] = [
   { id: "haiku-5-5", label: "Claude Haiku 5.5" },
   { id: "haiku-5", label: "Claude Haiku 5" },
   { id: "sonnet-4-5", label: "Claude Sonnet 4.5" },
+  { id: "opus-4-5", label: "Claude Opus 4.5" },
+  { id: "haiku-4-5", label: "Claude Haiku 4.5" },
 ];
 const engine = (instanceId: string, driverKind: string, displayName: string, access: InstanceInfo["access"], options: Option[], extra: Partial<InstanceInfo> = {}): InstanceInfo => ({
   instanceId, driverKind, displayName, access,
@@ -30,6 +39,7 @@ const engine = (instanceId: string, driverKind: string, displayName: string, acc
 const claude = (extra: Partial<InstanceInfo> = {}, options = claudeModels) => engine("claude", "claudeAgent", "Claude", "subscription", options, { ...extra, models: { default: "sonnet-5", options } });
 const codex = engine("codex", "codex", "Codex", "subscription", [{ id: "gpt-5.6", label: "GPT-5.6" }, { id: "gpt-5.6-mini", label: "GPT-5.6 mini" }, { id: "gpt-5.5", label: "GPT-5.5" }]);
 const cursor = engine("cursor", "cursorAgent", "Cursor", "subscription", [{ id: "auto", label: "Auto" }]);
+const deepseekKey = engine("deepseek", "deepseek", "DeepSeek", "api", [{ id: "deepseek-flash", label: "DeepSeek Flash" }, { id: "deepseek-pro", label: "DeepSeek V4 Pro" }]);
 const openaiKey = engine("openai", "openai-compat", "OpenAI", "api", [{ id: "gpt-5.6", label: "GPT-5.6" }]);
 const claudeKey = engine("claudeApi", "claudeAgent", "Claude (API key)", "api", claudeModels.slice(0, 2));
 const pi = engine("pi", "piAgent", "pi", "custom", [
@@ -50,6 +60,10 @@ const rows = (built: Menu, index = 0) => {
   const body = built.groups[index]!.body;
   return body.kind === "models" ? body.rows.map((row) => row.label) : [];
 };
+const allRows = (built: Menu, index = 0) => {
+  const body = built.groups[index]!.body;
+  return body.kind === "models" ? body.allRows.map((row) => row.label) : [];
+};
 const body = (built: Menu, index = 0) => built.groups[index]!.body;
 
 describe("a starred model", () => {
@@ -60,17 +74,19 @@ describe("a starred model", () => {
     vi.stubGlobal("localStorage", { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => stored.set(key, value) });
   });
 
-  it("comes first among its provider's suggestions, and counts against them", () => {
-    toggleFavoriteModel("claude", "haiku-5");
-    expect(rows(menu([claude()]))).toEqual(["Haiku 5", "Fable 5.1", "Fable 5", "Opus 5.5"]);
+  it("comes early among its provider's suggestions, alongside the current model", () => {
+    toggleFavoriteModel("claude", "haiku-4-5");
+    const built = menu([claude(), codex]);
+    expect(rows(built)).toHaveLength(CURRENT_GROUP_SUGGESTIONS);
+    expect(rows(built).slice(0, 2)).toEqual(["Sonnet 5", "Haiku 4.5"]);
   });
 
   it("stays out of another provider, and goes back when unstarred", () => {
-    toggleFavoriteModel("codex", "haiku-5");
-    expect(rows(menu([claude()]))).toEqual(["Fable 5.1", "Fable 5", "Opus 5.5", "Opus 5"]);
-    toggleFavoriteModel("claude", "haiku-5");
-    toggleFavoriteModel("claude", "haiku-5");
-    expect(rows(menu([claude()]))).toEqual(["Fable 5.1", "Fable 5", "Opus 5.5", "Opus 5"]);
+    toggleFavoriteModel("codex", "haiku-4-5");
+    expect(rows(menu([claude(), codex]))).not.toContain("Haiku 4.5");
+    toggleFavoriteModel("claude", "haiku-4-5");
+    toggleFavoriteModel("claude", "haiku-4-5");
+    expect(rows(menu([claude(), codex]))).not.toContain("Haiku 4.5");
   });
 
   it("survives a reload, and a saved list that makes no sense counts as none", () => {
@@ -87,91 +103,120 @@ describe("a starred model", () => {
 });
 
 describe("the Simple model menu", () => {
-  it("puts the current model on top, then the rest of its provider under a heading, in short names", () => {
-    const built = menu([claude()]);
-    expect(built.current).toMatchObject({ label: "Claude Sonnet 5", title: "Claude · Claude Sonnet 5", warning: false, pending: false });
-    expect(built.current!.meta).toBeUndefined();
-    expect(built.groups.map((group) => group.label)).toEqual(["Claude"]);
-    expect(rows(built)).toEqual(["Fable 5.1", "Fable 5", "Opus 5.5", "Opus 5"]);
-    expect(body(built)).toMatchObject({ kind: "models", total: 8, toggle: "more" });
+  it("keeps the current model inside its provider group instead of splitting the provider apart", () => {
+    const built = menu([deepseekKey], {
+      selection: { instanceId: "deepseek", model: "deepseek-flash" },
+      bot: { name: "Pepper", selection: { instanceId: "deepseek", model: "deepseek-flash" } },
+    });
+    expect(built.current).toBeNull();
+    expect(built.groups.map((group) => group.label)).toEqual(["DeepSeek"]);
+    expect(rows(built)).toEqual(["DeepSeek Flash", "DeepSeek V4 Pro"]);
+    const groupBody = body(built);
+    if (groupBody.kind !== "models") throw new Error("expected models");
+    expect(groupBody.rows.map((row) => row.current)).toEqual([true, false]);
     expect(built.search).toBe(false);
   });
 
-  it("opens a group's whole list in place, keeping its suggestions first, and folds it back", () => {
+  it("expands a long single provider in place, exposes allRows for provider filtering, and folds back", () => {
+    const built = menu([claude()]);
+    expect(rows(built)).toHaveLength(SINGLE_GROUP_SUGGESTIONS);
+    expect(allRows(built)).toHaveLength(claudeModels.length);
+    expect(body(built)).toMatchObject({ kind: "models", total: claudeModels.length, toggle: "more" });
     const opened = menu([claude()], { expanded: new Set(["claude"]) });
-    expect(rows(opened)).toEqual(["Fable 5.1", "Fable 5", "Opus 5.5", "Opus 5", "Haiku 5.5", "Haiku 5", "Sonnet 4.5"]);
+    expect(rows(opened)).toHaveLength(claudeModels.length);
     expect(body(opened)).toMatchObject({ toggle: "less" });
   });
 
-  it("shows the one model a toggle would hide instead of the toggle", () => {
-    const built = menu([claude({}, claudeModels.slice(0, 6))]);
-    expect(rows(built)).toEqual(["Fable 5.1", "Fable 5", "Opus 5.5", "Opus 5", "Haiku 5.5"]);
+  it("shows the one model a toggle would hide instead of showing a toggle", () => {
+    const built = menu([claude({}, claudeModels.slice(0, SINGLE_GROUP_SUGGESTIONS + 1))]);
+    expect(rows(built)).toHaveLength(SINGLE_GROUP_SUGGESTIONS + 1);
     expect(body(built)).toMatchObject({ toggle: null });
   });
 
-  it("lists every ready provider at once: the current one first, then sign-ins, API keys and local engines", () => {
-    const built = menu([codex, openaiKey, pi, claude(), claudeKey]);
-    expect(built.groups.map((group) => group.label)).toEqual(["Claude", "Codex", "OpenAI · API key", "Claude · API key", "pi"]);
+  it("omits redundant API key suffixes when a provider is unique, and disambiguates only when needed", () => {
+    const built = menu([codex, deepseekKey, openaiKey, pi, claude(), claudeKey]);
+    expect(built.groups.map((group) => group.label)).toEqual(["Claude", "Codex", "DeepSeek", "OpenAI", "Claude · API key", "pi"]);
     expect(rows(built, 1)).toEqual(["GPT-5.6", "GPT-5.6 mini", "GPT-5.5"]);
-    expect(rows(built, 3)).toEqual(["Sonnet 5", "Fable 5.1"]);
+    expect(rows(built, 4)).toEqual(["Sonnet 5", "Fable 5.1"]);
   });
 
-  it("offers three suggestions in a provider that does not hold the current model", () => {
-    const built = menu([claude(), engine("other", "codex", "Codex", "subscription", claudeModels.slice(0, 5))]);
-    expect(rows(built, 1)).toHaveLength(3);
-    expect(body(built, 1)).toMatchObject({ toggle: "more", total: 5 });
+  it("offers four suggestions in another provider when multiple providers are shown", () => {
+    const built = menu([claude(), engine("other", "codex", "Codex", "subscription", claudeModels.slice(0, 7))]);
+    expect(rows(built, 1)).toHaveLength(GROUP_SUGGESTIONS);
+    expect(body(built, 1)).toMatchObject({ toggle: "more", total: 7 });
   });
 
-  it("leaves out a provider whose only model is the current one", () => {
-    expect(menu([cursor], { selection: { instanceId: "cursor", model: "auto" } }).groups).toEqual([]);
+  it("keeps a provider whose only model is the current one in place", () => {
+    const built = menu([cursor], { selection: { instanceId: "cursor", model: "auto" } });
+    expect(built.current).toBeNull();
+    expect(built.groups.map((group) => group.label)).toEqual(["Cursor"]);
+    expect(rows(built)).toEqual(["Auto"]);
   });
 
-  it("names each signed-in account of the Codex family, and keeps a signed-out sibling one click from signing in", () => {
+  it("hides uninstalled, signed-out, and empty providers instead of showing sign-in or setup rows", () => {
+    const missing = { ...cursor, snapshot: { state: "unavailable" as const, reason: "not found" } };
+    const signedOut = { ...codex, snapshot: { state: "available" as const, authenticated: false } };
+    const plan = engine("chatgpt", "codex", "ChatGPT plan", "subscription", [], { snapshot: { state: "available", authenticated: true, chatgptPlan: true } });
+    const built = menu([claude(), missing, signedOut, plan]);
+    expect(built.groups.map((group) => group.instance.instanceId)).toEqual(["claude"]);
+    expect(built.empty).toBeNull();
+  });
+
+  it("shows empty=none when every installed provider is signed out", () => {
+    const signedOut = { ...codex, snapshot: { state: "available" as const, authenticated: false } };
+    const built = menu([signedOut], { selection: { instanceId: "codex", model: "gpt-5.6" } });
+    expect(built.groups).toEqual([]);
+    expect(built.empty).toBe("none");
+    expect(built.current).toMatchObject({ meta: "Sign-in required", warning: true });
+  });
+
+  it("names each signed-in account of the Codex family, and omits signed-out siblings", () => {
     const work = engine("codex-work", "codex", "Work", "subscription", [{ id: "gpt-5.6", label: "GPT-5.6" }]);
     const home = { ...engine("codex-home", "codex", "Home", "subscription", [{ id: "gpt-5.6", label: "GPT-5.6" }]),
       snapshot: { state: "available" as const, authenticated: false } };
     const built = menu([codex, work, home], { selection: { instanceId: "codex", model: "gpt-5.6" }, bot: { name: "Pepper", selection: { instanceId: "codex", model: "gpt-5.6" } } });
     expect(built.groups.map((group) => [group.label, group.body.kind])).toEqual([
-      ["Codex", "models"], ["Codex · Work", "models"], ["Codex · Home", "signIn"],
+      ["Codex", "models"], ["Codex · Work", "models"],
     ]);
     expect(built.groups[1]).toMatchObject({ provider: "Codex", account: "Work" });
-    expect(built.current!.meta).toBe("Codex");
   });
 
-  it("says why a provider cannot run: set up, sign in, or nothing listed yet", () => {
-    const missing = { ...cursor, snapshot: { state: "unavailable" as const, reason: "not found" } };
-    const signedOut = { ...codex, snapshot: { state: "available" as const, authenticated: false } };
-    const plan = engine("chatgpt", "codex", "ChatGPT plan", "subscription", [], { snapshot: { state: "available", authenticated: true, chatgptPlan: true } });
-    const built = menu([claude(), missing, signedOut, plan]);
-    expect(Object.fromEntries(built.groups.map((group) => [group.instance.instanceId, group.body]))).toMatchObject({
-      cursor: { kind: "setUp" }, codex: { kind: "signIn" }, chatgpt: { kind: "empty", loading: false },
+  it("lifts a shared custom source like SudoCode to the group heading and omits any sign-in nag row", () => {
+    const sudocode = engine("codex", "codex", "Codex", "subscription", [
+      ...codex.models.options,
+      { id: "sudocode::gpt-6.1-sol", label: "gpt-6.1-sol (SudoCode)", custom: true },
+      { id: "sudocode::gpt-5.6-sol", label: "gpt-5.6-sol (SudoCode)", custom: true },
+      { id: "sudocode::gpt-6-astra", label: "gpt-6-astra (SudoCode)", custom: true },
+    ], { snapshot: { state: "available", authenticated: false } });
+    const built = menu([deepseekKey, sudocode], {
+      selection: { instanceId: "deepseek", model: "deepseek-flash" },
+      bot: { name: "Pepper", selection: { instanceId: "deepseek", model: "deepseek-flash" } },
     });
+    expect(built.groups.map((group) => ({ label: group.label, pillLabel: group.pillLabel }))).toEqual([
+      { label: "DeepSeek", pillLabel: "DeepSeek" },
+      { label: "Codex · SudoCode", pillLabel: "SudoCode" },
+    ]);
+    expect(rows(built, 1)).toEqual(["gpt-6.1-sol", "gpt-5.6-sol", "gpt-6-astra"]);
   });
 
-  it("says a provider is loading its models while it lists them, and offers to check again once it lists none", () => {
+  it("moves a mixed custom model's source into a quiet badge instead of repeating parentheses in the name", () => {
+    const withLocal = claude({}, [...claudeModels.slice(0, 2), { id: "ollama::qwen3", label: "qwen3 (Ollama)", custom: true }]);
+    const groupBody = body(menu([withLocal]));
+    if (groupBody.kind !== "models") throw new Error("expected models");
+    expect(groupBody.rows.map((row) => [row.label, row.source])).toEqual([
+      ["Sonnet 5", undefined],
+      ["Fable 5.1", undefined],
+      ["qwen3", "Ollama"],
+    ]);
+  });
+
+  it("shows a loading group only while an authenticated provider is actively refreshing its empty catalog", () => {
     const unlisted = claude({}, []);
     const loading = menu([unlisted], { refreshing: "claude" });
     expect(loading.current).toMatchObject({ label: "sonnet-5", pending: true });
     expect(body(loading)).toEqual({ kind: "empty", loading: true });
-    expect(body(menu([unlisted]))).toEqual({ kind: "empty", loading: false });
-    expect(menu([unlisted]).current).toMatchObject({ pending: false });
-  });
-
-  it("keeps a signed-out engine's local models with a way to sign in for its own", () => {
-    const signedOut = claude({ snapshot: { state: "available", authenticated: false } }, [...claudeModels, { id: "ollama::qwen3", label: "qwen3 (Ollama)", custom: true }]);
-    const built = menu([signedOut], { selection: { instanceId: "claude", model: "ollama::qwen3" } });
-    expect(built.current).toMatchObject({ label: "qwen3 (Ollama)", warning: false });
-    expect(body(built)).toMatchObject({ kind: "models", rows: [], signInForOwn: true });
-    const onOfficial = menu([signedOut]);
-    expect(onOfficial.current).toMatchObject({ meta: "Sign-in required", warning: true });
-    expect(rows(onOfficial)).toEqual(["qwen3 (Ollama)"]);
-  });
-
-  it("marks local models apart only where a provider mixes them with its own", () => {
-    const withLocal = claude({}, [...claudeModels.slice(0, 2), { id: "ollama::qwen3", label: "qwen3 (Ollama)", custom: true }]);
-    expect(body(menu([withLocal]))).toMatchObject({ localFrom: 1 });
-    expect(body(menu([claude(), pi]), 1)).toMatchObject({ localFrom: null });
-    expect(rows(menu([claude(), pi]), 1)).toEqual(["Gemma 4", "Llama 4"]);
+    expect(menu([unlisted]).groups).toEqual([]);
+    expect(menu([unlisted]).empty).toBe("none");
   });
 
   it("says it is looking for local models while a provider with none yet is probed", () => {
@@ -192,23 +237,13 @@ describe("the Simple model menu", () => {
     ]);
   });
 
-  it("offers the bot's model to a thread on its own once, in the follow row, not again in its provider", () => {
+  it("keeps the bot's model pickable in its provider while offering the follow row on top", () => {
     const own = menu([claude(), codex], { bot: { name: "Pepper", selection: { instanceId: "codex", model: "gpt-5.6" }, follows: false } });
     expect(own.follow).toBe(true);
-    expect(rows(own, 1)).toEqual(["GPT-5.6 mini", "GPT-5.5"]);
-    const onlyModel = menu([claude(), cursor], { bot: { name: "Pepper", selection: { instanceId: "cursor", model: "auto" }, follows: false } });
-    expect(onlyModel.groups.map((group) => group.label)).toEqual(["Claude"]);
-    expect(rows(menu([claude(), codex], { bot: { name: "Pepper", selection: { instanceId: "codex", model: "gpt-5.6" } } }), 1))
-      .toEqual(["GPT-5.6", "GPT-5.6 mini", "GPT-5.5"]);
-    const router = engine("router", "openai-compat", "OpenRouter", "api", [1, 2, 3, 4].map((index) => ({ id: `r-${index}`, label: `Router ${index}` })));
-    const searched = menu([claude(), codex, router], { query: "gpt-5.6", bot: { name: "Pepper", selection: { instanceId: "codex", model: "gpt-5.6" }, follows: false } });
-    expect(searched.follow).toBe(false);
-    expect(rows(searched)).toEqual(["GPT-5.6", "GPT-5.6 mini"]);
+    expect(rows(own, 1)).toEqual(["GPT-5.6", "GPT-5.6 mini", "GPT-5.5"]);
   });
 
-  it("names a model the catalog calls by one bare word with its provider, wherever no heading is beside it", () => {
-    const auto = menu([claude(), cursor], { selection: { instanceId: "cursor", model: "auto" } });
-    expect(auto.current).toMatchObject({ label: "Cursor Auto", title: "Cursor · Auto" });
+  it("names a model the catalog calls by one bare word with its provider", () => {
     expect(modelName(cursor, "auto")).toBe("Cursor Auto");
     expect(modelName(claude(), "sonnet-5")).toBe("Claude Sonnet 5");
     expect(modelName(codex, "gpt-5.6")).toBe("GPT-5.6");
@@ -217,34 +252,29 @@ describe("the Simple model menu", () => {
     expect(modelName(cursor, "gone-model")).toBe("gone-model");
   });
 
-  it("names the picked Antigravity thinking level on the current model, as its row in the list does (#4160)", () => {
+  it("lists Antigravity thinking variants together in place with the active one checked", () => {
     const variants = [{ id: "low", label: "Low" }, { id: "medium", label: "Medium" }];
     const gemini = engine("antigravity", "antigravityAgent", "Google Gemini", "subscription", [
       { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash", variants },
     ], { capabilities: { modelVariants: true } });
     const picked = menu([gemini], { selection: { instanceId: "antigravity", model: "gemini-3.8-flash", variant: "medium" } });
-    expect(picked.current).toMatchObject({ label: "Gemini 3.8 Flash · Medium" });
-    expect(picked.current?.title).toBe("Google Gemini · Gemini 3.8 Flash · Medium");
-    const pickedLow = menu([gemini], { selection: { instanceId: "antigravity", model: "gemini-3.8-flash", variant: "low" } });
-    expect(pickedLow.current).toMatchObject({ label: "Gemini 3.8 Flash · Low" });
-    expect(rows(picked)).toEqual(["Gemini 3.8 Flash · Low"]);
+    expect(picked.current).toBeNull();
+    const groupBody = body(picked);
+    if (groupBody.kind !== "models") throw new Error("expected models");
+    expect(groupBody.rows.map((row) => [row.label, row.current])).toEqual([
+      ["Gemini 3.8 Flash · Low", false],
+      ["Gemini 3.8 Flash · Medium", true],
+    ]);
+    expect(modelName(gemini, "gemini-3.8-flash", "medium")).toBe("Gemini 3.8 Flash · Medium");
     expect(modelName(gemini, "gemini-3.8-flash")).toBe("Gemini 3.8 Flash");
     expect(modelName(gemini, "gemini-3.8-flash", "gone")).toBe("Gemini 3.8 Flash");
     expect(modelName({ ...gemini, driverKind: "opencodeGo" }, "gemini-3.8-flash", "medium")).toBe("Gemini 3.8 Flash");
-    expect(modelName(gemini, "gemini-3.8-flash", "low")).toBe("Gemini 3.8 Flash · Low");
   });
 
   it("is busy while the menu reads its providers or one provider's models", () => {
     expect(menu([claude()]).busy).toBe(false);
     expect(menu([claude()], { loading: true }).busy).toBe(true);
     expect(menu([claude()], { refreshing: "claude" }).busy).toBe(true);
-  });
-
-  it("says on the current model when the thread follows its bot, and offers no follow row then", () => {
-    const built = menu([claude()], { bot: { name: "Pepper", selection: sonnet, follows: true } });
-    expect(built.current!.meta).toBe("Pepper's model");
-    expect(built.follow).toBe(false);
-    expect(menu([claude()]).follow).toBe(false);
   });
 
   it("shows a model whose engine has not loaded as waiting, then as unavailable", () => {
@@ -254,22 +284,15 @@ describe("the Simple model menu", () => {
     expect(menu([]).empty).toBe("none");
   });
 
-  it("counts only models a person can pick toward the search box", () => {
+  it("counts only ready models toward the search box and searches by model or provider name", () => {
     const missing = engine("cursor", "cursorAgent", "Cursor", "subscription", claudeModels.slice(0, 6), { snapshot: { state: "unavailable", reason: "not found" } });
-    expect(menu([claude(), missing]).search).toBe(false);
-  });
-
-  it("searches only past twelve models, across every provider, with the current model checked in place", () => {
-    expect(menu([claude(), codex]).search).toBe(false);
+    expect(menu([deepseekKey, missing], { selection: { instanceId: "deepseek", model: "deepseek-flash" } }).search).toBe(false);
     const many = engine("router", "openai-compat", "OpenRouter", "api",
       Array.from({ length: SIMPLE_SEARCH_AFTER }, (_, index) => ({ id: `model-${index}`, label: `Router ${index}` })));
-    expect(menu([claude(), many], { query: "sonnet" }).search).toBe(true);
-    const found = menu([claude(), codex, many], { query: "sonnet 5" });
-    expect(found.current).toBeNull();
-    expect(found.groups.map((group) => group.label)).toEqual(["Claude"]);
-    expect((found.groups[0]!.body as Extract<Menu["groups"][number]["body"], { kind: "models" }>).rows.map((row) => [row.label, row.current]))
-      .toEqual([["Sonnet 5", true]]);
-    expect(found.results).toBe(1);
+    expect(menu([deepseekKey, many], { selection: { instanceId: "deepseek", model: "deepseek-flash" }, query: "flash" }).search).toBe(true);
+    const byProvider = menu([deepseekKey, codex, many], { selection: { instanceId: "deepseek", model: "deepseek-flash" }, query: "codex" });
+    expect(byProvider.groups.map((group) => group.label)).toEqual(["Codex"]);
+    expect(byProvider.results).toBe(3);
     expect(menu([claude(), codex, many], { query: "zzz" })).toMatchObject({ groups: [], results: 0 });
   });
 });
@@ -283,21 +306,19 @@ describe("a model the organization turned off", () => {
   });
 
   it("stays listed, marked, among the others", () => {
-    const body = menuOn("sonnet-5").groups[0]!.body;
-    if (body.kind !== "models") throw new Error("expected the models");
-    expect(body.rows.filter((row) => row.blocked).map((row) => row.option.id)).toEqual(["opus-5-5"]);
-    expect(body.rows.length).toBeGreaterThan(1);
+    const groupBody = menuOn("sonnet-5").groups[0]!.body;
+    if (groupBody.kind !== "models") throw new Error("expected the models");
+    expect(groupBody.rows.filter((row) => row.blocked).map((row) => row.option.id)).toEqual(["opus-5-5"]);
+    expect(groupBody.rows.length).toBeGreaterThan(1);
   });
 
-  it("says so on the current row, with nothing to set up", () => {
+  it("shows a fallback current warning row when the active model is blocked", () => {
     expect(menuOn("opus-5-5").current).toMatchObject({ warning: true, blocked: true, meta: "Turned off by your organization" });
-    expect(menuOn("sonnet-5").current?.blocked).toBeUndefined();
+    expect(menuOn("sonnet-5").current).toBeNull();
   });
 });
 
 describe("custom ACP engine with a discovered catalog", () => {
-  // A customAcp engine (e.g. Devin) ships a discovered catalog whose options are NOT marked
-  // `custom`; the menu must list them instead of collapsing to hand-added models only.
   const devin = engine("devin", "customAcp", "Devin", "custom", [
     { id: "agent-default", label: "Agent default", custom: true },
     { id: "swe-2-high", label: "SWE-2", variants: [{ id: "medium", label: "Medium" }, { id: "high", label: "High" }, { id: "max", label: "Max" }] },
@@ -315,7 +336,6 @@ describe("custom ACP engine with a discovered catalog", () => {
 });
 
 describe("custom Claude endpoint", () => {
-  // The driver marks every endpoint catalog option `custom`; the picker keeps exactly those.
   const endpoint = claude({ access: "custom" }, [
     { id: "deepseek-chat", label: "deepseek-chat", custom: true },
     { id: "deepseek-reasoner", label: "deepseek-reasoner", custom: true },

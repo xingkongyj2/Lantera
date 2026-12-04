@@ -94,7 +94,7 @@ export async function readAcpMediaLinks(text: string, usedBytes = 0, budget = AC
   }
   let note = "";
   if (attached.length) {
-    note += `\n\n(OpenMausBot attached these files to this message so you can see and hear them directly; do not open them with a file tool: ${attached.join(" | ")})`;
+    note += `\n\n(Lantera attached these files to this message so you can see and hear them directly; do not open them with a file tool: ${attached.join(" | ")})`;
   }
   if (skipped.length) {
     const limitMb = Math.floor(budget / 1048576);

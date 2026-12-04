@@ -242,12 +242,11 @@ describe("the model menu's usage rings", () => {
     expect(menu.querySelector("[data-usage-release]")).toBeNull();
   });
 
-  it("show another AI's ring, with no rows until it is pressed, when the bot's own AI reports no usage", async () => {
+  it("stay hidden when the bot's own AI reports no usage so unrelated usage rings never clutter the menu", async () => {
     remember([other("kimi", "Kimi", 91)]);
     const menu = await openMenu();
-    expect(rings(menu).map((ring) => ring.getAttribute("aria-pressed"))).toEqual(["false"]);
+    expect(menu.querySelector("[data-usage-menu]")).toBeNull();
+    expect(rings(menu)).toEqual([]);
     expect(shownRows(menu)).toEqual([]);
-    flushSync(() => rings(menu)[0]!.click());
-    expect(shownRows(menu)).toEqual(["weekly"]);
   });
 });

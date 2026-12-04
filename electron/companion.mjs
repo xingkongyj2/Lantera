@@ -96,7 +96,7 @@ async function control(method, urlPath, body, { timeoutMs = 4_000 } = {}) {
   const options = {
     method,
     signal: AbortSignal.timeout(timeoutMs),
-    headers: { "x-openmausbot-control-token": controlToken },
+    headers: { "x-lantera-control-token": controlToken },
   };
   if (body !== undefined) {
     options.body = JSON.stringify(body);
@@ -189,17 +189,17 @@ async function start({ resourcesPath, harnessPort, mutationToken, secretPublicKe
   child.once("spawn", () => {
     // Never expose this capability in argv, environment, logs or the renderer.
     try {
-      child.postMessage({ type: "openmausbot:companion-mutation-token", token: mutationToken, controlToken });
+      child.postMessage({ type: "lantera:companion-mutation-token", token: mutationToken, controlToken });
     } catch {
       log?.("companion authorization could not be initialized");
       child.kill();
     }
   });
   child.on("message", (message) => {
-    if (message?.type === "openmausbot:companion-provider-key" && Number.isSafeInteger(message.id)) {
+    if (message?.type === "lantera:companion-provider-key" && Number.isSafeInteger(message.id)) {
       void providerKeySaver(message.patch).then((reply) => {
         try {
-          child.postMessage({ type: "openmausbot:companion-provider-key-result", id: message.id, status: reply.status, body: reply.body });
+          child.postMessage({ type: "lantera:companion-provider-key-result", id: message.id, status: reply.status, body: reply.body });
         } catch {
         }
       });

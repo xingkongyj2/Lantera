@@ -357,8 +357,9 @@ export function LearnMore({ onClick, href, label }: { onClick?: () => void; href
   return <button type="button" onClick={onClick} className="cursor-pointer text-accent-text hover:underline focus-visible:underline">{text}</button>;
 }
 
-export function CommandLine({ command, copyLabel = "Copy command" }: { command: string; copyLabel?: string }) {
+export function CommandLine({ command, copyLabel }: { command: string; copyLabel?: string }) {
   const { state, copy } = useCopyFeedback(command);
+  const label = copyLabel ?? t("devicesPage.addFlow.copyCommand");
   // In Settings the command is a mono 12/16 line on the text edge (no box of its own, no extra inset), with its copy button.
   const settings = useContext(SettingsLook);
 
@@ -370,7 +371,7 @@ export function CommandLine({ command, copyLabel = "Copy command" }: { command: 
       <button
         type="button"
         onClick={copy}
-        aria-label={state === "failed" ? t("common.copyFailed") : copyLabel}
+        aria-label={state === "failed" ? t("common.copyFailed") : label}
         className="ui-icon-button shrink-0"
       >
         {state === "copied" ? <Check size={13} className="text-success" /> : state === "failed" ? <X size={13} className="text-danger" /> : <Copy size={13} />}

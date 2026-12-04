@@ -1019,8 +1019,8 @@ describe("every capability of the picker stays reachable", () => {
       "every ready provider's models at once": labels(opened, "claude").length > 0 && labels(opened, "pi").length > 0,
       "local models beside a provider's own": html.includes(">Local models</div>") && labels(opened, "claude").includes("qwen3 (Ollama)"),
       "show every model of a provider": html.includes("data-simple-show-all"),
-      "a signed-out account signs in": body("claude-work") === "signIn",
-      "a provider with nothing listed checks again": body("chatgpt") === "empty" && html.includes("data-simple-refresh"),
+      "a signed-out account stays hidden": body("claude-work") === undefined,
+      "an empty provider without models stays hidden": body("chatgpt") === undefined,
       "thinking levels in the provider's own names, and back to Default": html.includes(">X-High</button>") && html.includes(">Auto</button>"),
       "AI accounts in Settings": html.includes("data-simple-manage"),
     };

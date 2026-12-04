@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetBillingCurrencyForTest, setBillingCurrency } from "@/lib/currency";
 import type { ConfigStatus } from "@/state/store";
 import { budgetTone, entitledTo, UsageBudgetCards, type BudgetState } from "./UsageBudget";
 
@@ -9,7 +10,10 @@ vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   useStore: () => ({ state: { config: fixture.config }, dispatch: () => {} }),
 }));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  resetBillingCurrencyForTest();
+  vi.unstubAllGlobals();
+});
 
 function config(features: string[], extra: Partial<ConfigStatus> = {}): ConfigStatus {
   return {
@@ -23,27 +27,33 @@ function config(features: string[], extra: Partial<ConfigStatus> = {}): ConfigSt
 const budget: BudgetState = { month: "2026-09", monthlyUsd: 50, spentUsd: 42.5, percent: 85, warnAtPercent: 80, warn: true, exceeded: false };
 
 describe("usage budget and prices cards", () => {
-  it("render nothing at all on the open-source edition", () => {
-    fixture.config = config([]);
-    expect(renderToStaticMarkup(createElement(UsageBudgetCards, { budget }))).toBe("");
-    expect(entitledTo(fixture.config, "budgets")).toBe(false);
+  it("renders budget and sell prices cards in CNY by default", () => {
+    fixture.config = config([], { budgets: { monthlyUsd: 50, warnAtPercent: 80 } });
+    expect(entitledTo(fixture.config, "budgets")).toBe(true);
+    const html = renderToStaticMarkup(createElement(UsageBudgetCards, { budget }));
+    expect(html).toContain("Monthly spend limit");
+    expect(html).toContain("Nearing the limit");
+    expect(html).toContain("¥306.00 of ¥360.00 (85%)");
+    expect(html).toContain("Limit per month (CNY)");
+    expect(html).toContain('value="360"');
+    expect(html).toContain('aria-valuenow="85"');
+    expect(html).toContain("Sell prices");
+    expect(html).toContain('value="CNY"');
   });
 
-  it("show the cap, its warning state, and the price list only with their entitlements", () => {
-    fixture.config = config(["budgets"], { budgets: { monthlyUsd: 50, warnAtPercent: 80 } });
-    const budgetsOnly = renderToStaticMarkup(createElement(UsageBudgetCards, { budget }));
-    expect(budgetsOnly).toContain("Monthly spend limit");
-    expect(budgetsOnly).toContain("Nearing the limit");
-    expect(budgetsOnly).toContain("$42.50 of $50.00 (85%)");
-    expect(budgetsOnly).toContain('aria-valuenow="85"');
-    expect(budgetsOnly).not.toContain("Sell prices");
-
-    fixture.config = config(["budgets", "billing"], { billing: { currency: "EUR", prices: { "claude-sonnet-5": { inputPerMillion: 4, outputPerMillion: 20 } } } });
-    const both = renderToStaticMarkup(createElement(UsageBudgetCards, { budget: { ...budget, spentUsd: 50, percent: 100, exceeded: true } }));
-    expect(both).toContain("Limit reached");
-    expect(both).toContain("Sell prices");
-    expect(both).toContain('value="claude-sonnet-5"');
-    expect(both).toContain('value="EUR"');
+  it("shows USD amounts when switched to USD and keeps explicit sell-price currency", () => {
+    setBillingCurrency("USD");
+    fixture.config = config(["budgets", "billing"], {
+      budgets: { monthlyUsd: 50, warnAtPercent: 80 },
+      billing: { currency: "EUR", prices: { "claude-sonnet-5": { inputPerMillion: 4, outputPerMillion: 20 } } },
+    });
+    const html = renderToStaticMarkup(createElement(UsageBudgetCards, { budget: { ...budget, spentUsd: 50, percent: 100, exceeded: true } }));
+    expect(html).toContain("Limit reached");
+    expect(html).toContain("$50.00 of $50.00 (100%)");
+    expect(html).toContain("Limit per month (USD)");
+    expect(html).toContain('value="50"');
+    expect(html).toContain('value="claude-sonnet-5"');
+    expect(html).toContain('value="EUR"');
   });
 
   it("says when no cap is set and tones the bar by state", () => {

@@ -17,7 +17,7 @@ const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const setup = vi.hoisted(() => ({ runSetup: vi.fn(), isSetupComplete: vi.fn(), readCliStartup: vi.fn(), saveCliStartup: vi.fn() }));
 vi.mock("./cli-setup.ts", () => setup);
 
-describe("openmausbot command line", () => {
+describe("lantera command line", () => {
   it("parses commands and flags, and explains mistakes", () => {
     const serve = parseArgs(["serve", "--port", "9001", "--data-dir", "/tmp/x", "--label", "cab mini", "--tailscale", "--no-pair"], {});
     // --data-dir is resolved against the platform: C:\tmp\x on Windows.
@@ -94,7 +94,7 @@ describe("openmausbot command line", () => {
   describe("the pairing block", () => {
     const now = Date.parse("2026-11-07T10:00:00");
     const link = "https://mini.example/pair#code=ABCD-EFGH-JKLM";
-    const base = { code: "ABCD-EFGH-JKLM", expiresAt: now + 10 * 60_000, chatOnly: false, link, prefix: "npx openmausbot", now };
+    const base = { code: "ABCD-EFGH-JKLM", expiresAt: now + 10 * 60_000, chatOnly: false, link, prefix: "npx lantera", now };
 
     it("shows one code, its link to paste into the desktop app, a QR, and the phone command the way the CLI was started", () => {
       const out = pairingBlock(base);
@@ -102,7 +102,7 @@ describe("openmausbot command line", () => {
       expect(out).toContain(`Link           ${link}`);
       expect(out).toContain("＋ → Connect to another computer, paste the link");
       expect(out).toContain(qrToString(link));
-      expect(out).toContain("For a phone (chat and approvals only)   npx openmausbot pair --phone");
+      expect(out).toContain("For a phone (chat and approvals only)   npx lantera pair --phone");
       expect(out).not.toMatch(/omb_pair_|phone app:|this computer:/);
       expect(pairingBlock({ ...base, chatOnly: true })).toContain("· chat and approvals");
     });
@@ -112,13 +112,13 @@ describe("openmausbot command line", () => {
       const out = pairingBlock({ ...base, link: null, localLink: local });
       expect(out).toContain("reachable from this machine only");
       expect(out).toContain(`Browser on this machine     ${local}`);
-      expect(out).toContain("pick a way in first: npx openmausbot serve --help");
+      expect(out).toContain("pick a way in first: npx lantera serve --help");
       expect(out).not.toMatch(/[▀▄█]/);
       expect(pairingBlock({ ...base, link: null, localLink: "http://localhost:8080/pair#code=X", localPlace: "docker" })).toContain("Browser on the Docker host   http://localhost:8080/pair#code=X");
     });
 
     it("gives an Android phone the app-scheme QR, because its scanner rejects https", () => {
-      const invite = `openmausbot://pair?address=https%3A%2F%2Fmini.example&token=omb_pair_${"a".repeat(43)}&name=mini`;
+      const invite = `lantera://pair?address=https%3A%2F%2Fmini.example&token=omb_pair_${"a".repeat(43)}&name=mini`;
       const out = pairingBlock({ ...base, chatOnly: true, inviteUrl: invite, phone: "android" });
       expect(out).toContain(qrToString(invite));
       expect(out).not.toContain(qrToString(link));
@@ -185,7 +185,7 @@ describe("openmausbot command line", () => {
       expect(paired.stdout).toContain("Link           https://mini.example/pair#code=");
       expect(paired.stdout).toMatch(/[▀▄█]/);
       expect(paired.stdout).toContain("The code works once the address answers.");
-      const descriptor: any = await (await fetch(`http://127.0.0.1:${port}/.well-known/openmausbot/environment`)).json();
+      const descriptor: any = await (await fetch(`http://127.0.0.1:${port}/.well-known/lantera/environment`)).json();
       expect(descriptor.label).toBe("cli test");
       const pairing: any = await (await fetch(`http://127.0.0.1:${port}/api/auth/pairing`)).json();
       expect(pairing.pairings.length).toBeGreaterThanOrEqual(1);
@@ -473,7 +473,7 @@ describe.skipIf(process.platform === "win32")("serve --tunnel", () => {
   }, 30_000);
 });
 
-describe("openmausbot access", () => {
+describe("lantera access", () => {
   it("edits the sign-in allow-list in config.json without a running server", async () => {
     const home = mkdtempSync(join(tmpdir(), "omb-cli-access-"));
     const dataDir = join(home, "data");

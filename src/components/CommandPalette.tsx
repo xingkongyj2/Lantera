@@ -1,20 +1,22 @@
 import { t } from "@/lib/i18n";
 import { memo, useEffect, useRef, useState } from "react";
-import { CornerDownLeft, Loader2, MessageSquare, Search, Users, X } from "lucide-react";
+import { CornerDownLeft, Loader2, MessageSquare, Search, X } from "lucide-react";
 import { BotAvatar } from "./Avatar";
+import { WorkspaceAvatar } from "./WorkspaceAvatar";
 import { closeInbox } from "@/state/inbox";
-import { api, openBot, openBotThread, openRoomThread, type Bot } from "@/state/store";
+import { api, currentTaskBot, openBot, openBotThread, openRoomThread, visibleMessages, type Bot } from "@/state/store";
 import { useBotsApartFromTurns, useGroupsApartFromTurns, type BotApartFromTurns, type GroupApartFromTurns } from "@/state/apart-from-turns";
 import { useStoreRef } from "@/state/store-ref";
 import { useActiveLocale } from "@/lib/use-active-locale";
 import { rankByName } from "@/lib/palette-rank";
+import { roomThreadAttention, roomThreadWorking } from "@/lib/room-threads";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { cn } from "@/lib/cn";
 import type { SearchHit } from "@/lib/search-hit";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { imeComposing } from "@/lib/send-key";
 import { localizedTaskTitle } from "@/lib/task-title";
-import { shortChatTime } from "./sidebar-bot-chats";
+import { hasConversationContent, shortChatTime } from "./sidebar-bot-chats";
 
 type SearchTab = "all" | "bots" | "threads" | "rooms" | "messages";
 
@@ -23,6 +25,7 @@ interface ThreadHit {
   ownerId: string;
   ownerName: string;
   bot?: Bot;
+  members?: readonly Bot[];
   threadId: string;
   title: string;
   updatedAt: number;
@@ -135,14 +138,38 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
 
   const now = Date.now();
   const stateSnapshot = store.state();
+  const botById = new Map(stateSnapshot.bots.map((candidate) => [candidate.id, candidate]));
+  const groupById = new Map(stateSnapshot.groups.map((candidate) => [candidate.id, candidate]));
+  const groupMembers = (memberIds?: readonly string[]): Bot[] =>
+    (memberIds ?? []).map((id) => botById.get(id)).filter((member): member is Bot => Boolean(member));
   const bots = rankByName(allBots.filter((b) => !b.hidden), q);
   const rooms = rankByName(groups, q);
 
   const threadHits: ThreadHit[] = [];
   for (const bot of stateSnapshot.bots) {
     if (bot.hidden) continue;
+    const realMessages = visibleMessages(bot).filter((m) => !m.helperIntro && !m.helperFollowup).length;
     for (const task of bot.tasks ?? []) {
       if (task.archivedAt || task.routineRunId) continue;
+      const thread = currentTaskBot(bot, task.threadId);
+      if (
+        !hasConversationContent(
+          {
+            ...task,
+            busy: thread.busy,
+            activity: thread.activity,
+            waitingForTeammates: thread.waitingForTeammates,
+            queued: Boolean(stateSnapshot.pendingQueued[task.threadId]?.length),
+          },
+          {
+            isCurrent: task.threadId === bot.threadId,
+            loading: Boolean(bot.awaitingThreadSnapshot || bot.switchingTo),
+            messagesLength: realMessages,
+          },
+        )
+      ) {
+        continue;
+      }
       const title = localizedTaskTitle(task.title || t("task.newShort"));
       if (q && !title.toLowerCase().includes(q) && !bot.name.toLowerCase().includes(q)) continue;
       threadHits.push({
@@ -157,14 +184,35 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
     }
   }
   for (const group of stateSnapshot.groups) {
+    const groupMessages = group.messages ?? [];
+    const realMessages = groupMessages.filter((m) => !m.helperIntro && !m.helperFollowup).length;
     for (const task of group.tasks ?? []) {
       if (task.archivedAt) continue;
+      const { waiting, unread } = roomThreadAttention(group, task, stateSnapshot.bots);
+      const activeEmpty = task.threadId === group.threadId && groupMessages.length === 0;
+      if (
+        !hasConversationContent(
+          {
+            ...task,
+            busy: roomThreadWorking(group, task.threadId),
+            activity: waiting ? "waiting-on-you" : undefined,
+            unread: activeEmpty ? Boolean(task.unread) : unread,
+          },
+          {
+            isCurrent: task.threadId === group.threadId,
+            messagesLength: realMessages,
+          },
+        )
+      ) {
+        continue;
+      }
       const title = localizedTaskTitle(task.title || t("task.newShort"));
       if (q && !title.toLowerCase().includes(q) && !group.name.toLowerCase().includes(q)) continue;
       threadHits.push({
         kind: "room",
         ownerId: group.id,
         ownerName: group.name,
+        members: groupMembers(group.memberIds),
         threadId: task.threadId,
         title,
         updatedAt: task.updatedAt ?? task.createdAt ?? 0,
@@ -394,9 +442,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
                       {thread.bot ? (
                         <BotAvatar bot={thread.bot} state="idle" size={24} animated={false} />
                       ) : (
-                        <span className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink-secondary">
-                          <Users size={13} aria-hidden="true" />
-                        </span>
+                        <WorkspaceAvatar members={thread.members ?? []} size="compact" />
                       )}
                       <div className="flex min-w-0 flex-1 items-baseline gap-2">
                         <span className="truncate text-[14px] text-ink">
@@ -425,9 +471,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
                     index,
                     () => void activate({ kind: "room", group }),
                     <>
-                      <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-ink/[0.06] text-ink-secondary">
-                        <Users size={15} aria-hidden="true" />
-                      </span>
+                      <WorkspaceAvatar members={groupMembers(group.memberIds)} size="sm" />
                       <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
                         <HighlightText text={group.name} query={q} />
                       </span>
@@ -449,13 +493,21 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
                   const before = hit.snippet.slice(0, hit.matchStart);
                   const match = hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength);
                   const after = hit.snippet.slice(hit.matchStart + hit.matchLength);
+                  const hitBot = hit.botId ? botById.get(hit.botId) : undefined;
+                  const hitGroup = hit.groupId ? groupById.get(hit.groupId) : undefined;
                   return row(
                     `msg:${hit.threadId}:${hit.messageId}`,
                     messageOffset + i,
                     () => void activate({ kind: "message", hit }),
                     <>
                       <span className="flex items-center gap-2 truncate text-[13px] font-medium text-ink">
-                        <MessageSquare size={13} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+                        {hitBot ? (
+                          <BotAvatar bot={hitBot} state="idle" size={18} animated={false} />
+                        ) : hitGroup ? (
+                          <WorkspaceAvatar members={groupMembers(hitGroup.memberIds)} size="xs" />
+                        ) : (
+                          <MessageSquare size={13} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+                        )}
                         <span>{hit.name}</span>
                         {hit.task ? <span className="font-normal text-ink-tertiary">· {localizedTaskTitle(hit.task)}</span> : null}
                       </span>

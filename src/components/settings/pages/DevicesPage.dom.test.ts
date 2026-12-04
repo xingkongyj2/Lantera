@@ -616,7 +616,7 @@ describe("Add a device, in the page", () => {
   });
 
   it("says when ufw likely drops the phone on Wi-Fi and gives the command, only for a Wi-Fi-only code", async () => {
-    const relayed = { v: 1 as const, k: "k", h: "h", r: ["relay1.openmausbot.com"] };
+    const relayed = { v: 1 as const, k: "k", h: "h", r: ["relay1.lantera.com"] };
     const hosted = [{ url: "https://c-ada.example.com", kind: "hosted" as const, priority: 0 }];
     const cases = [
       { name: "Wi-Fi only", shows: true, over: { e2e: { enabled: true, relay: "off" as const, node: null, descriptor: { v: 1 as const, k: "k" } } } },
@@ -704,7 +704,7 @@ describe("Add a device, in the page", () => {
     await click("[data-add-device]");
     await click("[data-add-kind=server]");
     expect([...document.querySelectorAll("[data-server-command]")].map((line) => line.textContent)).toEqual([
-      "npx openmausbot account login && npx openmausbot serve --tunnel", "npx openmausbot serve --tailscale",
+      "npx lantera account login && npx lantera serve --tunnel", "npx lantera serve --tailscale",
     ]);
     const why = $("[data-add-server-why]")!;
     expect(why.textContent).toBe("These start MausBot on that machine. They need Node.js 24 or later; a terminal is the window where you type commands.");

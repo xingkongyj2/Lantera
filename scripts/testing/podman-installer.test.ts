@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 const SCRIPT = join(import.meta.dirname, "..", "..", "deploy", "podman", "install.sh");
-const REPO = "ghcr.io/milind-soni/openmausbot";
+const REPO = "ghcr.io/milind-soni/lantera";
 const DIGEST = `${REPO}@sha256:${"2".repeat(64)}`;
 const STABLE = `${REPO}@sha256:${"5".repeat(64)}`;
 const posix = process.platform !== "win32";
@@ -40,9 +40,9 @@ const STUBS: Record<string, string> = {
   *) echo "podman stand-in: $*" >&2; exit 64 ;;
 esac`,
   // Podman's generator: what it was given, and the service it makes of it.
-  quadlet: `cp "$QUADLET_UNIT_DIRS/openmausbot.container" "$FAKE/dryrun.container"; echo "$QUADLET_UNIT_DIRS" >"$FAKE/dryrun.dir"
-[ -z "\${FAKE_QUADLET_FAILS:-}" ] || { echo "quadlet-generator[1]: converting \\"openmausbot.container\\": unsupported key 'HealthOnFailure'"; exit 0; }
-echo "---openmausbot.service---"`,
+  quadlet: `cp "$QUADLET_UNIT_DIRS/lantera.container" "$FAKE/dryrun.container"; echo "$QUADLET_UNIT_DIRS" >"$FAKE/dryrun.dir"
+[ -z "\${FAKE_QUADLET_FAILS:-}" ] || { echo "quadlet-generator[1]: converting \\"lantera.container\\": unsupported key 'HealthOnFailure'"; exit 0; }
+echo "---lantera.service---"`,
   systemctl: `[ "$1" = --user ] || exit 64
 case "$2" in
   show-environment | daemon-reload) ;;
@@ -58,7 +58,7 @@ case "$*" in
   *channels/stable.json*) [ "\${FAKE_STABLE_CODE:-404}" = 000 ] && { printf 000; exit 7; }; printf '%s' "\${FAKE_STABLE_BODY:-}" >"$out"; printf '%s' "\${FAKE_STABLE_CODE:-404}" ;;
   *releases/latest*) printf '{"tag_name": "v0.1.151"}' ;;
   */deploy/update.sh*) echo "# the updater; it reads podman.unit" >"$out" ;;
-  */api/health*) [ -f "$FAKE/active" ] && echo '{"app":"openmausbot"}' ;;
+  */api/health*) [ -f "$FAKE/active" ] && echo '{"app":"lantera"}' ;;
   *) exit 22 ;;
 esac`,
 };
@@ -78,8 +78,8 @@ function machine(options: { home?: string } = {}) {
     writeFileSync(join(bin, name), `#!/bin/sh\necho "$*" >>"$FAKE/${name}.log"\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   }
-  const dir = join(home, ".local", "share", "openmausbot");
-  const unitPath = join(home, ".config", "containers", "systemd", "openmausbot.container");
+  const dir = join(home, ".local", "share", "lantera");
+  const unitPath = join(home, ".config", "containers", "systemd", "lantera.container");
   const run = (args: string[] = [], env: Record<string, string> = {}) => {
     const result = spawnSync(SHELL, [SCRIPT, ...args], {
       encoding: "utf8", timeout: 30_000,
@@ -113,17 +113,17 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     const unit = box.unit()!;
     expect(unit).toContain(`Image=${DIGEST}\n`);
     // systemd turns $$ into $, so the container's shell reads OMB_PORT from server.env at each check.
-    expect(unit).toContain("HealthCmd=curl -sf --max-time 4 http://127.0.0.1:$${OMB_PORT:-8799}/api/health | grep -q openmausbot\n");
+    expect(unit).toContain("HealthCmd=curl -sf --max-time 4 http://127.0.0.1:$${OMB_PORT:-8799}/api/health | grep -q lantera\n");
     expect(unit).not.toContain("8811");
     expect(box.read(join(box.dir, "server.env"))).toContain("OMB_PORT=8811\n");
     expect(unit).toContain(`EnvironmentFile=${box.dir}/server.env\n`);
-    expect(unit).toContain("Environment=OMB_PODMAN_SERVICE=~/.local/share/openmausbot\n");
+    expect(unit).toContain("Environment=OMB_PODMAN_SERVICE=~/.local/share/lantera\n");
     expect(unit).toContain("WARNING: this isolates less than the Docker install.");
     // The generator read a copy in a folder of its own, never the live unit's folder.
     expect(box.read(join(box.fake, "dryrun.container"))).toBe(unit);
     expect(box.read(join(box.fake, "dryrun.dir"))!.trim()).not.toBe(join(box.home, ".config", "containers", "systemd"));
     expect(box.read(join(box.dir, ".env"))).toBe(`OMB_IMAGE=${DIGEST}\n`);
-    expect(done.stdout).toContain("MausBot is running as your user's service (openmausbot), on http://127.0.0.1:8811.");
+    expect(done.stdout).toContain("MausBot is running as your user's service (lantera), on http://127.0.0.1:8811.");
     expect(done.stdout).toContain("Warning: it shares this machine's network, which isolates less than the Docker install.");
     expect(done.stdout).toContain("Bots run unboxed, beside the data folder that holds the engines' logins.");
     expect(done.stdout).toContain("Bots reach every service on this machine's loopback: databases, other programs' admin ports.");
@@ -148,7 +148,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
     expect(stable.unit()).toContain(`Image=${STABLE}\n`);
 
     for (const [env, words] of [
-      [{ FAKE_STABLE_CODE: "500" }, "The stable channel could not be read (https://raw.githubusercontent.com/milind-soni/OpenMausBot/channels/stable.json answered 500)."],
+      [{ FAKE_STABLE_CODE: "500" }, "The stable channel could not be read (https://raw.githubusercontent.com/milind-soni/Lantera/channels/stable.json answered 500)."],
       [{ FAKE_STABLE_CODE: "000" }, "answered 000"],
       [{ FAKE_STABLE_CODE: "200", FAKE_STABLE_BODY: `{"image": "${REPO}:stable"}` }, "names no image this installer accepts"],
     ] as const) {
@@ -268,7 +268,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
   it("refuses a Docker install's folder", () => {
     for (const file of ["compose.yaml", "docker-compose.yml"]) {
       const box = machine();
-      const docker = join(box.root, "opt", "openmausbot");
+      const docker = join(box.root, "opt", "lantera");
       mkdirSync(docker, { recursive: true });
       writeFileSync(join(docker, file), "services: {}\n");
       writeFileSync(join(docker, ".env"), "DOMAIN=maus.example.com\n");
@@ -309,7 +309,7 @@ describe.skipIf(!posix)("deploy/podman/install.sh", () => {
   it("keeps the image a rollback named by this machine's own name, pinned by the digest it came with, and never pulls that name", () => {
     const box = machine();
     expect(box.run().status).toBe(0);
-    const keep = "openmausbot-before-update:local";
+    const keep = "lantera-before-update:local";
     writeFileSync(join(box.dir, ".env"), `OMB_IMAGE=${keep}\n`);
     writeFileSync(join(box.fake, "local"), `${keep}\n`);
     box.reset();

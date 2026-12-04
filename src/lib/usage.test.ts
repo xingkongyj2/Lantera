@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { resetBillingCurrencyForTest, setBillingCurrency } from "@/lib/currency";
 import { setLocale } from "@/lib/i18n";
 
 import { botUsage, cachedInput, cachedUsageNote, headlineTokens, tokensColumnLabel, contextChip, contextDetail, contextShare, costCaption, formatTaskTokens, formatTokens, formatUsd, uncachedInput, lastTurnDetail, sumUsage, usageChip, usageDetail } from "./usage";
@@ -44,26 +45,32 @@ describe("usage formatting", () => {
     expect(formatTaskTokens(123_456_789)).toBe("123.5M");
   });
 
-  it("keeps small dollar amounts visible", () => {
-    expect(formatUsd(0)).toBe("$0");
-    expect(formatUsd(0.004)).toBe("$0.004");
-    expect(formatUsd(0.31)).toBe("$0.31");
-    expect(formatUsd(1234.5)).toBe("$1234.50");
-    setLocale("pt-br");
-    expect([formatUsd(0.02), formatUsd(0.004), formatUsd(0)]).toEqual(["US$\u00a00,02", "US$\u00a00,004", "US$\u00a00"]);
-    setLocale("en");
+  it("formats CNY by default and keeps small dollar amounts visible in USD mode", () => {
+    resetBillingCurrencyForTest();
+    expect(formatUsd(0)).toBe("¥0");
+    expect(formatUsd(0.001)).toBe("¥0.007");
+    expect(formatUsd(10)).toBe("¥72.00");
+
+    setBillingCurrency("USD");
+    try {
+      expect(formatUsd(0)).toBe("$0");
+      expect(formatUsd(0.004)).toBe("$0.004");
+      expect(formatUsd(0.31)).toBe("$0.31");
+      expect(formatUsd(1234.5)).toBe("$1234.50");
+    } finally {
+      resetBillingCurrencyForTest();
+    }
   });
 
-  describe("in English, the cost keeps its own rounding and symbol whatever the region", () => {
-    afterEach(() => { vi.unstubAllGlobals(); setLocale("en"); });
-    const english = () => [0.015, 0.005, 1234.5, 0.0009, 0, -0.5].map(formatUsd);
+  describe("in English USD mode, the cost keeps its own rounding and symbol whatever the region", () => {
+    afterEach(() => { vi.unstubAllGlobals(); setLocale("en"); resetBillingCurrencyForTest(); });
+    const english = () => [0.015, 0.005, 1234.5, 0.0009, 0, -0.5].map((value) => formatUsd(value, "USD"));
     it("matches toFixed exactly, before and after an en-GB region", () => {
+      setBillingCurrency("USD");
       expect(english()).toEqual(["$0.01", "$0.005", "$1234.50", "$0.001", "$0", "$-0.500"]);
       vi.stubGlobal("navigator", { language: "en-GB" });
       setLocale("en");
       expect(english()).toEqual(["$0.01", "$0.005", "$1234.50", "$0.001", "$0", "$-0.500"]);
-      setLocale("pt-br");
-      expect(formatUsd(1234.5)).toBe("US$\u00a01234,50");
     });
   });
 
@@ -105,7 +112,7 @@ describe("usage formatting", () => {
   it("builds the chip: tokens always, cost only when known, nothing when unused", () => {
     expect(usageChip({ input: 0, output: 0, costUsd: null, turns: 0 })).toBe("");
     expect(usageChip({ input: 10_000, output: 2_400, costUsd: null, turns: 3 })).toBe("10k input");
-    expect(usageChip({ input: 10_000, output: 2_400, costUsd: 0.06, turns: 3 })).toBe("$0.06");
+    expect(usageChip({ input: 10_000, output: 2_400, costUsd: 0.06, turns: 3 })).toBe("¥0.43");
   });
 
   it("sums across tasks and leaves cost null until one reports it", () => {
@@ -159,7 +166,7 @@ describe("usage formatting", () => {
     const longThread = { input: 1_900_000, output: 12_000, cachedInput: 1_862_000, costUsd: null, turns: 12 };
     expect(uncachedInput(longThread)).toBe(38_000);
     expect(usageChip(longThread)).toBe("38k uncached");
-    expect(usageChip({ ...longThread, costUsd: 4.2 })).toBe("$4.20");
+    expect(usageChip({ ...longThread, costUsd: 4.2 })).toBe("¥30.24");
     expect(usageChip({ input: 1_900_000, output: 12_000, costUsd: null, turns: 12 })).toBe("1.9M input");
     expect(usageChip({ input: 0, output: 0, costUsd: null, turns: 0 })).toBe("");
   });

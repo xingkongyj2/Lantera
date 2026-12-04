@@ -102,7 +102,7 @@ export function WorkspaceBackupSettings({ layout = BOTH_ROWS }: { layout?: (rows
       try {
         const job = await api<WorkspaceBackupExportStatus>(exportJobPath(exportRequest), { background: true, timeoutMs: 10_000, signal });
         if (signal.aborted || currentExport.current !== exportRequest) return;
-        if (job.state !== "running" && job.state !== "ready" && job.state !== "failed") throw new Error("Invalid backup export status.");
+        if (job.state !== "running" && job.state !== "ready" && job.state !== "failed") throw new Error(t("backup.invalidExportStatus"));
         retryMissing = false;
         setExportJob(job);
         setExportReconnecting(false);

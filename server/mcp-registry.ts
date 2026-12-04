@@ -10,7 +10,7 @@ export { importedMcpServerName } from "../shared/mcp-name.ts";
 /** The computer a server runs on when its program, files or address are that computer's own: kept with its entry so a
  * bot can reach it through that computer, and never started anywhere else. */
 export interface McpRunsOn {
-  /** That computer's OpenMausBot environment id. */
+  /** That computer's Lantera environment id. */
   environmentId: string;
   /** Its name, as the person knows it. */
   label: string;

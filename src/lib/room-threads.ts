@@ -80,6 +80,36 @@ export function roomQueueLabel(entry: RoomQueueEntry, nameOf: (botId: string) =>
     : t("room.queue.waiting", { position: entry.position, of: entry.of });
 }
 
+const UNTITLED_GROUP_TITLES = new Set(["", "New thread", "New task"]);
+
+export function reusableEmptyGroupTask(
+  group: Pick<Group, "threadId" | "working" | "busyBotId" | "unread" | "tasks" | "messages">,
+  bots: readonly Pick<Bot, "id" | "activity">[],
+): { kind: "current" | "switch"; threadId: string } | null {
+  const tasks = group.tasks ?? [];
+  if (!tasks.length) return null;
+  const hasRealCurrentMessages = (group.messages ?? []).some((m) => !m.helperIntro && !m.helperFollowup);
+  const isReusableEmpty = (task: GroupTask): boolean => {
+    if (task.archivedAt !== undefined || task.pinned === true || task.closedBy) return false;
+    if (task.lastThreadOrderAt !== undefined || task.unread === true) return false;
+    if (!UNTITLED_GROUP_TITLES.has((task.title ?? "").trim())) return false;
+    if (roomThreadWorking(group, task.threadId)) return false;
+    if (roomThreadAttention(group, task, bots).waiting) return false;
+    if (task.threadId === group.threadId) {
+      return !hasRealCurrentMessages && !group.working && !group.busyBotId;
+    }
+    return true;
+  };
+  const current = tasks.find((task) => task.threadId === group.threadId);
+  if (current && isReusableEmpty(current)) {
+    return { kind: "current", threadId: current.threadId };
+  }
+  const reusable = tasks
+    .filter(isReusableEmpty)
+    .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))[0];
+  return reusable ? { kind: "switch", threadId: reusable.threadId } : null;
+}
+
 export function roomWorkingPreview(group: RoomThreads & Pick<Group, "queue">, nameOf: (botId: string) => string | undefined): string | undefined {
   const speakerId = group.busyBotId ?? roomSpeakerIds(group)[0];
   const queued = (group.queue ?? []).filter((entry) => entry.state === "queued");

@@ -6,7 +6,7 @@ import type { BusyFlag } from "./config.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface SetupImportRouteDeps {
-  /** True only on the desktop app's own server. Never on `openmausbot serve`, where any local process, a bot's shell
+  /** True only on the desktop app's own server. Never on `lantera serve`, where any local process, a bot's shell
    * among them, is the owner's loopback. */
   local: boolean;
   cfg: Pick<AppConfig, "mcpServers" | "features">;

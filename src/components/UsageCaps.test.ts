@@ -25,7 +25,7 @@ describe("the usage caps card", () => {
     expect(markup).toContain("No cap is set, so nothing is stopped.");
     expect(markup).toContain("Unattended work only: routines, webhooks, app events, Bot API calls and hand-offs nobody is waiting on");
     expect(markup).toContain("Everything, including your own messages");
-    for (const label of ["Per day (USD)", "Per day (tokens)", "Per month (USD)", "Per month (tokens)"]) expect(markup).toContain(`All bots together: ${label}`);
+    for (const label of ["Per day (CNY)", "Per day (tokens)", "Per month (CNY)", "Per month (tokens)"]) expect(markup).toContain(`All bots together: ${label}`);
     expect(markup).toContain("Add a cap for a bot");
     expect(markup).toContain(">Ada</option>");
     expect(markup).not.toContain("Hidden");
@@ -42,7 +42,7 @@ describe("the usage caps card", () => {
       ],
     }));
     expect(markup).toContain("All bots together, today");
-    expect(markup).toContain("$2.00 of $10.00 (20%)");
+    expect(markup).toContain("¥14.40 of ¥72.00 (20%)");
     expect(markup).toContain("All bots together, this month");
     expect(markup).toContain("At 81% of the cap");
     expect(markup).toContain("Ada, this month");
@@ -50,7 +50,7 @@ describe("the usage caps card", () => {
     expect(markup).toContain("Reached: the work it covers is skipped and starts again");
     expect(markup).toContain('aria-valuenow="100"');
     expect(markup.match(/At \d+% of the cap/g)).toHaveLength(1);
-    expect(markup).toContain('value="10"');
+    expect(markup).toContain('value="72"');
     expect(markup).toContain('value="2000000"');
     expect([capTone(cap({})), capTone(cap({ warn: true })), capTone(cap({ warn: true, reached: true }))]).toEqual(["quiet", "warning", "danger"]);
   });
@@ -59,7 +59,7 @@ describe("the usage caps card", () => {
     const markup = render(view({ stops: "everything", env: { stops: true, server: ["dailyUsd"] } }));
     expect(markup).toContain("<option value=\"everything\" selected=\"\">");
     expect(markup).toContain("The greyed-out values are set in this installation’s environment and are changed there.");
-    expect(markup).toMatch(/<input[^>]*aria-label="All bots together: Per day \(USD\)"[^>]*disabled=""/);
+    expect(markup).toMatch(/<input[^>]*aria-label="All bots together: Per day \(CNY\)"[^>]*disabled=""/);
     expect(markup).not.toMatch(/<input[^>]*aria-label="All bots together: Per day \(tokens\)"[^>]*disabled=""/);
   });
 
@@ -67,17 +67,18 @@ describe("the usage caps card", () => {
     const locked = view({ stops: "everything", savedStops: "unattended", server: { dailyUsd: 4, monthlyUsd: 30 },
       env: { stops: true, server: ["dailyUsd", "dailyTokens"], values: { server: { dailyUsd: 2, dailyTokens: 500 } } } });
     const markup = render(locked);
-    expect(markup).toMatch(/<input[^>]*aria-label="All bots together: Per day \(USD\)" disabled=""[^>]*value="2"\/>/);
+    expect(markup).toMatch(/<input[^>]*aria-label="All bots together: Per day \(CNY\)" disabled=""[^>]*value="14\.4"\/>/);
     expect(markup).toMatch(/<input[^>]*aria-label="All bots together: Per day \(tokens\)" disabled=""[^>]*value="500"\/>/);
-    expect(markup).toMatch(/<input[^>]*aria-label="All bots together: Per month \(USD\)" class[^>]*value="30"\/>/);
+    expect(markup).toMatch(/<input[^>]*aria-label="All bots together: Per month \(CNY\)" class[^>]*value="216"\/>/);
     // The form holds 2 and 500 from the environment and the owner typed 40 per month: only 40 is theirs to save.
     expect(capsToSave(locked, "everything", { dailyUsd: 2, dailyTokens: 500, monthlyUsd: 40 }, { b1: { dailyUsd: 1 } }))
       .toEqual({ stops: "unattended", server: { dailyUsd: 4, monthlyUsd: 40 }, bots: { b1: { dailyUsd: 1 } } });
     expect(capsToSave(view(), "everything", { dailyUsd: 2 }, {})).toEqual({ stops: "everything", server: { dailyUsd: 2 }, bots: {} });
   });
 
-  it("reads a row of inputs as caps: empty and 0 are no cap, dollars may be fractions, tokens are whole", () => {
+  it("reads a row of inputs as caps: empty and 0 are no cap, spend may be fractions, tokens are whole", () => {
     expect(limitsOf({ dailyUsd: "2.5", monthlyUsd: "", dailyTokens: "1,000,000", monthlyTokens: "0" })).toEqual({ dailyUsd: 2.5, dailyTokens: 1_000_000 });
+    expect(limitsOf({ dailyUsd: "72", monthlyUsd: "", dailyTokens: "", monthlyTokens: "" }, "CNY")).toEqual({ dailyUsd: 10 });
     expect(limitsOf({ dailyUsd: "", monthlyUsd: "", dailyTokens: "", monthlyTokens: "" })).toEqual({});
     for (const bad of [{ dailyUsd: "-1" }, { dailyUsd: "lots" }, { dailyTokens: "1.5" }]) {
       expect(limitsOf({ dailyUsd: "", monthlyUsd: "", dailyTokens: "", monthlyTokens: "", ...bad })).toBeNull();
@@ -85,16 +86,16 @@ describe("the usage caps card", () => {
   });
 });
 
-describe("what the period's dollars leave out", () => {
+describe("what the period's spend leaves out", () => {
   const render = (summary: Parameters<typeof CostCaveats>[0]["summary"]) => renderToStaticMarkup(createElement(CostCaveats, { summary }));
   it("says nothing when every turn is priced and billed", () => {
     expect(render(null)).toBe("");
     expect(render({ total: { turns: 4, unpriced: 0 }, notBilled: { usd: 0, turns: 0 } })).toBe("");
   });
-  it("labels subscription dollars as estimated, not billed, and counts the turns that have no price", () => {
+  it("labels subscription spend as estimated, not billed, and counts the turns that have no price", () => {
     const markup = render({ total: { turns: 9, unpriced: 3 }, notBilled: { usd: 1.25, turns: 5 } });
-    expect(markup).toContain("$1.25 of this is estimated, not billed: it ran on an AI signed in with a subscription.");
-    expect(markup).toContain("Turns counted at $0 because their model has no price: 3. The total leaves them out.");
+    expect(markup).toContain("¥9.00 of this is estimated, not billed: it ran on an AI signed in with a subscription.");
+    expect(markup).toContain("Turns counted at ¥0 because their model has no price: 3. The total leaves them out.");
     expect(render({ total: { turns: 9, unpriced: 3 } })).not.toContain("not billed");
   });
 });

@@ -40,7 +40,7 @@ describe("remaining ACP approval mappings", () => {
         HOME: scratch,
         USERPROFILE: scratch,
         KIMI_CODE_HOME: join(scratch, ".kimi"),
-        OPENMAUSBOT_PROBE_LOCAL_INJECT: "0",
+        LANTERA_PROBE_LOCAL_INJECT: "0",
         FAKE_ACP_MODE: "permission",
         FAKE_ACP_DUMP: dump,
         FAKE_ACP_RPC_DUMP: rpcDump,

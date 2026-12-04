@@ -28,8 +28,14 @@ export function MentionMenu({ listRef, motion, choices, highlight, everyoneCount
       ref={listRef}
       role="listbox"
       aria-label={t("composer.mention.aria")}
-      className={cn("absolute bottom-full start-2 z-20 mb-2 max-h-72 w-72 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-hairline/40 bg-raised shadow-lg", motion.className, className)} {...motion.exitProps}
+      className={cn(
+        "menu-surface absolute bottom-full start-0 z-20 mb-2 max-h-72 w-72 overflow-x-hidden overflow-y-auto overscroll-contain p-1.5",
+        motion.className,
+        className,
+      )}
+      {...motion.exitProps}
     >
+      <div className="flex flex-col gap-0.5">
       {choices.map((choice, i) => {
         const description = mentionRowDescription(choice.bot ? { kind: "bot", title: choice.bot.title.trim() || (choice.bot.chiefOfStaff ? t("chat.chiefOfStaff") : "") }
           : choice.team ? { kind: "team", count: choice.team.count }
@@ -52,7 +58,7 @@ export function MentionMenu({ listRef, motion, choices, highlight, everyoneCount
                 animated={i === highlight}
               />
             ) : (
-              <span className="flex size-6 items-center justify-center rounded-full bg-raised text-ink-secondary">
+              <span className="flex size-6 items-center justify-center rounded-full bg-ink/[0.06] text-ink-secondary">
                 <Users size={14} aria-hidden="true" />
               </span>
             )}
@@ -62,6 +68,7 @@ export function MentionMenu({ listRef, motion, choices, highlight, everyoneCount
           />
         );
       })}
+      </div>
     </div>
   );
 }

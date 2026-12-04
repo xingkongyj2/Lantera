@@ -19,7 +19,7 @@ let root: string, dataDir: string, home: string, claude: string, codex: string;
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "engine-session-sweep-"));
   home = join(root, "home");
-  dataDir = join(home, ".openmausbot");
+  dataDir = join(home, ".lantera");
   claude = join(home, ".claude");
   codex = join(dataDir, "providers", "codex-own", "h1", "codex");
   mkdirSync(join(dataDir, "events"), { recursive: true });

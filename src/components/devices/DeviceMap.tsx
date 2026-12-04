@@ -33,15 +33,12 @@ const NODE = "relative flex min-w-0 max-w-full cursor-pointer items-center gap-1
 /** This place, where every line starts: its mark, name, the bots on it and, on This computer, the private network as part of it. */
 function Hub({ device, mark, network, onOpen }: { device: Device; mark: ReactNode; network: PrivateNetwork | null; onOpen: (id: string) => void }) {
   const bots = useBotsOn(device);
-  const label = [device.name, t("devicesPage.status.here"), network && `${t("devicesPage.network.title")}: ${networkShort(network)}`, botsLabel(bots)].filter(Boolean).join(", ");
+  const label = [device.name, network && `${t("devicesPage.network.title")}: ${networkShort(network)}`, botsLabel(bots)].filter(Boolean).join(", ");
   return (
     <button type="button" data-map-node="here" aria-label={label} title={device.name} onClick={() => onOpen(device.id)}
       className={cn(NODE, "-m-1.5 w-[calc(100%+0.75rem)] max-w-none flex-wrap gap-x-3 gap-y-1 rounded-xl p-1.5")}>
       <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center text-ink-secondary">{mark}</span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[14px] font-medium leading-5 text-ink">{device.name}</span>
-        <span className="text-[12px] leading-4 text-ink-tertiary">{t("devicesPage.status.here")}</span>
-      </span>
+      <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-5 text-ink">{device.name}</span>
       {network && <span data-map-network={network.state} className="flex shrink-0 items-center gap-1.5 rounded-full bg-ink/[0.05] px-2 py-0.5 text-[12px] leading-4 text-ink-secondary">
         <Waypoints size={12} aria-hidden="true" />{t("devicesPage.network.title")}<StatusMark status={networkMark(network)} />
       </span>}

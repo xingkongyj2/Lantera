@@ -53,7 +53,9 @@ const click = (element: Element | null | undefined) => {
   flushSync(() => element.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
 };
 const menu = () => document.querySelector<HTMLElement>("[data-backup-menu]");
-const providers = () => [...(menu()?.querySelectorAll("[data-simple-provider]") ?? [])].map((group) => group.getAttribute("data-simple-provider"));
+const providers = () => [...(menu()?.querySelectorAll("[data-simple-category], [data-simple-provider]") ?? [])]
+  .map((group) => group.getAttribute("data-simple-category") ?? group.getAttribute("data-simple-provider"));
+const category = (id: string) => menu()?.querySelector<HTMLElement>(`[data-simple-category="${id}"]`);
 const modelRow = (label: string) => [...(menu()?.querySelectorAll<HTMLElement>("[data-menu-row]") ?? [])]
   .find((row) => row.getAttribute("aria-label")?.startsWith(label));
 
@@ -90,6 +92,7 @@ describe("a bot's backup AIs in Simple", () => {
     expect(menu()?.getAttribute("aria-label")).toBe("Choose a backup AI");
     expect(providers()).toEqual(["codex", "gemini"]);
     expect(menu()?.querySelector("[data-current-model]")).toBeNull();
+    click(category("codex"));
     click(modelRow("GPT-5.5 mini"));
     expect(onChange).toHaveBeenCalledWith([{ instanceId: "codex", model: "gpt-5.5-mini" }]);
     expect(host.querySelector("[data-panel-action=backup-add]")?.getAttribute("aria-expanded")).toBe("false");
@@ -169,8 +172,9 @@ describe("a bot's backup AIs in Simple", () => {
     click(host.querySelector("[data-panel-action=backup-add]"));
     await settle();
     expect(providers()).toEqual(["claude", "codex", "gemini"]);
-    expect(menu()!.querySelector('[data-simple-provider="claude"]')?.textContent).toContain("Same account as the main AI: it shares the usage limit.");
-    expect(menu()!.querySelector('[data-simple-provider="codex"]')?.textContent).not.toContain("Same account");
+    expect(category("claude")?.textContent).toContain("Same account as the main AI: it shares the usage limit.");
+    expect(category("codex")?.textContent).not.toContain("Same account");
+    click(category("claude"));
     expect(modelRow("Claude Sonnet 5")).toBeUndefined();
     click(modelRow("Claude Opus 5"));
     expect(onChange).toHaveBeenCalledWith([{ instanceId: "claude", model: "claude-opus-5" }]);
@@ -181,6 +185,7 @@ describe("a bot's backup AIs in Simple", () => {
     click(host.querySelector("[data-panel-action=backup-add]"));
     await settle();
     expect(providers()).toEqual(["codex", "gemini"]);
+    click(category("codex"));
     const labels = [...menu()!.querySelectorAll("[data-menu-row]")].map((row) => row.getAttribute("aria-label") ?? "");
     expect(labels.filter((label) => label.startsWith("GPT-5.5") && !label.startsWith("GPT-5.5 mini"))).toEqual([]);
     click(modelRow("GPT-5.5 mini"));

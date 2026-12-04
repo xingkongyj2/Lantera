@@ -72,7 +72,7 @@ export function SkinPicker() {
                 <Miniature skin={skin.id} />
                 {selected && <span aria-hidden="true" data-skin-check="" className="absolute -right-2 -top-2 flex size-4 items-center justify-center rounded-full bg-ink text-app"><Check size={12} strokeWidth={2.5} /></span>}
               </span>
-              <span className="truncate text-[13px] leading-[18px] text-ink">{skin.name}</span>
+              <span className="truncate text-[13px] leading-[18px] text-ink">{tFromServer(`skins.name.${skin.id}`, skin.name)}</span>
             </button>
           );
         })}
@@ -103,7 +103,7 @@ export function SkinPicker() {
             <Miniature skin={skin.id} />
             <div className="flex items-start gap-1.5 px-0.5 pb-0.5">
               <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-medium text-ink">{skin.name}</div>
+                <div className="text-[13px] font-medium text-ink">{tFromServer(`skins.name.${skin.id}`, skin.name)}</div>
                 <div className="mt-0.5 text-[11px] leading-snug text-ink-secondary">
                   {tFromServer(`skins.tagline.${skin.id}`, skin.tagline)}
                 </div>

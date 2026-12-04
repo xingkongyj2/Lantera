@@ -187,17 +187,6 @@ const windowStateFile = createWindowStateFile({
   log: (message) => slog(message),
 });
 
-function migrateLegacyUserData() {
-  try {
-    const target = app.getPath("userData");
-    const legacy = path.join(app.getPath("appData"), "OpenMausBot");
-    if (target !== legacy && !fs.existsSync(target) && fs.existsSync(legacy)) {
-      fs.renameSync(legacy, target);
-    }
-  } catch {}
-}
-migrateLegacyUserData();
-
 function applyUnreadBadge(win = mainWindow) {
   const count = normalizeUnreadCount(unreadCount);
   if (process.platform === "win32") {
@@ -358,7 +347,7 @@ function desktopDataDir() {
 
 function legacyDesktopDataDirs() {
   const home = app.getPath("home");
-  return [path.join(home, ".openmausbot"), path.join(home, ".opengrokbot")];
+  return [path.join(home, ".opengrokbot")];
 }
 
 async function stopUtilityServer(proc, timeoutMs = UTILITY_SERVER_STOP_TIMEOUT_MS) {
@@ -628,7 +617,7 @@ function syncPhoneSecretKey(proc) {
 function syncDesktopMutationToken(proc) {
   try {
     proc.postMessage({
-      type: "openmausbot:desktop-mutation-token",
+      type: "lantera:desktop-mutation-token",
       token: desktopMutationToken,
       companionToken: companionMutationToken,
     });
@@ -790,7 +779,7 @@ function notifyDesktopViewer(open) {
 }
 
 function openDesktopViewer(owner, rawUrl, rawTitle, contextId) {
-  if (!owner || owner.isDestroyed()) throw new Error("The OpenMausBot window is unavailable");
+  if (!owner || owner.isDestroyed()) throw new Error("The Lantera window is unavailable");
   const url = desktopViewerUrl(rawUrl);
   const titleCandidate = Object.prototype.toString.call(rawTitle) === "[object String]" ? rawTitle.trim() : "";
   const title = titleCandidate ? titleCandidate.slice(0, 80) : nativeT("native.viewer.fallbackTitle");
@@ -826,7 +815,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId) {
       contextIsolation: true,
       sandbox: true,
       // Non-persistent partition: provider cookies stay out of the app renderer and die on exit.
-      partition: "openmausbot-desktop-viewer",
+      partition: "lantera-desktop-viewer",
     },
   });
   desktopViewerWindow = viewer;
@@ -886,7 +875,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId) {
 }
 
 function ensureDesktopWorkspace(owner) {
-  if (!owner || owner.isDestroyed()) throw new Error("The OpenMausBot window is unavailable");
+  if (!owner || owner.isDestroyed()) throw new Error("The Lantera window is unavailable");
   if (desktopWorkspaceManager) {
     if (desktopWorkspaceOwner !== owner) {
       throw new Error("The two-desktop view belongs to another app window");
@@ -898,7 +887,7 @@ function ensureDesktopWorkspace(owner) {
   const manager = createDesktopWorkspaceManager({
     owner,
     createView: (options) => new WebContentsView(options),
-    partitionPrefix: `openmausbot-desktop-workspace-${randomUUID()}`,
+    partitionPrefix: `lantera-desktop-workspace-${randomUUID()}`,
     notify: (state) => {
       if (!owner.isDestroyed() && !owner.webContents.isDestroyed()) {
         owner.webContents.send("desktop-workspace:state", state);
@@ -1311,7 +1300,7 @@ const serverConnect = createServerConnect({
   fetch: (...args) => session.defaultSession.fetch(...args),
   t: nativeT,
   tailnet: () => onTailnet(os.networkInterfaces()),
-  ownEnvironmentId: async () => (await (await localServerRequest("/.well-known/openmausbot/environment")).json())?.environmentId ?? null,
+  ownEnvironmentId: async () => (await (await localServerRequest("/.well-known/lantera/environment")).json())?.environmentId ?? null,
   ask: async (found) => (await dialog.showMessageBox({
     type: "question",
     buttons: [nativeT("native.dialog.connect.button"), nativeT("native.common.cancel")],
@@ -1384,7 +1373,7 @@ async function forgetEnvironment(id, purge = false, confirmed = false) {
     const resolvedCanon = canonical(resolved);
     const rootCanon = canonical(root);
     if (runningDataDir && canonical(runningDataDir) === resolvedCanon) return { ok: false, error: "active" };
-    if ((path.basename(resolved).startsWith(".lantera") || path.basename(resolved).startsWith(".openmausbot")) && resolvedCanon !== rootCanon && !resolvedCanon.startsWith(rootCanon + path.sep)) {
+    if (path.basename(resolved).startsWith(".lantera") && resolvedCanon !== rootCanon && !resolvedCanon.startsWith(rootCanon + path.sep)) {
       try {
         await fs.promises.rm(resolved, { recursive: true, force: true });
       } catch (error) {
@@ -1426,7 +1415,7 @@ const mediaDownloads = createMediaDownloads({
   shell,
   t: (...args) => nativeT(...args),
   log: slog,
-  openDir: () => path.join(app.getPath("temp"), "openmausbot-open-media"),
+  openDir: () => path.join(app.getPath("temp"), "lantera-open-media"),
   downloadsDir: () => app.getPath("downloads"),
 });
 
@@ -2445,7 +2434,7 @@ app.whenReady().then(async () => {
     serverPort: () => SERVER_PORT,
     ownerToken: () => (app.isPackaged && serverReady ? desktopMutationToken : null),
   });
-  if (app.isPackaged) app.setAsDefaultProtocolClient("openmausbot");
+  if (app.isPackaged) app.setAsDefaultProtocolClient("lantera");
   if (process.platform === "darwin") app.dock.setIcon(APP_ICON);
 
   secureCredentials = await bootHeadStart.take("credentials");

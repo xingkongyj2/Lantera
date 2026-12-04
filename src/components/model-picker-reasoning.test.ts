@@ -11,17 +11,23 @@ const { variantLabel } = await import("./model-picker-reasoning");
 afterEach(() => setLocale("en"));
 
 describe("a thinking choice's words", () => {
-  it("are the app's own on the chat engine, in the reader's language", () => {
+  it("are the app's own on the chat engine and Antigravity, in the reader's language", () => {
     expect(variantLabel({ id: "on", label: "On" }, "openai-compat")).toBe("On");
-    setLocale("pt-br");
-    expect(variantLabel({ id: "on", label: "On" }, "openai-compat")).toBe("Ligado");
-    expect(variantLabel({ id: "off", label: "Off" }, "openai-compat")).toBe("Desligado");
-    expect(variantLabel({ id: "low", label: "Low" }, "openai-compat")).toBe("Baixo");
+    expect(variantLabel({ id: "extra", label: "Extra" }, "antigravityAgent")).toBe("Extra");
+    setLocale("zh");
+    expect(variantLabel({ id: "on", label: "On" }, "openai-compat")).toBe("开启");
+    expect(variantLabel({ id: "off", label: "Off" }, "openai-compat")).toBe("关闭");
+    expect(variantLabel({ id: "low", label: "Low" }, "openai-compat")).toBe("低");
+    expect(variantLabel({ id: "extra", label: "Extra" }, "antigravityAgent")).toBe("超高");
+    expect(variantLabel({ id: "extra-low", label: "Extra Low" }, "antigravityAgent")).toBe("极低");
+    expect(variantLabel({ id: "medium", label: "Medium" }, "antigravityAgent")).toBe("中");
+    expect(variantLabel({ id: "high", label: "High" }, "antigravityAgent")).toBe("高");
   });
 
   it("stay what the model calls them when it names its own, and on other engines", () => {
-    setLocale("pt-br");
+    setLocale("zh");
     expect(variantLabel({ id: "deep-dive", label: "Deep Dive" }, "openai-compat")).toBe("Deep Dive");
+    expect(variantLabel({ id: "deep-dive", label: "Deep Dive" }, "antigravityAgent")).toBe("Deep Dive");
     expect(variantLabel({ id: "low", label: "Low" }, "copilotAgent")).toBe("Low");
   });
 });

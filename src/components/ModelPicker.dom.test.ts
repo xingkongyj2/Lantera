@@ -213,25 +213,76 @@ describe("choosing a model with the keyboard", () => {
     expect(focused()).toBe(chip());
   });
 
-  it("opens the full picker from a provider that needs signing in, and Escape brings the list back on that row", async () => {
+  it("hides signed-out providers from the list, and opens setup from the warning row when the bot's own provider is signed out", async () => {
     fixture.instances = [claude(three, false)];
     render();
     await openWith("click");
-    const signIn = document.querySelector<HTMLElement>("[data-simple-set-up]")!;
-    signIn.focus();
-    press("ArrowRight");
+    expect(document.querySelector("[data-simple-set-up]")).toBeNull();
+    expect(document.querySelector("[data-simple-provider]")).toBeNull();
+    const current = document.querySelector<HTMLElement>("[data-current-model]")!;
+    expect(current.textContent).toContain("Sign-in required");
+    flushSync(() => current.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
     await settle();
     expect(document.querySelector("[data-simple-model-menu]")).toBeNull();
-    expect(focused()?.hasAttribute("data-model-back")).toBe(true);
+    expect(document.querySelector("[data-model-back]")).not.toBeNull();
     press("Escape");
     await settle();
     expect(document.querySelector("[data-simple-model-menu]")).not.toBeNull();
-    expect(focused()?.hasAttribute("data-simple-set-up")).toBe(true);
+  });
 
-    flushSync(() => focused()!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
-    await settle();
-    expect(document.querySelector("[data-model-back]")).not.toBeNull();
-    expect(focused()).toBe(menu());
+  it("shows logged-in categories first, then drills into a category's models and returns with Escape or Back", async () => {
+    const deepseek: InstanceInfo = {
+      instanceId: "deepseek", driverKind: "deepseek", displayName: "DeepSeek", access: "api",
+      snapshot: { state: "available", version: null, authenticated: true },
+      models: { default: "deepseek-flash", options: [{ id: "deepseek-flash", label: "DeepSeek Flash" }, { id: "deepseek-pro", label: "DeepSeek V4 Pro" }] },
+    };
+    const kimiSignedOut: InstanceInfo = {
+      instanceId: "kimi", driverKind: "kimiAgent", displayName: "Kimi", access: "subscription",
+      snapshot: { state: "available", version: "1.0.0", authenticated: false },
+      models: { default: "k2", options: [{ id: "k2", label: "Kimi K2" }] },
+    };
+    const codexSudo: InstanceInfo = {
+      instanceId: "codex", driverKind: "codex", displayName: "Codex", access: "subscription",
+      snapshot: { state: "available", version: "1.0.0", authenticated: false },
+      models: {
+        default: "gpt-5.6",
+        options: [
+          { id: "gpt-5.6", label: "GPT-5.6" },
+          { id: "sudocode::gpt-6.1-sol", label: "gpt-6.1-sol (SudoCode)", custom: true },
+          { id: "sudocode::gpt-5.6-sol", label: "gpt-5.6-sol (SudoCode)", custom: true },
+        ],
+      },
+    };
+    fixture.instances = [deepseek, kimiSignedOut, codexSudo];
+    render({ ...scout(), modelSelection: { instanceId: "deepseek", model: "deepseek-flash" } });
+    await openWith("click");
+
+    expect(document.querySelector('[data-simple-category="kimi"]')).toBeNull();
+    expect(document.querySelector("[data-simple-sign-in]")).toBeNull();
+    expect(document.querySelector("[data-simple-provider]")).toBeNull();
+    const categories = [...document.querySelectorAll<HTMLButtonElement>("[data-simple-category]")];
+    expect(categories.map((cat) => cat.getAttribute("data-simple-category"))).toEqual(["deepseek", "codex"]);
+    expect(categories[0]!.textContent).toContain("DeepSeek");
+    expect(categories[0]!.textContent).toContain("DeepSeek Flash");
+    expect(categories[1]!.textContent).toContain("Codex · SudoCode");
+
+    flushSync(() => categories[1]!.click());
+    expect(document.querySelector("[data-simple-categories]")).toBeNull();
+    expect(document.querySelector("[data-simple-category-header]")?.textContent).toContain("Codex · SudoCode");
+    expect([...document.querySelectorAll('[data-simple-provider="codex"] [data-menu-row]')].map((row) => row.textContent))
+      .toEqual(["gpt-6.1-sol", "gpt-5.6-sol"]);
+
+    press("Escape");
+    expect(document.querySelector("[data-simple-categories]")).not.toBeNull();
+    expect(menu()).not.toBeNull();
+    expect(focused()?.getAttribute("data-simple-category")).toBe("codex");
+
+    flushSync(() => document.querySelector<HTMLButtonElement>('[data-simple-category="codex"]')!.click());
+    flushSync(() => document.querySelector<HTMLButtonElement>('[data-simple-provider="codex"] [data-menu-row]')!.click());
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: "setModel",
+      selection: expect.objectContaining({ instanceId: "codex", model: "sudocode::gpt-6.1-sol" }),
+    }));
   });
 });
 

@@ -3,13 +3,14 @@ import { cn } from "@/lib/cn";
 import type { MausState } from "@/lib/mascot";
 import { BotAvatar, type BotAvatarProps } from "./Avatar";
 
-export type WorkspaceAvatarSize = "xs" | "sm" | "rail";
+export type WorkspaceAvatarSize = "xs" | "compact" | "sm" | "rail";
 
 const SIZE_SPEC: Record<
   WorkspaceAvatarSize,
   { box: string; emptyRadius: string; single: number; paired: number; usersIcon: number }
 > = {
   xs: { box: "size-5", emptyRadius: "rounded-md", single: 18, paired: 14, usersIcon: 13 },
+  compact: { box: "size-6", emptyRadius: "rounded-lg", single: 22, paired: 16, usersIcon: 13 },
   sm: { box: "size-7", emptyRadius: "rounded-[9px]", single: 26, paired: 19, usersIcon: 15 },
   rail: { box: "size-8", emptyRadius: "rounded-[10px]", single: 30, paired: 21, usersIcon: 16 },
 };

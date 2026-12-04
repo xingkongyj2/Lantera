@@ -7,13 +7,14 @@ import { engineDisplayName, isCustomOnly, SIGN_IN_FAMILY_LABEL, signInFamily, sp
 import { favoriteKey, favoriteModels } from "./favorite-models";
 import { localModelDetail } from "./local-model";
 import { displayModelLabel, shortModelLabel } from "./model-friendly";
-import { choiceIsSelected, modelChoices, takesTypedModels, type ModelChoice } from "./model-choices";
+import { choiceIsSelected, modelChoices, takesTypedModels, variantLabel, type ModelChoice } from "./model-choices";
 
 export type ModelOption = InstanceInfo["models"]["options"][number];
 
-export const SIMPLE_SEARCH_AFTER = 12;
-export const CURRENT_GROUP_SUGGESTIONS = 4;
-export const GROUP_SUGGESTIONS = 3;
+export const SIMPLE_SEARCH_AFTER = 8;
+export const SINGLE_GROUP_SUGGESTIONS = 8;
+export const CURRENT_GROUP_SUGGESTIONS = 5;
+export const GROUP_SUGGESTIONS = 4;
 
 export interface MenuModelRow {
   option: ModelChoice;
@@ -21,6 +22,8 @@ export interface MenuModelRow {
   variant?: string;
   label: string;
   route?: string;
+  /** Source suffix stripped from a custom model's label when the group mixes sources. */
+  source?: string;
   /** What a local server says about the model: parameters, quantization, size. */
   detail?: string;
   current: boolean;
@@ -29,22 +32,22 @@ export interface MenuModelRow {
 
 export type MenuGroupBody =
   | { kind: "policy"; organization: string; team?: boolean }
-  | { kind: "setUp" }
-  | { kind: "signIn" }
   | { kind: "empty"; loading: boolean }
   | {
     kind: "models";
     rows: MenuModelRow[];
+    /** Every model of this provider in display order, used when filtered to this provider. */
+    allRows: MenuModelRow[];
     total: number;
     toggle: "more" | "less" | null;
-    localFrom: number | null;
-    signInForOwn: boolean;
     probing: boolean;
   };
 
 export interface MenuGroup {
   instance: InstanceInfo;
   label: string;
+  /** Compact label for provider filter pills. */
+  pillLabel: string;
   provider: string;
   account?: string;
   /** A short line under the heading, such as why this account is special here. */
@@ -99,7 +102,8 @@ export function variantSuffix(instance: InstanceInfo | undefined, model: string,
   const option = instance?.models.options.find((candidate) => candidate.id === model);
   if (!instance || !option || variant === undefined) return "";
   const listed = modelChoices(instance, [option]).some((choice) => choiceIsSelected(choice, { instanceId: instance.instanceId, model, variant }));
-  const label = listed ? option.variants?.find((candidate) => candidate.id === variant)?.label : undefined;
+  const found = listed ? option.variants?.find((candidate) => candidate.id === variant) : undefined;
+  const label = found ? variantLabel(found, instance.driverKind) : undefined;
   return label ? ` · ${label}` : "";
 }
 
@@ -117,25 +121,61 @@ export function repeatedModelLabels(options: readonly ModelOption[]): Set<string
 }
 
 function listedModels(instance: InstanceInfo) {
+  if (needsCli(instance)) return { signedOut: true, own: [] as ModelChoice[], all: [] as ModelChoice[] };
   const signedOut = !isCustomOnly(instance) && needsSignIn(instance);
   const own = signedOut ? [] : modelChoices(instance, instance.models.options.filter((option) => !option.custom));
   const local = partitionCustomModels(instance.models.options.filter((option) => option.custom));
   return { signedOut, own, all: [...own, ...local.pinned, ...local.rest] };
 }
 
-function localFrom(rows: readonly MenuModelRow[], mixed: boolean): number | null {
-  if (!mixed) return null;
-  const first = rows.findIndex((row) => row.option.custom);
-  return first >= 0 && rows.slice(first).every((row) => row.option.custom) ? first : null;
+function splitCustomSource(label: string, custom?: boolean): { name: string; source?: string } {
+  if (!custom) return { name: label };
+  const match = /^(.+?)\s+\(([^()]+)\)$/.exec(label);
+  if (!match) return { name: label };
+  return { name: match[1]!.trim(), source: match[2]!.trim() };
 }
 
-function heading(instance: InstanceInfo, listed: readonly InstanceInfo[]): Pick<MenuGroup, "label" | "provider" | "account"> {
+function sharedCustomSource(options: readonly ModelChoice[]): string | undefined {
+  if (options.length === 0) return undefined;
+  let shared: string | undefined;
+  for (const option of options) {
+    if (!option.custom) return undefined;
+    const { source } = splitCustomSource(modelOptionLabel(option), true);
+    if (!source) return undefined;
+    if (shared === undefined) shared = source;
+    else if (shared.toLowerCase() !== source.toLowerCase()) return undefined;
+  }
+  return shared;
+}
+
+function heading(
+  instance: InstanceInfo,
+  ready: readonly InstanceInfo[],
+  sharedSource?: string,
+): Pick<MenuGroup, "label" | "pillLabel" | "provider" | "account"> {
   const provider = providerName(instance);
   const family = signInFamily(instance);
-  if (instance.access === "api") return { label: `${provider} · ${t("model.simple.apiKey")}`, provider };
-  const several = family !== undefined && listed.filter((other) => signInFamily(other) === family).length > 1;
-  const account = several && engineDisplayName(instance) !== provider ? engineDisplayName(instance) : undefined;
-  return { label: account ? `${provider} · ${account}` : provider, provider, account };
+  const sameProviderCount = ready.filter((other) => providerName(other) === provider).length;
+  let baseLabel = provider;
+  let account: string | undefined;
+  if (instance.access === "api") {
+    baseLabel = sameProviderCount > 1 ? `${provider} · ${t("model.simple.apiKey")}` : provider;
+  } else {
+    const several = family !== undefined && ready.filter((other) => signInFamily(other) === family).length > 1;
+    account = several && engineDisplayName(instance) !== provider ? engineDisplayName(instance) : undefined;
+    baseLabel = account ? `${provider} · ${account}` : provider;
+  }
+  if (sharedSource) {
+    const sameAsBase = sharedSource.toLowerCase() === baseLabel.toLowerCase()
+      || sharedSource.toLowerCase() === provider.toLowerCase();
+    return {
+      label: sameAsBase ? baseLabel : `${baseLabel} · ${sharedSource}`,
+      pillLabel: sameAsBase ? baseLabel : sharedSource,
+      provider,
+      account,
+    };
+  }
+  return { label: baseLabel, pillLabel: baseLabel, provider, account };
 }
 
 function currentRow(input: SimpleMenuInput): MenuCurrent {
@@ -160,72 +200,129 @@ function currentRow(input: SimpleMenuInput): MenuCurrent {
 export function simpleModelMenu(input: SimpleMenuInput): SimpleMenu {
   const { listed, selection, bot, expanded, probing } = input;
   const models = new Map(listed.map((instance) => [instance.instanceId, listedModels(instance)]));
-  const total = listed.filter((instance) => !needsCli(instance))
-    .reduce((sum, instance) => sum + models.get(instance.instanceId)!.all.length, 0);
-  const search = total > SIMPLE_SEARCH_AFTER || listed.some((instance) => takesTypedModels(instance) && !needsCli(instance));
+  const ready = listed.filter((instance) => {
+    const entry = models.get(instance.instanceId)!;
+    return entry.all.length > 0 || (!needsCli(instance) && !entry.signedOut && input.refreshing === instance.instanceId);
+  });
+  const total = ready.reduce((sum, instance) => sum + models.get(instance.instanceId)!.all.length, 0);
+  const search = total > SIMPLE_SEARCH_AFTER || ready.some((instance) => takesTypedModels(instance));
   const query = search ? input.query.trim() : "";
-  const { subscription, api, custom } = splitEngineRail(listed);
+  const { subscription, api, custom } = splitEngineRail(ready);
   const ordered = [...subscription, ...api, ...custom];
-  const current = ordered.find((instance) => instance.instanceId === selection.instanceId);
+  const currentInstance = ordered.find((instance) => instance.instanceId === selection.instanceId);
+  const singleGroup = ordered.length === 1;
 
-  function groupBody(instance: InstanceInfo, provider: string): MenuGroupBody | null {
-    if (needsCli(instance)) return query ? null : { kind: "setUp" };
-    const { signedOut, own, all } = models.get(instance.instanceId)!;
-    if (all.length === 0) return query ? null : signedOut ? { kind: "signIn" } : { kind: "empty", loading: input.refreshing === instance.instanceId };
+  function groupBody(
+    instance: InstanceInfo,
+    provider: string,
+    groupLabel: string,
+    sharedSource?: string,
+  ): MenuGroupBody | null {
+    const { own, all } = models.get(instance.instanceId)!;
+    if (all.length === 0) {
+      return !query && input.refreshing === instance.instanceId ? { kind: "empty", loading: true } : null;
+    }
     const currentSelection = instance.instanceId === selection.instanceId ? selection : undefined;
     const repeated = repeatedModelLabels(all);
-    const botSelection = bot.follows === false && bot.selection.instanceId === instance.instanceId ? bot.selection : undefined;
+    const prefix = `${provider} `.toLowerCase();
+    // Only strip the provider prefix inside a group when every prefixed model shortens cleanly,
+    // so "DeepSeek Flash" and "DeepSeek V4 Pro" never sit side by side as "Flash" and "DeepSeek V4 Pro".
+    const shortenNames = all.every((option) => {
+      const { name } = splitCustomSource(modelOptionLabel(option), option.custom);
+      return !name.toLowerCase().startsWith(prefix) || shortModelLabel(name, provider) !== name;
+    });
     const row = (option: ModelChoice): MenuModelRow => {
       const detail = localModelDetail(option.local);
+      const rawLabel = modelOptionLabel(option);
+      const { name, source } = splitCustomSource(rawLabel, option.custom);
+      const cleanLabel = shortenNames ? shortModelLabel(name, provider) : name;
       return {
         option,
         ...(option.nativeModel ? { model: option.nativeModel } : {}),
         ...(option.variant ? { variant: option.variant } : {}),
-        label: shortModelLabel(modelOptionLabel(option), provider),
+        label: cleanLabel,
         ...(repeated.has(option.label) && option.provider ? { route: option.provider } : {}),
+        ...(!sharedSource && source ? { source } : {}),
         ...(detail ? { detail } : {}),
         current: currentSelection ? choiceIsSelected(option, currentSelection) : false,
         blocked: option.orgBlocked === true,
       };
     };
-    const mixed = own.length > 0 && own.length < all.length;
     if (query) {
-      const rows = filterCustomModels(all, query).map(row);
+      const needle = query.toLowerCase();
+      const matched = groupLabel.toLowerCase().includes(needle) || provider.toLowerCase().includes(needle)
+        ? all
+        : filterCustomModels(all, query);
+      const rows = matched.map(row);
       return rows.length === 0 ? null
-        : { kind: "models", rows, total: all.length, toggle: null, localFrom: localFrom(rows, mixed), signInForOwn: false, probing: false };
+        : { kind: "models", rows, allRows: rows, total: all.length, toggle: null, probing: false };
     }
-    const others = all.filter((option) => (!currentSelection || !choiceIsSelected(option, currentSelection))
-      && (!botSelection || !choiceIsSelected(option, botSelection)));
     const starred = favoriteModels();
-    const favorites = others.filter((option) => starred.has(favoriteKey(instance.instanceId, option.id)));
-    const limit = currentSelection === undefined ? GROUP_SUGGESTIONS : CURRENT_GROUP_SUGGESTIONS;
-    const suggested = [...favorites, ...suggestedModels(others.filter((option) => !favorites.includes(option)), instance.models.default, undefined, Math.max(0, limit - favorites.length))];
-    const rest = others.filter((option) => !suggested.includes(option));
-    const open = expanded.has(instance.instanceId) || rest.length === 1;
-    const rows = (open ? [...suggested, ...rest] : suggested).map(row);
+    const favorites = all.filter((option) => starred.has(favoriteKey(instance.instanceId, option.id)));
+    const nonFavorites = all.filter((option) => !favorites.includes(option));
+    const currentId = currentSelection
+      ? all.find((option) => choiceIsSelected(option, currentSelection))?.id
+      : undefined;
+    const limit = singleGroup
+      ? SINGLE_GROUP_SUGGESTIONS
+      : currentSelection !== undefined
+        ? CURRENT_GROUP_SUGGESTIONS
+        : GROUP_SUGGESTIONS;
+    const catalogOrder = [...favorites, ...nonFavorites];
+    const allRows = catalogOrder.map(row);
     const looking = probing.has(instance.instanceId) && own.length === all.length;
-    if (rows.length === 0 && !signedOut && !looking) return null;
+    if (all.length <= limit + 1 || expanded.has(instance.instanceId)) {
+      return {
+        kind: "models",
+        rows: allRows,
+        allRows,
+        total: all.length,
+        toggle: all.length > limit + 1 ? "less" : null,
+        probing: looking,
+      };
+    }
+    const pinned = currentId && !favorites.some((option) => option.id === currentId)
+      ? [all.find((option) => option.id === currentId)!, ...favorites]
+      : favorites;
+    const pinnedSet = new Set(pinned);
+    const remaining = catalogOrder.filter((option) => !pinnedSet.has(option));
+    const suggested = [
+      ...pinned,
+      ...suggestedModels(remaining, instance.models.default, undefined, Math.max(0, limit - pinned.length)),
+    ];
+    const suggestedSet = new Set(suggested);
+    const rest = catalogOrder.filter((option) => !suggestedSet.has(option));
     return {
-      kind: "models", rows, total: all.length,
-      toggle: rest.length > 1 ? (expanded.has(instance.instanceId) ? "less" : "more") : null,
-      localFrom: localFrom(rows, mixed), signInForOwn: signedOut, probing: looking,
+      kind: "models",
+      rows: suggested.map(row),
+      allRows: [...suggested, ...rest].map(row),
+      total: all.length,
+      toggle: rest.length > 0 ? "more" : null,
+      probing: looking,
     };
   }
 
-  const groups = (current ? [current, ...ordered.filter((instance) => instance !== current)] : ordered).flatMap((instance): MenuGroup[] => {
-    const named = heading(instance, listed);
-    const body = groupBody(instance, named.provider);
-    return body ? [{ instance, ...named, body }] : [];
-  });
+  const groups = (currentInstance ? [currentInstance, ...ordered.filter((instance) => instance !== currentInstance)] : ordered)
+    .flatMap((instance): MenuGroup[] => {
+      const { all } = models.get(instance.instanceId)!;
+      const sharedSource = sharedCustomSource(all);
+      const named = heading(instance, ordered, sharedSource);
+      const body = groupBody(instance, named.provider, named.label, sharedSource);
+      return body ? [{ instance, ...named, body }] : [];
+    });
+
+  const currentInGroups = groups.some((group) =>
+    group.body.kind === "models" && group.body.allRows.some((row) => row.current && !row.blocked));
+  const fallbackCurrent = !query && selection.model.trim() !== "" && !currentInGroups ? currentRow(input) : null;
 
   return {
-    current: query ? null : currentRow(input),
+    current: fallbackCurrent,
     follow: !query && bot.follows === false,
     groups,
     search,
     query,
     results: query ? groups.reduce((sum, group) => sum + (group.body.kind === "models" ? group.body.rows.length : 0), 0) : null,
-    empty: listed.length > 0 ? null : input.loading ? "loading" : "none",
+    empty: query || groups.length > 0 ? null : input.loading ? "loading" : "none",
     busy: input.loading || input.refreshing != null,
   };
 }

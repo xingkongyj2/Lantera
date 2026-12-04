@@ -191,7 +191,7 @@ export function RemoteComputerSection({ hideWhenUnavailable = false, legacyOnly 
                 <input
                   value={endpoint}
                   onChange={(event) => setEndpoint(event.target.value)}
-                  placeholder="https://…openmausbot.com or computer.tailnet.ts.net"
+                  placeholder={t("remote.client.companion.addressPlaceholder")}
                   disabled={busy}
                   autoCapitalize="none"
                   autoCorrect="off"

@@ -4,8 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { contextReading, contextRows, roomContextReadings } from "@/lib/context-usage";
+import { setLocale } from "@/lib/i18n";
 import { ADVANCED_MODE_KEY } from "@/lib/interface-mode";
-import { BotEditorStore, type Bot, type Group, type Message, type TaskUsage, type useStore } from "@/state/store";
+import { BotEditorStore, type Bot, type Group, type InstanceInfo, type Message, type TaskUsage, type useStore } from "@/state/store";
 import type { ContextBreakdown } from "../../shared/context-breakdown";
 import { ComposerContextMenu } from "./ComposerContextMenu";
 
@@ -322,6 +323,70 @@ describe("the composer's context button", () => {
     await render({ bot: chat({ tokens: 136_000, window: 200_000 }) });
     await press(trigger());
     expect([...panel()!.querySelector("[data-context-meter]")!.children].map((part) => part.textContent)).toEqual(["68% used136k of 200k tokens", ""]);
+  });
+  it("embeds the two-level model selector inside the context popover and localizes context copy in Chinese", async () => {
+    const deepseek: InstanceInfo = {
+      instanceId: "deepseek", driverKind: "deepseek", displayName: "DeepSeek", access: "api",
+      snapshot: { state: "available", version: null, authenticated: true },
+      models: { default: "deepseek-flash", options: [{ id: "deepseek-flash", label: "DeepSeek Flash" }, { id: "deepseek-pro", label: "DeepSeek V4 Pro" }] },
+    };
+    const codexSudo: InstanceInfo = {
+      instanceId: "codex", driverKind: "codex", displayName: "Codex", access: "subscription",
+      snapshot: { state: "available", version: "1.0.0", authenticated: false },
+      models: {
+        default: "gpt-5.6",
+        options: [
+          { id: "gpt-5.6", label: "GPT-5.6" },
+          { id: "sudocode::gpt-6.1-sol", label: "gpt-6.1-sol (SudoCode)", custom: true },
+        ],
+      },
+    };
+    const botWithModel = chat({ tokens: 8_000, window: 200_000 }, {
+      modelSelection: { instanceId: "deepseek", model: "deepseek-flash" },
+    });
+    const dispatch = vi.fn();
+    const richStore = {
+      state: { instances: [deepseek, codexSudo], bots: [botWithModel], modelVariantSessions: {}, config: {} },
+      dispatch,
+      refreshInstances: vi.fn(async () => {}),
+      refreshModels: vi.fn(async () => {}),
+      flushBotPatches: vi.fn(async () => null),
+    } as unknown as ReturnType<typeof useStore>;
+
+    await setLocale("zh");
+    try {
+      await act(async () => {
+        root.render(createElement(BotEditorStore, { value: richStore, children: createElement(ComposerContextMenu, { bot: botWithModel }) }));
+      });
+      expect(trigger().getAttribute("aria-label")).toBe("上下文 4%");
+      await press(trigger());
+      expect(words()).toContain("模型");
+      expect(words()).toContain("DeepSeek Flash");
+      expect(words()).toContain("上下文");
+      expect(words()).toContain("已使用 4%");
+      expect(words()).toContain("压缩上下文");
+      expect(words()).toContain("重新开始");
+
+      const modelRow = panel()!.querySelector<HTMLButtonElement>("[data-context-model]")!;
+      await press(modelRow);
+      expect(panel()!.querySelector("[data-context-model-picker]")).not.toBeNull();
+      expect([...panel()!.querySelectorAll("[data-simple-category]")].map((el) => el.getAttribute("data-simple-category")))
+        .toEqual(["deepseek", "codex"]);
+
+      await press(panel()!.querySelector<HTMLButtonElement>('[data-simple-category="codex"]')!);
+      const pickRow = panel()!.querySelector<HTMLButtonElement>('[data-simple-provider="codex"] [data-menu-row]')!;
+      expect(pickRow.textContent).toBe("gpt-6.1-sol");
+      await press(pickRow);
+      expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+        type: "setModel",
+        botId: "b1",
+        threadId: "t1",
+        selection: expect.objectContaining({ instanceId: "codex", model: "sudocode::gpt-6.1-sol" }),
+      }));
+      expect(panel()).toBeNull();
+    } finally {
+      await setLocale("en");
+    }
   });
 });
 

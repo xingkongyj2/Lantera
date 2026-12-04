@@ -1,5 +1,6 @@
 import type { Bot, TaskUsage } from "@/state/store";
-import { activeLocale, intlLocale, t } from "./i18n";
+import { convertUsd, formatCurrencyAmount, readBillingCurrency, type BillingCurrency } from "./currency";
+import { t } from "./i18n";
 
 export const EMPTY_USAGE: TaskUsage = { input: 0, output: 0, costUsd: null, turns: 0 };
 type TokenUsage = Pick<TaskUsage, "input" | "output"> & Partial<TaskUsage>;
@@ -48,13 +49,13 @@ const formatTenths = (value: number) => {
   return fraction === 0 ? `${value / 10}` : `${(value - fraction) / 10}.${fraction}`;
 };
 
-export const usdText = (usd: number, digits: number): string => activeLocale() === "en"
-  ? `$${usd.toFixed(digits)}`
-  : new Intl.NumberFormat(intlLocale(), { style: "currency", currency: "USD", minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(usd);
+export const usdText = (usd: number, digits: number, currency: BillingCurrency = readBillingCurrency()): string =>
+  formatCurrencyAmount(convertUsd(usd, currency), digits, currency);
 
-export function formatUsd(usd: number): string {
+export function formatUsd(usd: number, currency: BillingCurrency = readBillingCurrency()): string {
   if (!hasFiniteCost(usd)) return "";
-  return usdText(usd, usd === 0 ? 0 : usd < 0.01 ? 3 : 2);
+  const amount = convertUsd(usd, currency);
+  return formatCurrencyAmount(amount, amount === 0 ? 0 : amount < 0.01 ? 3 : 2, currency);
 }
 
 /** Clamped to `input`: some providers report cache reads outside their input figure. */

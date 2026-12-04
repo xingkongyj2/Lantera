@@ -30,10 +30,11 @@ export function overviewStatus(place: SettingsPlace): string {
 
 export function ScopeLine({ page, ctx, place }: { page: SettingsPage; ctx: SettingsContext; place: SettingsPlace }) {
   if (page.id === "overview") {
+    if (place.kind === "computer") return null;
     return (
       <p data-settings-scope="" className="flex items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
-        {place.kind !== "computer" && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />}
-        {overviewStatus(place)}
+        <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />
+        {t("settings.place.running")}
       </p>
     );
   }

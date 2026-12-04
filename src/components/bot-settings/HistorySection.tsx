@@ -48,7 +48,7 @@ export function HistorySection({
               <span className="text-ink-secondary">{whenLabel(row.at)}</span>
               {" · "}
               <span>
-                {row.actor} via {row.via}
+                {t("history.byVia", { actor: row.actor, via: row.via })}
               </span>
               {" · "}
               <span>{row.summary}</span>

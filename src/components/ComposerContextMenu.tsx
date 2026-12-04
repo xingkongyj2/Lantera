@@ -1,18 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import { Gauge, RotateCcw, Shrink } from "lucide-react";
+import { ChevronRight, Gauge, RotateCcw, Shrink } from "lucide-react";
 
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
 import { compactedSinceReading } from "@/lib/context-warning";
 import { contextReading, contextRowLabel, contextRows, roomContextReadings, type ContextReading, type ContextRow } from "@/lib/context-usage";
+import { isCustomOnly } from "@/lib/engine-rail";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { modelName } from "@/lib/simple-model-menu";
 import { formatTokens, type ContextTone } from "@/lib/usage";
 import { api } from "@/state/api";
 import { visibleMessages, type Bot, type Group, type Message } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import type { ContextBreakdown } from "../../shared/context-breakdown";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { useContextAction } from "./ContextWarning";
-import { MENU_ICON, MENU_LABEL, MENU_NOTE, MENU_ROW, MENU_SEPARATOR, MENU_SHEET } from "./menu-recipe";
+import { needsCli, needsSignIn } from "./EngineSetup";
+import { InlineModelSelector, type PendingInlineModelSwitch } from "./InlineModelSelector";
+import { MENU_ICON, MENU_LABEL, MENU_NOTE, MENU_ROW, MENU_SEPARATOR, MENU_TRAILING } from "./menu-recipe";
+import { lockedWhileBusy } from "./model-picker-reasoning";
+import { InstanceProviderMark } from "./ProviderIcons";
 
 const TONE_INK: Record<ContextTone, string> = { quiet: "", warning: "text-warning", danger: "text-danger" };
 const TONE_FILL: Record<ContextTone, string> = { quiet: "bg-ink-tertiary", warning: "bg-warning", danger: "bg-danger" };
@@ -140,7 +148,56 @@ function useContextBreakdown(bot: Bot | undefined, open: boolean): ContextBreakd
   return last?.moment === moment ? last.breakdown : null;
 }
 
-function ChatContext({ bot, reading, breakdown, detailed, onDone }: { bot: Bot; reading: ContextReading | null; breakdown: ContextBreakdown | null; detailed: boolean; onDone: () => void }) {
+function ChatModelRow({ bot, onOpen }: { bot: Bot; onOpen: () => void }) {
+  const storeSlice = useStoreSelector((s) => ({
+    instances: s.instances ?? [],
+    modelVariantSessions: s.modelVariantSessions ?? {},
+  }), sameFields);
+  const selection = bot.modelSelection;
+  const active = storeSlice.instances.find((instance) => instance.instanceId === selection.instanceId);
+  const currentOption = active?.models.options.find((option) => option.id === selection.model);
+  const label = modelName(active, selection.model, selection.variant) || t("model.choose");
+  const locked = lockedWhileBusy(storeSlice, bot, false, bot.threadId);
+  const attention = !active
+    ? undefined
+    : needsCli(active)
+      ? t("model.setupRequired")
+      : needsSignIn(active) && !isCustomOnly(active) && !currentOption?.custom
+        ? t("model.signInRequired")
+        : undefined;
+  return (
+    <>
+      <div className={MENU_LABEL}>{t("model.simple.model")}</div>
+      <button
+        type="button"
+        data-context-model
+        disabled={locked}
+        title={locked ? t("model.threadBusy") : label}
+        onClick={onOpen}
+        className="flex min-h-[34px] w-full min-w-0 shrink-0 items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[13px] leading-[18px] text-ink transition-colors duration-[120ms] hover:bg-ink/[0.05] focus:bg-ink/[0.06] active:bg-ink/[0.08] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent motion-reduce:transition-none touch:min-h-10"
+      >
+        <span className="flex size-4 shrink-0 items-center justify-center">
+          {active
+            ? <InstanceProviderMark instance={active} size={14} subtle />
+            : <span className="size-3.5 rounded-full bg-ink/[0.08]" aria-hidden="true" />}
+        </span>
+        <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+        {attention && <span className="shrink-0 text-[12px] text-warning">{attention}</span>}
+        <ChevronRight size={15} className={MENU_TRAILING} aria-hidden="true" />
+      </button>
+      <div role="separator" className={MENU_SEPARATOR} />
+    </>
+  );
+}
+
+function ChatContext({ bot, reading, breakdown, detailed, onOpenModel, onDone }: {
+  bot: Bot;
+  reading: ContextReading | null;
+  breakdown: ContextBreakdown | null;
+  detailed: boolean;
+  onOpenModel?: () => void;
+  onDone: () => void;
+}) {
   const compact = useContextAction();
   const fresh = useContextAction();
   const messages = visibleMessages(bot);
@@ -149,6 +206,7 @@ function ChatContext({ bot, reading, breakdown, detailed, onDone }: { bot: Bot; 
   const idle = !bot.busy && !compact.pending && !fresh.pending && messages.length > 0 && !atFreshStart;
   return (
     <>
+      {onOpenModel && bot.modelSelection && <ChatModelRow bot={bot} onOpen={onOpenModel} />}
       <div className={MENU_LABEL}>{t("contextMenu.title")}</div>
       {reading && (detailed || reading.percent !== undefined) ? <Meter reading={reading} detailed={detailed} /> : <p className={MENU_NOTE}>{t("contextMenu.empty")}</p>}
       {rows && <Breakdown rows={rows} />}
@@ -195,15 +253,25 @@ function RoomContext({ group, members, detailed }: { group: Group; members: read
 }
 
 export function ComposerContextMenu({ bot, group, members, className }: { bot?: Bot; group?: Group; members?: readonly Bot[]; className?: string }) {
+  const dispatch = useStoreDispatch();
   const [open, setOpen] = useState(false);
+  const [view, setView] = useState<"context" | "model">("context");
+  const [pendingSwitch, setPendingSwitch] = useState<PendingInlineModelSwitch | null>(null);
   const root = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
-  const close = () => { setOpen(false); trigger.current?.focus(); };
+  const close = () => {
+    setOpen(false);
+    setView("context");
+    trigger.current?.focus();
+  };
   usePopoverDismiss(open, root, close);
   useEffect(() => {
-    if (open) panel.current?.focus();
-  }, [open]);
+    if (open && view === "context") panel.current?.focus();
+  }, [open, view]);
+  useEffect(() => {
+    setView("context");
+  }, [bot?.id, bot?.threadId, group?.id]);
   const advanced = useAdvancedMode();
   const breakdown = useContextBreakdown(group || !advanced ? undefined : bot, open);
   if (!bot && !group) return null;
@@ -212,19 +280,77 @@ export function ComposerContextMenu({ bot, group, members, className }: { bot?: 
     ? roomContextReadings(group, members ?? []).map((entry) => entry.reading).sort((a, b) => (b.percent ?? 0) - (a.percent ?? 0))[0]
     : contextReading(breakdown?.tokens, breakdown?.window) ?? contextReading(context?.tokens, context?.window);
   const name = fullest?.percent === undefined ? t("contextMenu.title") : t("contextMenu.button", { percent: fullest.percent });
+  const canPickModel = !group && Boolean(bot?.modelSelection);
+  const showingModel = open && view === "model" && canPickModel && bot !== undefined;
   return (
     <span ref={root} data-composer-context className="relative flex shrink-0">
       <button ref={trigger} type="button" aria-label={name} title={name} aria-haspopup="dialog" aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          setView("context");
+          setOpen((value) => !value);
+        }}
         className={cn("flex shrink-0 items-center justify-center rounded-full", className, fullest && TONE_INK[fullest.tone], open && "bg-ink/[0.09] text-ink")}>
         {fullest?.percent === undefined ? <Gauge size={16} /> : <ContextRing percent={fullest.percent} />}
       </button>
       {open && (
-        <div ref={panel} role="dialog" tabIndex={-1} aria-label={t("contextMenu.title")} data-context-panel
-          className={cn("animate-pop-in absolute bottom-full end-0 z-50 mb-2 max-h-[min(28rem,calc(100dvh-8rem))] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto overscroll-contain outline-none", MENU_SHEET)}>
-          {group ? <RoomContext group={group} members={members ?? []} detailed={advanced} /> : bot && <ChatContext bot={bot} reading={fullest ?? null} breakdown={breakdown} detailed={advanced} onDone={close} />}
+        <div
+          ref={panel}
+          role="dialog"
+          tabIndex={-1}
+          aria-label={showingModel ? t("model.choose") : t("contextMenu.title")}
+          data-context-panel
+          className={cn(
+            "menu-surface animate-pop-in absolute bottom-full end-0 z-50 mb-2 flex max-h-[min(32rem,calc(100dvh-8rem))] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden outline-none",
+            showingModel ? "w-80" : "w-72 overflow-y-auto overscroll-contain gap-1 p-1.5",
+          )}
+        >
+          {showingModel ? (
+            <InlineModelSelector
+              bot={bot}
+              threadId={bot.threadId}
+              onBack={() => setView("context")}
+              onDone={close}
+              onNeedConfirm={setPendingSwitch}
+            />
+          ) : group ? (
+            <RoomContext group={group} members={members ?? []} detailed={advanced} />
+          ) : bot ? (
+            <ChatContext
+              bot={bot}
+              reading={fullest ?? null}
+              breakdown={breakdown}
+              detailed={advanced}
+              onOpenModel={canPickModel ? () => setView("model") : undefined}
+              onDone={close}
+            />
+          ) : null}
         </div>
       )}
+      <ConfirmDialog
+        open={pendingSwitch !== null}
+        title={t("model.providerSwitch.title")}
+        body={t(pendingSwitch?.updateBotDefault ? "model.providerSwitch.botBody" : "model.providerSwitch.threadBody", {
+          model: pendingSwitch?.name ?? "",
+        })}
+        tone="neutral"
+        confirmLabel={t("model.providerSwitch.confirm")}
+        onCancel={() => setPendingSwitch(null)}
+        onConfirm={() => {
+          if (!pendingSwitch || !bot || bot.busy || pendingSwitch.botId !== bot.id || pendingSwitch.threadId !== bot.threadId) {
+            setPendingSwitch(null);
+            return;
+          }
+          dispatch({
+            type: "setModel",
+            botId: pendingSwitch.botId,
+            threadId: pendingSwitch.threadId,
+            selection: pendingSwitch.selection,
+            updateBotDefault: pendingSwitch.updateBotDefault,
+            resetApprovalToAsk: true,
+          });
+          setPendingSwitch(null);
+        }}
+      />
     </span>
   );
 }

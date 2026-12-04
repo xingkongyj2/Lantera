@@ -1,5 +1,5 @@
 import { ComposerForkError, useComposerFork } from "./ComposerFork";
-import { isNewChatThread } from "@/state/new-chat";
+import { isNewChatThread, newChatSurface } from "@/state/new-chat";
 import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { Square } from "lucide-react";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
@@ -66,6 +66,7 @@ import { goalCoordinatorForComposer, jevRoomRoutingOn, openTaskWorking, roomRout
 import { composerForkOwner, composerPlaceholder, sendLabels, SIMPLE_COMPOSER, SIMPLE_CONTROL, slotColors } from "./composer-simple"; import { ComposerSendButton } from "./ComposerSendButton"; import { ComposerContextMenu } from "./ComposerContextMenu";
 import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
 import { ApprovalChip, ComposerPlusMenu, GoalToggle } from "./ComposerPlusMenu";
+import { ComposerTianshuBar } from "./ComposerTianshuBar";
 import { PlaceMark } from "./PlaceChip";
 import type { Place } from "@/lib/place";
 import { PhonePlus } from "./PhonePlus";
@@ -109,6 +110,7 @@ export function Composer({
   group,
   members,
   home = false,
+  tianshuHome = false,
   onEditLast,
   replyTo,
   onClearReply,
@@ -120,6 +122,7 @@ export function Composer({
   group?: Group;
   members?: Bot[];
   home?: boolean;
+  tianshuHome?: boolean;
   onEditLast?: () => void;
   replyTo?: Message | null;
   onClearReply?: () => void;
@@ -130,13 +133,14 @@ export function Composer({
 }) {
   const bot = profile ? currentTaskBot(profile) : undefined;
   const locked = Boolean(bot?.awaitingThreadSnapshot);
-  const state = useStoreSelector((s) => ({ instances: s.instances, config: s.config, queued: s.pendingQueued[group?.threadId ?? bot?.threadId ?? ""] }), sameFields), dispatch = useStoreDispatch(), store = useStoreRef(), bots = useStoreSelector((s) => s.bots, sameDrawnBots);
+  const state = useStoreSelector((s) => ({ instances: s.instances, config: s.config, newChat: s.newChat, queued: s.pendingQueued[group?.threadId ?? bot?.threadId ?? ""] }), sameFields), dispatch = useStoreDispatch(), store = useStoreRef(), bots = useStoreSelector((s) => s.bots, sameDrawnBots);
   const { threads, currentBotId } = useThreadRefs();
   const advanced = useAdvancedMode();
+  const tianshuCard = Boolean(tianshuHome && !advanced && !group);
   // On a phone the composer is a dock: a round + (attach and every other tool), then one pill with the field, the mic and the voice button.
-  const singleRow = useMediaQuery(PHONE_LAYOUT);
+  const singleRow = useMediaQuery(PHONE_LAYOUT) && !tianshuCard;
   // Simple mode on a wider screen: one pill holding a round +, the field, the mic and one round button in the bot's colour.
-  const simpleDock = !advanced && !singleRow;
+  const simpleDock = !advanced && !singleRow && !tianshuCard;
   // Advanced mode on a wider screen: the field on its own line, with one quiet footer row of tools under it.
   const stacked = advanced && !singleRow;
   const sendKey = useSendKey(); const followUpDefault = useFollowUpDefault();
@@ -153,6 +157,8 @@ export function Composer({
   const canSteer =
     state.instances.find((i) => i.instanceId === steerInstanceId)?.capabilities?.queueing === true;
   const composerTask = profile?.tasks?.find((task) => task.threadId === threadId);
+  const blankSurface = isNewChatThread(threadId) ? newChatSurface(state.newChat, bot?.id) : undefined;
+  const effectivePlaceTask = composerTask ?? (blankSurface ? { surface: blankSurface } : undefined);
   // Visible branch only: an approval left on an abandoned branch must not block the composer.
   const approvals = pendingApprovals(group ? group.messages : bot ? visibleMessages(bot) : []);
   const approval = approvals[0];
@@ -764,7 +770,7 @@ export function Composer({
             data-composer-backdrop
             className={cn("pointer-events-none absolute -left-4 -right-4 bg-app", advanced ? "-bottom-3 top-1/2" : cn("top-0", simpleDock ? "-bottom-4" : "-bottom-3"))}
           />
-        <div ref={shellRef} data-tour="composer" data-look="composer" data-multiline={multiline ? "" : undefined} className={cn("@container/composer relative z-[1]", singleRow ? "flex items-end gap-2" : simpleDock ? cn(SIMPLE_COMPOSER, homeHero ? cn("home-composer-shell px-3 py-2.5", multiline ? "rounded-[22px]" : "rounded-[28px]") : (multiline ? "rounded-[18px]" : "rounded-[22px]")) : cn("rounded-[18px] px-2 pb-2 pt-2.5", ELEVATED_COMPOSER))}>
+        <div ref={shellRef} data-tour="composer" data-look="composer" data-tianshu-composer={tianshuCard ? "" : undefined} data-multiline={multiline ? "" : undefined} className={cn("@container/composer relative z-[1]", tianshuCard ? "composer-shell tianshu-home-composer rounded-[18px]" : singleRow ? "flex items-end gap-2" : simpleDock ? (homeHero && group ? "composer-shell group-home-composer rounded-[16px] px-3 py-2.5" : cn(SIMPLE_COMPOSER, homeHero ? cn("home-composer-shell px-3 py-2.5", multiline ? "rounded-[22px]" : "rounded-[28px]") : (multiline ? "rounded-[18px]" : "rounded-[22px]"))) : cn("rounded-[18px] px-2 pb-2 pt-2.5", ELEVATED_COMPOSER))}>
         {singleRow && !locked && (
           <div className="flex shrink-0 items-center">
             <PhonePlus
@@ -778,7 +784,7 @@ export function Composer({
         )}
         <div className={singleRow ? cn("min-w-0 flex-1 rounded-[26px] px-3 py-1.5", ELEVATED_FLOAT) : "contents"}>
         {replyTo && <ComposerReplyStrip message={replyTo} fallbackName={bot?.name} onClear={onClearReply} />}
-        <div data-composer-row className={cn("flex items-end", homeHero ? "gap-2.5" : simpleDock ? "gap-2" : stacked ? "flex-wrap gap-x-1 gap-y-1.5" : "gap-1")}>
+        <div data-composer-row className={cn(tianshuCard ? "flex flex-col" : "flex items-end", !tianshuCard && (homeHero ? "gap-2.5" : simpleDock ? "gap-2" : stacked ? "flex-wrap gap-x-1 gap-y-1.5" : "gap-1"))}>
           <input
             ref={fileInput}
             type="file"
@@ -792,7 +798,7 @@ export function Composer({
           />
           {!locked && simpleDock && (
             <div className="flex items-center gap-1 shrink-0">
-              <ComposerPlusMenu large={homeHero} onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined} />
+              <ComposerPlusMenu card={Boolean(homeHero && group)} large={homeHero && !group} onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined} />
               {/* Simple mode shows a mode's chip only while it is on, so a choice made in the + menu or the bot panel stays in view. */}
               {goal?.on && <GoalToggle {...goal} />}
               {approvalChoice && profile && bot && approvalModeFor(bot) !== approvalModeFor(profile) && <ApprovalChip choice={approvalChoice} />}
@@ -800,12 +806,12 @@ export function Composer({
             </div>
           )}
           <MentionTextarea
-          wrapperClassName={stacked ? "basis-full" : undefined} ghost={suggestion.text ? <SuggestedReplyGhost text={suggestion.text} onUse={suggestion.accept} /> : undefined}
+          wrapperClassName={tianshuCard ? "w-full" : stacked ? "basis-full" : undefined} ghost={suggestion.text ? <SuggestedReplyGhost text={suggestion.text} onUse={suggestion.accept} /> : undefined}
           inputRef={inputRef}
           peers={group ? members ?? [] : bots.filter((member) => member.id !== bot?.id)}
           everyone={Boolean(group && !group.dm)}
           dir="auto"
-          rows={1}
+          rows={tianshuCard ? 2 : 1}
           value={text}
           onChange={(e) => {
             editText(e.target.value);
@@ -893,64 +899,83 @@ export function Composer({
           disabled={blocking || locked}
           aria-busy={bot?.awaitingThreadSnapshot || undefined} aria-describedby={suggestion.text ? SUGGESTION_HINT_ID : undefined}
           placeholder={suggestion.text ?? composerPlaceholder({
-            simple: !advanced, home, approval: blocking, attaching: attachmentPending, listening: false,
+            simple: !advanced, home, tianshuHome: tianshuCard, approval: blocking, attaching: attachmentPending, listening: false,
             replying: Boolean(replyTo), busy, canSteer: steersNow, queued: pendingCount > 0, busyName, sendLabel, group, members: members ?? [],
             jevOn: jevRoomRoutingOn(state.config), goal: channelMode === "goal", botName: bot?.name ?? "",
             setupHint: group ? null : setupRequestPlaceholder(bot, threadId), startsThread: Boolean(onSendGroup),
           })}
           aria-label={t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") })}
             className={cn(
-              "block max-h-[9rem] w-full resize-none overflow-y-auto bg-transparent placeholder:text-ink-tertiary focus:outline-none",
-              !simpleDock && cn(stacked ? "px-2" : "px-1", "text-[15px]"),
-              homeHero
-                ? "min-h-8 px-1 py-1 text-[15px] leading-6"
-                : simpleDock
-                  ? "min-h-7 px-1 py-1 text-[14px] leading-5"
-                  : "min-h-6 py-1 leading-6",
+              "block w-full resize-none overflow-y-auto bg-transparent placeholder:text-ink-tertiary focus:outline-none",
+              tianshuCard
+                ? "min-h-[112px] max-h-[220px] px-5 pt-4 pb-1 text-[15px] leading-[28px]"
+                : cn(
+                    "max-h-[9rem]",
+                    !simpleDock && cn(stacked ? "px-2" : "px-1", "text-[15px]"),
+                    homeHero
+                      ? "min-h-8 px-1 py-1 text-[15px] leading-6"
+                      : simpleDock
+                        ? "min-h-7 px-1 py-1 text-[14px] leading-5"
+                        : "min-h-6 py-1 leading-6",
+                  ),
             )}
           />
-          {stacked && (
-            <ComposerAdvancedTools profile={profile} bot={modeBot} task={composerTask} locked={locked} remoteClient={remoteClient}
-              onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined} approval={approvalChoice}
-              onPin={pinPlace} />
+          {tianshuCard ? (
+            <ComposerTianshuBar
+              profile={profile} bot={modeBot} placeTask={effectivePlaceTask} locked={locked}
+              hasContent={hasContent} stoppable={stoppable} waits={hasContent && !fork.command && busy && !steersNow}
+              disabled={!hasContent || attachmentPending} sendLabel={sendNames.label} sendTitle={sendNames.title} sendLook={slot.button}
+              followUpMenu={hasContent && !fork.command && !group && followUpFor(false) ? { choices: followUpChoices(followUpDefault, canSteer), name: busyName, sendKey: sendLabel, alternateKey: alternateSendLabel(sendKey) } : undefined}
+              goal={goal} teach={canLearn ? teachTask : undefined} approvalChoice={approvalChoice}
+              onAttach={() => fileInput.current?.click()} onInterrupt={interruptTurn}
+              onSend={(alternate) => { if (hasContent) send(followUpFor(alternate)); }} onChooseFollowUp={send}
+            />
+          ) : (
+            <>
+              {stacked && (
+                <ComposerAdvancedTools profile={profile} bot={modeBot} task={composerTask} locked={locked} remoteClient={remoteClient}
+                  onAttach={() => fileInput.current?.click()} goal={goal} teach={canLearn ? teachTask : undefined} approval={approvalChoice}
+                  onPin={pinPlace} />
+              )}
+              <div data-composer-actions className={cn("flex items-center", simpleDock ? "gap-2" : "gap-1", stacked && "ms-auto")}>
+              {(simpleDock ? stoppable : busy) && !locked && (
+              <button
+                onClick={interruptTurn}
+                aria-label={t("chat.stopTurn")}
+                data-composer-stop={simpleDock ? (stopInSlot ? "slot" : "beside") : undefined}
+                className={cn(
+                  "flex shrink-0 items-center justify-center rounded-full",
+                  !simpleDock ? "size-8 text-ink-secondary hover:bg-raised hover:text-ink"
+                    : stopInSlot ? cn(homeHero ? "size-8" : "size-7", slot.button.className)
+                    : SIMPLE_CONTROL,
+                )}
+                style={stopInSlot ? slot.button.style : undefined}
+                title={t("chat.stop")}
+              >
+                <Square size={simpleDock ? 10 : 14} className="fill-current" />
+              </button>
+            )}
+            {!locked && (!isBlankThread || (!advanced && Boolean(bot))) && (
+              <ComposerContextMenu bot={bot} group={group} members={members} className={cn(simpleDock ? "size-7" : "size-8", advanced || singleRow ? "text-ink-secondary hover:bg-raised hover:text-ink" : SIMPLE_CONTROL)} />
+            )}
+            {!locked && !stopInSlot && (
+              <ComposerSendButton
+                compact={simpleDock}
+                large={homeHero}
+                idle={!hasContent}
+                waits={hasContent && !fork.command && busy && !steersNow}
+                label={sendNames.label}
+                title={sendNames.title}
+                look={slot.button}
+                disabled={!hasContent || attachmentPending}
+                onSend={(alternate) => { if (hasContent) send(followUpFor(alternate)); }}
+                onChoose={send}
+                menu={hasContent && !fork.command && !group && followUpFor(false) ? { choices: followUpChoices(followUpDefault, canSteer), name: busyName, sendKey: sendLabel, alternateKey: alternateSendLabel(sendKey) } : undefined}
+              />
+            )}
+              </div>
+            </>
           )}
-          <div data-composer-actions className={cn("flex items-center", simpleDock ? "gap-2" : "gap-1", stacked && "ms-auto")}>
-          {(simpleDock ? stoppable : busy) && !locked && (
-          <button
-            onClick={interruptTurn}
-            aria-label={t("chat.stopTurn")}
-            data-composer-stop={simpleDock ? (stopInSlot ? "slot" : "beside") : undefined}
-            className={cn(
-              "flex shrink-0 items-center justify-center rounded-full",
-              !simpleDock ? "size-8 text-ink-secondary hover:bg-raised hover:text-ink"
-                : stopInSlot ? cn(homeHero ? "size-8" : "size-7", slot.button.className)
-                : SIMPLE_CONTROL,
-            )}
-            style={stopInSlot ? slot.button.style : undefined}
-            title={t("chat.stop")}
-          >
-            <Square size={simpleDock ? 10 : 14} className="fill-current" />
-          </button>
-        )}
-        {!locked && !isBlankThread && (
-          <ComposerContextMenu bot={bot} group={group} members={members} className={cn(simpleDock ? "size-7" : "size-8", advanced || singleRow ? "text-ink-secondary hover:bg-raised hover:text-ink" : SIMPLE_CONTROL)} />
-        )}
-        {!locked && !stopInSlot && (
-          <ComposerSendButton
-            compact={simpleDock}
-            large={homeHero}
-            idle={!hasContent}
-            waits={hasContent && !fork.command && busy && !steersNow}
-            label={sendNames.label}
-            title={sendNames.title}
-            look={slot.button}
-            disabled={!hasContent || attachmentPending}
-            onSend={(alternate) => { if (hasContent) send(followUpFor(alternate)); }}
-            onChoose={send}
-            menu={hasContent && !fork.command && !group && followUpFor(false) ? { choices: followUpChoices(followUpDefault, canSteer), name: busyName, sendKey: sendLabel, alternateKey: alternateSendLabel(sendKey) } : undefined}
-          />
-        )}
-          </div>
         </div>
         </div>
         </div>

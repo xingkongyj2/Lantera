@@ -368,7 +368,7 @@ describe("deleting a bot's browser on the desktop app, pane off", () => {
       expect(await value.erase({ kind: "profile", id: "p", partitionId: "p1" })).toBe(true);
       expect(erase).not.toHaveBeenCalled();
       expect(existsSync(join(browserRoot(dataDir), "workspace-id"))).toBe(false);
-      expect(posted).toEqual([{ type: "openmausbot:browser-pane", op: "hello" }]);
+      expect(posted).toEqual([{ type: "lantera:browser-pane", op: "hello" }]);
     } finally {
       await value.close();
       await removeTempDir(dataDir);

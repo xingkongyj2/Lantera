@@ -39,7 +39,7 @@ describe.each(ENGINES.map((driver) => ({ driver, kind: driver.driverKind })))("$
       enabled: true,
       environment: {
         HOME: home, USERPROFILE: home, KIMI_CODE_HOME: join(home, ".kimi-code"),
-        OPENMAUSBOT_PROBE_LOCAL_INJECT: "0", FAKE_ACP_AUTOPILOT: "1",
+        LANTERA_PROBE_LOCAL_INJECT: "0", FAKE_ACP_AUTOPILOT: "1",
         FAKE_STREAM_SCRIPT: scripts, FAKE_STREAM_CADENCE: entry.action === "stop" ? "6:5" : "7:0",
       },
       config: { cli: FAKE_CLI, fullAuto: true },

@@ -18,9 +18,10 @@ export interface FollowUpMenu {
 
 /** The composer's round Send button. While a one-to-one bot works, a click does what Enter does and a Ctrl/⌘-click the
  * other one; the chevron beside it lists every way this message can meet the running turn. */
-export function ComposerSendButton({ compact, large = false, idle = false, waits, label, title, look, disabled, onSend, menu, onChoose }: {
+export function ComposerSendButton({ compact, large = false, prominent = false, idle = false, waits, label, title, look, disabled, onSend, menu, onChoose }: {
   compact: boolean;
   large?: boolean;
+  prominent?: boolean;
   idle?: boolean;
   /** The message will wait for the running turn: a clock on a quiet button instead of the bot's colour. */
   waits: boolean;
@@ -39,18 +40,20 @@ export function ComposerSendButton({ compact, large = false, idle = false, waits
       disabled={disabled}
       aria-label={label}
       title={menu && alternate ? t("composer.followUp.buttonTitle", { title, key: menu.alternateKey, alternate: t(`composer.followUp.${alternate}`) }) : title}
-      style={waits || idle ? undefined : look.style}
+      style={waits || idle || prominent ? undefined : look.style}
       className={cn(
         "flex shrink-0 items-center justify-center rounded-full transition-colors duration-150 disabled:cursor-default",
-        large ? "size-8" : compact ? "size-7" : "size-8",
+        prominent ? "size-9" : large ? "size-8" : compact ? "size-7" : "size-8",
         waits
           ? "bg-raised text-ink-secondary hover:bg-raised-hover"
           : idle
             ? "bg-ink/[0.08] text-ink-tertiary"
-            : look.className,
+            : prominent
+              ? "bg-ink text-app hover:opacity-90"
+              : look.className,
       )}
     >
-      {waits ? <Clock size={compact && !large ? 14 : 15} /> : <ArrowUp size={large ? 17 : 16} strokeWidth={2} absoluteStrokeWidth />}
+      {waits ? <Clock size={compact && !large ? 14 : 15} /> : <ArrowUp size={prominent ? 16 : large ? 17 : 16} strokeWidth={prominent ? 2.2 : 2} absoluteStrokeWidth />}
     </button>
   );
   if (!menu) return button;

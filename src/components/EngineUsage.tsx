@@ -258,10 +258,10 @@ export function UsageBars({ engine, compact = false, hover = true, className }: 
 /** Widens the narrow header's square model button to fit the bars while they warn. */
 export const USAGE_WARN_WIDENS = "@max-4xl/chathead:has-[[data-usage-warn]]:w-auto @max-4xl/chathead:has-[[data-usage-warn]]:gap-1.5 @max-4xl/chathead:has-[[data-usage-warn]]:px-2";
 
-/** The rows at the top of the open model menu, with a ring for every connected AI that reports usage. */
+/** The rows at the top of the open model menu when the active engine reports usage. */
 export function UsageMenuRows({ engine }: { engine: string | undefined }) {
-  if (!useEngineLimits().some(reportsUsage)) return null;
-  return <div data-usage-menu className="shrink-0 border-b-[0.5px] border-ink/10 px-3.5 py-2.5"><UsageOverview engine={engine} /></div>;
+  if (!useEngineUsage(engine)) return null;
+  return <div data-usage-menu className="shrink-0 border-b border-ink/[0.07] px-3 py-2.5"><UsageOverview engine={engine} /></div>;
 }
 
 /** A phone's header has no model button: near or at the limit, the bars stand alone and open the bot's model. */

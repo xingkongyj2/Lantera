@@ -29,7 +29,8 @@ describe("Details tab item row", () => {
   });
 
   it("lists Set as main thread under This conversation as an action, with no chevron, its hint as the tooltip when off", () => {
-    expect(CONVERSATION_ITEMS.slice(0, 3)).toEqual(["find", "start-fresh", "set-main"]);
+    expect(CONVERSATION_ITEMS.slice(0, 2)).toEqual(["start-fresh", "set-main"]);
+    expect(CONVERSATION_ITEMS).not.toContain("find");
     const markup = renderToStaticMarkup(createElement(ItemRow, {
       item: { key: "set-main", label: "Set as main thread", icon: null, disabled: true, title: "This is already the main thread", onSelect: () => undefined },
     }));

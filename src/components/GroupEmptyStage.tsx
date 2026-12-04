@@ -5,19 +5,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Bot, Group } from "@/state/store";
 import { BotAvatar } from "./Avatar";
-
-function GroupWallpaperCanvas() {
-  return (
-    <div aria-hidden="true" data-group-empty-wallpaper="" className="pointer-events-none absolute inset-0 overflow-hidden select-none">
-      <div className="group-wallpaper-mesh absolute inset-0" />
-      <div className="home-orb group-orb-a" />
-      <div className="home-orb group-orb-b" />
-      <div className="home-orb group-orb-c" />
-      <div className="group-dot-field absolute inset-0" />
-      <div className="home-wallpaper-grain absolute inset-0" />
-    </div>
-  );
-}
+import { GroupReliefBackdrop } from "./GroupReliefBackdrop";
 
 function memberRoleSummary(bot: Bot): { title: string | null; detail: string } {
   const title = bot.title?.trim() || null;
@@ -34,6 +22,11 @@ function rosterGridClass(count: number): string {
   if (count <= 1) return "max-w-[300px] grid-cols-1";
   if (count === 2 || count === 4) return "max-w-[580px] grid-cols-1 sm:grid-cols-2";
   return "max-w-[680px] grid-cols-1 sm:grid-cols-2 lg:grid-cols-3";
+}
+
+function composerWidthClass(count: number): string {
+  if (count === 3 || count >= 5) return "max-w-[680px]";
+  return "max-w-[580px]";
 }
 
 export function GroupEmptyStage({
@@ -58,9 +51,9 @@ export function GroupEmptyStage({
   return (
     <div
       data-group-empty-stage=""
-      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden"
+      className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-app"
     >
-      <GroupWallpaperCanvas />
+      <GroupReliefBackdrop />
 
       <div className="relative z-[2] flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pb-12 pt-14">
         <div className="flex w-full max-w-[680px] flex-col items-center">
@@ -80,7 +73,7 @@ export function GroupEmptyStage({
                 <Settings2
                   size={15}
                   aria-hidden="true"
-                  className="shrink-0 text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+                  className="shrink-0 text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 touch:opacity-100"
                 />
               </button>
             </div>
@@ -94,7 +87,7 @@ export function GroupEmptyStage({
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
               <span
                 data-group-member-count={members.length}
-                className="inline-flex h-7 items-center gap-1.5 rounded-full bg-composer/75 px-3 text-[12px] font-medium text-ink-secondary shadow-[0_1px_3px_rgb(60_50_40/0.05)] backdrop-blur-md"
+                className="group-empty-pill inline-flex h-7 items-center gap-1.5 rounded-full bg-composer px-3 text-[12px] font-medium text-ink-secondary"
               >
                 <Users size={12.5} aria-hidden="true" className="text-ink-tertiary" />
                 {t("groupEmpty.memberCount", { count: members.length })}
@@ -104,7 +97,7 @@ export function GroupEmptyStage({
                   type="button"
                   data-group-manage-members=""
                   onClick={onOpenMembers}
-                  className="inline-flex h-7 items-center gap-1 rounded-full bg-ink/[0.055] px-3 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.1] hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+                  className="inline-flex h-7 items-center gap-1 rounded-full bg-ink/[0.05] px-3 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.09] hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
                 >
                   <Plus size={12.5} aria-hidden="true" />
                   {t("groupEmpty.manageMembers")}
@@ -127,7 +120,7 @@ export function GroupEmptyStage({
                     data-group-member-card={member.id}
                     onClick={() => onMentionBot(member)}
                     title={t("groupEmpty.mentionTitle", { name: member.name })}
-                    className="group relative flex flex-col gap-2 rounded-[16px] bg-composer/80 p-3.5 text-left shadow-[0_2px_10px_-3px_rgb(60_50_40/0.06)] backdrop-blur-md transition-all duration-150 hover:-translate-y-[1px] hover:bg-composer hover:shadow-[0_8px_24px_-6px_rgb(60_50_40/0.11)] focus-visible:outline-2 focus-visible:outline-focus motion-reduce:transition-none"
+                    className="group-member-card group relative flex flex-col gap-2 rounded-[16px] bg-composer p-3.5 text-left transition-all duration-150 hover:-translate-y-[1px] focus-visible:outline-2 focus-visible:outline-focus motion-reduce:transition-none"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="relative flex shrink-0">
@@ -143,7 +136,7 @@ export function GroupEmptyStage({
                           <span dir="auto" className="truncate text-[14px] font-semibold leading-5 text-ink">
                             {member.name}
                           </span>
-                          <span className="ms-auto shrink-0 text-[11px] font-medium text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100">
+                          <span className="ms-auto shrink-0 text-[11px] font-medium text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 touch:opacity-100">
                             @
                           </span>
                         </div>
@@ -162,7 +155,7 @@ export function GroupEmptyStage({
               })}
             </div>
           ) : (
-            <div className="mt-6 flex w-full max-w-[360px] flex-col items-center gap-3 rounded-[18px] bg-composer/80 px-6 py-6 text-center shadow-[0_2px_10px_-3px_rgb(60_50_40/0.06)] backdrop-blur-md">
+            <div className="group-member-card mt-6 flex w-full max-w-[360px] flex-col items-center gap-3 rounded-[18px] bg-composer px-6 py-6 text-center">
               <span className="flex size-10 items-center justify-center rounded-full bg-ink/[0.06] text-ink-secondary">
                 <Users size={18} aria-hidden="true" />
               </span>
@@ -180,7 +173,7 @@ export function GroupEmptyStage({
             </div>
           )}
 
-          <div data-group-empty-composer="" className="mt-7 w-full max-w-[640px]">
+          <div data-group-empty-composer="" className={cn("mt-5 w-full", composerWidthClass(members.length))}>
             {composer}
           </div>
         </div>

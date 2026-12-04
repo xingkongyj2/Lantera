@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { themeCssProblem, THEME_LIMITS, type ThemeExport, type ThemeFile, type ThemeHistoryItem, type ThemeList } from "../../shared/theme";
-import { t } from "@/lib/i18n";
+import { THEME_ASSET_PREFIX, themeCssProblem, THEME_LIMITS, type ThemeExport, type ThemeFile, type ThemeHistoryItem, type ThemeList } from "../../shared/theme";
+import { t, tFromServer } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { relativeTime } from "@/lib/memory";
 import { SKINS } from "@/lib/skins";
@@ -25,6 +25,18 @@ function download(name: string, data: unknown): void {
 
 type Act = (work: () => Promise<unknown>) => Promise<void>;
 
+function localizedCssProblem(css: string): string | null {
+  const raw = themeCssProblem(css);
+  if (!raw) return null;
+  if (raw.startsWith("@import is not allowed")) return t("settings.customThemes.cssProblem.import");
+  if (raw.startsWith("Backslash escapes")) return t("settings.customThemes.cssProblem.escape");
+  if (raw.startsWith("image-set()")) return t("settings.customThemes.cssProblem.loader");
+  if (raw.startsWith("A url() could not be read")) return t("settings.customThemes.cssProblem.unreadableUrl");
+  const remote = /^url\((.+)\) is not allowed:/.exec(raw)?.[1];
+  if (remote !== undefined) return t("settings.customThemes.cssProblem.remoteUrl", { target: remote, prefix: THEME_ASSET_PREFIX });
+  return raw;
+}
+
 /** One theme opened: its name, two colours and its CSS, with what is done less often beside Save. */
 function ThemeEditor({ id, act, onClose, onDelete }: { id: string; act: Act; onClose: () => void; onDelete: () => void }) {
   const [file, setFile] = useState<ThemeFile | null>(null);
@@ -34,7 +46,7 @@ function ThemeEditor({ id, act, onClose, onDelete }: { id: string; act: Act; onC
     void api<{ theme: ThemeFile }>(`/api/themes/${id}`).then((answer) => setFile(answer.theme), (error: unknown) => setStatus(errorText(error)));
   }, [id]);
   if (!file) return <SettingsEmptyRow>{status ?? t("settings.customThemes.loading")}</SettingsEmptyRow>;
-  const problem = file.css ? themeCssProblem(file.css) : null;
+  const problem = file.css ? localizedCssProblem(file.css) : null;
   const save = async () => {
     setSaving(true);
     try {
@@ -93,7 +105,10 @@ function changeText(item: ThemeHistoryItem): string {
     case "edited": return t("settings.customThemes.historyEdited", { name });
     case "deleted": return t("settings.customThemes.historyDeleted", { name });
     case "wore": return t("settings.customThemes.historyWore", { name });
-    case "skin": return t("settings.customThemes.historySkin", { name: SKINS.find((skin) => skin.id === name)?.name ?? name });
+    case "skin": {
+      const skin = SKINS.find((candidate) => candidate.id === name);
+      return t("settings.customThemes.historySkin", { name: skin ? tFromServer(`skins.name.${skin.id}`, skin.name) : name });
+    }
     case "default": return t("settings.customThemes.historyDefault");
     case "undid": return t("settings.customThemes.historyUndid");
   }

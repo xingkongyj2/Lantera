@@ -24,7 +24,10 @@ export function SignedInSites({ target, scope = {}, sharedBy, disabled = false, 
     setBusy(true);
     setError("");
     try { setSites((await request()).sites); }
-    catch (cause) { setError(cause instanceof Error && cause.message ? cause.message : t("settings.sites.error")); }
+    catch (cause) {
+      const message = cause instanceof Error ? cause.message : "";
+      setError(/agent-browser is not installed/i.test(message) ? t("settings.sites.browserNotInstalled") : message || t("settings.sites.error"));
+    }
     finally { setBusy(false); }
   };
   const load = () => run(() => api(`/api/browser-sites?${new URLSearchParams({ ...target, ...scope }).toString()}`));

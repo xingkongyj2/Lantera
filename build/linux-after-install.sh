@@ -2,14 +2,14 @@
 set -eu
 
 # dpkg preserves an existing directory's mode during an in-place upgrade.
-# OpenMausBot 0.1.7 installed the application ancestors as 0775, which makes
+# Lantera 0.1.7 installed the application ancestors as 0775, which makes
 # the bundled Cua Driver correctly reject its own executable path. A configured
 # DEB also needs Electron's Chromium sandbox to be root-owned and setuid. The
 # bot's separate Chrome uses its normal user-namespace sandbox, with an exact
 # root-owned AppArmor allowlist on Ubuntu 24.04. Never disable the sandbox or
 # change the machine-wide user-namespace restriction.
-if [ -n "${LANTERA_POSTINSTALL_TEST_ROOT:-${OPENMAUSBOT_POSTINSTALL_TEST_ROOT:-}}" ]; then
-  TEST_ROOT="$(realpath -e -- "${LANTERA_POSTINSTALL_TEST_ROOT:-${OPENMAUSBOT_POSTINSTALL_TEST_ROOT:-}}")"
+if [ -n "${LANTERA_POSTINSTALL_TEST_ROOT:-}" ]; then
+  TEST_ROOT="$(realpath -e -- "${LANTERA_POSTINSTALL_TEST_ROOT}")"
   case "$TEST_ROOT" in
     /tmp/*) APP_ROOT=$TEST_ROOT ;;
     *)

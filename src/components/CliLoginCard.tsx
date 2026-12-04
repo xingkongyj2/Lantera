@@ -93,7 +93,7 @@ export function CliLoginPrompt() {
   );
 }
 
-/** A terminal running `openmausbot login` waits here for one click. */
+/** A terminal running `lantera login` waits here for one click. */
 export function CliLoginCard() {
   return <CliLoginPrompt />;
 }

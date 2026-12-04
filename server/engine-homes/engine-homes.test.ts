@@ -15,7 +15,7 @@ const setup = () => ({ dataDir, serverHome: home, audienceOf: () => "team" as co
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "omb-engine-homes-"));
   home = join(root, "home");
-  dataDir = join(home, ".openmausbot");
+  dataDir = join(home, ".lantera");
   mkdirSync(join(home, ".claude"), { recursive: true });
   writeFileSync(join(home, ".claude", ".credentials.json"), JSON.stringify({ claudeAiOauth: { accessToken: "tok-1" } }));
 });
@@ -94,7 +94,7 @@ describe("engine homes at run time", () => {
 });
 
 posix("a bot's engine spawned with engine homes", () => {
-  const homeOf = (owner: "bot" | "openmausbot", options: { engineHome?: boolean } = {}) => new Promise<string>((resolve, reject) => {
+  const homeOf = (owner: "bot" | "lantera", options: { engineHome?: boolean } = {}) => new Promise<string>((resolve, reject) => {
     const child = spawnCli("/bin/sh", ["-c", 'printf %s "$HOME"'], { env: { PATH: "/usr/bin:/bin", HOME: home }, stdio: ["ignore", "pipe", "pipe"], ...options }, owner);
     let out = "";
     child.stdout.on("data", (chunk) => { out += chunk; });
@@ -107,8 +107,8 @@ posix("a bot's engine spawned with engine homes", () => {
     const team = audienceHome(dataDir, "team");
     expect(await engineHomes.within("t-bob", () => homeOf("bot"))).toBe(team);
     expect(await engineHomes.within("t-main", () => homeOf("bot"))).toBe(team);
-    expect(await engineHomes.within("t-bob", () => homeOf("openmausbot"))).toBe(home);
-    expect(await engineHomes.within("t-bob", () => homeOf("openmausbot", { engineHome: true }))).toBe(team);
+    expect(await engineHomes.within("t-bob", () => homeOf("lantera"))).toBe(home);
+    expect(await engineHomes.within("t-bob", () => homeOf("lantera", { engineHome: true }))).toBe(team);
     expect(await homeOf("bot")).toBe(home);
     engineHomes.stop();
     expect(await engineHomes.within("t-bob", () => homeOf("bot"))).toBe(home);

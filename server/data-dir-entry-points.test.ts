@@ -20,9 +20,9 @@ const dataDirOf = (result: { dataDir: string } | { error: string }): string => {
 };
 
 const ENTRY_POINTS: Array<[string, (env: Env, home: string) => string, ((env: Env, home: string, given: string) => string) | null]> = [
-  ["openmausbot", (env, home) => dataDirOf(parseArgs(["status"], env, homes(home))), (env, home, given) => dataDirOf(parseArgs(["status", "--data-dir", given], env, homes(home)))],
-  ["openmausbot config", (env, home) => dataDirOf(parseConfigArgs(["backups"], env, homes(home))), (env, home, given) => dataDirOf(parseConfigArgs(["backups", "--data-dir", given], env, homes(home)))],
-  ["openmausbot sentinel", (env, home) => dataDirOf(parseSentinelArgs(["--out", ELSEWHERE], env, homes(home))),
+  ["lantera", (env, home) => dataDirOf(parseArgs(["status"], env, homes(home))), (env, home, given) => dataDirOf(parseArgs(["status", "--data-dir", given], env, homes(home)))],
+  ["lantera config", (env, home) => dataDirOf(parseConfigArgs(["backups"], env, homes(home))), (env, home, given) => dataDirOf(parseConfigArgs(["backups", "--data-dir", given], env, homes(home)))],
+  ["lantera sentinel", (env, home) => dataDirOf(parseSentinelArgs(["--out", ELSEWHERE], env, homes(home))),
     (env, home, given) => dataDirOf(parseSentinelArgs(["--out", ELSEWHERE, "--data-dir", given], env, homes(home)))],
   ["the container launcher", (env, home) => dirOfCache(serverCommand("/app", env, { exists: () => true, box: { bytes: 4 * 1024 ** 3, cgroupLimit: null }, homes: homes(home) }).env), null],
   ["turn handoffs", (env, home) => resolve(handoffDir(env, homes(home)), ".."), null],

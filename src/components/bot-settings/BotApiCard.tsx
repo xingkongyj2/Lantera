@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy } from "lucide-react";
+import { ChevronRight, Code2, Copy } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
@@ -42,6 +42,7 @@ export interface BotApiView {
 type Minted = BotApiView & { key: string };
 
 const buttonCls = "rounded-lg bg-control px-3 py-1.5 text-[13px] text-ink hover:bg-raised-hover disabled:cursor-not-allowed disabled:opacity-50";
+const panelButtonCls = "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink/[0.055] px-3.5 text-[13px] font-medium text-ink transition-colors hover:bg-ink/[0.09] disabled:cursor-not-allowed disabled:opacity-45";
 
 export function callsLine(view: Pick<BotApiView, "callCount" | "lastCalledAt">, now = Date.now()): string {
   if (!view.callCount || view.lastCalledAt === undefined) return t("botApi.callsNone");
@@ -71,11 +72,11 @@ export function webhooksLine(count: number): string {
 }
 
 /** The Bot API, the same in the bot panel and in Bot settings: a switch, the key once, the command to paste. */
-export function BotApiCard(props: { bot: Bot; webhooksLink?: boolean; className?: string }) {
+export function BotApiCard(props: { bot: Bot; webhooksLink?: boolean; panel?: boolean; className?: string }) {
   return <BotApiSection {...props} />;
 }
 
-function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; webhooksLink?: boolean; className?: string }) {
+function BotApiSection({ bot, webhooksLink = false, panel = false, className }: { bot: Bot; webhooksLink?: boolean; panel?: boolean; className?: string }) {
   const state = useStoreSelector((s) => ({ webhooks: s.webhooks }), sameFields), dispatch = useStoreDispatch();
   useMinuteTick();
   const [view, setView] = useState<BotApiView | null>(null);
@@ -121,86 +122,134 @@ function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; web
   const webhookCount = state.webhooks.filter((webhook) => webhook.botId === bot.id).length;
   const canManage = view?.canManage ?? false;
 
+  const actionBtnCls = panel ? panelButtonCls : buttonCls;
+  const description = !canManage && view ? t("botApi.notAllowed", { name: bot.name }) : view?.actsAsOwner ? t("botApi.hintAsOwner", { name: bot.name }) : t("botApi.hint", { name: bot.name });
+
   return (
-    <div className={cn("rounded-xl bg-card p-4", className)} data-testid="bot-api">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <div className="text-[15px] font-medium text-ink">{t("botApi.title")}</div>
-          <div className="mt-0.5 text-[14px] text-ink">{t("botApi.switch")}</div>
-          <div className="mt-0.5 text-[13px] text-ink-secondary">{!canManage && view ? t("botApi.notAllowed", { name: bot.name }) : view?.actsAsOwner ? t("botApi.hintAsOwner", { name: bot.name }) : t("botApi.hint", { name: bot.name })}</div>
-        </div>
-        <Switch
-          aria-label={t("botApi.switch")}
-          checked={view?.enabled === true}
-          disabled={!view || !canManage || busy}
-          onClick={() => void toggle()}
-          data-testid="bot-api-switch"
-        />
-      </div>
-      {view?.canTakeCalls === false && <div className="mt-2 text-[13px] text-warning" data-testid="bot-api-cant-take">{t("botApi.cantTake")}</div>}
-      {view?.enabled && (
-        <div className="mt-3 flex flex-col gap-2">
-          <pre data-testid="bot-api-curl" className="whitespace-pre-wrap break-all rounded-lg bg-inset px-3 py-2 font-mono text-[12px] leading-[1.5] text-ink">{curl}</pre>
-          <div className="flex justify-end">
-            <button type="button" onClick={() => void copy()} className={cn(buttonCls, "inline-flex items-center gap-1.5")} data-testid="bot-api-copy">
-              <Copy size={13} aria-hidden="true" />
-              {copied === "copied" ? t("botApi.copied") : copied === "failed" ? t("botApi.copyFailed") : t("botApi.copy")}
-            </button>
-          </div>
-          <div className={cn("text-[12px]", freshKey ? "text-warning" : "text-ink-secondary")} data-testid="bot-api-key-note">
-            {freshKey ? t("botApi.keyOnce") : t("botApi.keyHidden")}
-          </div>
-          <div className="text-[12px] text-ink-secondary" data-testid="bot-api-password">{t("botApi.password")}</div>
-          {(view.mayActAsOwner || view.actsAsOwner) && (
-            <div className="flex items-start justify-between gap-4 rounded-lg bg-inset px-3 py-2" data-testid="bot-api-as-owner">
-              <div className="min-w-0">
-                <div className="text-[13px] text-ink">{t("botApi.asOwner")}</div>
-                <div className={cn("mt-0.5 text-[12px]", view.actsAsOwner ? "text-warning" : "text-ink-secondary")}>{t("botApi.asOwnerHint", { name: bot.name })}</div>
+    <div
+      data-panel-card-surface={panel ? "" : undefined}
+      className={cn(
+        panel
+          ? "overflow-hidden rounded-[12px] bg-composer ring-1 ring-inset ring-ink/[0.06]"
+          : "rounded-xl bg-card p-4",
+        className,
+      )}
+      data-testid="bot-api"
+    >
+      <div className={panel ? "px-3.5 py-3" : undefined}>
+        {panel ? (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="flex size-4 shrink-0 items-center justify-center text-ink-secondary" aria-hidden="true">
+                  <Code2 size={16} />
+                </span>
+                <span className="truncate text-[14px] font-medium text-ink">{t("botApi.title")}</span>
               </div>
               <Switch
-                aria-label={t("botApi.asOwner")}
-                checked={view.actsAsOwner === true}
-                disabled={busy || !(view.actsAsOwner ? canManage : view.mayActAsOwner)}
-                onClick={() => void actAsOwner()}
-                data-testid="bot-api-as-owner-switch"
+                aria-label={t("botApi.switch")}
+                checked={view?.enabled === true}
+                disabled={!view || !canManage || busy}
+                onClick={() => void toggle()}
+                data-testid="bot-api-switch"
               />
             </div>
-          )}
-          {onlyThisComputer(view.url) && <div className="text-[12px] text-ink-secondary" data-testid="bot-api-local">{t("botApi.localOnly")}</div>}
-          {canManage && (
-            confirmingNewKey ? (
-              <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-secondary">
-                <span>{t("botApi.newKeyConfirm")}</span>
-                <button type="button" onClick={() => void newKey()} disabled={busy} className={buttonCls} data-testid="bot-api-replace">{t("botApi.replace")}</button>
-                <button type="button" onClick={() => setConfirmingNewKey(false)} className={buttonCls}>{t("common.cancel")}</button>
+            <div className="mt-2 text-[13px] font-medium text-ink">{t("botApi.switch")}</div>
+            <div className="mt-0.5 text-[12.5px] leading-[1.5] text-ink-secondary">{description}</div>
+          </>
+        ) : (
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="text-[15px] font-medium text-ink">{t("botApi.title")}</div>
+              <div className="mt-0.5 text-[14px] text-ink">{t("botApi.switch")}</div>
+              <div className="mt-0.5 text-[13px] text-ink-secondary">{description}</div>
+            </div>
+            <Switch
+              aria-label={t("botApi.switch")}
+              checked={view?.enabled === true}
+              disabled={!view || !canManage || busy}
+              onClick={() => void toggle()}
+              data-testid="bot-api-switch"
+            />
+          </div>
+        )}
+        {view?.canTakeCalls === false && (
+          <div
+            className={panel ? "mt-2.5 rounded-xl bg-warning/[0.08] px-3 py-2 text-[12px] leading-[1.45] text-warning" : "mt-2 text-[13px] text-warning"}
+            data-testid="bot-api-cant-take"
+          >
+            {t("botApi.cantTake")}
+          </div>
+        )}
+        {view?.enabled && (
+          <div className="mt-3 flex flex-col gap-2">
+            <pre data-testid="bot-api-curl" className="whitespace-pre-wrap break-all rounded-xl bg-ink/[0.04] px-3 py-2 font-mono text-[12px] leading-[1.5] text-ink">{curl}</pre>
+            <div className="flex justify-end">
+              <button type="button" onClick={() => void copy()} className={cn(actionBtnCls, "inline-flex items-center gap-1.5")} data-testid="bot-api-copy">
+                <Copy size={13} aria-hidden="true" />
+                {copied === "copied" ? t("botApi.copied") : copied === "failed" ? t("botApi.copyFailed") : t("botApi.copy")}
+              </button>
+            </div>
+            <div className={cn("text-[12px]", freshKey ? "text-warning" : "text-ink-secondary")} data-testid="bot-api-key-note">
+              {freshKey ? t("botApi.keyOnce") : t("botApi.keyHidden")}
+            </div>
+            <div className="text-[12px] text-ink-secondary" data-testid="bot-api-password">{t("botApi.password")}</div>
+            {(view.mayActAsOwner || view.actsAsOwner) && (
+              <div className="flex items-start justify-between gap-4 rounded-xl bg-ink/[0.04] px-3 py-2.5" data-testid="bot-api-as-owner">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-ink">{t("botApi.asOwner")}</div>
+                  <div className={cn("mt-0.5 text-[12px] leading-[1.45]", view.actsAsOwner ? "text-warning" : "text-ink-secondary")}>{t("botApi.asOwnerHint", { name: bot.name })}</div>
+                </div>
+                <Switch
+                  aria-label={t("botApi.asOwner")}
+                  checked={view.actsAsOwner === true}
+                  disabled={busy || !(view.actsAsOwner ? canManage : view.mayActAsOwner)}
+                  onClick={() => void actAsOwner()}
+                  data-testid="bot-api-as-owner-switch"
+                />
               </div>
-            ) : (
-              <div className="flex items-start justify-between gap-3">
-                <details className="min-w-0 flex-1 text-[12px] text-ink-secondary" data-testid="bot-api-calls" onToggle={(event) => { if (event.currentTarget.open) refreshCalls(); }}>
-                  <summary className="cursor-pointer">{callsLine(view)}</summary>
-                  <ul className="mt-1.5 flex flex-col gap-1">
-                    {(view.calls ?? []).map((call) => (
-                      <li key={call.id} className="min-w-0 truncate" title={call.preview}>
-                        {relativeTime(call.receivedAt)} · {callWords(call)}{call.preview ? ` · ${call.preview}` : ""}
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-                <button type="button" onClick={() => setConfirmingNewKey(true)} disabled={busy} className={buttonCls} data-testid="bot-api-new-key">{t("botApi.newKey")}</button>
-              </div>
-            )
-          )}
-        </div>
-      )}
-      {error && <div className="mt-2 text-[12px] text-danger">{error}</div>}
+            )}
+            {onlyThisComputer(view.url) && <div className="text-[12px] text-ink-secondary" data-testid="bot-api-local">{t("botApi.localOnly")}</div>}
+            {canManage && (
+              confirmingNewKey ? (
+                <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-secondary">
+                  <span>{t("botApi.newKeyConfirm")}</span>
+                  <button type="button" onClick={() => void newKey()} disabled={busy} className={actionBtnCls} data-testid="bot-api-replace">{t("botApi.replace")}</button>
+                  <button type="button" onClick={() => setConfirmingNewKey(false)} className={actionBtnCls}>{t("common.cancel")}</button>
+                </div>
+              ) : (
+                <div className="flex items-start justify-between gap-3">
+                  <details className="min-w-0 flex-1 text-[12px] text-ink-secondary" data-testid="bot-api-calls" onToggle={(event) => { if (event.currentTarget.open) refreshCalls(); }}>
+                    <summary className="cursor-pointer">{callsLine(view)}</summary>
+                    <ul className="mt-1.5 flex flex-col gap-1">
+                      {(view.calls ?? []).map((call) => (
+                        <li key={call.id} className="min-w-0 truncate" title={call.preview}>
+                          {relativeTime(call.receivedAt)} · {callWords(call)}{call.preview ? ` · ${call.preview}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <button type="button" onClick={() => setConfirmingNewKey(true)} disabled={busy} className={actionBtnCls} data-testid="bot-api-new-key">{t("botApi.newKey")}</button>
+                </div>
+              )
+            )}
+          </div>
+        )}
+        {error && <div className="mt-2 text-[12px] text-danger">{error}</div>}
+      </div>
       {webhooksLink && (
         <button
           type="button"
           onClick={() => dispatch({ type: "showRoutines", view: "list" })}
-          className="mt-3 text-[13px] text-ink-secondary hover:text-ink"
+          className={
+            panel
+              ? "flex w-full items-center justify-between gap-2 border-t border-ink/[0.05] px-3.5 py-2.5 text-left text-[13px] text-ink-secondary transition-colors hover:bg-ink/[0.03] hover:text-ink"
+              : "mt-3 text-[13px] text-ink-secondary hover:text-ink"
+          }
           data-testid="bot-api-webhooks"
         >
-          {webhooksLine(webhookCount)}
+          <span>{webhooksLine(webhookCount)}</span>
+          {panel && <ChevronRight size={15} className="shrink-0 text-ink-tertiary" aria-hidden="true" />}
         </button>
       )}
     </div>

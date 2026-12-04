@@ -101,26 +101,25 @@ describe("the Room panel's card", () => {
     expect($("[data-room-panel]")?.textContent).toContain("The recruiting desk");
     expect(rowValue('[data-panel-page="responder"]')).toBe("Desk Manager");
     expect(rowValue('[data-panel-page="folder"]')).toBe("Its own folder");
-    expect($('[data-panel-edit="instructions"]')?.textContent).toContain("Hand out the work here.");
-    expect($('[data-panel-edit="instructions"]')?.textContent).not.toContain("Keep it short.");
+    expect($('[data-panel-edit="instructions"]')?.textContent).toBe("Workspace instructions");
     expect(rowValue('[data-panel-row="members"]')).toBe("4");
     expect($('[data-testid="room-more"]')).not.toBeNull();
   });
 
   it("names each way a room can answer, and the folder by its last part", () => {
     render(room({ defaultResponder: { kind: "auto", fallbackBotId: "lead" }, cwd: "/Users/ada/code/recruiting/" }));
-    expect(rowValue('[data-panel-page="responder"]')).toBe("MausBot decides");
+    expect(rowValue('[data-panel-page="responder"]')).toBe("Lantera decides");
     expect(rowValue('[data-panel-page="folder"]')).toBe("recruiting");
     render(room({ defaultResponder: { kind: "everyone" } }));
     expect(rowValue('[data-panel-page="responder"]')).toBe("Everyone");
     render(room({ defaultResponder: { kind: "mentions" }, bulletin: "" }));
     expect(rowValue('[data-panel-page="responder"]')).toBe("Only who I @mention");
-    expect($('[data-panel-edit="instructions"]')?.textContent).toContain("Tell the bots what this room is for");
+    expect($('[data-panel-edit="instructions"]')?.textContent).toBe("Workspace instructions");
   });
 });
 
 describe("Who responds", () => {
-  it("lists each member, then MausBot choosing, everyone and mentions only, and writes what the header picker writes", async () => {
+  it("lists each member, then Lantera choosing, everyone and mentions only, and writes what the header picker writes", async () => {
     render(room());
     click($('[data-panel-page="responder"]'));
     await settle();
@@ -131,7 +130,7 @@ describe("Who responds", () => {
       ["member:bench", "Vendor Bench", "false"],
       ["member:paper", "Paperwork", "false"],
       ["member:match", "Matcher", "false"],
-      ["auto", "Let MausBot choose", "false"],
+      ["auto", "Let Lantera choose", "false"],
       ["everyone", "Everyone", "false"],
       ["mentions", "Only who I @mention", "false"],
     ]);
@@ -153,7 +152,7 @@ describe("Who responds", () => {
     render(room({ defaultResponder: { kind: "auto", fallbackBotId: "paper" } }));
     click($('[data-panel-page="responder"]'));
     await settle();
-    expect($('[data-panel-choice="auto"]')?.textContent).toBe("Let MausBot chooseThe decision model is off, so plain messages go to Paperwork; @mentions override this");
+    expect($('[data-panel-choice="auto"]')?.textContent).toBe("Let Lantera chooseThe decision model is off, so plain messages go to Paperwork; @mentions override this");
     expect($('[data-panel-choice="auto"]')?.getAttribute("aria-checked")).toBe("true");
   });
 
@@ -184,31 +183,40 @@ describe("Working folder", () => {
 });
 
 describe("Instructions", () => {
-  const field = () => $<HTMLTextAreaElement>('[data-panel-row="instructions"] textarea');
+  const dialog = () => $('[data-panel-dialog="instructions"]');
+  const field = () => $<HTMLTextAreaElement>('[data-panel-dialog="instructions"] textarea');
 
-  it("edits in place and saves once with Done", async () => {
+  it("opens a full-screen modal dialog and saves once with Save", async () => {
     render(room());
     click($('[data-panel-edit="instructions"]'));
+    expect(dialog()?.getAttribute("role")).toBe("dialog");
+    expect(dialog()?.getAttribute("aria-modal")).toBe("true");
     expect(field()?.value).toBe("Hand out the work here.\nKeep it short.");
     type(field()!, "Hand out the work here.");
     click($('[data-panel-done="instructions"]'));
     await settle();
-    expect(field()).toBeNull();
+    expect(dialog()).toBeNull();
     expect(patches()).toEqual([{ type: "patchGroup", groupId: "desk", patch: { bulletin: "Hand out the work here." } }]);
     expect(document.activeElement?.getAttribute("data-panel-edit")).toBe("instructions");
   });
 
-  it("saves on ⌘↩ and on blur", async () => {
+  it("saves on ⌘↩ and discards on Cancel without saving on blur", async () => {
     render(room());
     click($('[data-panel-edit="instructions"]'));
     type(field()!, "New brief");
     press(field(), "Enter", { metaKey: true });
     await settle();
-    expect(field()).toBeNull();
+    expect(dialog()).toBeNull();
+
     click($('[data-panel-edit="instructions"]'));
-    type(field()!, "Blurred brief");
+    type(field()!, "Unsaved draft");
     flushSync(() => field()!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
-    expect(patches().map((action) => action.patch)).toEqual([{ bulletin: "New brief" }, { bulletin: "Blurred brief" }]);
+    expect(dialog()).not.toBeNull();
+    click($('[data-panel-cancel="instructions"]'));
+    await settle();
+    expect(dialog()).toBeNull();
+    expect(patches().map((action) => action.patch)).toEqual([{ bulletin: "New brief" }]);
+    expect(document.activeElement?.getAttribute("data-panel-edit")).toBe("instructions");
   });
 
   it("drops the draft on Escape and keeps the panel open", async () => {
@@ -218,9 +226,10 @@ describe("Instructions", () => {
     const escape = press(field(), "Escape");
     await settle();
     expect(escape.defaultPrevented).toBe(true);
-    expect(field()).toBeNull();
+    expect(dialog()).toBeNull();
     expect(patches()).toEqual([]);
     expect(seen.open).toBe("desk");
+    expect(document.activeElement?.getAttribute("data-panel-edit")).toBe("instructions");
   });
 });
 

@@ -44,7 +44,7 @@ export function macInfoPlist({ id, name, hostBundleId = HOST_BUNDLE_ID, icon = t
 
 /** The id a launcher's Info.plist names, or null. */
 export function macPlistAppId(text) {
-  const match = new RegExp(`<key>(?:${MAC_ID_KEY}|OpenMausBotLocalApp)</key>\\s*<string>([A-Za-z0-9_-]+)</string>`).exec(String(text));
+  const match = new RegExp(`<key>${MAC_ID_KEY}</key>\\s*<string>([A-Za-z0-9_-]+)</string>`).exec(String(text));
   return match ? match[1] : null;
 }
 
@@ -82,7 +82,7 @@ export function desktopEntry({ id, name, executable, iconPath }) {
 }
 
 export function desktopEntryAppId(text) {
-  const match = new RegExp(`^(?:${LINUX_ID_KEY}|X-OpenMausBot-LocalApp)=([A-Za-z0-9_-]+)$`, "m").exec(String(text));
+  const match = new RegExp(`^${LINUX_ID_KEY}=([A-Za-z0-9_-]+)$`, "m").exec(String(text));
   return match ? match[1] : null;
 }
 

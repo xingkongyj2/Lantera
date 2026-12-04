@@ -1,4 +1,4 @@
-// `openmausbot login`: a terminal asks, a person allows it in the app (or a browser signed in here), and the terminal
+// `lantera login`: a terminal asks, a person allows it in the app (or a browser signed in here), and the terminal
 // gets a session. Asking and polling need no session; only Allow, an ordinary admin route behind the auth gate, mints one.
 // Security: a request grants nothing by itself. Any program here (a bot's shell too) can ask, so the person and the
 // matching code shown in both places are the boundary; asking is capped and every request ends after ten minutes.
@@ -52,7 +52,7 @@ const pollBody = z.object({ verifier: z.string().min(32).max(128) }).strict();
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 const cleanLabel = (value: string | undefined) =>
-  (value ?? "").replace(/[\p{Cc}؜‎‏‪-‮⁦-⁩]/gu, "").trim().slice(0, 80) || "openmausbot CLI";
+  (value ?? "").replace(/[\p{Cc}؜‎‏‪-‮⁦-⁩]/gu, "").trim().slice(0, 80) || "lantera CLI";
 
 /** Eight symbols from the pairing alphabet, `ABCD-EFGH`: shown in the terminal and on the card, never typed. */
 function matchingCode(): string {

@@ -1,5 +1,5 @@
-// Server: --url, --port, OPENMAUSBOT_URL or OMB_PORT, else the desktop ports. A credential never travels while a server
-// is being looked for; it comes from OPENMAUSBOT_TOKEN or --token-file only (a command line leaks).
+// Server: --url, --port, LANTERA_URL or OMB_PORT, else the desktop ports. A credential never travels while a server
+// is being looked for; it comes from LANTERA_TOKEN or --token-file only (a command line leaks).
 import { readFileSync } from "node:fs";
 
 import { EXIT, flag, HeadlessError, usageError, type Flags } from "./args.ts";
@@ -17,7 +17,7 @@ export interface ClientDeps {
   requireExplicitForMutations?: boolean;
   callTool?: ToolCaller;
   request?: Requester;
-  /** What `openmausbot login` saved; absent in a bot's shell, which never uses the person's sign-in. */
+  /** What `lantera login` saved; absent in a bot's shell, which never uses the person's sign-in. */
   saved?: SavedServers;
 }
 
@@ -31,7 +31,7 @@ export async function loadMcp(): Promise<McpModule> {
     return await mcpModule;
   } catch (error) {
     mcpModule = undefined;
-    throw usageError(`OPENMAUSBOT_URL is not usable: ${error instanceof Error ? error.message : String(error)}`);
+    throw usageError(`LANTERA_URL is not usable: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -61,7 +61,7 @@ export function readToken(flags: Flags, env: NodeJS.ProcessEnv): string | undefi
     if (!token) throw usageError(`--token-file ${file} is empty`);
     return token;
   }
-  return env.OPENMAUSBOT_TOKEN?.trim() || undefined;
+  return env.LANTERA_TOKEN?.trim() || undefined;
 }
 
 export function namedServer(flags: Flags, env: NodeJS.ProcessEnv): { url: string } | { port: string } | undefined {
@@ -69,7 +69,7 @@ export function namedServer(flags: Flags, env: NodeJS.ProcessEnv): { url: string
   if (url) return { url };
   const port = flag(flags, "port")?.trim();
   if (port) return { port };
-  if (env.OPENMAUSBOT_URL?.trim()) return { url: env.OPENMAUSBOT_URL.trim() };
+  if (env.LANTERA_URL?.trim()) return { url: env.LANTERA_URL.trim() };
   return env.OMB_PORT?.trim() ? { port: env.OMB_PORT.trim() } : undefined;
 }
 
@@ -98,7 +98,7 @@ export async function openClient(flags: Flags, deps: ClientDeps, mutating: boole
     }
     if (token) {
       throw usageError("a token needs a named server, so it is never sent while looking for one",
-        "pass --url (or --port), or set LANTERA_URL or OPENMAUSBOT_URL or OMB_PORT");
+        "pass --url (or --port), or set LANTERA_URL or OMB_PORT");
     }
     try {
       baseUrl = await mcp.probeBaseUrls(DISCOVERY_PORTS.map((port) => `http://127.0.0.1:${port}`));
@@ -113,7 +113,7 @@ export async function openClient(flags: Flags, deps: ClientDeps, mutating: boole
   const request = deps.request ?? mcp.request;
   if (signedIn && savedToken) {
     // Another server can take the same port later (the app closed, `serve` started): the sign-in is not for it.
-    const live = await request("/.well-known/openmausbot/environment", {}, baseUrl).catch(() => null) as { environmentId?: unknown } | null;
+    const live = await request("/.well-known/lantera/environment", {}, baseUrl).catch(() => null) as { environmentId?: unknown } | null;
     if (typeof live?.environmentId === "string" && live.environmentId !== signedIn.environmentId) {
       throw new HeadlessError(`the server at ${baseUrl} is not "${signedIn.label}", the one you signed in to`, EXIT.needsLogin,
         "sign in to it with lantera login, or name another server with --url");
@@ -145,7 +145,7 @@ export async function openClient(flags: Flags, deps: ClientDeps, mutating: boole
 }
 
 export function serverWords(message: string): string {
-  const body = /^OpenMausBot API error \(\d+\): ([\s\S]*)$/.exec(message)?.[1];
+  const body = /^Lantera API error \(\d+\): ([\s\S]*)$/.exec(message)?.[1];
   if (body === undefined) return message;
   try {
     const said = (JSON.parse(body) as { error?: unknown }).error;
@@ -163,11 +163,11 @@ export interface RefusalContext {
 
 function signInHint(context: RefusalContext): string {
   if (context.botShell) return BOT_SHELL_HINT;
-  if (context.identity?.kind === "token") return "the token given was not accepted, or lacks the scope: make a new one with openmausbot token create";
+  if (context.identity?.kind === "token") return "the token given was not accepted, or lacks the scope: make a new one with lantera token create";
   if (context.identity?.kind === "saved" && !context.identity.scopes.includes("admin")) {
-    return "this sign-in is chat only: run openmausbot login again without --scope chat";
+    return "this sign-in is chat only: run lantera login again without --scope chat";
   }
-  return "sign in once with `openmausbot login` (the app shows a card to allow it)";
+  return "sign in once with `lantera login` (the app shows a card to allow it)";
 }
 
 export async function explain(error: unknown, baseUrl?: string, context: RefusalContext = {}): Promise<HeadlessError> {
@@ -180,7 +180,7 @@ export async function explain(error: unknown, baseUrl?: string, context: Refusal
   if (status === 401) {
     const said = context.identity?.kind === "saved" ? "your sign-in to this server ended" : context.identity?.kind === "token" ? "this server did not accept the token given" : "this server needs you signed in";
     return new HeadlessError(said, EXIT.needsLogin,
-      context.botShell ? BOT_SHELL_HINT : context.identity?.kind === "token" ? signInHint(context) : "run `openmausbot login`");
+      context.botShell ? BOT_SHELL_HINT : context.identity?.kind === "token" ? signInHint(context) : "run `lantera login`");
   }
   if (status === 403) {
     const said = message === raw && /paired session token/.test(raw) ? "a change from a program on this computer needs you signed in" : message;

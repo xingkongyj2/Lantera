@@ -1,5 +1,5 @@
 // Ported from pingdotgg/t3code@00cdceb1 packages/client-runtime/src/preview/serverBrowserStream.test.ts (MIT License,
-// Copyright (c) 2026 T3 Tools Inc.), with OpenMausBot's routes, its watching viewer's resize and its own messages.
+// Copyright (c) 2026 T3 Tools Inc.), with Lantera's routes, its watching viewer's resize and its own messages.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { browserStreamAccess, createPreviewStreamClient, type PreviewStreamControl, type PreviewStreamEvents } from "./browser-stream-client";
@@ -205,10 +205,10 @@ describe("preview stream downloads, uploads and messages", () => {
     expect(onHostSetup).toHaveBeenCalledWith({ need: "libraries", command: "sudo lantera browser install --with-deps" });
     // An older server named a command that never existed: the viewer shows the real command, or the steps.
     createPreviewStreamClient(target, events({ onHostSetup }));
-    FakeSocket.current.closeWith(4503, JSON.stringify({ need: "libraries", command: "sudo openmausbot browser setup" }));
+    FakeSocket.current.closeWith(4503, JSON.stringify({ need: "libraries", command: "sudo lantera browser setup" }));
     expect(onHostSetup).toHaveBeenLastCalledWith({ need: "libraries", command: "sudo lantera browser install --with-deps" });
     createPreviewStreamClient(target, events({ onHostSetup }));
-    FakeSocket.current.closeWith(4503, JSON.stringify({ need: "sandbox", command: "sudo openmausbot browser setup" }));
+    FakeSocket.current.closeWith(4503, JSON.stringify({ need: "sandbox", command: "sudo lantera browser setup" }));
     expect(onHostSetup).toHaveBeenLastCalledWith({ need: "sandbox" });
     createPreviewStreamClient(target, events({ onHostSetup }));
     FakeSocket.current.closeWith(4503, JSON.stringify({ need: "container" }));

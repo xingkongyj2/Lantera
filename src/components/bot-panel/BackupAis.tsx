@@ -236,9 +236,9 @@ export function BackupAis({ bot, onChange }: { bot: Bot; onChange: (fallback: Ba
           <RowIcon icon={LifeBuoy} />
           <RowText title={t("botPanel.backups.title")} />
         </div>
-        <p className="-mt-1 pl-[38px] text-[13px] leading-[1.35] text-ink-secondary">{t("botPanel.backups.hint", { name: bot.name })}</p>
+        <p className="-mt-0.5 text-[12.5px] leading-[1.5] text-ink-secondary">{t("botPanel.backups.hint", { name: bot.name })}</p>
         {chain.length > 0 && (
-          <ol aria-label={t("botPanel.backups.title")} className="flex flex-col gap-1 pl-[38px]">
+          <ol aria-label={t("botPanel.backups.title")} className="flex flex-col gap-1.5">
             {chain.map((entry, index) => {
               const { instance, name, short } = describe(entry);
               return (
@@ -252,7 +252,7 @@ export function BackupAis({ bot, onChange }: { bot: Bot; onChange: (fallback: Ba
                     label={t("botPanel.backups.row", { position: index + 1, model: name })}
                     title={instance ? `${instance.displayName} · ${name}` : name}
                     data-panel-action="backup-change"
-                    className="group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-[8px] bg-ink/[0.04] pl-2.5 pr-2 text-left text-[13px] text-ink hover:bg-ink/[0.07] aria-expanded:bg-ink/[0.08]"
+                    className="group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-full bg-ink/[0.045] pl-2.5 pr-2.5 text-left text-[13px] text-ink transition-colors hover:bg-ink/[0.08] aria-expanded:bg-ink/[0.1]"
                   >
                     {instance
                       ? <InstanceProviderMark instance={instance} size={14} subtle />
@@ -277,21 +277,19 @@ export function BackupAis({ bot, onChange }: { bot: Bot; onChange: (fallback: Ba
           </ol>
         )}
         {chain.length < MAX_BACKUPS && (
-          <div className="pl-[38px]">
-            <BackupChooser
-              bot={bot}
-              current={null}
-              exclude={others(null)}
-              onPick={(picked) => onChange([...chain, picked])}
-              label={t("model.fallback.add")}
-              buttonRef={addRef}
-              data-panel-action="backup-add"
-              className={cn(buttonCls, "aria-expanded:bg-raised-hover")}
-            >
-              <Plus size={14} aria-hidden="true" />
-              {t("model.fallback.add")}
-            </BackupChooser>
-          </div>
+          <BackupChooser
+            bot={bot}
+            current={null}
+            exclude={others(null)}
+            onPick={(picked) => onChange([...chain, picked])}
+            label={t("model.fallback.add")}
+            buttonRef={addRef}
+            data-panel-action="backup-add"
+            className={cn(buttonCls, "w-full aria-expanded:bg-ink/[0.1]")}
+          >
+            <Plus size={14} aria-hidden="true" />
+            {t("model.fallback.add")}
+          </BackupChooser>
         )}
       </ColRow>
     </Card>

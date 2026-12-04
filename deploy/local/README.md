@@ -51,7 +51,7 @@ Sign in and pair:
 
 ```sh
 docker compose exec omb codex login --device-auth
-docker compose exec omb openmausbot pair
+docker compose exec omb lantera pair
 ```
 
 With the defaults, `pair` prints a sign-in link for a browser on the Docker

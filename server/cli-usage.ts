@@ -34,8 +34,8 @@ export const HEADLESS_USAGE = `Drive a running workspace (scripts, CI, other age
   lantera token create NAME --out FILE [--expires 90d]    a token for CI that ends on its date (token list, token revoke ID)
   lantera new-bot | new-channel | set-model | edit | mcp
 
-  Server: --url URL (or LANTERA_URL / OPENMAUSBOT_URL), --port N (or OMB_PORT), else the one you signed in to, else this computer's.
-  Token: your lantera login, or LANTERA_TOKEN / OPENMAUSBOT_TOKEN or --token-file FILE for scripts. --json prints one JSON document;
+  Server: --url URL (or LANTERA_URL), --port N (or OMB_PORT), else the one you signed in to, else this computer's.
+  Token: your lantera login, or LANTERA_TOKEN or --token-file FILE for scripts. --json prints one JSON document;
   progress goes to stderr (--quiet drops it). Exit: 0 done, 1 failed, 2 usage, 4 needs login, 5 not allowed,
   6 busy, 7 not found. lantera help VERB for the details.`;
 

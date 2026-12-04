@@ -1,3 +1,4 @@
+import { reusableEmptyGroupTask } from "@/lib/room-threads";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api"; import { serverFetch } from "@/lib/relay-server";
 import { currentInbox, refreshInbox } from "./inbox";
 import { cancelGroupQueued, steerGroupQueued } from "./group-queue-actions";
@@ -2747,11 +2748,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .then((r) => r?.bot && dispatch({ type: "botPatched", bot: r.bot }))
             .catch(showError);
           break;
-        case "newGroupTask":
+        case "newGroupTask": {
+          const group = stateRef.current.groups.find((candidate) => candidate.id === action.groupId);
+          const reusable = group ? reusableEmptyGroupTask(group, stateRef.current.bots) : null;
+          if (reusable?.kind === "current") {
+            rawDispatch({ type: "select", id: action.groupId });
+            break;
+          }
+          if (reusable?.kind === "switch") {
+            api<{ group?: Partial<Group> & { id: string } }>(`/api/groups/${action.groupId}/tasks/${reusable.threadId}?messages=${SWITCH_MESSAGE_COUNT}`, { method: "POST" })
+              .then(roomAnswer(action.groupId, true))
+              .catch(showError);
+            break;
+          }
           api<{ group?: Partial<Group> & { id: string } }>(`/api/groups/${action.groupId}/tasks`, { method: "POST", body: "{}" })
             .then(roomAnswer(action.groupId, true))
             .catch(showError);
           break;
+        }
         case "switchGroupTask":
           api<{ group?: Partial<Group> & { id: string } }>(`/api/groups/${action.groupId}/tasks/${action.threadId}?messages=${SWITCH_MESSAGE_COUNT}`, { method: "POST" })
             .then((answer) => {

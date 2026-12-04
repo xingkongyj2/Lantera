@@ -86,14 +86,14 @@ describe("the card a bot asks for a key or secret with", () => {
     ]);
     expect(lines[0]!.secret!.description).toBe("Runs DeepSeek models with your own key. Ledger kann es verwenden, aber nie auslesen.");
     expect(lines[1]!.secret!.description)
-      .toBe("Für Testzahlungen. Die Befehle von Ledger können es 24 Stunden lang aus einer privaten Datei lesen; es wird nie in den Chat übernommen. OpenMausBot bewahrt es sicher auf, damit Ledger es wieder nutzen kann, ohne dich erneut zu fragen.");
+      .toBe("Für Testzahlungen. Die Befehle von Ledger können es 24 Stunden lang aus einer privaten Datei lesen; es wird nie in den Chat übernommen. Lantera bewahrt es sicher auf, damit Ledger es wieder nutzen kann, ohne dich erneut zu fragen.");
   });
 
   it("asks in English where no language is known", async () => {
     const { cards, lines, bot } = fixture();
     await cards.requestCredential(bot, "ledger-main", { label: "Notion token", reason: "For Notion's MCP server.", delivery: "ref" });
-    expect(lines[0]!.text).toBe("Securely provide the Notion token from OpenMausBot on your phone or computer. It is never added to chat.");
-    expect(lines[0]!.secret!.description).toBe("For Notion's MCP server. Ledger gets a one-use reference for OpenMausBot's own tools and never sees it. OpenMausBot keeps it safely, so Ledger can use it again without asking you.");
+    expect(lines[0]!.text).toBe("Securely provide the Notion token from Lantera on your phone or computer. It is never added to chat.");
+    expect(lines[0]!.secret!.description).toBe("For Notion's MCP server. Ledger gets a one-use reference for Lantera's own tools and never sees it. Lantera keeps it safely, so Ledger can use it again without asking you.");
   });
 });
 
@@ -151,12 +151,12 @@ describe("a secret a card saves to the Vault", () => {
     expect(one.vaultStore.mcpServerKeys("stripe")).toEqual([item]);
   });
 
-  it("is not another bot's, and a file for one saved for OpenMausBot's tools only needs its own card", async () => {
+  it("is not another bot's, and a file for one saved for Lantera's tools only needs its own card", async () => {
     const one = fixture();
     one.vaultStore.saveSecret({ name: "Stripe secret key", value: KEY, source: "card", bots: ["ledger"], refOnly: true });
     expect((await one.cards.requestCredential({ ...one.bot, id: "quill", name: "Quill" }, "t9", { label: "Stripe secret key", reason: "r", delivery: "ref" })).status).toBe(201);
     expect(await ask(one, "t1", { delivery: "file" })).toMatchObject({ status: 201, body: { savedAs: "ref" } });
-    const savedAsRef = "Stripe secret key is already saved, but only for OpenMausBot's own tools. Ledger needs it as a file for its commands, so enter it again here.";
+    const savedAsRef = "Stripe secret key is already saved, but only for Lantera's own tools. Ledger needs it as a file for its commands, so enter it again here.";
     expect(one.lines.at(-1)!.secret!.description).toContain(savedAsRef);
     expect(one.lines[0]!.secret!.description).not.toContain(savedAsRef);
   });
@@ -171,7 +171,7 @@ describe("a secret a card saves to the Vault", () => {
     const one = fixture();
     const item = one.vaultStore.saveSecret({ name: "Stripe secret key", value: KEY, source: "settings", bots: "all" });
     const answer = await ask(one, "t1", { delivery: "file" });
-    const file = join(one.dataDir, ".openmausbot-secrets", "t1", `vault-${item.id}`);
+    const file = join(one.dataDir, ".lantera-secrets", "t1", `vault-${item.id}`);
     expect(answer).toMatchObject({ status: 200, body: { text: expect.stringContaining(`to the file ${file}`) } });
     expect(readFileSync(file, "utf8")).toBe(KEY);
     rmSync(file);
@@ -328,7 +328,7 @@ describe("a secret a linked 1Password holds", () => {
     const one = linked();
     const answer = await ask(one, { delivery: "file" });
     const file = /to the file (\S+)\. /u.exec(String(answer.body.text))?.[1];
-    expect(file?.startsWith(join(one.dataDir, ".openmausbot-secrets", "t1", "vault-linked-"))).toBe(true);
+    expect(file?.startsWith(join(one.dataDir, ".lantera-secrets", "t1", "vault-linked-"))).toBe(true);
     expect(readFileSync(file!, "utf8")).toBe(NOTION);
     if (process.platform !== "win32") expect(statSync(file!).mode & 0o777).toBe(0o600);
   });

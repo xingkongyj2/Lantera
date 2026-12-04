@@ -171,7 +171,7 @@ export function BotPanel({ bot, derived, linkedSection, onClose }: {
               intro={PAGES[page].intro ? t(PAGES[page].intro, { name: bot.name }) : undefined}
               onBack={back}
             />
-            <div className={cn("mt-4", pageSurfaceCls)}>
+            <div className={cn("mt-3", pageSurfaceCls)}>
               <PageBody
                 page={page}
                 bot={bot}

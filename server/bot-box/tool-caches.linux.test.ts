@@ -15,7 +15,7 @@ const available = detection.box === "bwrap" && detection.tools !== null;
 const root = mkdtempSync(join(tmpdir(), "omb-tool-caches-box-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const home = join(root, "home"), dataDir = join(home, ".openmausbot");
+const home = join(root, "home"), dataDir = join(home, ".lantera");
 const cwd = join(dataDir, "task-workspaces", "bot-a", "t1");
 
 /** A shell in a box whose HOME is `boxHome` (the server's, or an audience's engine home), with the tool cache variables. */
