@@ -48,7 +48,6 @@ const ENTRY_POINTS = [
   "local-computer-proxy.ts",
   // the hook helper Claude Code runs at PostToolUse/PreCompact/SessionStart/Stop
   "hooks/lantera-hook.ts",
-  "container-mcp.ts",
   "vps-container-mcp.ts",
   "permission-proxy.ts",
   "mcp-gate.ts",
@@ -97,19 +96,6 @@ await build({
   allowOverwrite: true,
   logLevel: "info",
   plugins: [serverLocalePlugin],
-});
-
-// `lantera serve --tunnel` spawns the connector guardian as its own
-// process, so it must exist as a file beside the server.
-await build({
-  entryPoints: [join(root, "electron", "managed-companion-guardian-main.mjs")],
-  bundle: true,
-  platform: "node",
-  target: "node20",
-  format: "esm",
-  outfile: join(root, "dist-server", "tunnel-guardian.js"),
-  allowOverwrite: true,
-  logLevel: "info",
 });
 
 // Runs itself when executed directly, so it must never be inlined into another
