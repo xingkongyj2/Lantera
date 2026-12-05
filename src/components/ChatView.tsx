@@ -3,7 +3,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { ThreadLinkContext } from "@/components/ThreadLinkMenu";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { AlertTriangle, ChevronRight, RefreshCw, Square, Webhook } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronRight, FileText, RefreshCw, Repeat2, Square, Webhook } from "lucide-react";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { ChatBusyContext, CopyButton, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "@/components/MessageActions";
 import { ReactionChips } from "@/components/Reactions";
@@ -1001,10 +1001,22 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
       </div>}
 
       {(advanced || remoteClient) && <BotActivityPicker bot={bot} />}
-      {routineExecution && <div className="mx-5 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[12px] text-ink-secondary">
-        <span className="min-w-0 flex-1 truncate">{t("routines.executionDetails", { name: routineExecution.routineName })}</span>
-        {canOpenResults && resultsThreadId && <button type="button" onClick={() => openThread(dispatch, { botId: bot.id, threadId: resultsThreadId }, store.state(), showThreads)} className="rounded px-2 py-1 text-accent hover:bg-raised">{t("routines.results.back")}</button>}
-        <button type="button" onClick={() => dispatch({ type: "showRoutines", section: "logs", routineId: routineExecution.routineId, botId: bot.id })} className="rounded px-2 py-1 hover:bg-raised hover:text-ink">{t("routines.logs")}</button>
+      {routineExecution && <div className="flex w-full justify-center px-4 pb-1.5 pt-2.5">
+        <div role="status" data-routine-execution-bar="" className="chat-find-pill flex h-10 w-fit max-w-full items-center gap-1.5 rounded-full bg-composer pl-3.5 pr-1.5">
+          <Repeat2 size={15} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-[13px] text-ink-secondary">{t("routines.executionDetails", { name: routineExecution.routineName })}</span>
+          <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-ink/[0.08]" />
+          <span className="flex shrink-0 items-center gap-0.5">
+            {canOpenResults && resultsThreadId && <button type="button" onClick={() => openThread(dispatch, { botId: bot.id, threadId: resultsThreadId }, store.state(), showThreads)}
+              className="flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12.5px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink">
+              <ArrowLeft size={13} aria-hidden="true" />{t("routines.results.back")}
+            </button>}
+            <button type="button" onClick={() => dispatch({ type: "showRoutines", section: "logs", routineId: routineExecution.routineId, botId: bot.id })}
+              className="flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12.5px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink">
+              <FileText size={13} aria-hidden="true" />{t("routines.logs")}
+            </button>
+          </span>
+        </div>
       </div>}
       {findOpen && <ChatFindBar threadId={bot.threadId} inForkPanel={inForkPanel} onClose={() => setFindOpen(false)} />}
 
