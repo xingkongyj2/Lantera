@@ -15,7 +15,7 @@ export interface McpServerSubmission {
   body: Record<string, unknown>;
 }
 
-const FIELD = "mt-1.5 w-full rounded-lg border border-hairline/60 bg-raised px-3 py-2.5 text-[13px] text-ink outline-none focus:border-accent";
+const FIELD = "mt-1.5 w-full rounded-xl bg-ink/[0.04] px-3 py-2.5 text-[13px] text-ink outline-none ring-1 ring-inset ring-ink/[0.08] placeholder:text-ink-tertiary focus:bg-composer focus:ring-ink/25";
 const LABEL = "text-[12px] font-medium text-ink-secondary";
 
 function where(draft: McpDraft): string {
@@ -67,7 +67,7 @@ export function McpServerEditor({ server, fixKeys = false, taken, busy, onCancel
   const missing = !details && drafts.some((each) => each.urlGap || each.headers.some((row) => row.gap) || each.env.some((row) => row.gap));
 
   return (
-    <div data-mcp-editor className="mt-4 rounded-2xl border border-hairline/60 bg-card p-4 sm:p-5">
+    <div data-mcp-editor className="mt-4 rounded-2xl bg-composer p-4 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.07] sm:p-5">
       <div className="text-[14px] font-medium text-ink">{adding ? t("mcp.editorNew") : t(keysOnly ? "mcp.fixKeys.title" : "mcp.editorEdit", { name: server.name })}</div>
       {keysOnly && draft && !details && (
         <div className="mt-3 space-y-3">
@@ -82,7 +82,7 @@ export function McpServerEditor({ server, fixKeys = false, taken, busy, onCancel
           <span className="text-[13px] text-ink">{t("mcp.paste.prompt")}</span>
           <textarea autoFocus aria-label={t("mcp.paste.label")} value={text} onChange={(event) => paste(event.target.value)} spellCheck={false} rows={3}
             placeholder="https://mcp.example.com/mcp"
-            className="mt-2 w-full resize-y rounded-lg border border-hairline/60 bg-raised px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink outline-none focus:border-accent" />
+            className="mt-2 w-full resize-y rounded-xl bg-ink/[0.04] px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink outline-none ring-1 ring-inset ring-ink/[0.08] placeholder:text-ink-tertiary focus:bg-composer focus:ring-ink/25" />
         </label>
       )}
       {pasteError && <p role="alert" className="mt-2 text-[12px] leading-relaxed text-danger">{t(pasteError)}</p>}
@@ -118,10 +118,10 @@ export function McpServerEditor({ server, fixKeys = false, taken, busy, onCancel
       {details && draft && (
         <div className="mt-3">
           {adding && (
-            <div className="inline-flex rounded-lg bg-raised p-0.5" role="radiogroup" aria-label={t("mcp.field.type")}>
+            <div className="inline-flex rounded-[10px] bg-ink/[0.05] p-[3px]" role="radiogroup" aria-label={t("mcp.field.type")}>
               {(["remote", "stdio"] as const).map((transport) => (
                 <button key={transport} type="button" role="radio" aria-checked={draft.transport === transport} onClick={() => setDraft((current) => ({ ...current, transport }))}
-                  className={cn("rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors", draft.transport === transport ? "bg-card text-ink shadow-sm" : "text-ink-secondary hover:text-ink")}>
+                  className={cn("rounded-[7px] px-3 py-1.5 text-[12px] font-medium transition-colors", draft.transport === transport ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:text-ink")}>
                   {t(transport === "stdio" ? "mcp.transport.stdio" : "mcp.transport.remote")}
                 </button>
               ))}
@@ -207,9 +207,9 @@ export function McpServerEditor({ server, fixKeys = false, taken, busy, onCancel
       )}
       {error && <p role="alert" className="mt-3 text-[12px] text-danger">{t(error.key, error.params)}</p>}
       <div className="mt-4 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary hover:bg-raised">{t("mcp.cancel")}</button>
+        <button type="button" onClick={onCancel} className="rounded-xl px-3.5 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink">{t("mcp.cancel")}</button>
         <button type="button" disabled={busy || !drafts.length} onClick={submit}
-          className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-[13px] font-medium text-white disabled:opacity-50">
+          className="ui-button ui-button-primary rounded-xl px-4 py-2 text-[13px] font-medium">
           {busy && <Loader2 size={13} className="animate-spin" />} {t(adding ? "mcp.add" : "mcp.save")}
         </button>
       </div>

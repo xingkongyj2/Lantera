@@ -39,7 +39,6 @@ export interface SettingsPage {
 }
 
 const notClient = (ctx: SettingsContext) => !ctx.client;
-const browserAdmin = (ctx: SettingsContext) => !ctx.desktop && ctx.admin;
 const adminPage = (ctx: SettingsContext) => !ctx.client;
 const advancedOnly = (when: (ctx: SettingsContext) => boolean) => (ctx: SettingsContext) => ctx.advanced && when(ctx);
 
@@ -66,7 +65,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
   { id: "transfer", owner: "place", labelKey: "settings.page.importExport", icon: ArrowLeftRight, when: adminPage,
     synonyms: ["import", "export", "backup", "backups", "restore", "bring"] },
   { id: "data", owner: "place", labelKey: "settings.page.data", icon: Archive, when: advancedOnly(adminPage),
-    synonyms: ["data", "storage", "attachments", "activity", "audit"] },
+    synonyms: ["data", "storage", "attachments", "cleanup", "retention"] },
   { id: "features", owner: "place", labelKey: "settings.page.features", icon: ToggleRight, when: adminPage,
     synonyms: ["features", "turn off", "turn on", "hide", "skill burger", "skill burgers", "tabs", "thread tabs"] },
   { id: "app", owner: "app", labelKey: "settings.page.app", when: () => true,
@@ -103,7 +102,7 @@ export const LEGACY_SETTINGS: Record<Exclude<AppSettingsSection, SettingsPageId>
   remote: (ctx) => (ctx.client ? { page: "app", anchor: "your-computers" } : { page: "devices", anchor: ctx.here ? "reach" : "phones" }),
   computer: () => ({ page: "desktops" }),
   logins: () => ({ page: "vault" }),
-  activity: (ctx) => (browserAdmin(ctx) ? { page: "data", anchor: "activity" } : { page: "data" }),
+  activity: () => ({ page: "data" }),
   backups: () => ({ page: "transfer", anchor: "take-out" }),
   skills: (ctx) => (ctx.skills ? { page: "bots", anchor: "skills" } : { page: "bots" }),
   import: () => ({ page: "transfer", anchor: "bring-in" }),
@@ -190,7 +189,6 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "mcp-servers", page: "mcp", labelKey: "mcp.title", topFor: ["mcp", "mcp servers"], synonyms: ["tools", "servers", "oauth"] },
   { id: "about-you", page: "bots", anchor: "about-you", labelKey: "settings.bots.aboutYou", topFor: ["name", "my name", "photo", "avatar", "picture", "profile", "profile picture", "about me"], synonyms: ["rules", "rules for every bot"] },
   { id: "new-bots", page: "bots", anchor: "new-bots", labelKey: "settings.bots.newBots", synonyms: ["defaults", "effort", "reasoning", "preset", "share as preset"] },
-  { id: "remote-teammates", page: "bots", anchor: "remote-teammates", labelKey: "settings.remoteTeammates.title", advanced: true, when: adminPage, synonyms: ["other servers", "remote", "another server", "bot api key", "teammates"] },
   { id: "limits", page: "bots", anchor: "limits", labelKey: "settings.simple.more.limits", advanced: true, synonyms: ["group turns", "timeout", "tool time limit", "parallel threads", "concurrency", "keep warm"] },
   { id: "parallel", page: "bots", anchor: "parallel", labelKey: "settings.threads.title", sectionKey: "settings.simple.more.limits", advanced: true, synonyms: ["parallel", "threads", "concurrency"] },
   { id: "group-turns", page: "bots", anchor: "group-turns", labelKey: "settings.roomTurns.title", sectionKey: "settings.simple.more.limits", advanced: true, synonyms: ["group", "turns"] },
@@ -208,7 +206,6 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "backup-export", page: "transfer", anchor: "take-out", labelKey: "backup.export", sectionKey: "settings.data.takeOut", topFor: ["backup", "backups", "export"], synonyms: ["full backup", "download"] },
   { id: "take-out", page: "transfer", anchor: "take-out", labelKey: "settings.data.takeOut", synonyms: ["export", "backup"] },
   { id: "storage", page: "data", anchor: "storage", labelKey: "settings.data.storage", synonyms: ["attachments", "clear attachments", "event log", "cleanup", "retention"] },
-  { id: "activity", page: "data", anchor: "activity", labelKey: "settings.section.activity", when: browserAdmin, topFor: ["activity", "audit", "audit log"], synonyms: ["history", "who did what"] },
   { id: "your-computers", page: "app", anchor: "your-computers", labelKey: "settings.app.computers", when: desk, synonyms: ["servers", "connect to another computer", "connect to a server", "environments", "switch"] },
   { id: "help", page: "app", anchor: "help", labelKey: "sidebar.menu.helpShort", synonyms: ["help center", "feedback", "diagnostics", "logs", "tour", "welcome tour"] },
   { id: "language", page: "general", anchor: "typing", labelKey: "settings.language.title", simple: { page: "app", anchor: "typing" }, synonyms: ["language", "translate"] },

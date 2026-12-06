@@ -5,12 +5,12 @@ import { t } from "@/lib/i18n";
 /** The colour behind a Simple row, which the status dot on its avatar is ring-cut against. */
 export function rowSurface(selected: boolean): string {
   return selected
-    ? "[--row:var(--color-raised)]"
-    : "[--row:var(--color-panel)] max-md:[--row:var(--color-app)] hover:[--row:color-mix(in_srgb,var(--color-ink)_6%,var(--color-panel))]";
+    ? "[--row:var(--color-composer)]"
+    : "[--row:var(--color-panel)] max-md:[--row:var(--color-app)] hover:[--row:color-mix(in_srgb,var(--color-ink)_5%,var(--color-panel))]";
 }
 
-/** The conversation the chat window has open: the same plain fill as a selected row. */
-export const rowSelectedSurface = "bg-raised";
+/** The conversation the chat window has open: floating card matching Simple mode's selected surface. */
+export const rowSelectedSurface = "bg-composer shadow-(--shadow-float)";
 
 export type RowActivity = "working" | "failed" | "teammate" | "queued";
 

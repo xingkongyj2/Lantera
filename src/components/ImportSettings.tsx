@@ -49,7 +49,7 @@ export function ImportRow({ icon, label, summary, hint, sources, checked, disabl
     );
   }
   return (
-    <label className={cn("flex items-start gap-3 px-3.5 py-3 transition-colors", disabled ? "cursor-default" : "cursor-pointer hover:bg-raised/40")}>
+    <label className={cn("flex items-start gap-3 px-3.5 py-3 transition-colors", disabled ? "cursor-default" : "cursor-pointer hover:bg-ink/[0.03]")}>
       <input
         type="checkbox"
         checked={checked}
@@ -71,7 +71,7 @@ export function ImportRow({ icon, label, summary, hint, sources, checked, disabl
   );
 }
 
-const BUTTON = "inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-accent-ink disabled:opacity-40";
+const BUTTON = "ui-button ui-button-primary rounded-xl px-3.5 py-2 text-[13px] font-medium";
 
 export interface AiAppsImportViewProps {
   local: boolean;
@@ -126,7 +126,7 @@ export function AiAppsImportView({ local, detection, chosen, status, result, onC
   } else {
     body = (
       <>
-        <div className={settings ? "flex flex-col" : "divide-y divide-hairline/40 overflow-hidden rounded-xl border border-hairline/40"}>
+        <div className={settings ? "flex flex-col" : "divide-y divide-ink/[0.06] overflow-hidden rounded-xl ring-1 ring-inset ring-ink/[0.07]"}>
           {detection.skills.length > 0 && (
             <ImportRow icon={<BookOpen size={15} />} label={t("onboarding.import.skills")} summary={skillsSummary(detection)}
               hint={t("onboarding.import.skillsHint")} sources={detectionSources(detection.skills)} checked={chosen.skills}
@@ -168,7 +168,7 @@ export function AiAppsImportView({ local, detection, chosen, status, result, onC
     );
   }
   return (
-    <section data-import-section="apps" className="rounded-xl bg-card p-4">
+    <section data-import-section="apps" className="rounded-2xl bg-composer p-4 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
       <div className="text-[15px] font-medium text-ink">{t("settings.import.appsTitle")}</div>
       <div className="mt-0.5 text-[13px] leading-relaxed text-ink-secondary">{t("settings.import.appsSubtitle")}</div>
       <div className="mt-4">{body}</div>

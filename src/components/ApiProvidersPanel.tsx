@@ -560,7 +560,7 @@ function ApiProviderRow({
                 data-api-save={id}
                 disabled={saving || readOnly || (!dirty && !current.keyDraft.trim())}
                 onClick={() => void persist(current)}
-                className="ui-button ui-button-md cursor-pointer rounded-full border-transparent bg-ink text-app hover:brightness-110 disabled:opacity-40"
+                className="ui-button ui-button-md ui-button-primary cursor-pointer rounded-full"
               >
                 {saving && <Loader2 size={13} className="animate-spin" aria-hidden="true" />}
                 {t(saving ? "apiProviders.saving" : "apiProviders.save")}

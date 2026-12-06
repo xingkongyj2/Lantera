@@ -105,7 +105,7 @@ export function BotProjectDialog({ bot, project, onClose, onCreated }: {
     };
   }, []);
   return createPortal(
-    <div data-thread-overlay className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+    <div data-thread-overlay className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4"
       onMouseDown={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
       onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCloseRef.current(); }
@@ -118,7 +118,7 @@ export function BotProjectDialog({ bot, project, onClose, onCreated }: {
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }}>
       <div ref={dialogRef} role="dialog" tabIndex={-1} aria-modal="true" aria-busy={saving || undefined} aria-label={t(project ? "folder.settings" : "folder.create")}
-        className="max-h-[85dvh] w-full max-w-[420px] overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-5 shadow-2xl">
+        className="ui-modal max-h-[85dvh] w-full max-w-[420px] overflow-y-auto p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-[15px] font-semibold text-ink">{t(project ? "folder.settings" : "folder.create")}</h2>
           <button type="button" onClick={onClose} aria-label={t("folder.close")} className="rounded p-1 text-ink-secondary hover:bg-raised"><X size={16} /></button>
@@ -156,8 +156,8 @@ export function BotProjectDialog({ bot, project, onClose, onCreated }: {
           <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("folder.detail", { name: bot.name })}</p>
           {error && <p role="alert" className="mt-3 text-[12px] text-danger">{error}</p>}
           <div className="mt-5 flex justify-end gap-2">
-            <button type="button" onClick={onClose} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary hover:bg-raised">{t("common.cancel")}</button>
-            <button type="submit" disabled={!name.trim() || saving} className="rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-white disabled:opacity-40">{t(saving ? "folder.saving" : project ? "folder.save" : "folder.create")}</button>
+            <button type="button" onClick={onClose} className="ui-button ui-button-md">{t("common.cancel")}</button>
+            <button type="submit" disabled={!name.trim() || saving} className="ui-button ui-button-md ui-button-primary">{t(saving ? "folder.saving" : project ? "folder.save" : "folder.create")}</button>
           </div>
         </form>
         {project && <div className="mt-4 border-t border-hairline/40 pt-3">

@@ -14,7 +14,7 @@ export function ManagedTeamsSettings({
   const choices = [...new Set([...teams, ...allowed])].filter(team => team !== ownTeam).sort();
   const changed = JSON.stringify([...selected].sort()) !== JSON.stringify([...allowed].sort());
   return (
-    <details className="mt-3 border-t border-hairline/40 pt-3">
+    <details className="mt-3 border-t border-ink/[0.06] pt-3">
       <summary className="cursor-pointer text-[13px] font-medium text-ink">{t("botAccess.teams.title")}</summary>
       <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
         {t("botAccess.teams.description", { name })}
@@ -32,7 +32,7 @@ export function ManagedTeamsSettings({
         {!choices.length && <p className="text-[13px] text-ink-secondary">{t("botAccess.teams.empty")}</p>}
       </fieldset>
       <button type="button" disabled={!changed} onClick={() => onSave(selected)}
-        className="mt-3 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white disabled:opacity-40">
+        className="ui-button ui-button-md ui-button-primary mt-3 rounded-xl px-3.5 text-[13px] font-medium">
         {t("botAccess.teams.save")}
       </button>
     </details>

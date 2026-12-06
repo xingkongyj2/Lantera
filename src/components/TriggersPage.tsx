@@ -94,15 +94,15 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                 {departmentBots.map((bot) => <option key={bot.id} value={bot.id}>{bot.name}</option>)}
               </Select>
             )}
-            <div role="group" aria-label={t("automations.view")} className="flex items-center rounded-lg border border-hairline/50 bg-panel p-0.5">
+            <div role="group" aria-label={t("automations.view")} className="flex items-center rounded-[10px] bg-ink/[0.05] p-[3px]">
               {(["list", "calendar"] as const).map((option) => (
                 <button key={option} type="button" aria-pressed={view === option} onClick={() => dispatch({ type: "showRoutines", view: option, botId: botFilter === "all" ? undefined : botFilter })}
-                  className={cn("rounded-md px-3 py-1 text-[13px] font-medium", view === option ? "bg-raised text-ink shadow-sm" : "text-ink-secondary hover:text-ink")}>
+                  className={cn("rounded-[7px] px-3 py-1 text-[13px] font-medium transition-colors", view === option ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:text-ink")}>
                   {option === "list" ? t("automations.list") : t("automations.calendar")}
                 </button>
               ))}
             </div>
-            <button type="button" onClick={() => setNewText("")} className="flex items-center gap-1.5 rounded-lg bg-accent px-3.5 py-2 text-[13px] font-semibold text-accent-ink hover:brightness-110"><Plus size={15} aria-hidden="true" />{t("automations.new")}</button>
+            <button type="button" onClick={() => setNewText("")} className="ui-button ui-button-primary rounded-xl px-3.5 text-[13px] font-semibold"><Plus size={15} aria-hidden="true" />{t("automations.new")}</button>
           </ToolPageActions>
       </ToolPageHeader>
 
@@ -114,23 +114,23 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
               {state.routinesUnreadable && <div role="alert" className="mb-4 rounded-lg bg-danger/10 p-3 text-[12px] leading-relaxed text-danger" data-routines-unreadable="">{t("routines.unreadable")}</div>}
               {all.length === 0 && !state.routinesUnreadable && state.routinesLoadState !== "loading" && state.hydrated ? (
                 <section aria-label={t("automations.empty.title")} className="px-6 py-16 text-center">
-                  <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Zap size={22} /></div>
+                  <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-composer text-ink-secondary shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.07]"><Zap size={22} /></div>
                   <h2 className="text-[17px] font-semibold text-ink">{t("automations.empty.title")}</h2>
-                  <button type="button" onClick={() => setNewText(t("automations.empty.example"))} className="mt-3 text-[14px] text-accent-text underline-offset-2 hover:underline">{t("automations.empty.try")}</button>
-                  <div><button type="button" onClick={() => setNewText("")} className="mt-6 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-[13px] font-medium text-accent-ink hover:brightness-110"><Plus size={15} />{t("automations.new")}</button></div>
+                  <button type="button" onClick={() => setNewText(t("automations.empty.example"))} className="mt-3 text-[14px] text-ink-secondary underline-offset-4 hover:text-ink hover:underline">{t("automations.empty.try")}</button>
+                  <div><button type="button" onClick={() => setNewText("")} className="ui-button ui-button-primary ui-button-lg mt-6 rounded-xl px-4 text-[13px] font-medium"><Plus size={15} />{t("automations.new")}</button></div>
                 </section>
               ) : (
-                <ul aria-label={t("automations.title")} className="divide-y divide-hairline/30 overflow-hidden rounded-2xl border border-hairline/40 bg-card">
+                <ul aria-label={t("automations.title")} className="divide-y divide-ink/[0.06] overflow-hidden rounded-2xl bg-composer shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
                   {listed.map((automation) => {
                     const status = automationStatus(automation);
                     const name = automation.name.trim();
                     const unseenProblem = automation.runs.find((run) => isRoutineProblemRun(run) && !run.seenAt);
                     const problemLine = unseenProblem && runLine(unseenProblem);
                     return (
-                      <li key={automation.id} data-automation={automation.id} data-automation-status={status.state} className={cn("relative flex items-start gap-3 px-4 py-3.5", openId === automation.id && "bg-raised/60")}>
+                      <li key={automation.id} data-automation={automation.id} data-automation-status={status.state} className={cn("relative flex items-start gap-3 px-4 py-3.5 transition-colors hover:bg-ink/[0.025]", openId === automation.id && "bg-ink/[0.04]")}>
                         <StatusMark status={status} className="mt-[5px]" />
                         <div className="min-w-0 flex-1">
-                          <button type="button" onClick={() => setOpenId(automation.id)} className="block text-left text-[15px] font-medium leading-snug text-ink after:absolute after:inset-0 hover:text-accent-text">{name || sentenceOf(automation)}</button>
+                          <button type="button" onClick={() => setOpenId(automation.id)} className="block text-left text-[15px] font-medium leading-snug text-ink after:absolute after:inset-0">{name || sentenceOf(automation)}</button>
                           {name && <div className="mt-0.5 text-[13px] text-ink">{sentenceOf(automation)}</div>}
                           {status.state === "needs-you"
                             ? <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-warning">{t("automations.needsYou", { reason: status.reason ?? "" })}<FixButton automation={automation} status={status} actions={actions} onEdit={() => setEditing({ kind: automation.kind, id: automation.id })} className="relative z-10" /></div>
@@ -186,7 +186,7 @@ function RoutineWakeBar() {
   }, [bridge]);
   if (!bridge || !state) return null;
   return (
-    <div className="mt-6 flex items-center justify-between gap-4 px-1 text-[12px] text-ink-secondary">
+    <div className="mt-4 flex items-center justify-between gap-4 rounded-2xl bg-composer px-4 py-3 text-[13px] text-ink-secondary shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
       <span>{t("automations.wake")}{state.keepAwake && state.onBattery ? ` ${t("automations.wakeBattery")}` : ""}</span>
       <Switch
         checked={state.keepAwake}

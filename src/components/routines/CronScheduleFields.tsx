@@ -5,7 +5,7 @@ import type { CronChoice, CronDraft } from "./cron-editor";
 import { Select } from "../Select";
 import { intlLocale, t } from "@/lib/i18n";
 
-const fieldClass = "min-w-0 rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[13px] text-ink outline-none focus:border-accent [color-scheme:dark]";
+const fieldClass = "min-w-0 rounded-xl bg-ink/[0.04] px-3 py-2 text-[13px] text-ink outline-none ring-1 ring-inset ring-ink/[0.08] focus:bg-composer focus:ring-ink/25 [color-scheme:var(--code-color-scheme)]";
 const monthNames = (locale: string) => Array.from({ length: 12 }, (_, index) => new Intl.DateTimeFormat(locale, { month: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, index, 1))));
 const TIME_ZONES = ["UTC", ...(typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [])];
 

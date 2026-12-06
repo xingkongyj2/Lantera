@@ -103,7 +103,7 @@ export function ActivityPanel({ bot }: { bot: Bot }) {
   };
 
   return (
-    <aside aria-label={t("activity.panel.aria", { name: bot.name })} className="animate-panel-in flex h-full w-[400px] max-w-full shrink-0 flex-col border-l border-hairline/40 bg-panel max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30">
+    <aside aria-label={t("activity.panel.aria", { name: bot.name })} className="animate-panel-in flex h-full w-[400px] max-w-full shrink-0 flex-col border-l-[0.5px] border-ink/[0.06] bg-app max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30">
       <div {...dragProps} className="flex items-center justify-between px-4 py-3">
         <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
           <ListChecks size={16} className="text-ink-secondary" /> {t("activity.panel.title")}
@@ -111,7 +111,7 @@ export function ActivityPanel({ bot }: { bot: Bot }) {
         <span className="flex items-center gap-1">
           <button
             onClick={() => void load()}
-            className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink"
+            className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
             title={t("activity.panel.reload")}
             aria-label={t("activity.panel.reload")}
           >
@@ -121,14 +121,14 @@ export function ActivityPanel({ bot }: { bot: Bot }) {
             onClick={() => dispatch({ type: "toggleActivity", open: false })}
             aria-label={t("activity.panel.close")}
             title={t("activity.panel.close")}
-            className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink"
+            className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </span>
       </div>
 
-      <p className="border-b border-hairline/40 px-4 pb-3 text-[12px] text-ink-secondary">
+      <p className="border-b border-ink/[0.06] px-4 pb-3 text-[12px] text-ink-secondary">
         {t("activity.panel.subtitle", { name: bot.name })}
       </p>
 
@@ -142,7 +142,7 @@ export function ActivityPanel({ bot }: { bot: Bot }) {
         {!rows && !error && <div className="px-4 py-6 text-[13px] text-ink-secondary">{t("activity.panel.loading")}</div>}
         {days.map((day) => (
           <section key={day.key}>
-            <h3 className="sticky top-0 bg-panel px-4 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-ink-secondary uppercase">
+            <h3 className="sticky top-0 bg-app px-4 pt-3 pb-1 text-[11px] font-semibold tracking-wide text-ink-tertiary uppercase">
               {day.label}
             </h3>
             {day.rows.map((row) => (
@@ -163,7 +163,7 @@ function ActivityLine({ row, current, focused, onJump }: { row: ActivityRow; cur
       onClick={onJump}
       aria-current={focused || undefined}
       data-activity-focused={focused ? "" : undefined}
-      className={cn("flex w-full items-start gap-3 border-b border-hairline/20 px-4 py-2 text-left hover:bg-raised/60", focused && "bg-raised/60")}
+      className={cn("flex w-full items-start gap-3 border-b border-ink/[0.05] px-4 py-2 text-left transition-colors hover:bg-ink/[0.04]", focused && "bg-ink/[0.055]")}
       title={current ? row.tool : t("activity.panel.openOtherTask", { tool: row.tool })}
     >
       <span className="mt-[2px] shrink-0 tabular-nums text-[11px] text-ink-secondary">{formatActivityTime(row.at)}</span>

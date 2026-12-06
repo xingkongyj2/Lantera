@@ -121,8 +121,8 @@ export function SidebarNewChatPanel({
   };
 
   const rowClass = (index: number) => cn(
-    "flex h-12 w-full items-center gap-3 rounded-2xl px-3 text-start text-[14px] text-ink outline-none focus-visible:bg-raised-hover",
-    index === selected && "bg-raised-hover",
+    "flex h-12 w-full items-center gap-3 rounded-xl px-3 text-start text-[14px] text-ink outline-none transition-colors focus-visible:bg-ink/[0.06]",
+    index === selected ? "bg-ink/[0.06]" : "hover:bg-ink/[0.035]",
   );
 
   return (
@@ -138,12 +138,12 @@ export function SidebarNewChatPanel({
       style={{ ...style, left: place.left, width: place.width }}
       className={cn(
         "fixed top-0 z-40 flex animate-panel-in flex-col",
-        !place.floating && "bottom-0 border-e border-hairline/40 bg-app shadow-2xl shadow-black/40",
+        !place.floating && "bottom-0 border-e border-ink/[0.06] bg-app shadow-2xl shadow-black/25",
       )}
     >
       <div className={cn(
         "flex h-12 shrink-0 items-center gap-2 px-4",
-        place.floating && "rounded-b-2xl bg-app",
+        place.floating && "rounded-b-2xl bg-app shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]",
       )}>
         <label htmlFor="new-chat-to" className="shrink-0 text-[14px] text-ink-secondary">{t("sidebar.newChat.to")}</label>
         <input
@@ -164,7 +164,7 @@ export function SidebarNewChatPanel({
           onClick={onClose}
           aria-label={t("common.close")}
           title={t("common.close")}
-          className="-me-2 flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary outline-none hover:bg-raised hover:text-ink focus-visible:bg-raised"
+          className="-me-2 flex size-7 shrink-0 items-center justify-center rounded-full text-ink-secondary outline-none transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:bg-ink/[0.06]"
         >
           <X size={16} />
         </button>
@@ -173,7 +173,7 @@ export function SidebarNewChatPanel({
         id="new-chat-bots"
         role="list"
         style={{ maxHeight }}
-        className="mx-3 mt-2 min-h-0 overflow-y-auto rounded-2xl border border-hairline/60 bg-composer p-1.5 shadow-xl shadow-black/25 [scrollbar-width:thin]"
+        className="menu-surface mx-3 mt-2 min-h-0 overflow-y-auto rounded-2xl p-1.5 [scrollbar-width:thin]"
       >
         {actions.map((action, index) => (
           <div role="listitem" key={action.key}>
@@ -184,7 +184,7 @@ export function SidebarNewChatPanel({
               onMouseMove={() => setCursor(index)}
               className={rowClass(index)}
             >
-              <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-raised-hover text-ink-secondary">{action.icon}</span>
+              <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ink/[0.06] text-ink-secondary">{action.icon}</span>
               <span className="truncate">{action.label}</span>
             </button>
           </div>

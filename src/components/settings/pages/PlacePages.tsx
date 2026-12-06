@@ -10,7 +10,6 @@ import { BrowserProxyRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow 
 import { CacheKeepWarmSettings } from "../../CacheKeepWarmSettings";
 import { CustomDomainSettings } from "../../CustomDomainSettings";
 import { DecisionModelSettings } from "../../DecisionModelSettings";
-import { DisplayNameSetting } from "../../DisplayNameSetting";
 import { DefaultBotSidebarRow } from "../../DefaultBotControls";
 import { EnginesSettings } from "../../EnginesSettings";
 import { ImageGenerationSettings } from "../../ImageGenerationSettings";
@@ -20,7 +19,6 @@ import { McpServersPanel } from "../../McpServersPanel";
 import { DefaultBotSettings } from "../../NewBotDialog";
 import { PlaceLookRows } from "../../PlaceLookCard";
 import { ProfileFields } from "../../ProfileSettings";
-import { RemoteTeammatesSettings } from "../../RemoteTeammatesSettings";
 import { RoomTurnTimeoutSettings } from "../../RoomTurnTimeoutSettings";
 import { SavedStepsRow } from "../../SavedStepsRow";
 import { Card, SettingsDisclosureRow, SettingsFoldRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "../../SettingsPrimitives";
@@ -132,15 +130,11 @@ export function BotsPage() {
   return <>
     <AdvancedPagePart anchor="about-you"><SettingsGroup label={t("settings.bots.aboutYou")} block="about-you"
       footnote={ctx.here || !ctx.desktop ? t("settings.bots.aboutYouHome", { app: productName() }) : undefined}>
-      <div className="flex flex-col gap-2">
-        <Card><ProfileFields /></Card>
-        <SettingsRows><DisplayNameSetting /></SettingsRows>
-      </div>
+      <Card><ProfileFields /></Card>
     </SettingsGroup></AdvancedPagePart>
     <AdvancedPagePart anchor="new-bots"><SettingsGroup label={t("settings.bots.newBots")} block="new-bots">
       <SettingsRows><NewBotEffortRow /><DefaultBotSettings simple /></SettingsRows>
     </SettingsGroup></AdvancedPagePart>
-    <AdvancedSection anchor="remote-teammates"><RemoteTeammatesSettings /></AdvancedSection>
     <AdvancedSection anchor="limits" also={["parallel", "group-turns", "tool-time", "keep-warm"]}><SettingsGroup label={t("settings.simple.more.limits")} block="limits">
       <SettingsRows selectWidth={160}>
         <div data-settings-block="group-turns" className="contents"><RoomTurnTimeoutSettings /></div>

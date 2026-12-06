@@ -1,0 +1,326 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import type { Bot, Group } from "@/state/store";
+import { StoreProvider } from "@/state/store";
+
+vi.mock("@/lib/interface-mode", async (original) => ({
+  ...(await original<typeof import("@/lib/interface-mode")>()),
+  useAdvancedMode: () => true,
+  readAdvancedMode: () => true,
+}));
+
+const featureFixture = { threadTabs: false };
+
+vi.mock("@/lib/use-feature", () => ({
+  useFeature: (name: string) => name === "threadTabs" && featureFixture.threadTabs,
+}));
+
+import { AppTopBar } from "./AppTopBar";
+import { ActivityRun } from "./ActivityRun";
+import { ChatView } from "./ChatView";
+import { chiefOfStaffBadge } from "./BotRole";
+import { buildCreateHubActions } from "./CreateHubModal";
+import { plainBotBubble } from "./chat-bubble";
+import { CodeBlock } from "./CodeBlock";
+import { HelperIntro } from "./HelperIntro";
+import { sidePanelCls } from "./bot-panel/side-panel";
+import { Card } from "./bot-panel/rows";
+import { RichTable } from "./RichTable";
+import { SidebarFooterNav } from "./SidebarFooterNav";
+import { SidebarInboxRow } from "./SidebarInboxRow";
+import { ToolActivity } from "./ToolActivity";
+import { ConfirmDialogCard } from "./ConfirmDialog";
+import { Select } from "./Select";
+import { AppsEmpty } from "./published-apps/LocalAppsSection";
+import { LocalAppCard } from "./published-apps/LocalAppCard";
+import { TriggersPage } from "./TriggersPage";
+
+const makeBot = (patch: Partial<Bot> = {}): Bot => ({
+  id: "bot-adv",
+  threadId: "t-1",
+  mainThreadId: "t-1",
+  name: "天枢",
+  title: "总管",
+  description: "负责日常协调",
+  color: "blue",
+  chiefOfStaff: true,
+  notifications: true,
+  unread: false,
+  busy: false,
+  messages: [],
+  modelSelection: { instanceId: "claude", model: "claude-sonnet" },
+  tasks: [{ threadId: "t-1", title: "日常协调", createdAt: 100, updatedAt: 200, busy: false, activity: "idle" }],
+  ...patch,
+});
+
+const makeGroup = (): Group => ({
+  id: "group-adv",
+  threadId: "gt-1",
+  name: "架构组",
+  description: "架构讨论",
+  bulletin: "",
+  memberIds: ["bot-adv"],
+  messages: [],
+  unread: false,
+  defaultResponder: { kind: "auto" },
+  createdAt: 100,
+  tasks: [{ threadId: "gt-1", title: "方案评审", createdAt: 100, updatedAt: 200 }],
+});
+
+describe("Advanced mode visual style alignment with Simple mode", () => {
+  it("renders unified AppTopBar for bots, groups, and inbox without Simple RoomPanel toggle", () => {
+    const botHtml = renderToStaticMarkup(
+      createElement(StoreProvider, null, createElement(AppTopBar, {
+        bot: makeBot(),
+        activeView: "chat",
+        roomPanelOpen: false,
+      })),
+    );
+    expect(botHtml).toContain("data-app-top-bar=");
+    expect(botHtml).toContain("data-top-bar-title=");
+    expect(botHtml).toContain("data-top-bar-panel=");
+    expect(botHtml).toContain("天枢");
+
+    const groupHtml = renderToStaticMarkup(
+      createElement(StoreProvider, null, createElement(AppTopBar, {
+        group: makeGroup(),
+        activeView: "chat",
+        roomPanelOpen: false,
+      })),
+    );
+    expect(groupHtml).toContain("架构组");
+    expect(groupHtml).not.toContain("data-top-bar-panel=");
+
+    const inboxHtml = renderToStaticMarkup(
+      createElement(StoreProvider, null, createElement(AppTopBar, {
+        activeView: "chat",
+        inboxOpen: true,
+        roomPanelOpen: false,
+      })),
+    );
+    expect(inboxHtml).toContain("data-top-bar-title=");
+  });
+
+  it("renders multi-tab HeaderThreadTabs in AppTopBar without duplicating tabs or bot pill in ChatView when threadTabs is enabled", () => {
+    featureFixture.threadTabs = true;
+    vi.stubGlobal("window", { ogb: undefined, location: { protocol: "http:", search: "" }, innerWidth: 1280 });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    try {
+      const multiThreadBot = makeBot({
+        tasks: [
+          { threadId: "t-1", title: "日常协调", createdAt: 100, updatedAt: 300, busy: false, activity: "idle" },
+          { threadId: "t-2", title: "方案评审", createdAt: 200, updatedAt: 250, busy: false, activity: "idle" },
+        ],
+      });
+      const topBarHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(AppTopBar, {
+          bot: multiThreadBot,
+          activeView: "chat",
+          roomPanelOpen: false,
+        })),
+      );
+      expect(topBarHtml).toContain("data-app-top-bar-tabs=");
+      expect(topBarHtml).toContain("data-thread-tabs=");
+      expect(topBarHtml).toContain("data-thread-tabs-bot=");
+      expect(topBarHtml).toContain("data-thread-tabs-new=");
+      expect(topBarHtml).toContain("日常协调");
+      expect(topBarHtml).toContain("方案评审");
+      expect(topBarHtml).not.toContain("data-top-bar-title=");
+
+      const chatHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(ChatView, {
+          bot: multiThreadBot,
+          topBar: true,
+        })),
+      );
+      expect(chatHtml).not.toContain("data-thread-tabs=");
+      expect(chatHtml).not.toContain("data-chathead-pill=");
+      expect(chatHtml).toContain('data-testid="chat-more"');
+    } finally {
+      featureFixture.threadTabs = false;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("includes New chat and Archived bots in CreateHub actions when provided", () => {
+    const actions = buildCreateHubActions({
+      onNewChat: () => {},
+      onNewBot: () => {},
+      onNewRoom: () => {},
+      onNewTeam: () => {},
+      archived: { count: 3, open: () => {} },
+    });
+    const all = [...actions.primary, ...actions.secondary];
+    expect(all.map((item) => item.key)).toContain("new-chat");
+    expect(all.find((item) => item.key === "archived")?.badge).toBe("3");
+  });
+
+  it("aligns sidebar inbox row and footer nav rows to SheetMate floating cards", () => {
+    const inboxHtml = renderToStaticMarkup(
+      createElement(StoreProvider, null, createElement(SidebarInboxRow, {
+        icons: false,
+        large: false,
+        compact: true,
+        running: false,
+      })),
+    );
+    expect(inboxHtml).toContain("h-9");
+    expect(inboxHtml).toContain("rounded-xl");
+
+    const footerHtml = renderToStaticMarkup(
+      createElement(StoreProvider, null, createElement(SidebarFooterNav, {
+        density: "comfortable",
+      })),
+    );
+    expect(footerHtml).toContain("h-9");
+    expect(footerHtml).toContain("rounded-xl");
+    expect(footerHtml).toContain("text-[13.5px]");
+  });
+
+  it("unifies bot bubbles, chief badge, code blocks, tables, helper intro, and tool pills", () => {
+    expect(plainBotBubble(false)).toBe(plainBotBubble(true));
+
+    const badgeHtml = renderToStaticMarkup(chiefOfStaffBadge(makeBot())!);
+    expect(badgeHtml).toContain("bg-warning/12");
+    expect(badgeHtml).toContain("text-warning");
+
+    const codeHtml = renderToStaticMarkup(createElement(CodeBlock, { lang: "ts", code: "const x = 1;" }));
+    expect(codeHtml).toContain("rounded-xl");
+    expect(codeHtml).toContain("bg-ink/[0.04]");
+    expect(codeHtml).toContain("TypeScript");
+
+    const tableHtml = renderToStaticMarkup(
+      createElement(RichTable, {
+        columns: [{ text: "Name" }, { text: "Score" }],
+        rows: [[{ text: "A" }, { text: "10" }]],
+      }),
+    );
+    expect(tableHtml).toContain("rounded-[16px]");
+    expect(tableHtml).toContain("bg-composer");
+
+    const introHtml = renderToStaticMarkup(
+      createElement(StoreProvider, null, createElement(HelperIntro, {
+        botId: "bot-adv",
+        threadId: "t-1",
+        message: { id: "m1", role: "bot", kind: "text", text: "", at: 1 },
+        answered: false,
+      })),
+    );
+    expect(introHtml).toContain("shadow-(--shadow-float)");
+    expect(introHtml).toContain("bg-composer");
+
+    const runHtml = renderToStaticMarkup(
+      createElement(ActivityRun, {
+        messages: [{ id: "m2", role: "bot", kind: "activity", text: "", at: 1, tool: { name: "bash", ok: true } }],
+        children: null,
+      }),
+    );
+    expect(runHtml).toContain("bg-composer");
+    expect(runHtml).toContain("shadow-(--shadow-float)");
+
+    const toolHtml = renderToStaticMarkup(
+      createElement(ToolActivity, {
+        tool: { name: "bash", ok: true, input: "ls", output: "ok" },
+      }),
+    );
+    expect(toolHtml).toContain("bg-composer");
+    expect(toolHtml).toContain("shadow-(--shadow-float)");
+  });
+
+  it("aligns side panels and bot-panel cards while preserving Advanced panel width", () => {
+    const advPanel = sidePanelCls(false, false);
+    expect(advPanel).toContain("bg-app");
+    expect(advPanel).toContain("border-ink/[0.06]");
+    expect(advPanel).toContain("[--side-panel-w:min(420px,42vw)]");
+
+    const cardHtml = renderToStaticMarkup(createElement(Card, { label: "Model", children: createElement("div", null, "row") }));
+    expect(cardHtml).toContain("bg-composer");
+    expect(cardHtml).toContain("ring-ink/[0.06]");
+  });
+
+  it("includes SheetMate .ui-pill, [data-bot-settings-panel] switches, and unified [data-chat-bubble] rules in styles.css", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+    expect(css).toContain(":is(#bot-panel, [data-bot-settings-panel]) [data-switch]");
+    expect(css).toContain("[data-chat-bubble] .chat-md .chat-code-block");
+    expect(css).toContain("[data-chat-bubble].user-bubble-colored");
+    expect(css).toMatch(/@scope \(\[data-skin="sheetmate"\][\s\S]*?\.ui-pill\s*\{/);
+    expect(css).toMatch(/@scope \(\[data-skin="sheetmate"\][\s\S]*?\.ui-button-primary\s*\{/);
+    expect(css).toMatch(/@scope \(\[data-skin="sheetmate"\][\s\S]*?\[data-switch\]\s*\{/);
+    expect(css).toContain('[data-look="app"]:not(:has(aside[data-sidebar])) main');
+    expect(css).toContain("main aside)");
+  });
+
+  it("unifies Tools pages, Select, ConfirmDialog, and removes hardcoded dark color-scheme on date/time inputs", () => {
+    vi.stubGlobal("window", { ogb: undefined, location: { protocol: "http:", search: "" }, innerWidth: 1280 });
+    try {
+      const triggersHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(TriggersPage, { onBack: () => {}, onOpenRoom: () => {} })),
+      );
+      expect(triggersHtml).toContain("ui-button ui-button-primary");
+      expect(triggersHtml).toContain("bg-ink/[0.05]");
+      expect(triggersHtml).not.toContain("bg-accent text-accent-ink");
+
+      const emptyAppsHtml = renderToStaticMarkup(
+        createElement(AppsEmpty, { title: "No apps", hint: "Ask a bot", data: "apps-empty" }),
+      );
+      expect(emptyAppsHtml).toContain("bg-composer");
+      expect(emptyAppsHtml).not.toContain("bg-accent/10");
+
+      const cardHtml = renderToStaticMarkup(
+        createElement(LocalAppCard, {
+          app: {
+            id: "a1",
+            name: "Dashboard",
+            botId: "bot-adv",
+            bot: { name: "天枢", color: "blue" },
+            threadId: "t-1",
+            messageId: "m1",
+            rev: 0,
+            versions: [{ rev: 0, at: 100 }],
+            createdAt: 100,
+            updatedAt: 200,
+            chat: true,
+            manifest: { name: "Dashboard" },
+          },
+          bot: makeBot(),
+          onOpen: () => {},
+          onRename: () => {},
+          onRemove: () => {},
+        }),
+      );
+      expect(cardHtml).toContain("bg-composer");
+      expect(cardHtml).toContain("shadow-(--shadow-float)");
+
+      const selectHtml = renderToStaticMarkup(
+        createElement(Select, { value: "a", onChange: () => {} }, createElement("option", { value: "a" }, "A")),
+      );
+      expect(selectHtml).toContain("bg-composer");
+      expect(selectHtml).toContain("shadow-(--shadow-float)");
+
+      const confirmHtml = renderToStaticMarkup(
+        createElement(ConfirmDialogCard, {
+          open: true,
+          tone: "neutral",
+          title: "Confirm",
+          body: "Proceed?",
+          confirmLabel: "OK",
+          onCancel: () => {},
+          onConfirm: () => {},
+        }),
+      );
+      expect(confirmHtml).toContain("ui-modal");
+      expect(confirmHtml).toContain("ui-button ui-button-primary");
+      expect(confirmHtml).not.toContain("bg-accent text-white");
+
+      const routinePageSrc = readFileSync(resolve(process.cwd(), "src/components/RoutineCalendarPage.tsx"), "utf8");
+      const cronFieldsSrc = readFileSync(resolve(process.cwd(), "src/components/routines/CronScheduleFields.tsx"), "utf8");
+      expect(routinePageSrc).not.toContain("[color-scheme:dark]");
+      expect(cronFieldsSrc).not.toContain("[color-scheme:dark]");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

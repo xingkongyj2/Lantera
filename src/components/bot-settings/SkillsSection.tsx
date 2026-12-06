@@ -268,9 +268,9 @@ export function SkillReviewDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="skill-review-title"
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-6"
+      className="ui-scrim fixed inset-0 z-[90] flex items-center justify-center p-6"
     >
-      <div className="flex max-h-[min(760px,90vh)] w-full max-w-2xl flex-col rounded-2xl bg-card p-5 shadow-2xl">
+      <div className="ui-modal flex max-h-[min(760px,90vh)] w-full max-w-2xl flex-col p-5">
         <div id="skill-review-title" className="text-[16px] font-semibold text-ink">
           {t("skills.reviewTitle", { name: skill.name })}
         </div>
@@ -285,7 +285,7 @@ export function SkillReviewDialog({
         <pre
           tabIndex={0}
           aria-label={t("skills.fullSkill", { name: skill.name })}
-          className="mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-inset p-3 font-mono text-[12px] leading-relaxed text-ink"
+          className="mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-ink/[0.04] p-3.5 font-mono text-[12px] leading-relaxed text-ink ring-1 ring-inset ring-ink/[0.06]"
         >
           {text}
         </pre>
@@ -295,7 +295,7 @@ export function SkillReviewDialog({
             type="button"
             disabled={working}
             onClick={onCancel}
-            className="rounded-lg px-4 py-2 text-[13px] font-medium text-ink-secondary hover:bg-raised disabled:opacity-40"
+            className="rounded-xl px-4 py-2 text-[13px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:opacity-40"
           >
             {t("common.cancel")}
           </button>
@@ -303,7 +303,7 @@ export function SkillReviewDialog({
             type="button"
             disabled={working}
             onClick={onEnable}
-            className="rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-40"
+            className="ui-button ui-button-primary rounded-xl px-4 py-2 text-[13px] font-semibold"
           >
             {t("skills.enableReviewed")}
           </button>
@@ -431,7 +431,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-card p-4">
+      <div className="rounded-2xl bg-composer p-4 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
         <div className="flex items-center gap-2">
           <BookOpen size={16} className="text-ink-secondary" />
           <div className="text-[15px] font-medium text-ink">{t("skills.learned.title")}</div>
@@ -459,7 +459,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
                   type="button"
                   disabled={!addFromLibrary || Boolean(working)}
                   onClick={() => void addToBot()}
-                  className="shrink-0 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+                  className="ui-button shrink-0 rounded-xl px-3.5 text-[13px]"
                 >
                   {t("common.add")}
                 </button>
@@ -488,7 +488,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
               <button
                 type="submit"
                 disabled={importing || !source.trim()}
-                className="shrink-0 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+                className="ui-button shrink-0 rounded-xl px-3.5 text-[13px]"
               >
                 {importing ? t("skills.import.importing") : t("skills.import.button")}
               </button>
@@ -500,9 +500,9 @@ export function SkillsSection({ bot }: { bot: Bot }) {
         {loading ? (
           <div className="mt-3 text-[12px] text-ink-secondary">{t("skills.loading")}</div>
         ) : skills.length === 0 ? (
-          <div className="mt-3 rounded-lg bg-inset px-3 py-2 text-[12px] text-ink-secondary">{t("skills.empty")}</div>
+          <div className="mt-3 rounded-xl bg-ink/[0.03] px-3 py-2.5 text-[12px] text-ink-secondary ring-1 ring-inset ring-ink/[0.06]">{t("skills.empty")}</div>
         ) : (
-          <div className="mt-3 divide-y divide-hairline/40 overflow-hidden rounded-lg border border-hairline/40">
+          <div className="mt-3 divide-y divide-ink/[0.06] overflow-hidden rounded-xl ring-1 ring-inset ring-ink/[0.07]">
             {skills.map((skill) => (
               <div key={skill.name} className="px-3 py-2.5">
                 <div className="flex items-center gap-2">
@@ -592,15 +592,15 @@ export function SkillsSection({ bot }: { bot: Bot }) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="skill-view-title"
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/45 p-6"
+          className="ui-scrim fixed inset-0 z-[90] flex items-center justify-center p-6"
         >
-          <div className="flex max-h-[min(760px,90vh)] w-full max-w-2xl flex-col rounded-2xl bg-card p-5 shadow-2xl">
+          <div className="ui-modal flex max-h-[min(760px,90vh)] w-full max-w-2xl flex-col p-5">
             <div className="flex items-center justify-between gap-3">
               <div id="skill-view-title" className="text-[16px] font-semibold text-ink">{viewing.name}</div>
               <button
                 type="button"
                 onClick={() => setViewing(null)}
-                className="rounded-md px-2 py-1 text-[13px] text-ink-secondary hover:bg-control hover:text-ink"
+                className="rounded-lg px-2.5 py-1 text-[13px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
               >
                 {t("common.close")}
               </button>
@@ -608,7 +608,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
             <pre
               tabIndex={0}
               aria-label={t("skills.fullSkill", { name: viewing.name })}
-              className="mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-inset p-3 font-mono text-[12px] leading-relaxed text-ink"
+              className="mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-ink/[0.04] p-3.5 font-mono text-[12px] leading-relaxed text-ink ring-1 ring-inset ring-ink/[0.06]"
             >
               {viewing.text}
             </pre>

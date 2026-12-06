@@ -78,11 +78,11 @@ export function NotificationBell({ bar }: { bar?: string }) {
       aria-label={unread > 0 ? t("notifications.railUnread", { count: unread }) : t("notifications.title")}
       title={t("notifications.title")}
       aria-pressed={state.notificationsOpen}
-      className={cn("relative", bar ?? "flex size-8 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink", bar && state.notificationsOpen && "text-accent hover:text-accent")}
+      className={cn("relative", bar ?? "flex size-8 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink", bar && state.notificationsOpen && "text-ink")}
     >
       <Bell size={bar ? 15 : 17} aria-hidden="true" />
       {unread > 0 && (
-        <span className={cn("absolute flex items-center justify-center rounded-full bg-accent font-semibold text-accent-ink", bar ? "-right-1 -top-0.5 h-[13px] min-w-[13px] px-0.5 text-[9px]" : "-right-0.5 -top-0.5 h-[15px] min-w-[15px] px-1 text-[10px]")}>
+        <span className={cn("absolute flex items-center justify-center rounded-full bg-ink font-semibold text-app", bar ? "-right-1 -top-0.5 h-[13px] min-w-[13px] px-0.5 text-[9px]" : "-right-0.5 -top-0.5 h-[15px] min-w-[15px] px-1 text-[10px]")}>
           {unread > 99 ? "99+" : unread}
         </span>
       )}
@@ -95,7 +95,7 @@ export function NotificationRail() {
   const { state } = useStore();
   if (state.notificationsOpen) return null;
   return (
-    <aside aria-label={t("notifications.title")} className="absolute right-0 top-1/2 z-20 -translate-y-1/2 rounded-l-lg border border-r-0 border-hairline/40 bg-panel p-1 shadow-sm">
+    <aside aria-label={t("notifications.title")} className="absolute right-0 top-1/2 z-20 -translate-y-1/2 rounded-l-xl bg-composer p-1 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.08]">
       <NotificationBell />
     </aside>
   );
@@ -154,14 +154,14 @@ export function NotificationsPanel() {
   return (
     <aside
       aria-label={t("notifications.title")}
-      className="animate-panel-in flex h-full w-[300px] max-w-full shrink-0 flex-col border-l border-hairline/40 bg-panel max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30"
+      className="animate-panel-in flex h-full w-[300px] max-w-full shrink-0 flex-col border-l-[0.5px] border-ink/[0.06] bg-app max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30"
     >
-      <div className="flex items-center gap-1.5 border-b border-hairline/40 px-3.5 py-2.5">
-        <span className="flex-1 text-[13px] font-medium text-ink">
+      <div className="flex items-center gap-1.5 border-b border-ink/[0.06] px-3.5 py-2.5">
+        <span className="flex-1 text-[13px] font-semibold text-ink">
           {t("notifications.title")}
-          {unreadCount > 0 && <span className="ml-1.5 text-[12px] font-normal text-accent">· {t("notifications.unread", { count: unreadCount })}</span>}
+          {unreadCount > 0 && <span className="ml-1.5 text-[12px] font-normal text-ink-secondary">· {t("notifications.unread", { count: unreadCount })}</span>}
         </span>
-        <button type="button" onClick={markAllRead} className="shrink-0 whitespace-nowrap text-[12px] text-accent hover:underline">
+        <button type="button" onClick={markAllRead} className="shrink-0 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[12px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink">
           {t("notifications.markAllRead")}
         </button>
         <button
@@ -171,8 +171,8 @@ export function NotificationsPanel() {
           aria-pressed={state.notificationsPinned}
           title={state.notificationsPinned ? t("notifications.unpin") : t("notifications.pin")}
           className={cn(
-            "flex size-[26px] shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink",
-            state.notificationsPinned && "text-accent",
+            "flex size-[26px] shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink",
+            state.notificationsPinned && "bg-ink/[0.08] text-ink",
           )}
         >
           <Pin size={14} />
@@ -182,12 +182,12 @@ export function NotificationsPanel() {
           onClick={() => dispatch({ type: "toggleNotifications", open: false })}
           aria-label={t("notifications.close")}
           title={t("notifications.close")}
-          className="flex size-[26px] shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink"
+          className="flex size-[26px] shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
         >
           <X size={14} />
         </button>
       </div>
-      <div className="border-b border-hairline/40 px-3.5 py-2">
+      <div className="border-b border-ink/[0.06] px-3.5 py-2">
         <Select size="sm" className="w-full"
           aria-label={t("notifications.filter")}
           value={activeFilter}
@@ -207,7 +207,7 @@ export function NotificationsPanel() {
           <NotificationRow key={entry.id} entry={entry} title={entry.title} now={now} bot={notificationBotForAvatar(entry, state.bots)} threadName={notificationThreadName(entry, state)} onOpen={() => openRow(entry)} />
         ))}
       </div>
-      <div className="border-t border-hairline/40 px-3.5 py-2 text-center text-[12px] text-ink-tertiary">
+      <div className="border-t border-ink/[0.06] px-3.5 py-2 text-center text-[12px] text-ink-tertiary">
         {t("notifications.retention")}
       </div>
     </aside>
@@ -222,8 +222,8 @@ function NotificationRow({ entry, title, now, bot, threadName, onOpen }: { entry
       onClick={onOpen}
       title={title}
       className={cn(
-        "flex w-full gap-2.5 border-b border-hairline/20 px-3.5 py-2.5 text-left hover:bg-raised/60",
-        !entry.read && "bg-accent/5",
+        "flex w-full gap-2.5 border-b border-ink/[0.05] px-3.5 py-2.5 text-left transition-colors hover:bg-ink/[0.04]",
+        !entry.read && "bg-ink/[0.025]",
       )}
     >
       {bot ? (
@@ -233,7 +233,7 @@ function NotificationRow({ entry, title, now, bot, threadName, onOpen }: { entry
       )}
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-1.5 text-[13px] font-medium text-ink">
-          {!entry.read && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
+          {!entry.read && <span className="size-1.5 shrink-0 rounded-full bg-ink" aria-hidden="true" />}
           {threadName ? (
             <>
               <span className="shrink-0 max-w-[45%] truncate">{entry.botName}</span>

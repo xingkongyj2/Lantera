@@ -30,7 +30,7 @@ export function ActivityRun({
             type="button"
             onClick={() => setOpen(false)}
             aria-expanded
-            className="flex min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/40 bg-panel px-3 py-1.5 text-[13px] text-ink-secondary hover:bg-control"
+            className="flex min-w-0 max-w-full items-center gap-2 rounded-full bg-composer px-3 py-1.5 text-[13px] text-ink-secondary shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.07] transition-colors hover:bg-ink/[0.04] hover:text-ink"
           >
             <ChevronRight size={13} className="shrink-0 rotate-90" />
             <span className="min-w-0 truncate font-medium leading-5">{summary}</span>
@@ -47,7 +47,7 @@ export function ActivityRun({
         onClick={() => setOpen(true)}
         aria-expanded={false}
         title={t("chat.run.showSteps")}
-        className="flex min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/40 bg-panel px-3 py-1.5 text-[13px] text-ink-secondary hover:bg-control"
+        className="flex min-w-0 max-w-full items-center gap-2 rounded-full bg-composer px-3 py-1.5 text-[13px] text-ink-secondary shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.07] transition-colors hover:bg-ink/[0.04] hover:text-ink"
       >
         <Check size={13} className="shrink-0 text-success" />
         <span className="min-w-0 max-w-[480px] truncate font-medium leading-5">{summary}</span>

@@ -209,34 +209,32 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
           onMenu({ botId: bot.id, x: event.clientX, y: event.clientY });
         }}
         className={cn(
-          "flex w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-lg px-1 py-1 text-center outline-none focus-visible:ring-1 focus-visible:ring-accent/60",
+          "flex w-full min-w-0 cursor-pointer flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-center outline-none transition-[background-color,box-shadow] duration-150 focus-visible:ring-1 focus-visible:ring-focus",
+          selected ? "bg-composer shadow-(--shadow-float)" : "hover:bg-ink/[0.045]",
           pinnedCircleDragClass({ drag, dragging, drop }),
         )}
       >
         <span className="relative">
           <span
-            className={cn(
-              "flex size-16 items-center justify-center overflow-hidden",
-              selected && "ring-2 ring-accent ring-offset-2 ring-offset-panel",
-            )}
+            className="flex size-12 items-center justify-center overflow-hidden"
             style={{ borderRadius: radius }}
           >
             <BotAvatar
               bot={bot}
               state={stateForBot({ ...bot, messages: visible })}
-              size={64}
+              size={48}
               motion={(beat && mascotMotion?.kind) || "none"}
               motionKey={mascotMotion?.nonce ?? 0}
               animated={beat || working || noticing}
             />
           </span>
           {unread && (
-            <span className="absolute top-0.5 right-0.5 size-2.5 rounded-full border-2 border-panel bg-accent" aria-label={t("task.unreadMany")} />
+            <span className="absolute top-0 right-0 size-2 rounded-full border-2 border-panel bg-accent" aria-label={t("task.unreadMany")} />
           )}
           {working && (
             <span
               data-testid="working-dot"
-              className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-panel bg-success"
+              className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-panel bg-success"
             />
           )}
           {waiting && (
@@ -245,11 +243,11 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
               role="status"
               aria-label={t("sidebar.preview.waiting")}
               title={t("sidebar.preview.waiting")}
-              className="absolute -right-0.5 -bottom-0.5 size-3 rounded-full border-2 border-panel bg-warning"
+              className="absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-panel bg-warning"
             />
           )}
         </span>
-        <span className="w-full truncate text-center text-[11px] leading-4 text-ink">{bot.name}</span>
+        <span className="w-full truncate text-center text-[11.5px] font-medium leading-4 text-ink">{bot.name}</span>
       </button>
       {/* Same short slot on every circle, so a chevron on only some bots does not shift the row. */}
       {showThreads && density !== "icons" && <div className="flex h-4 w-full items-center justify-center">

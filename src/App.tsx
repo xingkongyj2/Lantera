@@ -201,7 +201,7 @@ function Shell() {
   const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);
   const calendarFocus = state.activeView === "routines" && state.routinesFocus.view === "calendar";
   const framed = windowFramed(capabilities);
-  const unifiedTopBar = !advanced && !phoneLayout && !calendarFocus && !remoteClient;
+  const unifiedTopBar = !phoneLayout && !calendarFocus && !remoteClient;
   const inboxFullPage = unifiedTopBar && inboxPanel.open && inboxSupport !== "no";
   const appPreview = useAppPreview();
   const filePreview = useFilePreview();
@@ -281,7 +281,7 @@ function Shell() {
         if (e.shiftKey || newThreadKey) {
           const selected = state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden);
           if (!e.repeat && selected) dispatch({ type: "newTask", botId: selected.id });
-        } else if (!advanced && !phoneLayout && !remoteClient) {
+        } else if (unifiedTopBar) {
           openCreateHub();
         } else {
           dispatch({ type: "newBot" });

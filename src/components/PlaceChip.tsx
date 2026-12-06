@@ -150,7 +150,7 @@ export function PlaceChip({ bot, task, live, disabled = false, onPin }: {
         data-testid="place-chip"
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          "relative flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-control hover:text-ink",
+          "relative flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink",
           pinned && "text-accent hover:text-accent",
           (disabled || off) && "cursor-not-allowed opacity-45 hover:bg-transparent",
         )}

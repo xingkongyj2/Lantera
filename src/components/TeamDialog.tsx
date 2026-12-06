@@ -63,11 +63,11 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
     } });
   };
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(event) => {
+    <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4" onMouseDown={(event) => {
       if (event.target === event.currentTarget && !saving) onClose();
     }}>
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="team-dialog-title"
-        className="max-h-[90vh] w-full max-w-[430px] overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-5 text-ink shadow-2xl"
+        className="ui-modal max-h-[90vh] w-full max-w-[430px] overflow-y-auto p-5 text-ink"
         onKeyDown={(event) => {
           if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
           if (event.key === "Escape" && !saving) { event.stopPropagation(); onClose(); }
@@ -81,19 +81,19 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
         }}>
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 id="team-dialog-title" className="text-[17px] font-semibold">{title}</h2>
-          <button aria-label={t("team.closeDialog")} disabled={saving} onClick={onClose} className="rounded-lg p-1.5 text-ink-secondary hover:bg-raised"><X size={18} /></button>
+          <button aria-label={t("team.closeDialog")} disabled={saving} onClick={onClose} className="rounded-full p-1.5 text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"><X size={18} /></button>
         </div>
         {(!moving || rename) && <label className="mb-3 block text-[13px] text-ink-secondary">{t("team.name")}
           <input value={name} maxLength={60} disabled={saving} onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter" && !imeComposing(event.nativeEvent)) void save(); }}
-            className="mt-1 w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[14px] text-ink" />
+            className="mt-1.5 w-full rounded-xl bg-ink/[0.04] px-3 py-2 text-[14px] text-ink outline-none ring-1 ring-inset ring-ink/[0.08] focus:bg-composer focus:ring-ink/25" />
         </label>}
         {!rename && <>
           <p className="mb-3 text-[13px] leading-relaxed text-ink-secondary">
             {managing ? t("team.manageIntro") : moving ? t("team.moveIntro") : t("team.createIntro")} {t("team.moveWarning")}
           </p>
           {managing && <button disabled={saving || state.botCreationPending} onClick={createBot}
-            className="mb-3 flex items-center gap-1.5 rounded-lg px-3 py-2 text-[13px] text-accent hover:bg-raised disabled:opacity-40">
+            className="mb-3 flex items-center gap-1.5 rounded-xl px-3 py-2 text-[13px] font-medium text-ink transition-colors hover:bg-ink/[0.06] disabled:opacity-40">
             <Plus size={14} />{t("sidebar.newBot")}
           </button>}
           <fieldset disabled={saving}>
@@ -107,9 +107,9 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
         </>}
         {error && <p role="alert" className="mt-3 text-[13px] text-danger">{error}</p>}
         <div className="mt-4 flex justify-end gap-2">
-          <button disabled={saving} onClick={onClose} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary hover:bg-raised">{t("common.cancel")}</button>
+          <button disabled={saving} onClick={onClose} className="rounded-xl px-3.5 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink">{t("common.cancel")}</button>
           <button disabled={saving || (!moving && !name.trim()) || unchanged} onClick={() => void save()}
-            className="rounded-lg bg-accent px-4 py-2 text-[13px] font-medium text-white disabled:opacity-40">
+            className="ui-button ui-button-primary rounded-xl px-4 py-2 text-[13px] font-medium">
             {saving ? t("team.saving") : rename ? t("folder.saveName") : managing ? t("common.save") : moving ? picked.size ? t(picked.size === 1 ? "team.moveOne" : "team.moveMany", { count: picked.size }) : t("team.moveSelected") : t("team.create")}
           </button>
         </div>

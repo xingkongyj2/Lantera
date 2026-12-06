@@ -118,7 +118,7 @@ export function EngineBrowserSignIn({ instanceId, name, autoStart = false, onDon
         <p role="status" className={auth.phase === "succeeded" ? "text-[12px] text-success" : "text-[12px] text-ink-secondary"}>{label}</p>
         {auth.phase !== "succeeded" && (
           <button type="button" disabled={busy} onClick={() => void start()}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+            className="ui-button ui-button-primary flex w-full rounded-xl px-3 py-2 text-[13px] font-semibold">
             <LogIn size={14} />
             {startLabel}
           </button>
@@ -131,13 +131,13 @@ export function EngineBrowserSignIn({ instanceId, name, autoStart = false, onDon
     <div className="mt-3 space-y-2" data-engine-browser-sign-in>
       {auth?.phase !== "succeeded" && (
         <button type="button" disabled={busy} onClick={() => void start()}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+          className="ui-button ui-button-primary flex w-full rounded-xl px-3 py-2 text-[13px] font-semibold">
           {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
           {startLabel}
         </button>
       )}
       {auth?.phase === "waiting" && (
-        <div className="space-y-2 rounded-lg border border-hairline/50 bg-app p-3">
+        <div className="space-y-2 rounded-2xl bg-composer p-3.5 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
           <p role="status" className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
             <Loader2 size={12} className="animate-spin" /> {t("engineSetup.engineBrowser.waiting")}
           </p>
@@ -145,7 +145,7 @@ export function EngineBrowserSignIn({ instanceId, name, autoStart = false, onDon
             <p className="text-[11px] text-ink-secondary">{t("engineSetup.engineBrowser.expires", { time: new Date(auth.expiresAt).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>
           )}
           <button type="button" disabled={busy} onClick={() => void cancel()}
-            className="w-full rounded-lg bg-control px-3 py-2 text-[12px] font-medium text-ink disabled:opacity-50">
+            className="ui-button w-full rounded-xl px-3 py-2 text-[12px] font-medium">
             {busy ? t("engineSetup.device.cancelling") : t("engineSetup.device.cancel")}
           </button>
         </div>

@@ -4,7 +4,7 @@ import { Loader2, Sparkles } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
-const INPUT_CLASS = "w-full min-w-0 rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none disabled:opacity-50";
+const INPUT_CLASS = "w-full min-w-0 rounded-xl bg-ink/[0.04] px-3 py-2 text-[13px] text-ink outline-none ring-1 ring-inset ring-ink/[0.08] placeholder:text-ink-tertiary focus:bg-composer focus:ring-ink/25 disabled:opacity-50";
 const PROVIDER_LABEL = { openai: "OpenAI", xai: "Grok (xAI)", gemini: "Gemini", openrouter: "OpenRouter", higgsfield: "Higgsfield", custom: "Custom" } as const;
 
 export function AvatarImageGenerator({
@@ -27,16 +27,16 @@ export function AvatarImageGenerator({
   const inUse = primary?.configured ? primary.provider : imageGen?.fallback?.configured ? imageGen.fallback.provider : null;
 
   return (
-    <div className="mt-5 border-t border-hairline/40 pt-4">
+    <div className="mt-5 border-t border-ink/[0.06] pt-4">
       <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
-        <Sparkles size={14} className="text-accent" /> {t("botIdentity.ai.generateWith")}
+        <Sparkles size={14} className="text-ink-secondary" /> {t("botIdentity.ai.generateWith")}
       </div>
       <p className="mt-1.5 text-[11px] leading-relaxed text-ink-secondary">
         {ready && inUse ? t("botIdentity.ai.usingProvider", { provider: PROVIDER_LABEL[inUse] }) : t("botIdentity.ai.noProvider")}{" "}
         <button
           type="button"
           onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "imageGeneration" })}
-          className="cursor-pointer text-accent hover:underline"
+          className="cursor-pointer font-medium text-ink underline-offset-2 hover:underline"
         >
           {t("botIdentity.ai.openImageSettings")}
         </button>
@@ -59,7 +59,7 @@ export function AvatarImageGenerator({
             if (!busy && ready) void onGenerate(direction.trim());
           }}
           disabled={busy || !ready}
-          className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+          className="ui-button ui-button-md ui-button-primary rounded-xl px-3.5 text-[13px] font-medium"
         >
           {generating ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
           {generating ? t("botIdentity.ai.generating") : t("botIdentity.ai.generate")}

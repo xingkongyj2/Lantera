@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { readBurgerWorkflow, type SavedWorkflow } from "@/lib/skill-burger";
 
-const FIELD = "w-full min-w-0 rounded-md border border-hairline/60 bg-card px-2 py-1 text-[13px] text-ink outline-none focus:border-accent";
+const FIELD = "w-full min-w-0 rounded-lg bg-composer px-2.5 py-1 text-[13px] text-ink outline-none ring-1 ring-inset ring-ink/[0.1] focus:ring-ink/25";
 
 export function RunWithInputs({ skill, onRun, className, iconOnly, panelAction }: {
   skill: SavedWorkflow;
@@ -48,7 +48,7 @@ export function RunWithInputs({ skill, onRun, className, iconOnly, panelAction }
                 onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))} />
             </label>
           ))}
-          <button type="submit" className={cn("ui-button ui-button-md self-end")}>{t("skillBurger.run.go")}</button>
+          <button type="submit" className={cn("ui-button ui-button-md ui-button-primary self-end")}>{t("skillBurger.run.go")}</button>
         </form>
       )}
     </>

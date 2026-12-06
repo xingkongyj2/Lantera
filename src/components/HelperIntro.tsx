@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 
+import { cn } from "@/lib/cn";
 import { DEFAULT_BOT_NAME } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -7,6 +8,7 @@ import type { LocaleKey } from "@/locales";
 import { useStore, type Message } from "@/state/store";
 import { HelperSetup } from "./HelperSetup";
 import { SimpleHelperIntro } from "./SimpleHelperIntro";
+import { SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX } from "./chat-bubble";
 import { CHAT_REPLY_BOX } from "./chat-card";
 
 export const HELPER_ASK_KEYS: readonly LocaleKey[] = [
@@ -36,8 +38,8 @@ function AdvancedHelperIntro({ botId, threadId, message, answered }: IntroProps)
   const name = bot?.name ?? DEFAULT_BOT_NAME;
   const ask = (key: LocaleKey) => dispatch({ type: "answerCard", botId, threadId, messageId: message.id, answer: t(key) });
   return (
-    <div data-helper-intro={message.id} className={`${CHAT_REPLY_BOX} flex w-full flex-col items-start gap-2`}>
-      <div className="w-fit max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-2xl bg-card px-4 py-2.5 text-[15px] leading-relaxed text-ink">
+    <div data-helper-intro={message.id} className={`${CHAT_REPLY_BOX} flex w-full flex-col items-start gap-2.5`}>
+      <div className={cn("w-fit", SIMPLE_BUBBLE_MAX, SIMPLE_BOT_BUBBLE)}>
         <p className="font-medium">{t("helperIntro.title", { name })}</p>
         <p className="mt-1">{t("helperIntro.body")}</p>
         {bot?.chiefOfStaff ? <p className="mt-1">{t("helperIntro.chief")}</p> : bot?.defaultBot && !bot.defaultBot.person && <p className="mt-1">{t("helperIntro.watch")}</p>}
@@ -52,7 +54,7 @@ function AdvancedHelperIntro({ botId, threadId, message, answered }: IntroProps)
               type="button"
               data-helper-ask={key}
               onClick={() => ask(key)}
-              className="rounded-full border border-hairline/60 bg-app px-3 py-1.5 text-[13px] text-ink hover:bg-raised-hover"
+              className="rounded-full bg-composer px-3 py-1.5 text-[13px] font-medium text-ink shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.08] transition-colors hover:bg-ink/[0.04]"
             >
               {t(key)}
             </button>
@@ -63,7 +65,7 @@ function AdvancedHelperIntro({ botId, threadId, message, answered }: IntroProps)
             onClick={() => dispatch({ type: "dismissCard", botId, threadId, messageId: message.id })}
             aria-label={t("helperIntro.dismiss")}
             title={t("helperIntro.dismiss")}
-            className="flex size-7 items-center justify-center rounded-full text-ink-tertiary hover:bg-raised-hover hover:text-ink"
+            className="flex size-7 items-center justify-center rounded-full text-ink-tertiary transition-colors hover:bg-ink/[0.06] hover:text-ink"
           >
             <X size={14} />
           </button>

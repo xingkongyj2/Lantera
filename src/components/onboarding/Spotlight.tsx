@@ -185,7 +185,7 @@ export function Spotlight({
         <div
           role="dialog"
           className={cn(
-            "flex items-start gap-3 rounded-2xl border border-hairline/50 bg-panel p-3.5 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.6)]",
+            "ui-modal flex items-start gap-3 p-3.5",
             rect
               ? beside
                 ? "origin-left"
@@ -217,7 +217,7 @@ export function Spotlight({
                   type="button"
                   autoFocus
                   onClick={primary.onClick}
-                  className="rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white transition-transform duration-150 active:scale-[0.98]"
+                  className="ui-button ui-button-md ui-button-primary transition-transform duration-150 active:scale-[0.98]"
                 >
                   {primary.label}
                 </button>

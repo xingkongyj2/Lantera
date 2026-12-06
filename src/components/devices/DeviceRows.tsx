@@ -3,7 +3,7 @@ import { Check, ChevronRight, CircleAlert, Waypoints, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Device, DeviceAction, DeviceGroup, PrivateNetwork } from "@/lib/devices";
-import { SettingsEmptyRow, SettingsGroup, SettingsMark, SettingsRows, Switch } from "../SettingsPrimitives";
+import { FIELD_EDGE, SettingsEmptyRow, SettingsGroup, SettingsMark, SettingsRows, Switch } from "../SettingsPrimitives";
 import { actionLabel, DeviceDetails, type DeviceExtra } from "./DeviceDetails";
 import { BotsOn, botsLabel, needOf, StatusLine, StatusMark, useBotsOn } from "./device-parts";
 import { KIND_ICON, groupLabel, networkShort, statusText } from "./device-words";
@@ -94,76 +94,111 @@ export interface NetworkAddressConfig {
   onSave: (address: string) => void;
 }
 
-function NetworkAddressEditor({ network, config, onClose }: { network: PrivateNetwork; config: NetworkAddressConfig; onClose?: () => void }) {
+export function NetworkAddressEditor({ network, config, onClose, showHint = true, autoFocus = false }: {
+  network: PrivateNetwork; config: NetworkAddressConfig; onClose?: () => void; showHint?: boolean; autoFocus?: boolean;
+}) {
   const [draft, setDraft] = useState(network.address ?? "");
   const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setDraft(network.address ?? "");
   }, [network.address]);
+  useEffect(() => {
+    if (autoFocus) inputRef.current?.focus();
+  }, [autoFocus]);
 
+  const trimmed = draft.trim();
   const submit = () => {
-    if (config.busy) return;
-    config.onSave(draft.trim());
+    if (config.busy || !trimmed) return;
+    config.onSave(trimmed);
   };
 
   const hasVirtual = network.candidates.length > 0;
   const hasLan = network.lanCandidates.length > 0;
+  const invalid = network.state === "invalid-address";
   return (
-    <div data-jdxb-editor="" className="mt-2.5 flex w-full flex-col gap-2 rounded-[10px] bg-inset px-3 py-2.5">
+    <div data-jdxb-editor="" className="flex w-full flex-col gap-2.5 rounded-lg bg-ink/[0.03] p-3 shadow-[inset_0_0_0_0.5px_var(--settings-edge)]">
       <div className="flex flex-wrap items-center gap-2">
         <input
+          ref={inputRef}
           id={inputId}
           type="text"
+          dir="auto"
           data-jdxb-address-input=""
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") { event.preventDefault(); submit(); }
+            if (event.key === "Escape" && onClose) { event.preventDefault(); event.stopPropagation(); onClose(); }
+          }}
           placeholder={t("devicesPage.network.addressPlaceholder")}
           aria-label={t("devicesPage.network.addressLabel")}
+          aria-invalid={invalid || undefined}
           disabled={config.busy}
           autoComplete="off"
           spellCheck={false}
-          className="h-8 min-w-[min(100%,14rem)] flex-1 rounded-lg bg-card px-2.5 font-mono text-[12px] text-ink placeholder:font-sans placeholder:text-ink-tertiary focus-visible:outline-2 focus-visible:outline-focus"
+          className={cn(
+            "h-8 min-w-[min(100%,13rem)] flex-1 rounded-lg bg-app px-2.5 font-mono text-[13px] leading-5 text-ink outline-none placeholder:font-sans placeholder:text-ink-tertiary focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus disabled:opacity-40",
+            FIELD_EDGE,
+          )}
         />
-        <button type="button" data-jdxb-address-save="" disabled={config.busy || !draft.trim()} onClick={submit} className="ui-button ui-button-primary ui-button-sm shrink-0">
-          {t("devicesPage.network.saveAddress")}
-        </button>
-        {onClose && (
-          <button type="button" className="settings-quiet cursor-pointer" disabled={config.busy} onClick={onClose}>
-            {t("common.cancel")}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button type="button" data-jdxb-address-save="" disabled={config.busy || !trimmed} onClick={submit} className="ui-button ui-button-primary shrink-0">
+            {t("devicesPage.network.saveAddress")}
           </button>
-        )}
+          {onClose && (
+            <button type="button" className="ui-button shrink-0" disabled={config.busy} onClick={onClose}>
+              {t("common.cancel")}
+            </button>
+          )}
+        </div>
       </div>
       {(hasVirtual || hasLan) && (
         <div className="flex flex-wrap items-center gap-1.5" data-jdxb-candidates="">
-          <span className="text-[11px] leading-4 text-ink-tertiary">{t("devicesPage.network.detectedAddresses")}</span>
-          {network.candidates.map((ip) => (
-            <button
-              key={`v:${ip}`}
-              type="button"
-              data-jdxb-candidate={ip}
-              disabled={config.busy}
-              onClick={() => { setDraft(ip); config.onSave(ip); }}
-              className="cursor-pointer rounded-full bg-card px-2 py-0.5 font-mono text-[11px] leading-4 text-ink hover:bg-ink/[0.06] disabled:opacity-40"
-            >
-              {ip}
-            </button>
-          ))}
-          {network.lanCandidates.map((ip) => (
-            <button
-              key={`l:${ip}`}
-              type="button"
-              data-jdxb-lan-candidate={ip}
-              disabled={config.busy}
-              onClick={() => { setDraft(ip); config.onSave(ip); }}
-              className="cursor-pointer rounded-full bg-card px-2 py-0.5 font-mono text-[11px] leading-4 text-ink-secondary hover:bg-ink/[0.06] disabled:opacity-40"
-            >
-              {t("devicesPage.network.lanTag", { ip })}
-            </button>
-          ))}
+          <span className="text-[12px] leading-4 text-ink-secondary">{t("devicesPage.network.detectedAddresses")}</span>
+          {network.candidates.map((ip) => {
+            const active = trimmed === ip;
+            return (
+              <button
+                key={`v:${ip}`}
+                type="button"
+                data-jdxb-candidate={ip}
+                data-active={active ? "" : undefined}
+                disabled={config.busy}
+                onClick={() => { setDraft(ip); config.onSave(ip); }}
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-1 rounded-full bg-ink/[0.06] px-2.5 py-0.5 text-[12px] leading-5 text-ink shadow-[inset_0_0_0_0.5px_var(--settings-edge)] transition-colors hover:bg-ink/[0.11] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none",
+                  active && "font-medium",
+                )}
+              >
+                {active && <Check size={12} strokeWidth={2.25} aria-hidden="true" className="shrink-0 text-success" />}
+                <span className="font-mono tabular-nums">{ip}</span>
+              </button>
+            );
+          })}
+          {network.lanCandidates.map((ip) => {
+            const active = trimmed === ip;
+            return (
+              <button
+                key={`l:${ip}`}
+                type="button"
+                data-jdxb-lan-candidate={ip}
+                data-active={active ? "" : undefined}
+                disabled={config.busy}
+                onClick={() => { setDraft(ip); config.onSave(ip); }}
+                className={cn(
+                  "inline-flex cursor-pointer items-center gap-1 rounded-full bg-ink/[0.06] px-2.5 py-0.5 text-[12px] leading-5 tabular-nums text-ink-secondary shadow-[inset_0_0_0_0.5px_var(--settings-edge)] transition-colors hover:bg-ink/[0.11] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none",
+                  active && "font-medium text-ink",
+                )}
+              >
+                {active && <Check size={12} strokeWidth={2.25} aria-hidden="true" className="shrink-0 text-success" />}
+                <span>{t("devicesPage.network.lanTag", { ip })}</span>
+              </button>
+            );
+          })}
         </div>
       )}
-      <p className="text-[11px] leading-4 text-ink-tertiary">{t("devicesPage.network.addressHint")}</p>
+      {showHint && <p className="text-[12px] leading-[18px] text-ink-tertiary">{t("devicesPage.network.addressHint")}</p>}
     </div>
   );
 }
@@ -205,7 +240,7 @@ function NetworkRow({ network, line, action, secondary, share, addressConfig }: 
                     className="ui-button ui-button-sm">{t("devicesPage.network.turnOff")}</button>
                 )}
                 {addressConfig && !autoOpenEditor && !editing && (
-                  <button type="button" data-jdxb-edit-address="" className="settings-quiet cursor-pointer" onClick={() => setEditing(true)}>
+                  <button type="button" data-jdxb-edit-address="" className="ui-button ui-button-sm" onClick={() => setEditing(true)}>
                     {network.state === "ready" ? t("devicesPage.network.changeAddress") : t("devicesPage.network.manualAddress")}
                   </button>
                 )}
@@ -227,8 +262,13 @@ function NetworkRow({ network, line, action, secondary, share, addressConfig }: 
           )}
         </div>
         {showEditor && addressConfig && (
-          <div className="ps-11">
-            <NetworkAddressEditor network={network} config={addressConfig} onClose={autoOpenEditor ? undefined : () => setEditing(false)} />
+          <div className="mt-1 ps-0 @min-[480px]/rows:ps-11">
+            <NetworkAddressEditor
+              network={network}
+              config={addressConfig}
+              autoFocus={editing && !autoOpenEditor}
+              onClose={autoOpenEditor ? undefined : () => setEditing(false)}
+            />
           </div>
         )}
       </div>

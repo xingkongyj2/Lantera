@@ -81,7 +81,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
 
   return createPortal(
     <div
-      className={`fixed inset-0 ${props.layer ?? "z-50"} flex items-center justify-center bg-black/55 p-6`}
+      className={`ui-scrim fixed inset-0 ${props.layer ?? "z-50"} flex items-center justify-center p-6`}
       onMouseDown={(event) => event.target === event.currentTarget && onCancel()}
     >
       <ConfirmDialogCard ref={dialogRef} cancelRef={cancelRef} {...props} />
@@ -119,8 +119,8 @@ export function ConfirmDialogCard({
       aria-labelledby="confirm-dialog-title"
       aria-describedby="confirm-dialog-body"
       className={cn(
-        "w-full max-w-[420px] rounded-2xl border bg-panel p-5 shadow-2xl",
-        danger ? "border-danger/30" : "border-hairline/50",
+        "ui-modal w-full max-w-[420px] p-5",
+        danger && "ring-1 ring-danger/25",
       )}
     >
       <div className="flex items-start gap-3">
@@ -142,19 +142,19 @@ export function ConfirmDialogCard({
           type="button"
           onClick={onCancel}
           disabled={pending}
-          className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink"
+          className="rounded-xl px-4 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
         >
           {cancelLabel}
         </button>
         {alternative && <button type="button" data-confirm-alternative onClick={alternative.onClick} disabled={pending}
-          className="rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-white hover:brightness-110">{alternative.label}</button>}
+          className="ui-button ui-button-primary rounded-xl px-4 py-2 text-[13px] font-medium">{alternative.label}</button>}
         <button
           type="button"
           onClick={onConfirm}
           disabled={pending || confirmDisabled}
           className={cn(
             "rounded-xl px-4 py-2 text-[13px] font-medium",
-            danger ? "bg-danger text-white hover:brightness-110" : "bg-accent text-white hover:brightness-110",
+            danger ? "bg-danger text-white hover:brightness-110 disabled:opacity-40" : "ui-button ui-button-primary",
           )}
         >
           {confirmLabel}

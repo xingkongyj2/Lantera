@@ -39,11 +39,11 @@ export function EdgeRow({ edge, bots }: { edge: TeamMapEdge; bots: Bot[] }) {
         else if (edge.groupId) dispatch({ type: "select", id: edge.groupId });
         else openBot(dispatch, target, showThreads);
       }}
-      className="flex w-full items-center gap-3 rounded-xl border border-hairline/40 bg-card px-3 py-2.5 text-left transition hover:bg-raised/50"
+      className="flex w-full items-center gap-3 rounded-xl bg-composer px-3 py-2.5 text-left shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06] transition-colors hover:bg-ink/[0.03]"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <span className="truncate text-[13px] font-medium text-ink">{source.name}</span>
-        <ArrowRight size={13} className={cn("shrink-0", live ? "text-accent" : "text-ink-secondary")} />
+        <ArrowRight size={13} className={cn("shrink-0", live ? "text-ink" : "text-ink-secondary")} />
         <span className="truncate text-[13px] font-medium text-ink">{target.name}</span>
       </div>
       {edge.reason && <span className="max-w-[220px] truncate text-[12px] text-ink-secondary">{edge.reason}</span>}
@@ -54,7 +54,7 @@ export function EdgeRow({ edge, bots }: { edge: TeamMapEdge; bots: Bot[] }) {
             ? "bg-success/15 text-success"
             : edge.state === "queued"
               ? "bg-warning/15 text-warning"
-              : "bg-control text-ink-secondary",
+              : "bg-ink/[0.06] text-ink-secondary",
         )}
       >
       {edge.state === "running" ? t("canvas.edge.running") : edge.state === "queued" ? t("canvas.edge.queued") : edge.lastAt ? formatTime(edge.lastAt) : t("canvas.edge.connected")}
@@ -181,7 +181,7 @@ export function SectionContextDialog({ section, label, onClose }: { section: str
     // No backdrop blur: blurring the whole team map behind the dialog on every repaint is costly without GPU
     // compositing (common on Linux).
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 sm:p-6"
+      className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
       onMouseDown={(event) => event.target === event.currentTarget && requestClose()}
     >
       <div
@@ -190,12 +190,12 @@ export function SectionContextDialog({ section, label, onClose }: { section: str
         aria-modal="true"
         aria-labelledby="section-context-title"
         tabIndex={-1}
-        className="animate-pop-in flex max-h-[min(680px,calc(100dvh-2rem))] w-full max-w-[680px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-panel shadow-2xl shadow-black/50 outline-none"
+        className="ui-modal animate-pop-in flex max-h-[min(680px,calc(100dvh-2rem))] w-full max-w-[680px] flex-col overflow-hidden outline-none"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-hairline/40 px-6 pb-4 pt-6 sm:px-8 sm:pt-7">
+        <header className="flex items-start justify-between gap-4 border-b border-ink/[0.06] px-6 pb-4 pt-6 sm:px-8 sm:pt-7">
           <div>
             <div className="flex items-center gap-2">
-              <BookOpen size={19} className="text-accent" />
+              <BookOpen size={19} className="text-ink-secondary" />
               <h2 id="section-context-title" className="text-[20px] font-semibold tracking-[-0.01em] text-ink">
                 {t("team.instructionsTitle", { name: label })}
               </h2>
@@ -208,7 +208,7 @@ export function SectionContextDialog({ section, label, onClose }: { section: str
             onClick={requestClose}
             disabled={saving}
             aria-label={t("team.instructionsClose")}
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:opacity-40"
           >
             <X size={19} />
           </button>
@@ -227,7 +227,7 @@ export function SectionContextDialog({ section, label, onClose }: { section: str
                 onChange={(event) => setText(event.target.value)}
                 placeholder={t("team.instructionsPlaceholder")}
                 aria-label={t("team.instructionsTitle", { name: label })}
-                className="min-h-[280px] w-full resize-y rounded-xl border border-hairline/60 bg-inset px-4 py-3 font-mono text-[13px] leading-relaxed text-ink outline-none placeholder:text-ink-tertiary focus:border-accent/50"
+                className="min-h-[280px] w-full resize-y rounded-xl bg-ink/[0.04] px-4 py-3 font-mono text-[13px] leading-relaxed text-ink outline-none ring-1 ring-inset ring-ink/[0.08] placeholder:text-ink-tertiary focus:bg-composer focus:ring-ink/25"
               />
               <div className="mt-2 flex items-start justify-between gap-4 text-[12px] text-ink-secondary">
                 <span>
@@ -242,14 +242,14 @@ export function SectionContextDialog({ section, label, onClose }: { section: str
           {error && <div className="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">{error}</div>}
         </div>
 
-        <footer className="flex items-center justify-end gap-2 border-t border-hairline/40 px-6 py-4 sm:px-8">
-          <button onClick={requestClose} disabled={saving} className="rounded-lg px-3.5 py-2 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-40">
+        <footer className="flex items-center justify-end gap-2 border-t border-ink/[0.06] px-6 py-4 sm:px-8">
+          <button onClick={requestClose} disabled={saving} className="rounded-xl px-3.5 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:opacity-40">
             {t("common.cancel")}
           </button>
           <button
             onClick={() => void save()}
             disabled={loading || saving || !dirty || bytes > maxBytes}
-            className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-40"
+            className="ui-button ui-button-primary rounded-xl px-4 py-2 text-[13px] font-medium"
           >
             {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
             {t("team.instructionsSave")}
@@ -348,7 +348,7 @@ export function TeamMapPage() {
 
   return (
     <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink">
-      <header {...dragProps} className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-hairline/40 px-6 py-4 max-md:pl-12">
+      <header {...dragProps} className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-ink/[0.06] px-6 py-4 max-md:pl-12">
         <div>
           <div className="flex items-center gap-2.5">
             <UsersRound size={18} className="text-ink-secondary" />
@@ -359,22 +359,22 @@ export function TeamMapPage() {
         </div>
         {!remoteClient && <div className="flex items-center gap-2">
           <button onClick={() => setShowComputers(!showComputers)} aria-pressed={showComputers} title={t("canvas.showComputersHint")}
-            className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium transition-colors", showComputers ? "border-accent/40 bg-accent/10 text-ink" : "border-hairline/60 bg-panel text-ink-secondary hover:bg-control hover:text-ink")}>
-            <span aria-hidden className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", showComputers ? "bg-accent" : "bg-control")}>
-              <span className={cn("absolute top-0.5 size-3 rounded-full bg-white shadow-sm transition-[left]", showComputers ? "left-3.5" : "left-0.5")} />
+            className={cn("flex items-center gap-2 rounded-xl bg-composer px-3 py-2 text-[12px] font-medium shadow-(--shadow-float) ring-1 ring-inset transition-all", showComputers ? "text-ink ring-ink/20" : "text-ink-secondary ring-ink/[0.08] hover:text-ink hover:ring-ink/[0.15]")}>
+            <span aria-hidden className={cn("relative h-4 w-7 shrink-0 rounded-full transition-colors", showComputers ? "bg-ink" : "bg-ink/[0.14]")}>
+              <span className={cn("absolute top-0.5 size-3 rounded-full bg-app shadow-sm transition-[left]", showComputers ? "left-3.5" : "left-0.5")} />
             </span>
             {t("canvas.showComputers")}
           </button>
-          <button onClick={() => setComputersOpen((value) => !value)} aria-label={t("canvas.computers")} aria-expanded={computersOpen} className="rounded-lg p-2 text-ink-secondary hover:bg-control hover:text-ink"><Monitor size={17} /></button>
+          <button onClick={() => setComputersOpen((value) => !value)} aria-label={t("canvas.computers")} aria-expanded={computersOpen} className="rounded-full p-2 text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"><Monitor size={17} /></button>
           <details className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.removeAttribute("open"); }} onKeyDown={(event) => {
             if (event.key === "Escape") { event.currentTarget.removeAttribute("open"); event.currentTarget.querySelector("summary")?.focus(); }
           }}>
-            <summary aria-label={t("canvas.addToMap")} className="flex cursor-pointer list-none items-center gap-1.5 rounded-lg border border-hairline/60 bg-panel px-3 py-2 text-[12px] font-medium hover:bg-control [&::-webkit-details-marker]:hidden"><Plus size={14} /> {t("common.add")}</summary>
-            <div className="absolute right-0 top-full z-40 mt-2 w-52 rounded-xl border border-hairline/60 bg-panel p-1.5 shadow-xl" onClick={(event) => {
+            <summary aria-label={t("canvas.addToMap")} className="ui-button ui-button-primary cursor-pointer list-none rounded-xl px-3.5 text-[12px] font-semibold [&::-webkit-details-marker]:hidden"><Plus size={14} /> {t("common.add")}</summary>
+            <div className="menu-surface absolute right-0 top-full z-40 mt-2 w-52 rounded-xl p-1.5" onClick={(event) => {
               const details = event.currentTarget.closest("details"); details?.querySelector("summary")?.focus(); details?.removeAttribute("open");
             }}>
-              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] hover:bg-control" onClick={() => setTeamEditor({})}><Users size={14} />{t("team.create")}</button>
-              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] hover:bg-control" onClick={() => { setComputersOpen(true); setCreateComputerRequest((value) => value + 1); }}><Box size={14} />{t("canvas.cloudComputer")}</button>
+              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12px] text-ink transition-colors hover:bg-ink/[0.05]" onClick={() => setTeamEditor({})}><Users size={14} className="text-ink-secondary" />{t("team.create")}</button>
+              <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[12px] text-ink transition-colors hover:bg-ink/[0.05]" onClick={() => { setComputersOpen(true); setCreateComputerRequest((value) => value + 1); }}><Box size={14} className="text-ink-secondary" />{t("canvas.cloudComputer")}</button>
             </div>
           </details>
         </div>}
@@ -404,7 +404,7 @@ export function TeamMapPage() {
       {!remoteClient && <CanvasComputers open={computersOpen} createRequest={createComputerRequest} drop={computerDrop} sections={sections}
         onClose={() => setComputersOpen(false)} onDropHandled={clearComputerDrop} onChange={setComputers} />}
       </div>
-      {edges.length > 0 && <details className="shrink-0 border-t border-hairline/40 bg-panel px-6 py-3">
+      {edges.length > 0 && <details className="shrink-0 border-t border-ink/[0.06] bg-app px-6 py-3">
         <summary className="cursor-pointer text-[12px] text-ink-secondary">{t("canvas.whoHandsOn")} · {edges.length}</summary>
         <div className="mt-3 max-h-48 space-y-2 overflow-y-auto">{edges.slice(0, 12).map((edge) => <EdgeRow key={`${edge.sourceBotId}:${edge.targetBotId}`} edge={edge} bots={bots} />)}</div>
       </details>}

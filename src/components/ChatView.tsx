@@ -157,7 +157,7 @@ export function ErrorRow({
             {headline !== message && <details className="mt-2 border-t border-danger/15 pt-2 text-[12px] text-ink-secondary"><summary className="cursor-pointer select-none font-medium">{macCuaReason ? t("computer.mac.permission.driverDetail") : t("chat.error.details")}</summary><p className="mt-1 break-words leading-relaxed">{message}</p></details>}
             {macCuaReason && <MacCuaRecoveryActions reason={message} />}
             {usageUrl ? (
-              <ManageUsageLink href={usageUrl} className="ui-button ui-button-md mt-3 border-transparent bg-ink text-app hover:brightness-110" />
+              <ManageUsageLink href={usageUrl} className="ui-button ui-button-md ui-button-primary mt-3" />
             ) : isProviderSafetyBlock(message) ? (
               <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
                 {t("chat.providerSafety.guidance")}{" "}
@@ -378,17 +378,18 @@ const Bubble = memo(function Bubble({
           data-chat-bubble={simple ? "simple" : ""} data-look={user ? "user-bubble" : "bot-bubble"}
           className={cn(
             tabled ? "w-full" : "w-fit",
-            simple ? !tabled && SIMPLE_BUBBLE_MAX : "max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-2xl text-[15px] leading-relaxed",
+            !tabled && SIMPLE_BUBBLE_MAX,
+            SIMPLE_BUBBLE_TEXT,
             emerging && !streamedReply(message.id) && "turn-answer",
             user && webhookView
-              ? cn("overflow-hidden border border-accent/25 bg-card text-ink", simple ? cn("rounded-[18px]", SIMPLE_BUBBLE_TEXT) : "shadow-[0_10px_30px_rgba(0,0,0,0.18)]")
+              ? "overflow-hidden rounded-[18px] bg-composer text-ink ring-[0.5px] ring-ink/10 shadow-(--shadow-float)"
               : attachmentsOnly || split || tabled
-                ? cn("text-ink", !user && attachmentsOnly && "px-1", simple && SIMPLE_BUBBLE_TEXT)
+                ? cn("text-ink", !user && attachmentsOnly && "px-1")
                 : user
-                  ? cn("whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", simple ? SIMPLE_USER_BUBBLE : "bg-bubble-user px-4 py-2.5", ownBubbleStyle && "user-bubble-colored", simple && ownBubbleStyle && "antialiased")
+                  ? cn("whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", SIMPLE_USER_BUBBLE, ownBubbleStyle && "user-bubble-colored antialiased")
                   : formatted
                     ? cn(formattedReplyWidth(text), "px-1 text-ink")
-                    : simple ? SIMPLE_BOT_BUBBLE : "px-1 py-0.5 text-ink",
+                    : SIMPLE_BOT_BUBBLE,
             simple && join && !split && !attachmentsOnly && !tabled && joinedCorners(user ? "end" : "start", join),
           )}
           style={user && !webhookView && !attachmentsOnly ? ownBubbleStyle : undefined}
@@ -694,7 +695,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   const advanced = useAdvancedMode(), activity = useChatActivity(), skillBurger = useFeature("skillBurger");
   const phone = useMediaQuery(PHONE_LAYOUT);
   const phoneMenu = phone && !remoteClient;
-  const simpleHead = !advanced && !remoteClient, headTabs = useThreadTabsShown() && !inForkPanel; useTabsFrameOnRoot(headTabs ? (simpleHead ? "simple" : "advanced") : undefined);
+  const simpleHead = !advanced && !remoteClient, headTabs = useThreadTabsShown() && !inForkPanel; useTabsFrameOnRoot(headTabs && !topBar ? (simpleHead ? "simple" : "advanced") : undefined);
   const mayWrite = true;
 
   const computerStarting = computerStartLine(state.computerStart, bot.name); useScreensWhile(Boolean(computerStarting));
@@ -757,8 +758,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   branch.current = messages;
   const onBranch = useCallback((messageId: string) => branch.current.some((m) => m.id === messageId), []);
   const colorMine = useColorUserBubbles();
-  // Simple mode draws your bubble in one flat tone of the bot's colour.
-  const bubbleStyle = useMemo(() => (colorMine ? userBubbleStyle(bot.color, { flat: !advanced }) : undefined), [colorMine, bot.color, advanced]);
+  const bubbleStyle = useMemo(() => (colorMine ? userBubbleStyle(bot.color, { flat: true }) : undefined), [colorMine, bot.color]);
   const hasMore = Boolean(bot.hasMore);
   const profileName = state.config?.profile?.name;
   const rows = useMemo<ChatRows>(
@@ -867,23 +867,25 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     />
   );
 
+  const hideHeader = !advanced && topBar && !inForkPanel;
+  const topBarTabs = headTabs && topBar && !inForkPanel;
   return (
     <ThreadLinkContext value={threadLink}>
     <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
       {!isHome && <ChatBackdrop />}
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
-      <GlassBar edge="top" fade={!remoteClient && !isHome && !(topBar && !inForkPanel)} data-chathead-float={simpleHead && !topBar ? "" : undefined} className="z-[25]">
-      {!(topBar && !inForkPanel) && <div
-        {...headerDragProps} data-look="chat-header" data-chathead-tabs={headTabs ? (simpleHead ? "simple" : "advanced") : undefined}
+      <GlassBar edge="top" fade={!remoteClient && !isHome && !hideHeader} data-chathead-float={simpleHead && !topBar ? "" : undefined} className="z-[25]">
+      {!hideHeader && <div
+        {...(topBar && !inForkPanel ? {} : headerDragProps)} data-look="chat-header" data-chathead-tabs={headTabs && !topBar ? (simpleHead ? "simple" : "advanced") : undefined}
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
           "@container/chathead",
-          simpleHead ? "px-5 pt-2.5 pb-2.5 max-md:pl-14 max-md:pr-3" : "px-5 py-3 pl-11 md:pl-5 max-md:pl-14 max-md:pr-3",
+          simpleHead ? "px-5 pt-2.5 pb-2.5 max-md:pl-14 max-md:pr-3" : topBarTabs ? "px-5 py-1.5 max-md:pl-14 max-md:pr-3" : topBar && !inForkPanel ? "px-5 py-2 max-md:pl-14 max-md:pr-3" : "px-5 py-3 pl-11 md:pl-5 max-md:pl-14 max-md:pr-3",
         )}
       >
         <div data-chathead-row className={cn("flex items-center justify-between", phone ? "gap-2" : "@max-[30rem]/chathead:flex-wrap @max-[30rem]/chathead:gap-y-1 @min-[30rem]/chathead:grid @min-[30rem]/chathead:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)]")}>{advanced && !inForkPanel && <ChatActivityControls key={bot.threadId} activity={activity} botId={bot.id} style={headerNoDragStyle} />}
-        <div data-chathead-identity className={cn("flex min-w-0 items-center gap-2", phone ? "flex-1" : "@max-[30rem]/chathead:basis-full @min-[30rem]/chathead:col-start-2 @min-[30rem]/chathead:justify-self-center", simpleHead && phone && "justify-center")} style={headerNoDragStyle}>{headTabs && <HeaderThreadTabs bot={bot} />}
-          {simpleHead ? (!isHome && (
+        <div data-chathead-identity className={cn("flex min-w-0 items-center gap-2", phone ? "flex-1" : "@max-[30rem]/chathead:basis-full @min-[30rem]/chathead:col-start-2 @min-[30rem]/chathead:justify-self-center", simpleHead && phone && "justify-center")} style={headerNoDragStyle}>{headTabs && !topBar && <HeaderThreadTabs bot={bot} />}
+          {topBarTabs ? null : simpleHead ? (!isHome && (
             <ChatHeadPill
               bot={bot} switcher={false}
               avatar={{ state: stateForBot({ ...bot, messages }), motion: headerMotion, motionKey: mascotMotion?.nonce ?? 0, animated: headerAnimated }}
@@ -943,14 +945,14 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               <ChevronRight size={14} aria-hidden="true" className="-ml-2.5 w-0 shrink-0 text-ink-secondary opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-0 group-hover:w-3.5 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3.5 group-focus-visible:opacity-100" />
             </button>
           )}
-          {!phone && !simpleHead && <ChatHeadRole bot={bot} />}<span role="status" className="sr-only" data-chathead-status>{bot.busy ? t("sidebar.preview.working") : ""}</span>
-          {!simpleHead && !bot.busy && bot.waitingForTeammates && <span className="truncate text-[12px] text-ink-secondary" role="status">{t("chat.teammatesWorking")}</span>}
-          {(advanced || remoteClient) && awayFromMainThread(profile, showThreads) && (
+          {!phone && !simpleHead && !topBarTabs && <ChatHeadRole bot={bot} />}<span role="status" className="sr-only" data-chathead-status>{bot.busy ? t("sidebar.preview.working") : ""}</span>
+          {!simpleHead && !topBarTabs && !bot.busy && bot.waitingForTeammates && <span className="truncate text-[12px] text-ink-secondary" role="status">{t("chat.teammatesWorking")}</span>}
+          {(advanced || remoteClient) && !topBarTabs && awayFromMainThread(profile, showThreads) && (
             <button
               type="button"
               data-chathead-back
               onClick={() => openBot(dispatch, profile, false)}
-              className="shrink-0 whitespace-nowrap rounded-full bg-raised px-2.5 py-0.5 text-[12px] font-medium text-ink-secondary hover:bg-raised-hover hover:text-ink"
+              className="shrink-0 whitespace-nowrap rounded-full bg-ink/[0.055] px-2.5 py-0.5 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.09] hover:text-ink"
             >
               {t("chat.backToMainThread")}
             </button>
@@ -964,7 +966,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
             <button
               onClick={() => dispatch({ type: "interrupt", botId: bot.id, threadId: bot.threadId })}
               className={cn(
-                "flex h-9 items-center gap-1.5 rounded-full border border-hairline/40 bg-raised/60 px-3 text-[13px] text-ink-secondary hover:bg-raised hover:text-ink",
+                "flex h-9 items-center gap-1.5 rounded-full bg-ink/[0.055] px-3 text-[13px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.09] hover:text-ink",
                 COMPACT_BUBBLE,
               )}
               title={t("chat.stopTurn")}
@@ -982,7 +984,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
             onJump={(messageId) => dispatch({ type: "focusMessage", threadId: bot.threadId, messageId })}
             onUnpin={remoteClient ? undefined : () => dispatch({ type: "updateTask", botId: bot.id, threadId: bot.threadId, patch: { pinnedMessageId: "" } })}
           />
-          {!phoneMenu && <button
+          {!phoneMenu && !(topBar && !inForkPanel) && <button
             data-tour="computer"
             aria-pressed={state.computerOpen}
             onClick={(event) => { if (!state.computerOpen) rememberComputerPanelOpen({ botId: bot.id, opener: event.currentTarget, tabs: event.detail === 0 }); dispatch({ type: "toggleComputer" }); }}
@@ -1038,21 +1040,19 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           <div
             ref={scrollRef}
             className="glass-scroller h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]" data-top-fade={!topBar && !inForkPanel && simpleHead && !headTabs ? "" : undefined}
-            data-card-top-fade={topBar && !inForkPanel ? "" : undefined}
-            // Simple mode's composer sits on plain canvas, so a row scrolled into view stops clear of it.
-            style={advanced ? undefined : { scrollPaddingBottom: composerDock.pad }}
+            data-card-top-fade={hideHeader ? "" : undefined}
+            style={{ scrollPaddingBottom: composerDock.pad }}
             {...scrollHandlers}
           >
             <div
               ref={transcriptRef}
-              // Simple mode spaces groups 16px apart, Advanced 12px.
-              data-simple-rows={advanced ? undefined : ""}
+              data-simple-rows=""
               data-chat-transcript="bot"
               className="glass-scroller-content chat-column relative flex w-full flex-col gap-3 data-[simple-rows]:gap-4"
               style={
-                topBar || inForkPanel
+                hideHeader || inForkPanel
                   ? {
-                      paddingTop: `calc(var(--glass-top, 0px) + ${topBar && !inForkPanel ? 24 : 12}px)`,
+                      paddingTop: `calc(var(--glass-top, 0px) + ${hideHeader ? 24 : 12}px)`,
                       paddingBottom: `calc(${composerDock.pad} + 12px)`,
                     }
                   : { paddingBottom: composerDock.pad }
@@ -1117,13 +1117,13 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               <TurnPresence
                 avatar={
                   <SenderAvatarButton
-                    size={advanced ? 36 : 28}
+                    size={28}
                     target={{ kind: "bot", bot, botId: bot.id, name: bot.name, color: bot.color }}
                     avatar={
                       <BotAvatar
                         bot={bot}
                         state={toolInFlight ? "working" : "thinking"}
-                        size={advanced ? 36 : 28}
+                        size={28}
                         forward={false}
                         lookAround={1}
                         trackPointer={false}

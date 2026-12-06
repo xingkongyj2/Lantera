@@ -165,7 +165,7 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   const total = lens === "raw" ? (page?.total.native ?? 0) : (page?.total.runtime ?? 0);
 
   return (
-    <aside aria-label={t("inspector.title")} className="animate-panel-in absolute inset-0 z-40 flex h-full min-w-0 flex-col border-l border-hairline/40 bg-panel md:static md:z-auto md:w-[min(460px,45vw)] md:shrink-0">
+    <aside aria-label={t("inspector.title")} className="animate-panel-in absolute inset-0 z-40 flex h-full min-w-0 flex-col border-l-[0.5px] border-ink/[0.06] bg-app md:static md:z-auto md:w-[min(460px,45vw)] md:shrink-0">
       <div {...dragProps} className="flex items-center justify-between px-4 py-3">
         <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
           <Bug size={16} className="text-ink-secondary" /> {t("inspector.title")}
@@ -174,14 +174,14 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
           onClick={() => dispatch({ type: "toggleInspector", open: false })}
           aria-label={t("inspector.close")}
           title={t("inspector.close")}
-          className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink"
+          className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
         >
-          <X size={18} />
+          <X size={16} />
         </button>
       </div>
 
-      <div className="flex items-center gap-2 border-b border-hairline/40 px-4 pb-3">
-        <div role="tablist" aria-label={t("inspector.views")} className="flex rounded-lg bg-inset p-0.5" onKeyDown={(event) => {
+      <div className="flex items-center gap-2 border-b border-ink/[0.06] px-4 pb-3">
+        <div role="tablist" aria-label={t("inspector.views")} className="flex gap-0.5 rounded-[10px] bg-ink/[0.05] p-[3px]" onKeyDown={(event) => {
           const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
           const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
           const next = event.key === "ArrowRight" ? (current + 1) % tabs.length
@@ -203,9 +203,9 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
               tabIndex={lens === l ? 0 : -1}
               onClick={() => setLens(l)}
               className={cn(
-                "rounded-md px-2.5 py-1 text-[12px] font-medium",
+                "rounded-[7px] px-2.5 py-1 text-[12px] font-medium transition-colors",
                 activeLocale() === "en" && "capitalize",
-                lens === l ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink",
+                lens === l ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:text-ink",
               )}
             >
               {tabLabel(l === "run" ? "inspector.run.title" : l === "events" ? "inspector.tab.events" : "inspector.tab.raw")}
@@ -215,7 +215,7 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
         {lens !== "run" && <span className="ml-auto text-[11px] text-ink-secondary">
           {page ? (shown < total ? t("inspector.entries.lastOf", { shown, total }) : t("inspector.entries.count", { count: shown })) : t("inspector.entries.loading")}
         </span>}
-        {lens !== "run" && <button onClick={() => managedRefresh.current()} className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink" title={t("inspector.reload")}>
+        {lens !== "run" && <button onClick={() => managedRefresh.current()} className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink" title={t("inspector.reload")}>
           <RefreshCw size={14} />
         </button>}
       </div>
@@ -241,18 +241,18 @@ function Row({ row, open, onToggle }: { row: InspectorRow; open: boolean; onTogg
   return (
     <div
       className={cn(
-        "border-b border-hairline/20",
-        row.tone === "boundary" && "bg-raised/40",
+        "border-b border-ink/[0.05]",
+        row.tone === "boundary" && "bg-ink/[0.025]",
         row.tone === "error" && "bg-danger/10",
       )}
     >
-      <button onClick={onToggle} className="flex w-full items-start gap-2 px-3 py-1.5 text-left hover:bg-raised/60">
+      <button onClick={onToggle} className="flex w-full items-start gap-2 px-3 py-1.5 text-left transition-colors hover:bg-ink/[0.04]">
         <span className="mt-[1px] shrink-0 text-ink-secondary">{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</span>
         <span className="shrink-0 tabular-nums text-ink-secondary">{formatTime(row.at)}</span>
         <span
           className={cn(
             "shrink-0 rounded px-1 text-[11px]",
-            row.kind === "native" ? "bg-accent/15 text-accent" : row.tone === "error" ? "bg-danger/20 text-danger" : "bg-inset text-ink-secondary",
+            row.kind === "native" ? "bg-accent/15 text-accent" : row.tone === "error" ? "bg-danger/20 text-danger" : "bg-ink/[0.05] text-ink-secondary",
           )}
         >
           {row.tag}
@@ -261,7 +261,7 @@ function Row({ row, open, onToggle }: { row: InspectorRow; open: boolean; onTogg
         <span className={cn("min-w-0 flex-1 truncate", row.tone === "error" ? "text-danger" : "text-ink")}>{row.summary}</span>
       </button>
       {open && (
-        <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-all border-t border-hairline/20 bg-app px-3 py-2 text-[11px] leading-relaxed text-ink">
+        <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-all border-t border-ink/[0.06] bg-ink/[0.025] px-3 py-2 text-[11px] leading-relaxed text-ink">
           {JSON.stringify(row.data, null, 2)}
         </pre>
       )}

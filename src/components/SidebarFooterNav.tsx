@@ -42,17 +42,17 @@ function NavRow({
       title={iconsOnly ? label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex items-center rounded-xl transition-colors",
-        rail ? "size-9 shrink-0 justify-center" : iconsOnly ? "mx-auto size-[46px] shrink-0 justify-center" : "w-full min-h-9 gap-2.5 px-3 py-1.5 text-left",
-        active ? "bg-raised text-ink" : "text-ink hover:bg-ink/[0.06]",
+        "relative flex items-center rounded-xl transition-[background-color,box-shadow,color] duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
+        rail || iconsOnly ? "mx-auto size-9 shrink-0 justify-center" : "h-9 w-full gap-2.5 px-3 text-left",
+        active ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink/85 hover:bg-ink/[0.045] hover:text-ink",
       )}
     >
-      {icon(active)}
-      {!iconsOnly && <span className="flex-1 truncate text-[14px] leading-5">{label}</span>}
+      <span className="flex size-5 shrink-0 items-center justify-center">{icon(active)}</span>
+      {!iconsOnly && <span className="flex-1 truncate text-[13.5px] font-medium leading-5">{label}</span>}
       {attention && (
         <span
           data-testid="routines-attention"
-          className={cn("size-2 shrink-0 rounded-full bg-danger", iconsOnly && (rail ? "absolute right-1 top-1" : "absolute right-2 top-2"))}
+          className={cn("size-2 shrink-0 rounded-full bg-danger", iconsOnly && "absolute right-1.5 top-1.5")}
         />
       )}
     </button>
@@ -87,8 +87,8 @@ export function SidebarFooterNav({
   const iconsOnly = density === "icons";
   const toolsLayout = useSidebarToolsLayout();
   const toolbar = advanced && !iconsOnly && toolsLayout === "toolbar";
-  const iconSize = iconsOnly && !rail ? 20 : 16;
-  const tone = (active: boolean) => (active ? "text-accent" : "text-ink-secondary");
+  const iconSize = 17;
+  const tone = (active: boolean) => (active ? "text-ink" : "text-ink-secondary");
   const automationsNeedYou = useAutomationsNeedYou();
   const automationsRow = <NavRow
     id="automations"
@@ -146,13 +146,14 @@ export function SidebarFooterNav({
     <div data-tour="tools">
       <SidebarSectionHeader
         name={t("sidebar.tools")}
+        line
         collapsed={collapsed}
         alert={collapsed && automationsNeedYou}
         onToggle={onToggleCollapsed}
         reorderable={false}
         dragging={false}
       />
-      {!collapsed && <nav aria-label={t("sidebar.tools")} className={toolbar ? "flex flex-row gap-1" : "flex flex-col gap-0.5"}>{rows}</nav>}
+      {!collapsed && <nav aria-label={t("sidebar.tools")} className={toolbar ? "flex flex-row gap-1 pt-0.5" : "flex flex-col gap-0.5 pt-0.5"}>{rows}</nav>}
     </div>
   );
 }

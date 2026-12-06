@@ -21,7 +21,7 @@ const SWATCH_COLOR: Record<PlaceSwatch, PlaceColor | null> = {
   blue: "blue", green: "teal", amber: "orange", rose: "red", violet: "purple", slate: null,
 };
 
-const FIELD = "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[14px] font-normal text-ink outline-none focus:border-accent/50";
+const FIELD = "w-full rounded-xl bg-ink/[0.04] px-3 py-2 text-[14px] font-normal text-ink outline-none ring-1 ring-inset ring-ink/[0.08] placeholder:text-ink-tertiary focus:bg-composer focus:ring-ink/25";
 const PRIMARY_WIDE = "ui-button ui-button-primary inline-flex w-full items-center justify-center gap-2";
 
 function BackLink({ label, onClick }: { label: string; onClick: () => void }) {
@@ -147,7 +147,7 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
       <input data-autofocus={start?.locked ? undefined : true} data-own-server-link value={address} disabled={busy} readOnly={start?.locked === true} onChange={(event) => { if (!start?.locked) typeAddress(event.target.value, (event.nativeEvent as InputEvent).inputType === "insertFromPaste"); }}
         placeholder={t("connect.addressPlaceholder")} autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} aria-invalid={(Boolean(shownProblem) && !codeProblem) || undefined}
         aria-describedby={inline && shownProblem && !codeProblem ? problemId : undefined}
-        className={inline ? cn(SETTINGS_INPUT, "font-normal") : "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 text-[14px] font-normal text-ink outline-none focus:border-accent/50"} />
+        className={inline ? cn(SETTINGS_INPUT, "font-normal") : FIELD} />
     </label>
     {shownProblem && inline && !codeProblem && <p ref={problemLine} id={problemId} role="alert" data-connect-problem="address" className="-mt-2 text-[13px] leading-[18px] text-danger">{shownProblem}
     </p>}
@@ -161,7 +161,7 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
       <input ref={codeField} data-autofocus={start?.locked ? true : undefined} data-own-server-code value={code} disabled={busy} onChange={(event) => { setCode(event.target.value); setFailure(null); setFailureKind(null); }}
         aria-invalid={codeProblem || undefined} aria-describedby={codeProblem ? problemId : undefined}
         placeholder={inline ? t("connect.codeFromServer") : "7KQ2-M9XD-H4TP"} autoCapitalize="characters" autoCorrect="off" autoComplete="off" spellCheck={false}
-        className={inline ? cn(SETTINGS_INPUT, "font-mono font-normal placeholder:font-sans") : "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[14px] font-normal text-ink outline-none focus:border-accent/50"} />
+        className={inline ? cn(SETTINGS_INPUT, "font-mono font-normal placeholder:font-sans") : cn(FIELD, "font-mono")} />
       {codeProblem && <span ref={problemLine} id={problemId} role="alert" data-connect-problem="code" className="text-[13px] font-normal leading-[18px] text-danger">{shownProblem}</span>}
       <span className="flex flex-col gap-1 text-[12px] font-normal text-ink-secondary">{t("connect.noCode")}<CommandLine command={PAIR_COMMAND} inline={inline} /></span>
     </label>}
@@ -181,8 +181,8 @@ export function OwnServerLink({ onBack, onConnected, connect = null, start = nul
 
 function Choice({ icon, title, sub, onClick, kind }: { icon: ReactNode; title: string; sub: string; onClick: () => void; kind: string }) {
   return <button type="button" data-place-add-choice={kind} onClick={onClick}
-    className="flex min-w-0 flex-1 flex-col items-start gap-2 rounded-2xl border border-hairline bg-card p-5 text-start transition-colors hover:border-accent/60 hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-    <span aria-hidden="true" className="grid size-9 place-items-center rounded-[8px] bg-accent/12 text-accent-text">{icon}</span>
+    className="flex min-w-0 flex-1 flex-col items-start gap-2 rounded-2xl bg-composer p-5 text-start shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.08] transition-all hover:ring-ink/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+    <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-ink/[0.06] text-ink">{icon}</span>
     <span className="text-[15px] font-semibold text-ink">{title}</span>
     <span className="text-[13px] leading-snug text-ink-secondary">{sub}</span>
   </button>;
@@ -217,9 +217,9 @@ function RailSheetCard({ wide = false, focusKey, onClose, children }: { wide?: b
     if (sheet.current?.contains(document.activeElement) && document.activeElement !== sheet.current) return;
     (sheet.current?.querySelector<HTMLElement>("[data-autofocus]") ?? sheet.current?.querySelector<HTMLElement>("#cloud-add-title"))?.focus();
   }, [focusKey]);
-  return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 sm:p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+  return <div className="ui-scrim fixed inset-0 z-[60] flex items-center justify-center p-4 sm:p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
     <div ref={sheet} role="dialog" aria-modal="true" aria-labelledby="cloud-add-title" data-place-add-sheet tabIndex={-1}
-      className={cn("animate-pop-in relative max-h-full w-full overflow-y-auto overscroll-contain rounded-2xl border border-hairline/70 bg-panel shadow-2xl outline-none", wide ? "max-w-[900px]" : "max-w-[560px]")}>
+      className={cn("ui-modal animate-pop-in relative max-h-full w-full overflow-y-auto overscroll-contain outline-none", wide ? "max-w-[900px]" : "max-w-[560px]")}>
       <button type="button" onClick={onClose} aria-label={t("cloudAdd.close")} className="ui-icon-button absolute end-3.5 top-3.5 z-10"><X size={18} /></button>
       {children}
     </div>
@@ -258,7 +258,7 @@ export function NewLocalWorkspace({ places, onBack, onDone }: { places: readonly
       <span aria-hidden="true" className="text-[13px] font-medium text-ink">{t("rail.orgColor")}</span>
       <SwatchRadios value={color} onChange={setColor} label={t("rail.orgColor")} disabled={busy} none />
     </div>
-    <div className="flex items-center gap-3 rounded-xl border border-hairline/70 bg-card/70 px-4 py-3">
+    <div className="flex items-center gap-3 rounded-2xl bg-composer px-4 py-3 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
       <span aria-hidden="true" className={cn("relative grid size-10 shrink-0 place-items-center rounded-[12px] text-[14px] font-semibold", color === "slate" ? "bg-raised text-ink" : "text-white")}
         style={color === "slate" ? undefined : { background: swatchFill(color) }}>{placeInitials(shown || t("rail.localWork"))}
         <span className="absolute -bottom-1 -right-1 grid size-4 place-items-center rounded-full border border-hairline bg-panel text-ink-secondary"><Laptop size={9} strokeWidth={2.25} /></span>

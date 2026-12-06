@@ -24,14 +24,14 @@ export function BotPickerList({
           role="checkbox"
           aria-label={b.name}
           aria-checked={picked.has(b.id)}
-          className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-raised/50"
+          className="flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-ink/[0.04]"
         >
           <BotAvatar bot={b} state="happy" size={28} animated={false} />
           <span className="min-w-0 flex-1 truncate text-[14px] text-ink">{b.name}</span>
           <span
             className={cn(
-              "flex size-[18px] shrink-0 items-center justify-center rounded-full border",
-              picked.has(b.id) ? "border-accent bg-accent text-white" : "border-hairline/60",
+              "flex size-[18px] shrink-0 items-center justify-center rounded-full border transition-colors",
+              picked.has(b.id) ? "border-ink bg-ink text-app" : "border-ink/20",
             )}
           >
             {picked.has(b.id) && <Check size={12} />}

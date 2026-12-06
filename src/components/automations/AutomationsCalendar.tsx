@@ -137,16 +137,16 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
     setSelected(null);
   };
   const selectDate = useCallback((at: number) => setAnchor(startOfDay(at)), []);
-  const segment = (active: boolean) => cn("rounded-md px-3 py-1 text-[12px] font-medium", active ? "bg-raised text-ink shadow-sm" : "text-ink-secondary hover:text-ink");
+  const segment = (active: boolean) => cn("rounded-[7px] px-3 py-1 text-[12px] font-medium transition-colors", active ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:text-ink");
 
   return (
     <div className="@container/routines relative flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-hairline/30 px-4 py-2">
-        <button type="button" onClick={() => setAnchor((current) => addDays(current, -days))} className="rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink" aria-label={t("routines.previous")}><ChevronLeft size={16} /></button>
-        <button type="button" onClick={() => setAnchor((current) => addDays(current, days))} className="rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink" aria-label={t("routines.next")}><ChevronRight size={16} /></button>
+      <div className="flex flex-wrap items-center gap-2 border-b border-ink/[0.06] px-4 py-2">
+        <button type="button" onClick={() => setAnchor((current) => addDays(current, -days))} className="rounded-full p-1.5 text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink" aria-label={t("routines.previous")}><ChevronLeft size={16} /></button>
+        <button type="button" onClick={() => setAnchor((current) => addDays(current, days))} className="rounded-full p-1.5 text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink" aria-label={t("routines.next")}><ChevronRight size={16} /></button>
         <div className="min-w-0 truncate px-1 text-[14px] font-medium text-ink" aria-live="polite">{calendarRangeLabel(rangeStart, days)}</div>
-        <button type="button" onClick={() => setAnchor(startOfDay(Date.now()))} className="rounded-lg border border-hairline/50 px-2.5 py-1 text-[12px] font-medium text-ink hover:bg-raised">{t("routines.today")}</button>
-        <div role="group" className="ml-auto flex items-center rounded-lg border border-hairline/50 bg-panel p-0.5" aria-label={t("routines.view.label")}>
+        <button type="button" onClick={() => setAnchor(startOfDay(Date.now()))} className="ui-button ui-button-md rounded-lg px-2.5 text-[12px]">{t("routines.today")}</button>
+        <div role="group" className="ml-auto flex items-center rounded-[10px] bg-ink/[0.05] p-[3px]" aria-label={t("routines.view.label")}>
           <button type="button" aria-pressed={days === 1} onClick={() => setDays(1)} className={segment(days === 1)}>{t("routines.view.day")}</button>
           <button type="button" aria-pressed={days === 7} onClick={() => setDays(7)} className={segment(days === 7)}>{t("routines.view.week")}</button>
         </div>
@@ -166,7 +166,7 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
           </div>
         )}
       </div>
-      {quick && <><div className="fixed inset-0 z-40 bg-black/25" onMouseDown={() => setQuick(null)} /><QuickComposer seed={quick} bots={routineBots} routinesOnly={routinesOnly} onClose={() => setQuick(null)} onMore={(seed) => { setQuick(null); setEditor(seed); }} onSavedRoutine={(routine) => dispatch({ type: "routinePatched", routine })} onSavedCall={upsertCall} /></>}
+      {quick && <><div className="ui-scrim-light fixed inset-0 z-40" onMouseDown={() => setQuick(null)} /><QuickComposer seed={quick} bots={routineBots} routinesOnly={routinesOnly} onClose={() => setQuick(null)} onMore={(seed) => { setQuick(null); setEditor(seed); }} onSavedRoutine={(routine) => dispatch({ type: "routinePatched", routine })} onSavedCall={upsertCall} /></>}
       {editor && <EventEditor seed={editor} bots={routineBots} routinesOnly={routinesOnly} onClose={() => setEditor(null)} onSavedCall={upsertCall} />}
     </div>
   );

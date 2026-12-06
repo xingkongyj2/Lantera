@@ -284,7 +284,7 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
           type="button"
           onClick={() => void open()}
           disabled={pending}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+          className="ui-button ui-button-lg ui-button-primary w-full"
         >
           {pending ? <Loader2 size={15} className="animate-spin" /> : <Monitor size={15} />}
           {t(pending ? "settings.updates.opening" : "computer.takeControl")}
@@ -347,7 +347,7 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
             <button
               type="button"
               onClick={() => setCreatingRoutine(true)}
-              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[13px] font-medium text-white hover:brightness-110"
+              className="ui-button ui-button-primary flex-1"
             >
               <Plus size={14} />
               {t("computer.routines.create")}
@@ -355,7 +355,7 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
             <button
               type="button"
               onClick={() => dispatch({ type: "showRoutines" })}
-              className="flex items-center justify-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover"
+              className="ui-button"
               title={t("computer.routines.openTitle")}
             >
               <CalendarDays size={14} />

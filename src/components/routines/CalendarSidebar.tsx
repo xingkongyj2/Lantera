@@ -34,11 +34,11 @@ export const CalendarSidebar = memo(function CalendarSidebar({ bots, anchor, onS
   return (
     <aside
       aria-label={t("routines.sidebar.label")}
-      className="flex h-full w-[320px] shrink-0 flex-col overflow-hidden border-r border-hairline/40 bg-panel"
+      className="flex h-full w-[320px] shrink-0 flex-col overflow-hidden border-r border-ink/[0.06] bg-app"
     >
       <MiniMonth anchor={anchor} onSelect={onSelectDate} />
 
-      <div className="mx-4 border-t border-hairline/40" />
+      <div className="mx-4 border-t border-ink/[0.06]" />
 
       <section aria-labelledby="calendar-bots-heading" className="flex min-h-0 flex-1 flex-col px-3 pb-3 pt-3">
         <div className="mb-2 flex items-center justify-between px-1">
@@ -46,7 +46,7 @@ export const CalendarSidebar = memo(function CalendarSidebar({ bots, anchor, onS
             <UsersRound size={13} aria-hidden="true" />
             {t("routines.sidebar.myBots")}
           </div>
-          <span className="rounded-full bg-raised px-1.5 py-0.5 text-[9px] tabular-nums text-ink-secondary">
+          <span className="rounded-full bg-ink/[0.05] px-1.5 py-0.5 text-[9px] tabular-nums text-ink-secondary">
             {bots.length}
           </span>
         </div>
@@ -63,7 +63,7 @@ export const CalendarSidebar = memo(function CalendarSidebar({ bots, anchor, onS
             onChange={(event) => setQuery(event.target.value)}
             type="search"
             placeholder={t("routines.sidebar.searchBots")}
-            className="h-8 w-full rounded-lg border border-hairline/45 bg-control/55 pl-8 pr-2.5 text-[12px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent/60 focus:bg-control"
+            className="h-8 w-full rounded-xl bg-ink/[0.045] pl-8 pr-2.5 text-[12px] text-ink outline-none ring-1 ring-inset ring-transparent placeholder:text-ink-tertiary focus:bg-composer focus:ring-ink/20"
           />
         </label>
 
@@ -74,7 +74,7 @@ export const CalendarSidebar = memo(function CalendarSidebar({ bots, anchor, onS
               draggable
               onDragStart={(event) => beginBotDrag(event, bot)}
               role="listitem"
-              className="group flex cursor-grab items-center gap-2 rounded-xl px-2 py-2 transition-colors hover:bg-raised/80 active:cursor-grabbing"
+              className="group flex cursor-grab items-center gap-2 rounded-xl px-2 py-2 transition-colors hover:bg-ink/[0.04] active:cursor-grabbing"
               aria-label={t("routines.sidebar.dragBot", { name: bot.name })}
               title={t("routines.sidebar.dragBot", { name: bot.name })}
             >
@@ -90,7 +90,7 @@ export const CalendarSidebar = memo(function CalendarSidebar({ bots, anchor, onS
                   {bot.title || t("routines.sidebar.botFallback")}
                 </div>
               </div>
-              <span className="shrink-0 rounded-full border border-hairline/50 px-1.5 py-0.5 text-[9px] text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100">
+              <span className="shrink-0 rounded-full border border-ink/[0.1] px-1.5 py-0.5 text-[9px] text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100">
                 {t("routines.sidebar.drag")}
               </span>
             </div>

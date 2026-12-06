@@ -143,8 +143,8 @@ export function ComposerPlusMenu({ onAttach, goal, teach, approval, extraItems =
     <span
       data-composer-plus
       className={cn(
-        "flex size-8 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-control hover:text-ink",
-        open && "bg-control text-ink",
+        "flex size-8 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink",
+        open && "bg-ink/[0.08] text-ink",
       )}
     >
       <Plus size={16} aria-hidden="true" />

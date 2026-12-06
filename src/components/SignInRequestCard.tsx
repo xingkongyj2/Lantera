@@ -232,13 +232,13 @@ export function SignInBanner({
           {t(signInHostIsHere() ? "signIn.where.local" : "signIn.where.host", { name: askerName })}
         </div>
       )}
-      <div className="mt-2 flex gap-2">
+      <div className="mt-2.5 flex gap-2">
         {takeControl && (
           <button
             type="button"
             onClick={takeControl.onClick}
             disabled={takeControl.disabled}
-            className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-accent py-2 text-[13px] font-medium text-accent-ink hover:brightness-110 disabled:opacity-50"
+            className="ui-button ui-button-primary flex-1 rounded-xl py-2 text-[13px] font-medium"
           >
             {takeControl.pending ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
             {t("computer.takeControl")}
@@ -248,8 +248,8 @@ export function SignInBanner({
           type="button"
           onClick={() => void answer("done")}
           disabled={pending !== null}
-          className={cn("flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-[13px] font-medium disabled:opacity-50",
-            takeControl ? "bg-control text-ink hover:bg-raised-hover" : "flex-1 bg-accent text-accent-ink hover:brightness-110")}
+          className={cn("ui-button rounded-xl px-3.5 py-2 text-[13px] font-medium",
+            takeControl ? "" : "ui-button-primary flex-1")}
         >
           {pending === "done" ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} />}
           {t("signIn.done")}
@@ -258,7 +258,7 @@ export function SignInBanner({
           type="button"
           onClick={() => void answer("cancel")}
           disabled={pending !== null}
-          className="rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+          className="ui-button rounded-xl px-3.5 py-2 text-[13px]"
         >
           {t("signIn.cancel")}
         </button>

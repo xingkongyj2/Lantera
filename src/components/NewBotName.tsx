@@ -25,9 +25,9 @@ export function NewBotNameHost() {
   const done = (value: string | null) => { setAnswer(null); answer(value); };
   const create = () => { if (name.trim()) done(name.trim()); };
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) done(null); }}>
+    <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) done(null); }}>
       <form data-new-bot-name role="dialog" aria-modal="true" aria-labelledby="new-bot-name-title"
-        className="w-full max-w-[400px] rounded-2xl border border-hairline/50 bg-panel p-5 text-ink shadow-2xl"
+        className="ui-modal w-full max-w-[400px] p-5 text-ink"
         onSubmit={(event) => { event.preventDefault(); create(); }}
         onKeyDown={(event) => {
           if (imeComposing(event.nativeEvent)) { event.stopPropagation(); return; }
@@ -41,11 +41,11 @@ export function NewBotNameHost() {
         <h2 id="new-bot-name-title" className="mb-3 text-[17px] font-semibold">{t("sidebar.newBotSimple")}</h2>
         <label className="block text-[13px] text-ink-secondary">{t("botSettings.simple.name")}
           <input ref={input} value={name} maxLength={BOT_PROFILE_LIMITS.name} onChange={(event) => setName(event.target.value)}
-            className="mt-1 w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[14px] text-ink" />
+            className="mt-1.5 w-full rounded-xl bg-ink/[0.04] px-3 py-2 text-[14px] text-ink outline-none ring-1 ring-inset ring-ink/[0.08] focus:bg-composer focus:ring-ink/25" />
         </label>
         <div className="mt-4 flex justify-end gap-2">
-          <button type="button" onClick={() => done(null)} className="rounded-lg px-3 py-2 text-[13px] text-ink-secondary hover:bg-raised">{t("common.cancel")}</button>
-          <button type="submit" disabled={!name.trim()} className="rounded-lg bg-accent px-4 py-2 text-[13px] font-medium text-white disabled:opacity-40">{t("newBot.create")}</button>
+          <button type="button" onClick={() => done(null)} className="rounded-xl px-3.5 py-2 text-[13px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink">{t("common.cancel")}</button>
+          <button type="submit" disabled={!name.trim()} className="ui-button ui-button-primary rounded-xl px-4 py-2 text-[13px] font-medium">{t("newBot.create")}</button>
         </div>
       </form>
     </div>, document.body,

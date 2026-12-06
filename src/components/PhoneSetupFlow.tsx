@@ -879,7 +879,7 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
           data-phone-pairing-action
           onClick={c.start}
           disabled={!c.state || c.busy || c.accountBusy}
-          className="mt-5 w-full max-w-[320px] rounded-lg bg-accent py-2.5 text-[14px] font-medium text-white hover:opacity-90 disabled:cursor-wait disabled:opacity-40"
+          className="ui-button ui-button-lg ui-button-primary mt-5 w-full max-w-[320px] text-[14px] disabled:cursor-wait"
         >
           {c.state?.devices.length ? t("phone.intro.pairAnother") : t("phone.intro.pair")}
         </button>
@@ -952,7 +952,7 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
             <button
               disabled={c.accountBusy || (!c.codeSent && !canSubmitEmail) || (c.codeSent && c.code.length !== 8)}
               onClick={c.codeSent ? c.verifyCode : c.requestCode}
-              className="rounded-lg bg-accent py-2.5 text-[14px] font-medium text-white hover:opacity-90 disabled:opacity-40"
+              className="ui-button ui-button-lg ui-button-primary text-[14px]"
             >
               {c.accountBusy ? t("phone.signIn.working") : c.codeSent ? t("phone.signIn.verify") : t("phone.signIn.sendCode")}
             </button>
@@ -975,7 +975,7 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
           <button
             disabled={c.accountBusy}
             onClick={c.retryAccount}
-            className="mt-5 rounded-lg bg-accent py-2.5 text-[14px] font-medium text-white disabled:opacity-40"
+            className="ui-button ui-button-lg ui-button-primary mt-5 text-[14px]"
           >
             {c.accountBusy ? t("remote.account.retrying") : t("phone.signIn.retry")}
           </button>
@@ -1026,7 +1026,7 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
         </p>
         <button
           onClick={c.finish}
-          className="mt-5 w-full max-w-[280px] rounded-lg bg-accent py-2.5 text-[14px] font-medium text-white"
+          className="ui-button ui-button-lg ui-button-primary mt-5 w-full max-w-[280px] text-[14px]"
         >
           {t("phone.success.done")}
         </button>
@@ -1063,7 +1063,7 @@ export function PhoneSetupFlowView({ controller }: { controller: PhoneSetupContr
       )}
       {!c.pairingExpired && c.localFallback && c.state && <FirewallNotes state={c.state} />}
       {c.pairingExpired && (
-        <button onClick={c.refreshCode} className="mt-5 rounded-lg bg-accent px-5 py-2.5 text-[14px] font-medium text-white">
+        <button onClick={c.refreshCode} className="ui-button ui-button-lg ui-button-primary mt-5 px-5 text-[14px]">
           {t("phone.code.createNew")}
         </button>
       )}

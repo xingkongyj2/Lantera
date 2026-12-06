@@ -82,7 +82,7 @@ export function CloudSandboxProviderBar({
               className={cn(
                 "flex-1 cursor-pointer rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-all disabled:opacity-50",
                 active
-                  ? "bg-card text-ink shadow-xs"
+                  ? "bg-menu text-ink shadow-xs"
                   : "text-ink-secondary hover:text-ink",
               )}
             >
@@ -242,7 +242,7 @@ export function CloudSandboxGuide({ provider, region }: { provider: CloudSandbox
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1 text-[12px] font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
+          className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1 text-[12px] font-medium text-app transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
         >
           {openLabel}
           <ExternalLink size={12} aria-hidden="true" />

@@ -53,7 +53,7 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
 
   const content = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px] sm:p-6"
+      className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6"
       onMouseDown={(event) => event.target === event.currentTarget && close()}
     >
       <div
@@ -62,9 +62,9 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
         aria-modal="true"
         aria-labelledby="bot-instructions-title"
         tabIndex={-1}
-        className="animate-pop-in flex max-h-[min(760px,calc(100dvh-2rem))] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-panel shadow-2xl shadow-black/50 outline-none"
+        className="ui-modal animate-pop-in flex max-h-[min(760px,calc(100dvh-2rem))] w-full max-w-[760px] flex-col overflow-hidden outline-none"
       >
-        <header className="flex items-start justify-between gap-4 border-b border-hairline/40 px-6 pb-4 pt-6 sm:px-8 sm:pt-7">
+        <header className="flex items-start justify-between gap-4 border-b border-ink/[0.06] px-6 pb-4 pt-6 sm:px-8 sm:pt-7">
           <div className="flex min-w-0 items-center gap-3">
             <BotAvatar
               bot={bot}
@@ -75,7 +75,7 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
               animated={false}
             />
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-accent-text">
+              <div className="flex items-center gap-2 text-ink-secondary">
                 <BookOpen size={15} />
                 <span className="text-[11px] font-semibold uppercase tracking-[0.08em]">{t("botIdentity.dialog.title")}</span>
               </div>
@@ -89,7 +89,7 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
             type="button"
             onClick={close}
             aria-label={t("botIdentity.dialog.close")}
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink"
+            className="flex size-9 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
           >
             <X size={19} />
           </button>
@@ -97,11 +97,11 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 sm:px-8 sm:py-6">
           {bot.description.trim() ? (
-            <div className="whitespace-pre-wrap break-words rounded-xl border border-hairline/50 bg-inset px-4 py-4 text-[14px] leading-6 text-ink">
+            <div className="whitespace-pre-wrap break-words rounded-2xl bg-ink/[0.035] px-4 py-4 text-[14px] leading-6 text-ink ring-1 ring-inset ring-ink/[0.06]">
               {bot.description}
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-hairline bg-inset px-5 py-12 text-center">
+            <div className="rounded-2xl border border-dashed border-ink/[0.14] bg-ink/[0.02] px-5 py-12 text-center">
               <BookOpen size={22} className="mx-auto text-ink-tertiary" />
               <p className="mt-3 text-[13px] font-medium text-ink">{t("botIdentity.dialog.empty")}</p>
               <p className="mt-1 text-[12px] text-ink-secondary">{t("botIdentity.dialog.emptyHelp")}</p>
@@ -109,9 +109,9 @@ export function BotInstructionsDialog({ bot, onClose, inline = false }: { bot: B
           )}
         </div>
 
-        <footer className="flex items-center justify-between gap-4 border-t border-hairline/40 px-6 py-4 text-[12px] text-ink-secondary sm:px-8">
+        <footer className="flex items-center justify-between gap-4 border-t border-ink/[0.06] px-6 py-4 text-[12px] text-ink-secondary sm:px-8">
           <span>{t("botIdentity.dialog.contextHelp")}</span>
-          <button type="button" onClick={close} className="rounded-lg bg-control px-3.5 py-2 text-[13px] font-medium text-ink hover:bg-raised-hover">
+          <button type="button" onClick={close} className="ui-button rounded-xl px-4 py-2 text-[13px] font-medium">
             {t("common.done")}
           </button>
         </footer>

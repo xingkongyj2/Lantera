@@ -714,7 +714,7 @@ export function Composer({
   const goal = !group?.dm ? { on: effectiveChannelMode === "goal", onToggle: toggleGoal, solo: !group } : undefined;
 
   return (
-    <div className={cn("pointer-events-none relative px-4", simpleDock ? "pb-4" : "pb-3")}>
+    <div className={cn("pointer-events-none relative px-4", singleRow ? "pb-3" : "pb-4")}>
       <div className="pointer-events-auto relative w-full">
         {fork.error && <ComposerForkError message={fork.error} onRetry={() => { inputRef.current?.focus(); send(); }} />}
         <ComposerFailedSends draftId={draftId} failedSends={failedSends} onRetry={retryFailedSend} />
@@ -763,14 +763,13 @@ export function Composer({
           onEdit={locked ? undefined : editQueued}
         />
         <div className="relative">
-          {/* Plain canvas behind the composer and the strip below it, so the transcript ends at the composer
-              with no fade. Simple mode starts it at the composer's top edge, Advanced at its middle. */}
+          {/* Plain canvas behind the composer and the strip below it, so the transcript ends at the composer with no fade. */}
           <div
             aria-hidden
             data-composer-backdrop
-            className={cn("pointer-events-none absolute -left-4 -right-4 bg-app", advanced ? "-bottom-3 top-1/2" : cn("top-0", simpleDock ? "-bottom-4" : "-bottom-3"))}
+            className={cn("pointer-events-none absolute -left-4 -right-4 top-0 bg-app", singleRow ? "-bottom-3" : "-bottom-4")}
           />
-        <div ref={shellRef} data-tour="composer" data-look="composer" data-tianshu-composer={tianshuCard ? "" : undefined} data-multiline={multiline ? "" : undefined} className={cn("@container/composer relative z-[1]", tianshuCard ? "composer-shell tianshu-home-composer rounded-[18px]" : singleRow ? "flex items-end gap-2" : simpleDock ? (homeHero && group ? "composer-shell group-home-composer rounded-[16px] px-3 py-2.5" : cn(SIMPLE_COMPOSER, homeHero ? cn("home-composer-shell px-3 py-2.5", multiline ? "rounded-[22px]" : "rounded-[28px]") : (multiline ? "rounded-[18px]" : "rounded-[22px]"))) : cn("rounded-[18px] px-2 pb-2 pt-2.5", ELEVATED_COMPOSER))}>
+        <div ref={shellRef} data-tour="composer" data-look="composer" data-tianshu-composer={tianshuCard ? "" : undefined} data-multiline={multiline ? "" : undefined} className={cn("@container/composer relative z-[1]", tianshuCard ? "composer-shell tianshu-home-composer rounded-[18px]" : singleRow ? "flex items-end gap-2" : simpleDock ? (homeHero && group ? "composer-shell group-home-composer rounded-[16px] px-3 py-2.5" : cn(SIMPLE_COMPOSER, homeHero ? cn("home-composer-shell px-3 py-2.5", multiline ? "rounded-[22px]" : "rounded-[28px]") : (multiline ? "rounded-[18px]" : "rounded-[22px]"))) : cn("rounded-[18px] px-3 pb-2.5 pt-2.5 hover:ring-ink/[0.22] focus-within:ring-ink/[0.22] [transition:box-shadow_150ms]", ELEVATED_COMPOSER))}>
         {singleRow && !locked && (
           <div className="flex shrink-0 items-center">
             <PhonePlus
@@ -945,7 +944,7 @@ export function Composer({
                 data-composer-stop={simpleDock ? (stopInSlot ? "slot" : "beside") : undefined}
                 className={cn(
                   "flex shrink-0 items-center justify-center rounded-full",
-                  !simpleDock ? "size-8 text-ink-secondary hover:bg-raised hover:text-ink"
+                  !simpleDock ? "size-8 text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
                     : stopInSlot ? cn(homeHero ? "size-8" : "size-7", slot.button.className)
                     : SIMPLE_CONTROL,
                 )}
@@ -956,7 +955,7 @@ export function Composer({
               </button>
             )}
             {!locked && (!isBlankThread || (!advanced && Boolean(bot))) && (
-              <ComposerContextMenu bot={bot} group={group} members={members} className={cn(simpleDock ? "size-7" : "size-8", advanced || singleRow ? "text-ink-secondary hover:bg-raised hover:text-ink" : SIMPLE_CONTROL)} />
+              <ComposerContextMenu bot={bot} group={group} members={members} className={cn(simpleDock ? "size-7" : "size-8", advanced || singleRow ? "text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink" : SIMPLE_CONTROL)} />
             )}
             {!locked && !stopInSlot && (
               <ComposerSendButton

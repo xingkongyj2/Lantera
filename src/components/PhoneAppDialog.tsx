@@ -29,14 +29,14 @@ export function PhoneAppDialog({ open, onClose, connect = [] }: { open: boolean;
 
   const overlay = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6"
+      className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-6"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="phone-app-dialog-title"
-        className="max-h-full w-full max-w-[460px] overflow-y-auto rounded-2xl border border-hairline/50 bg-panel p-6 shadow-2xl"
+        className="ui-modal max-h-full w-full max-w-[460px] overflow-y-auto p-6"
       >
         <h2 id="phone-app-dialog-title" className="text-[17px] font-semibold text-ink">
           {t("sidebar.menu.connectPhone")}
@@ -53,8 +53,8 @@ export function PhoneAppDialog({ open, onClose, connect = [] }: { open: boolean;
                   destination.onSelect();
                 }}
                 className={index === 0
-                  ? "flex w-full flex-col items-center rounded-xl bg-accent px-4 py-2 text-[13px] font-medium text-accent-ink hover:opacity-90"
-                  : "flex w-full flex-col items-center rounded-xl border border-hairline/50 px-4 py-2 text-[13px] font-medium text-ink hover:bg-raised"}
+                  ? "ui-button ui-button-primary flex w-full flex-col items-center rounded-xl px-4 py-2.5 text-[13px] font-medium"
+                  : "ui-button flex w-full flex-col items-center rounded-xl px-4 py-2.5 text-[13px] font-medium"}
               >
                 <span>{t("sidebar.menu.connectPhone")}</span>
                 <span className="text-[12px] font-normal opacity-80">{destination.subtitle}</span>
@@ -66,7 +66,7 @@ export function PhoneAppDialog({ open, onClose, connect = [] }: { open: boolean;
           ref={closeRef}
           type="button"
           onClick={onClose}
-          className="mt-3 w-full rounded-xl bg-raised px-4 py-2 text-[13px] font-medium text-ink hover:brightness-110"
+          className="ui-button mt-3 w-full rounded-xl px-4 py-2 text-[13px] font-medium"
         >
           {t("common.close")}
         </button>

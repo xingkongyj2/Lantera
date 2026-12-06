@@ -10,6 +10,7 @@ export interface LightModel {
 }
 
 export interface LightModelEngine {
+  instanceId?: string;
   driverKind: string;
   models: ModelCatalog;
   quickModelsUsable?: () => boolean;
@@ -41,13 +42,19 @@ function codexLight(engine: LightModelEngine, refused: ReadonlySet<string>): str
   return id && CODEX_SMALL.test(decodeCodexSelection(id).model ?? id) ? id : null;
 }
 
+const BUILTIN_LIGHT_API_INSTANCES = new Set(["deepseek", "qwenApi"]);
+
 /** Null keeps suggested replies off for this engine: it has no small model of its own, or none its one-shot call can name.
  * Never another provider's model and never a local one. */
 export function lightModelFor(engine: LightModelEngine, refused: ReadonlySet<string> = new Set()): LightModel | null {
+  const text = (model: string | null): LightModel | null => model && engine.generateText ? { model, call: "text" } : null;
   const background = (model: string | null): LightModel | null => model && engine.generateMemoryText ? { model, call: "background" } : null;
   switch (engine.driverKind) {
     case "codex": return background(codexLight(engine, refused));
     case "antigravityAgent": return background(first(engine.models, refused, FLASH_LITE, FLASH));
+    case "openai-compat":
+      if (!engine.instanceId || !BUILTIN_LIGHT_API_INSTANCES.has(engine.instanceId)) return null;
+      return text(first(engine.models, refused, FLASH_LITE, FLASH));
     default: return null;
   }
 }

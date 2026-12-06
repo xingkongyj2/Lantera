@@ -59,14 +59,14 @@ export function PermissionsSection({
       {shows("chief") && <div
         className={cn(
           "rounded-xl border p-4",
-          bot.chiefOfStaff ? "border-accent/40 bg-accent/10" : "border-hairline/40 bg-card",
+          bot.chiefOfStaff ? "border-ink/15 bg-ink/[0.04]" : "border-hairline/40 bg-card",
         )}
       >
         <div className="flex items-center gap-3">
           <span
             className={cn(
               "flex size-8 shrink-0 items-center justify-center rounded-lg",
-              bot.chiefOfStaff ? "bg-accent text-white" : "bg-control text-ink-secondary",
+              bot.chiefOfStaff ? "bg-ink text-app" : "bg-control text-ink-secondary",
             )}
           >
             <Crown size={17} />

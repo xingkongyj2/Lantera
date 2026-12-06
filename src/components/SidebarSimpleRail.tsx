@@ -156,6 +156,107 @@ export function SimpleRailFooter({ archived }: {
   );
 }
 
+export function SidebarRailTopBar({
+  lights,
+  phone,
+  framed,
+  topBar = false,
+  searchOpen = false,
+  createOpen = false,
+  inboxRunning,
+  onToggleMode,
+  onSearch,
+  onCreate,
+  windowDragStyle,
+  windowNoDragStyle,
+}: {
+  lights: boolean;
+  phone: boolean;
+  framed: boolean;
+  topBar?: boolean;
+  searchOpen?: boolean;
+  createOpen?: boolean;
+  inboxRunning: boolean;
+  onToggleMode?: () => void;
+  onSearch: () => void;
+  onCreate?: () => void;
+  windowDragStyle?: CSSProperties;
+  windowNoDragStyle?: CSSProperties;
+}) {
+  const mod = shortcutPrefix();
+  useActiveLocale();
+  const appTitle = productName();
+  return (
+    <>
+      <div
+        data-sidebar-top-row="rail"
+        className={cn(
+          "flex w-full shrink-0 flex-col items-center px-1.5",
+          topBar ? "pb-1 pt-0.5" : cn("gap-1 pb-2", lights ? "pt-10" : "pt-3.5"),
+        )}
+        style={topBar ? undefined : windowDragStyle}
+      >
+        {!topBar && !phone && !framed && <ChromeRailToggle advanced={false} icons style={windowNoDragStyle} />}
+        <div
+          data-sidebar-rail-top
+          className={cn("flex flex-col items-center", topBar ? "gap-0.5" : "gap-1")}
+          style={topBar ? undefined : windowNoDragStyle}
+        >
+          <div
+            data-sidebar-brand-mark=""
+            title={appTitle}
+            aria-label={appTitle}
+            className="flex size-9 shrink-0 items-center justify-center"
+          >
+            {brandStatus().source === "file" ? (
+              <img src="/app-icon.svg" alt="" width={24} height={24} className="size-6 rounded-[7px]" />
+            ) : (
+              <LanteraMark className="size-[22px]" />
+            )}
+          </div>
+          {!topBar && onToggleMode && <SidebarModeToggle split rail onToggle={onToggleMode} />}
+          <button
+            type="button"
+            data-sidebar-search-item=""
+            aria-haspopup={topBar ? "dialog" : undefined}
+            aria-expanded={topBar ? searchOpen : undefined}
+            onClick={onSearch}
+            aria-label={t("sidebar.searchAria")}
+            title={topBar ? `${t("sidebar.search")} (${mod}K)` : t("sidebar.searchAria")}
+            className={cn(
+              "flex size-9 shrink-0 items-center justify-center rounded-xl transition-[background-color,box-shadow,color] duration-150",
+              SIMPLE_ROW_FOCUS,
+              topBar && searchOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
+            )}
+          >
+            <Search size={17} strokeWidth={2} aria-hidden="true" />
+          </button>
+          {topBar && onCreate && (
+            <button
+              type="button"
+              data-sidebar-new-item=""
+              aria-haspopup="dialog"
+              aria-expanded={createOpen}
+              onClick={onCreate}
+              aria-label={t("sidebar.newAction")}
+              title={`${t("sidebar.newAction")} (${mod}N)`}
+              className={cn(
+                "flex size-9 shrink-0 items-center justify-center rounded-xl transition-[background-color,box-shadow,color] duration-150",
+                SIMPLE_ROW_FOCUS,
+                createOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
+              )}
+            >
+              <SquarePlus size={17} strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+          <SidebarInboxRow icons={false} large={false} rail running={inboxRunning} />
+        </div>
+      </div>
+      {topBar && <SidebarRailSeparator />}
+    </>
+  );
+}
+
 export function SidebarStudioRail({
   lights,
   phone,
@@ -203,77 +304,24 @@ export function SidebarStudioRail({
   windowDragStyle?: CSSProperties;
   windowNoDragStyle?: CSSProperties;
 }) {
-  const mod = shortcutPrefix();
   useActiveLocale();
-  const appTitle = productName();
   const lookup = memberLookupBots ?? bots;
   return (
     <div data-sidebar-rail="" className="flex h-full w-[56px] shrink-0 flex-col items-center">
-      <div
-        data-sidebar-top-row="rail"
-        className={cn(
-          "flex w-full shrink-0 flex-col items-center px-1.5",
-          topBar ? "pb-1 pt-0.5" : cn("gap-1 pb-2", lights ? "pt-10" : "pt-3.5"),
-        )}
-        style={topBar ? undefined : windowDragStyle}
-      >
-        {!topBar && !phone && !framed && <ChromeRailToggle advanced={false} icons style={windowNoDragStyle} />}
-        <div
-          data-sidebar-rail-top
-          className={cn("flex flex-col items-center", topBar ? "gap-0.5" : "gap-1")}
-          style={topBar ? undefined : windowNoDragStyle}
-        >
-          <div
-            data-sidebar-brand-mark=""
-            title={appTitle}
-            aria-label={appTitle}
-            className="flex size-9 shrink-0 items-center justify-center"
-          >
-            {brandStatus().source === "file" ? (
-              <img src="/app-icon.svg" alt="" width={24} height={24} className="size-6 rounded-[7px]" />
-            ) : (
-              <LanteraMark className="size-[22px]" />
-            )}
-          </div>
-          {!topBar && <SidebarModeToggle split rail onToggle={onToggleMode} />}
-          <button
-            type="button"
-            data-sidebar-search-item=""
-            aria-haspopup={topBar ? "dialog" : undefined}
-            aria-expanded={topBar ? searchOpen : undefined}
-            onClick={onSearch}
-            aria-label={t("sidebar.searchAria")}
-            title={topBar ? `${t("sidebar.search")} (${mod}K)` : t("sidebar.searchAria")}
-            className={cn(
-              "flex size-9 shrink-0 items-center justify-center rounded-xl transition-[background-color,box-shadow,color] duration-150",
-              SIMPLE_ROW_FOCUS,
-              topBar && searchOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
-            )}
-          >
-            <Search size={17} strokeWidth={2} aria-hidden="true" />
-          </button>
-          {topBar && onCreate && (
-            <button
-              type="button"
-              data-sidebar-new-item=""
-              aria-haspopup="dialog"
-              aria-expanded={createOpen}
-              onClick={onCreate}
-              aria-label={t("sidebar.newAction")}
-              title={`${t("sidebar.newAction")} (${mod}N)`}
-              className={cn(
-                "flex size-9 shrink-0 items-center justify-center rounded-xl transition-[background-color,box-shadow,color] duration-150",
-                SIMPLE_ROW_FOCUS,
-                createOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
-              )}
-            >
-              <SquarePlus size={17} strokeWidth={2} aria-hidden="true" />
-            </button>
-          )}
-          <SidebarInboxRow icons={false} large={false} rail running={inboxRunning} />
-        </div>
-      </div>
-      {topBar && <SidebarRailSeparator />}
+      <SidebarRailTopBar
+        lights={lights}
+        phone={phone}
+        framed={framed}
+        topBar={topBar}
+        searchOpen={searchOpen}
+        createOpen={createOpen}
+        inboxRunning={inboxRunning}
+        onToggleMode={onToggleMode}
+        onSearch={onSearch}
+        onCreate={onCreate}
+        windowDragStyle={windowDragStyle}
+        windowNoDragStyle={windowNoDragStyle}
+      />
       <div className={cn("min-h-0 w-full flex-1 overflow-y-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", !topBar && "mt-1")}>
         <div className="flex flex-col items-center gap-1">
           {bots.map((bot) => (

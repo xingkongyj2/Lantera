@@ -177,7 +177,7 @@ export function RoomHeader({
               aria-label={t("room.panel.openAria", { name: group.name })}
               aria-haspopup="dialog"
               style={headerNoDragStyle}
-              className="group -mx-2 flex min-w-0 max-w-[calc(100%+1rem)] items-center gap-1 rounded-lg px-2 py-0.5 hover:bg-raised/60 focus-visible:bg-raised/60"
+              className="group -mx-2 flex min-w-0 max-w-[calc(100%+1rem)] items-center gap-1 rounded-lg px-2 py-0.5 hover:bg-ink/[0.06] focus-visible:bg-ink/[0.06]"
             >
               <span className="truncate text-[15px] font-semibold text-ink">{group.name}</span>
               <ChevronRight size={14} aria-hidden="true" className="-ml-1 w-0 shrink-0 text-ink-secondary opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-0 group-hover:w-3.5 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3.5 group-focus-visible:opacity-100" />
@@ -194,7 +194,7 @@ export function RoomHeader({
               title={t("room.members.manage")}
               aria-label={membersLabel}
               style={headerNoDragStyle}
-              className="flex items-center rounded-full py-0.5 pl-1 pr-1.5 hover:bg-raised/60"
+              className="flex items-center rounded-full py-0.5 pl-1 pr-1.5 hover:bg-ink/[0.06]"
             >
               <span className="flex items-center -space-x-1.5">
                 {faces.slice(0, SIMPLE_FACES)}
@@ -215,8 +215,8 @@ export function RoomHeader({
         {...headerDragProps}
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
-          "@container/roomhead px-5 py-3",
-          "pl-14 md:pl-5",
+          "@container/roomhead px-5 py-2.5",
+          "max-md:pl-14",
         )}
       >
         <div data-roomhead-row className="flex items-center justify-between @max-3xl/roomhead:flex-wrap @max-3xl/roomhead:gap-y-1">
@@ -265,10 +265,10 @@ export function RoomHeader({
               onClick={onOpenMembers}
               title={t("room.members.manage")}
               aria-label={membersLabel}
-              className="flex items-center gap-1.5 rounded-full py-0.5 pl-1 pr-1.5 hover:bg-raised/60"
+              className="flex items-center gap-1.5 rounded-full py-0.5 pl-1 pr-1.5 transition-colors hover:bg-ink/[0.06]"
             >
               {faces}
-              <span className="flex size-[18px] items-center justify-center rounded-full border border-dashed border-hairline/70 text-ink-secondary">
+              <span className="flex size-[18px] items-center justify-center rounded-full bg-ink/[0.06] text-ink-secondary">
                 <Plus size={11} />
               </span>
             </button>

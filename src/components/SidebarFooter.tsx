@@ -81,26 +81,27 @@ export function SidebarFooter({ density, simple = false, archived, toolsCollapse
   const { dispatch } = useStore();
   if (simple) return <SimpleSidebarFooter archived={archived} />;
   return (
-    <div className={cn("pb-3 pt-2", density === "icons" ? "flex flex-col items-center gap-1 px-2" : "px-3")}>
+    <div className={cn("pb-3 pt-2", density === "icons" ? "flex flex-col items-center gap-1.5 px-1.5" : "px-3")}>
       <SidebarFooterNav density={density} collapsed={toolsCollapsed} onToggleCollapsed={onToggleTools} />
       {density === "icons" ? (
         <>
           <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
-          <div className="flex flex-col items-center justify-center gap-1">
-            <SidebarSettingsButton variant="icons" />
-            <SidebarProfileMenu iconOnly />
+          <div data-sidebar-footer-dock="" className="flex flex-col items-center gap-1 rounded-2xl bg-card p-1 ring-[0.5px] ring-ink/[0.08]">
+            <SidebarSettingsButton variant="rail" />
+            <span aria-hidden="true" className="h-px w-5 shrink-0 bg-ink/[0.08]" />
+            <SidebarProfileMenu iconOnly rail />
           </div>
         </>
       ) : (
         <div
           data-sidebar-footer-dock=""
-          className="flex items-center gap-1 rounded-2xl bg-card p-1 ring-[0.5px] ring-ink/[0.08] not-first:mt-3"
+          className="flex items-center gap-1 rounded-2xl bg-card p-1 ring-[0.5px] ring-ink/[0.08] not-first:mt-2"
         >
           <div className="min-w-0 flex-1">
             <SidebarProfileMenu />
           </div>
           <span aria-hidden="true" className="h-4 w-px shrink-0 bg-ink/[0.08]" />
-          <SidebarSettingsButton variant="compact" />
+          <SidebarSettingsButton variant="simple" />
         </div>
       )}
     </div>

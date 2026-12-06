@@ -44,7 +44,7 @@ describe("the pages", () => {
   it("turns Advanced on for a link, a notice or a search hit that asks for an Advanced page or row from Simple", () => {
     const simple = fullContext({ advanced: false });
     expect(resolveSettingsTarget("general", simple)).toEqual({ page: "general", advanced: true });
-    expect(resolveSettingsTarget("activity", { ...simple, desktop: false })).toEqual({ page: "data", anchor: "activity", advanced: true });
+    expect(resolveSettingsTarget("activity", { ...simple, desktop: false })).toEqual({ page: "data", advanced: true });
     expect(resolveSettingsTarget("backups", simple)).toEqual({ page: "transfer", anchor: "take-out" });
     expect(resolveSettingsTarget("import", simple)).toEqual({ page: "transfer", anchor: "bring-in" });
     expect(resolveSettingsTarget("decisionModel", simple)).toEqual({ page: "ai", anchor: "routing", advanced: true });
@@ -125,7 +125,7 @@ describe("old links", () => {
     expect(where("backups")).toEqual({ page: "transfer", anchor: "take-out" });
     expect(where("import")).toEqual({ page: "transfer", anchor: "bring-in" });
     expect(where("activity")).toEqual({ page: "data" });
-    expect(resolveSettingsTarget("activity", fullContext({ desktop: false }))).toEqual({ page: "data", anchor: "activity" });
+    expect(resolveSettingsTarget("activity", fullContext({ desktop: false }))).toEqual({ page: "data" });
     expect(where("experimental")).toEqual({ page: "bots", anchor: "early" });
     expect(where("skills")).toEqual({ page: "bots" });
     expect(resolveSettingsTarget("skills", fullContext({ skills: true }))).toEqual({ page: "bots", anchor: "skills" });
@@ -165,9 +165,9 @@ describe("search", () => {
     }
   });
 
-  it("finds Activity in Data where it exists: a browser", () => {
-    expect(first("activity", PEOPLE["remote server in a browser"])?.anchor).toBe("activity");
-    expect(find("activity", fullContext()).some((hit) => hit.entry.anchor === "activity")).toBe(false);
+  it("does not index removed admin-activity or remote-teammates routes", () => {
+    expect(find("activity", PEOPLE["remote server in a browser"]).some((hit) => hit.entry.anchor === "activity")).toBe(false);
+    expect(find("remote teammates", fullContext()).some((hit) => hit.entry.id === "remote-teammates")).toBe(false);
   });
 
   describe.each([["Simple", false], ["Advanced", true]] as const)("Import & export in %s", (_mode, advanced) => {
@@ -189,7 +189,7 @@ describe("search", () => {
 
   it("lists no import, export or backup row under Data", () => {
     const data = SETTINGS_INDEX.filter((entry) => entry.page === "data").map((entry) => entry.id);
-    expect(data).toEqual(["storage", "activity"]);
+    expect(data).toEqual(["storage"]);
   });
 
   it("finds Advanced rows from Simple too, so they can be used in place", () => {

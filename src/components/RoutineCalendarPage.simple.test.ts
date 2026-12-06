@@ -196,7 +196,7 @@ describe("Automations page", () => {
     const other = { ...bot, id: "other", name: "Other" };
     fixture.values = [];
     const tree = capture(() => WebhookEditor({ bots: [bot, other], initialBotId: "other", onClose: vi.fn(), onCredential: vi.fn() }));
-    const picked = tree.filter((node) => node.type === "button" && String(node.props.className).includes("border-accent/70")).map((node) => textOf(node.props.children));
+    const picked = tree.filter((node) => node.type === "button" && node.props["aria-pressed"] === true).map((node) => textOf(node.props.children));
     expect(picked).toContain("Other");
     expect(picked).not.toContain(bot.name);
   });
@@ -206,7 +206,7 @@ describe("Automations page", () => {
     fixture.values = [];
     const tree = capture(() => WebhookEditor({ bots: [bot], onClose: vi.fn(), onCredential: vi.fn() }));
     const overlay = tree.find((node) => String(node.props.className ?? "").includes("fixed inset-0"))!;
-    expect(overlay.props.className).toContain("bg-black/60");
+    expect(overlay.props.className).toContain("ui-scrim");
     expect(overlay.props.className).not.toMatch(/backdrop-blur|backdrop-filter/);
   });
 

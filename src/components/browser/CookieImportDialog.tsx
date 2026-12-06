@@ -8,8 +8,8 @@ import type { LocaleKey } from "@/locales";
 
 export { cookieImportAvailable, siteOfAddress } from "./cookie-import";
 
-const button = "rounded-md p-1.5 text-ink-secondary hover:bg-inset hover:text-ink";
-const field = "w-full rounded-lg bg-inset px-3 py-2 text-[13px] outline-none focus:ring-1 focus:ring-accent disabled:opacity-60";
+const button = "rounded-full p-1.5 text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink";
+const field = "w-full rounded-xl bg-ink/[0.04] px-3 py-2 text-[13px] outline-none ring-1 ring-inset ring-ink/[0.08] focus:bg-composer focus:ring-ink/25 disabled:opacity-60";
 
 const REASONS: Record<string, LocaleKey> = {
   "not-a-site": "browser.cookieImport.reason.notASite",
@@ -104,7 +104,7 @@ export function CookieImportDialog({ open, botId, botName, threadId, site: initi
   };
 
   return (
-    <dialog ref={dialog} onClose={onClose} aria-labelledby="cookie-import-title" data-native-view-overlay="" className="m-auto w-[min(420px,calc(100%-32px))] rounded-2xl border border-hairline/50 bg-card p-5 text-ink shadow-2xl backdrop:bg-black/40">
+    <dialog ref={dialog} onClose={onClose} aria-labelledby="cookie-import-title" data-native-view-overlay="" className="ui-modal m-auto w-[min(420px,calc(100%-32px))] p-5 text-ink backdrop:bg-black/45">
       <div className="mb-3 flex items-center justify-between">
         <h2 id="cookie-import-title" className="text-[14px] font-medium">{t("browser.cookieImport.title")}</h2>
         <button type="button" className={button} aria-label={t("common.close")} onClick={onClose}><X size={16} /></button>
@@ -140,8 +140,8 @@ export function CookieImportDialog({ open, botId, botName, threadId, site: initi
           <p className="text-[12px] text-ink-tertiary">{t("browser.cookieImport.note")}</p>
           {result ? <p role={result.tone === "error" ? "alert" : "status"} className={result.tone === "error" ? "text-[12px] text-danger" : "text-[12px] text-ink"}>{result.text}</p> : null}
           <div className="flex justify-end gap-2">
-            <button type="button" className="rounded-lg px-4 py-2 text-[12px] text-ink-secondary hover:bg-inset" onClick={onClose}>{t(result?.tone === "ok" ? "common.close" : "common.cancel")}</button>
-            <button type="submit" disabled={!ready} className="rounded-lg bg-accent px-4 py-2 text-[12px] text-accent-ink disabled:opacity-40">{busy ? t("browser.cookieImport.importing") : t("browser.cookieImport.import")}</button>
+            <button type="button" className="rounded-xl px-4 py-2 text-[12px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink" onClick={onClose}>{t(result?.tone === "ok" ? "common.close" : "common.cancel")}</button>
+            <button type="submit" disabled={!ready} className="ui-button ui-button-md ui-button-primary rounded-xl px-4 text-[12px]">{busy ? t("browser.cookieImport.importing") : t("browser.cookieImport.import")}</button>
           </div>
         </form>
       )}

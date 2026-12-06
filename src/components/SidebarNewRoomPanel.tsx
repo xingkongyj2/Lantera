@@ -38,11 +38,11 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
   };
   return (
     <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4"
+      className="ui-scrim fixed inset-0 z-40 flex items-center justify-center px-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-room-title"
-        className="w-[340px] max-w-full rounded-2xl border border-hairline/50 bg-card p-4 shadow-2xl outline-none">
+        className="ui-modal w-[340px] max-w-full p-4 outline-none">
         <div id="new-room-title" className="mb-3 text-[15px] font-semibold text-ink">{t("sidebar.newChannel.title")}</div>
         <BotPickerList
           bots={bots}
@@ -53,7 +53,7 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
         <button
           onClick={create}
           disabled={!picked.size}
-          className="mt-3 w-full rounded-lg bg-accent py-2 text-[14px] font-medium text-white hover:brightness-110 disabled:opacity-40"
+          className="ui-button ui-button-primary mt-3 w-full rounded-xl py-2 text-[14px] font-medium"
         >
           {picked.size === 0
             ? t("sidebar.newChannel.create")

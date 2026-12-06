@@ -152,20 +152,33 @@ export function SidebarInboxRow({ icons, large, compact = false, rail = false, r
       <button
         type="button"
         data-sidebar-inbox={count}
+        data-sidebar-inbox-row=""
         data-inbox-activity={activity ? "" : undefined}
         aria-label={label}
         title={label}
         aria-pressed={open}
         aria-current={open ? "page" : undefined}
         onClick={toggle}
-        className={cn("flex w-full min-w-0 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-raised/60 focus-visible:ring-2 focus-visible:ring-accent/60")}
+        className={cn(
+          "flex h-9 w-full min-w-0 items-center gap-2.5 rounded-xl px-3 text-left outline-none transition-[background-color,box-shadow,color] duration-150 focus-visible:ring-2 focus-visible:ring-focus",
+          open ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink hover:bg-ink/[0.045]",
+        )}
       >
-        <span className={cn("relative grid shrink-0 place-items-center rounded-full", open ? "bg-ink/[0.16] text-ink" : "bg-raised text-ink-secondary", large ? "size-9" : "size-8")}>
-          <Inbox size={16} aria-hidden="true" />
-          {dot}
+        <span className="relative flex size-5 shrink-0 items-center justify-center text-ink-secondary">
+          <Inbox size={large ? 17 : 16} strokeWidth={2} aria-hidden="true" />
+          {running && <span data-inbox-running="" aria-hidden="true" className="absolute -bottom-0.5 -right-0.5 size-2 rounded-full border border-panel bg-success" />}
         </span>
-        <span className={cn("min-w-0 flex-1 truncate text-[14px] leading-5 text-ink", activity ? "font-semibold" : "font-medium")}>{t("inbox.panel.title")}</span>
-        {count > 0 && <span aria-hidden="true" data-inbox-count className="shrink-0 rounded-full bg-warning px-1.5 text-[11px] font-semibold tabular-nums text-panel">{shown}</span>}
+        <span className={cn("min-w-0 flex-1 truncate text-[13.5px] leading-5 text-ink", activity ? "font-semibold" : "font-medium")}>{t("inbox.panel.title")}</span>
+        {count > 0 && (
+          <span
+            aria-hidden="true"
+            data-inbox-count
+            className="flex h-[18px] min-w-[20px] shrink-0 items-center justify-center rounded-full bg-inset px-1.5 text-[11px] font-semibold tabular-nums text-ink-secondary"
+          >
+            {shown}
+          </span>
+        )}
+        {activity && count === 0 && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />}
       </button>
     </div>
   );

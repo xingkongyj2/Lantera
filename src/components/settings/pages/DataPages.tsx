@@ -1,5 +1,4 @@
 import { t } from "@/lib/i18n";
-import { ActivitySection } from "../../ActivitySection";
 import { AttachmentStorageSettings } from "../../AttachmentStorageSettings";
 import { ImportSettings } from "../../ImportSettings";
 import { SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
@@ -38,6 +37,5 @@ export function DataPage() {
       <SettingsRows><AttachmentStorageSettings /></SettingsRows>
     </SettingsGroup></AdvancedPagePart>
     {ctx.advanced && <ThreadCleanupSettings />}
-    {!ctx.desktop && ctx.admin && <AdvancedPagePart anchor="activity"><ActivitySection /></AdvancedPagePart>}
   </>;
 }

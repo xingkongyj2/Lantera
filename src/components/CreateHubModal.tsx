@@ -1,4 +1,4 @@
-import { X } from "lucide-react";
+import { Archive, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -32,6 +32,7 @@ export interface CreateHubAction {
   key: string;
   title: string;
   icon: ReactNode;
+  badge?: string;
   disabled?: boolean;
   onSelect: () => void;
 }
@@ -140,6 +141,11 @@ export function CreateHubModal({
         <span className="min-w-0 flex-1 truncate text-[14px] font-medium leading-5 text-ink">
           {item.title}
         </span>
+        {item.badge && (
+          <span className="shrink-0 rounded-full bg-inset px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-secondary">
+            {item.badge}
+          </span>
+        )}
       </button>
     );
   };
@@ -194,18 +200,30 @@ export function CreateHubModal({
 
 export function buildCreateHubActions({
   newConversation,
+  onNewChat,
   onNewBot,
   onNewRoom,
   onNewTeam,
   onImport,
+  archived,
 }: {
   newConversation?: { title: string; disabled?: boolean; onSelect: () => void };
+  onNewChat?: () => void;
   onNewBot: () => void;
   onNewRoom: () => void;
   onNewTeam?: () => void;
   onImport?: () => void;
+  archived?: { count: number; open: () => void };
 }): { primary: CreateHubAction[]; secondary: CreateHubAction[] } {
   const primary: CreateHubAction[] = [
+    ...(onNewChat
+      ? [{
+          key: "new-chat",
+          title: t("sidebar.newChat.title"),
+          icon: <CreateConversationIcon size={22} />,
+          onSelect: onNewChat,
+        }]
+      : []),
     ...(newConversation
       ? [{
           key: "new-conversation",
@@ -237,14 +255,25 @@ export function buildCreateHubActions({
       : []),
   ];
 
-  const secondary: CreateHubAction[] = onImport
-    ? [{
-        key: "import",
-        title: t("sidebar.import"),
-        icon: <ImportBotIcon size={22} />,
-        onSelect: onImport,
-      }]
-    : [];
+  const secondary: CreateHubAction[] = [
+    ...(onImport
+      ? [{
+          key: "import",
+          title: t("sidebar.import"),
+          icon: <ImportBotIcon size={22} />,
+          onSelect: onImport,
+        }]
+      : []),
+    ...(archived && archived.count > 0
+      ? [{
+          key: "archived",
+          title: t("sidebar.archived.title"),
+          icon: <Archive size={18} strokeWidth={1.9} />,
+          badge: String(archived.count),
+          onSelect: archived.open,
+        }]
+      : []),
+  ];
 
   return { primary, secondary };
 }
@@ -256,12 +285,14 @@ export function SidebarCreateHub({
   plusRoom,
   plusRoomBusy,
   remoteClient,
+  onNewChat,
   onNewBotTask,
   onNewRoomTask,
   onNewBot,
   onNewRoom,
   onNewTeam,
   onImport,
+  archived,
 }: {
   open: boolean;
   onClose: () => void;
@@ -269,15 +300,18 @@ export function SidebarCreateHub({
   plusRoom?: { id: string; name: string };
   plusRoomBusy: boolean;
   remoteClient: boolean;
+  onNewChat?: () => void;
   onNewBotTask: (botId: string) => void;
   onNewRoomTask: (groupId: string) => void;
   onNewBot: () => void;
   onNewRoom: () => void;
   onNewTeam: () => void;
   onImport: () => void;
+  archived?: { count: number; open: () => void };
 }) {
   if (!open) return null;
   const actions = buildCreateHubActions({
+    onNewChat: onNewChat ? () => { closeInbox(); onNewChat(); } : undefined,
     newConversation: plusBot
       ? { title: t("sidebar.newConversationWith", { name: plusBot.name }), onSelect: () => { closeInbox(); onNewBotTask(plusBot.id); } }
       : plusRoom
@@ -287,6 +321,7 @@ export function SidebarCreateHub({
     onNewRoom: () => { closeInbox(); onNewRoom(); },
     onNewTeam: remoteClient ? undefined : onNewTeam,
     onImport: remoteClient ? undefined : onImport,
+    archived: remoteClient ? undefined : archived,
   });
   return <CreateHubModal open={open} onClose={onClose} {...actions} />;
 }

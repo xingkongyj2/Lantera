@@ -76,14 +76,14 @@ export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
 
   return (
     <aside className={cn(
-      "animate-panel-in absolute inset-0 z-40 flex h-full min-w-0 flex-col border-l border-hairline/40 bg-panel",
+      "animate-panel-in absolute inset-0 z-40 flex h-full min-w-0 flex-col border-l-[0.5px] border-ink/[0.06] bg-app",
       overlay ? "md:left-auto md:w-[400px] md:shadow-2xl" : "md:relative md:z-20 md:w-[400px] md:shrink-0",
     )}>
-      <div {...dragProps} className="flex items-center justify-between px-4 py-3">
+      <div {...dragProps} className="flex items-center justify-between border-b border-ink/[0.06] px-4 py-3">
         <button
           onClick={close}
           aria-label={t("remoteAgent.collapse")}
-          className="flex size-10 items-center justify-center rounded-md text-ink-secondary hover:bg-control hover:text-ink"
+          className="flex size-9 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
         >
           <ChevronLeft size={18} />
         </button>
@@ -91,7 +91,7 @@ export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
         <button
           onClick={close}
           aria-label={t("remoteAgent.close")}
-          className="flex size-10 items-center justify-center rounded-md text-ink-secondary hover:bg-control hover:text-ink"
+          className="flex size-9 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
         >
           <X size={18} />
         </button>
@@ -99,29 +99,29 @@ export function RemoteAgentSettingsPanel({ bot, overlay = false }: {
 
       <div className="flex-1 overflow-y-auto px-5 pb-5">
         <div className="flex flex-col gap-4 pt-4">
-          <div className="rounded-xl bg-card p-4">
+          <div className="rounded-2xl bg-composer p-4 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
             <div className="mb-4 flex items-center gap-3">
               <BotAvatar bot={bot} state="idle" size={64} motion="none" motionKey={0} animated={false} />
               <div className="flex gap-2">
                 <input ref={avatarInput} type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="sr-only" onChange={(event) => void uploadAvatar(event.target.files?.[0])} />
-                <button type="button" disabled={uploading || saving} onClick={() => avatarInput.current?.click()} className="flex items-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
+                <button type="button" disabled={uploading || saving} onClick={() => avatarInput.current?.click()} className="ui-button rounded-xl px-3 text-[13px]">
                   {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />} {t("botIdentity.avatar")}
                 </button>
-                {bot.avatarUrl && <button type="button" disabled={saving} onClick={() => void patch({ avatarUrl: null, avatarCrop: "mascot" })} aria-label={t("remoteAgent.removeAvatar")} className="flex size-9 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-danger"><Trash2 size={14} /></button>}
+                {bot.avatarUrl && <button type="button" disabled={saving} onClick={() => void patch({ avatarUrl: null, avatarCrop: "mascot" })} aria-label={t("remoteAgent.removeAvatar")} className="flex size-9 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-danger/10 hover:text-danger"><Trash2 size={14} /></button>}
               </div>
             </div>
             <label className="block text-[12px] font-medium text-ink-secondary">{t("botSettings.identity.name")}
-              <input key={bot.id} defaultValue={bot.name} maxLength={BOT_PROFILE_LIMITS.name} onBlur={(event) => { const name = event.currentTarget.value.trim(); if (name && name !== bot.name) void patch({ name }); }} className="mt-1 w-full rounded-lg bg-inset px-3 py-2 text-[14px] text-ink focus:outline-none focus:ring-1 focus:ring-accent" />
+              <input key={bot.id} defaultValue={bot.name} maxLength={BOT_PROFILE_LIMITS.name} onBlur={(event) => { const name = event.currentTarget.value.trim(); if (name && name !== bot.name) void patch({ name }); }} className="mt-1.5 w-full rounded-xl bg-ink/[0.04] px-3 py-2 text-[14px] text-ink outline-none ring-1 ring-inset ring-ink/[0.08] focus:bg-composer focus:ring-ink/25" />
             </label>
             <label className="mt-3 block text-[12px] font-medium text-ink-secondary">{t("botSettings.identity.title")}
-              <input key={bot.id} defaultValue={bot.title ?? ""} maxLength={BOT_PROFILE_LIMITS.title} onBlur={(event) => { if (event.currentTarget.value !== (bot.title ?? "")) void patch({ title: event.currentTarget.value }); }} className="mt-1 w-full rounded-lg bg-inset px-3 py-2 text-[14px] text-ink focus:outline-none focus:ring-1 focus:ring-accent" />
+              <input key={bot.id} defaultValue={bot.title ?? ""} maxLength={BOT_PROFILE_LIMITS.title} onBlur={(event) => { if (event.currentTarget.value !== (bot.title ?? "")) void patch({ title: event.currentTarget.value }); }} className="mt-1.5 w-full rounded-xl bg-ink/[0.04] px-3 py-2 text-[14px] text-ink outline-none ring-1 ring-inset ring-ink/[0.08] focus:bg-composer focus:ring-ink/25" />
             </label>
             <label className="mt-3 block text-[12px] font-medium text-ink-secondary">{t("remoteAgent.description")}
-              <textarea key={bot.id} defaultValue={bot.description ?? ""} maxLength={BOT_PROFILE_LIMITS.description} rows={4} onBlur={(event) => { if (event.currentTarget.value !== (bot.description ?? "")) void patch({ description: event.currentTarget.value }); }} className="mt-1 w-full resize-y rounded-lg bg-inset px-3 py-2 text-[13px] leading-relaxed text-ink focus:outline-none focus:ring-1 focus:ring-accent" />
+              <textarea key={bot.id} defaultValue={bot.description ?? ""} maxLength={BOT_PROFILE_LIMITS.description} rows={4} onBlur={(event) => { if (event.currentTarget.value !== (bot.description ?? "")) void patch({ description: event.currentTarget.value }); }} className="mt-1.5 w-full resize-y rounded-xl bg-ink/[0.04] px-3 py-2 text-[13px] leading-relaxed text-ink outline-none ring-1 ring-inset ring-ink/[0.08] focus:bg-composer focus:ring-ink/25" />
             </label>
           </div>
 
-          <div className="flex items-center justify-between gap-4 rounded-xl bg-card p-4">
+          <div className="flex items-center justify-between gap-4 rounded-2xl bg-composer p-4 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
             <div className="flex min-w-0 items-start gap-3">
               <Bell size={16} className="mt-0.5 shrink-0 text-ink-secondary" />
               <div>

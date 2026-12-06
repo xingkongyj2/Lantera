@@ -115,24 +115,24 @@ export function DeviceSignInProgress({ auth, browserPkce = false, provider = "co
   // ChatGPT accounts can have device code sign-in off; say where to turn it on before the code is used.
   const enableStep = provider === "codex" && codeShown;
   return (
-    <div className="space-y-2 rounded-lg border border-hairline/50 bg-app p-3">
+    <div className="space-y-2 rounded-2xl bg-composer p-3.5 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
       {enableStep && <p data-device-enable-step className="text-[12px] leading-relaxed text-ink">1. {t("engineSetup.device.enableNote")}</p>}
       {codeShown && <><p className="text-[12px] text-ink-secondary">{enableStep && "2. "}{t(copy.enterCode)}</p>
-      <div className="flex items-center justify-between gap-2 rounded-lg bg-inset px-3 py-2">
+      <div className="flex items-center justify-between gap-2 rounded-xl bg-ink/[0.04] px-3 py-2 ring-1 ring-inset ring-ink/[0.06]">
         <code className="select-all font-mono text-lg font-semibold tracking-widest text-ink">{auth.userCode}</code>
         <button
           type="button"
           aria-label={copyLabel}
           title={copyLabel}
           onClick={copyCode}
-          className="rounded-md p-2 text-ink-secondary hover:bg-control hover:text-ink"
+          className="rounded-md p-2 text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
         >
           {codeCopy === "copied" ? <Check size={15} className="text-success" /> : codeCopy === "failed" ? <X size={15} className="text-danger" /> : <Copy size={15} />}
         </button>
       </div></>}
       <a href={link} target="_blank" rel="noopener noreferrer" onClick={(event) => {
         if (window.ogb?.openExternal) { event.preventDefault(); void openExternalLink(link); }
-      }} className={browserPkce ? chatgptButton : "flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110"}>
+      }} className={browserPkce ? chatgptButton : "ui-button ui-button-primary flex w-full rounded-xl px-3 py-2 text-[13px] font-semibold"}>
         {browserPkce && <CodexMark size={16} className="fill-current" />}
         {t(browserPkce ? "engineSetup.chatgpt.start" : copy.open)} <ExternalLink size={13} />
       </a>
@@ -251,11 +251,11 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
     <div className="mt-3 space-y-2" data-device-sign-in={provider} data-chatgpt-plan-sign-in={browserPkce || undefined}>
       {auth && <DeviceSignInProgress auth={auth} browserPkce={browserPkce} provider={provider} />}
       {auth?.phase === "waiting" ? (
-        <button type="button" disabled={busy} onClick={() => void cancel()} className="w-full rounded-lg bg-control px-3 py-2 text-[12px] font-medium text-ink disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={() => void cancel()} className="ui-button w-full rounded-xl px-3 py-2 text-[12px] font-medium">
           {busy ? t("engineSetup.device.cancelling") : t("engineSetup.device.cancel")}
         </button>
       ) : auth?.phase !== "succeeded" && (
-        <button type="button" disabled={busy} onClick={() => void start()} className={browserPkce ? chatgptButton : "flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50"}>
+        <button type="button" disabled={busy} onClick={() => void start()} className={browserPkce ? chatgptButton : "ui-button ui-button-primary flex w-full rounded-xl px-3 py-2 text-[13px] font-semibold"}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : browserPkce ? <CodexMark size={16} className="fill-current" /> : <LogIn size={14} />}
           {startLabel}
         </button>

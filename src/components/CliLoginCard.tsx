@@ -63,14 +63,14 @@ export function CliLoginPrompt() {
       role="dialog"
       aria-labelledby="cli-login-title"
       data-notice="cli-login"
-      className={`fixed bottom-4 right-4 ${CLI_LOGIN_LAYER} w-[360px] max-w-[calc(100vw-2rem)] rounded-2xl border border-hairline/40 bg-card p-4 shadow-2xl`}
+      className={`ui-modal fixed bottom-4 right-4 ${CLI_LOGIN_LAYER} w-[360px] max-w-[calc(100vw-2rem)] p-4`}
     >
       <div className="flex items-start gap-3">
-        <TerminalSquare size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-accent" />
+        <TerminalSquare size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-secondary" />
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <h2 id="cli-login-title" className="text-[14px] font-semibold text-ink">{t("cliLogin.title")}</h2>
-            <button type="button" aria-label={t("cliLogin.deny")} onClick={() => void answer(false)} className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink">
+            <button type="button" aria-label={t("cliLogin.deny")} onClick={() => void answer(false)} className="rounded-full p-1 text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink">
               <X size={14} />
             </button>
           </div>

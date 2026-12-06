@@ -18,7 +18,7 @@ export const APP_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(220px,100%)
 export function AppsEmpty({ title, hint, big = false, data }: { title: string; hint: string; big?: boolean; data: string }) {
   return (
     <div {...{ [`data-${data}`]: "" }} className={cn("px-6 text-center", big ? "py-16" : "py-10")}>
-      <div aria-hidden="true" className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Grid2x2Plus size={22} /></div>
+      <div aria-hidden="true" className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-composer text-ink-secondary shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.07]"><Grid2x2Plus size={22} /></div>
       <h3 className="text-[17px] font-semibold text-ink">{title}</h3>
       <p className="mx-auto mt-2 max-w-md text-balance text-[14px] leading-relaxed text-ink-secondary">{hint}</p>
     </div>
@@ -103,12 +103,12 @@ export function LocalAppsSection({ place, alone = false }: { place: "computer" |
       <h2 id="local-apps-title" className={cn(SECTION_TITLE, alone && apps?.length === 0 && "sr-only")}>{title}</h2>
       <div role="status" aria-live="polite" className="empty:hidden mt-3">
         {line?.kind === "removed" && (
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg bg-inset px-3 py-2 text-[13px] text-ink-secondary">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-composer px-3.5 py-2.5 text-[13px] text-ink-secondary shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.07]">
             <span dir="auto" className="min-w-0 truncate">{t("localApps.removed", { name: line.app.name })}</span>
-            <button type="button" onClick={line.undo} className="ms-auto font-medium text-accent-text hover:underline">{t("common.undo")}</button>
+            <button type="button" onClick={line.undo} className="ms-auto rounded-md px-1.5 py-0.5 font-medium text-ink transition-colors hover:bg-ink/[0.06]">{t("common.undo")}</button>
           </p>
         )}
-        {line?.kind === "failed" && <p role="alert" className="rounded-lg bg-inset px-3 py-2 text-[13px] text-danger">{line.text}</p>}
+        {line?.kind === "failed" && <p role="alert" className="rounded-xl bg-composer px-3.5 py-2.5 text-[13px] text-danger shadow-(--shadow-float) ring-1 ring-inset ring-danger/25">{line.text}</p>}
       </div>
       {status === "failed" && !apps ? (
         <p role="alert" className="mt-3 flex flex-wrap items-center gap-3 text-[13px] text-ink-secondary">

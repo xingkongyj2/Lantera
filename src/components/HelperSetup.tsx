@@ -42,8 +42,8 @@ export function HelperSetup() {
           const { label, icon: Icon } = STEPS[step];
           return (
             <button key={step} type="button" data-helper-step={step} onClick={() => dispatch(setupAction(step))}
-              className="inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-3 py-1.5 text-[13px] font-medium text-ink hover:bg-accent/20">
-              <Icon size={14} aria-hidden="true" className="text-accent" />{t(label)}
+              className="inline-flex h-8 items-center gap-2 rounded-full bg-composer px-3 text-[13px] font-medium text-ink shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.08] transition-colors hover:bg-ink/[0.04]">
+              <Icon size={15} aria-hidden="true" className="text-ink-secondary" />{t(label)}
             </button>
           );
         })}

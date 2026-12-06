@@ -37,7 +37,7 @@ function BurgerCard({ skill, onRemove }: { skill: SavedWorkflow; onRemove: () =>
     if (event.key === "Escape") { event.preventDefault(); setRenaming(null); }
   };
   return (
-    <li data-skill-burger-card={skill.name} className="flex min-w-0 gap-3.5 rounded-2xl border border-hairline/40 bg-card p-3.5">
+    <li data-skill-burger-card={skill.name} className="flex min-w-0 gap-3.5 rounded-2xl bg-composer p-3.5 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
       <MiniBurger skill={skill} />
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex min-w-0 items-start gap-1">
@@ -53,7 +53,7 @@ function BurgerCard({ skill, onRemove }: { skill: SavedWorkflow; onRemove: () =>
                 onChange={(event) => setRenaming(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-"))}
                 onKeyDown={keys}
                 onBlur={() => void rename()}
-                className="mt-1 w-full rounded-md border border-hairline/60 bg-app px-1.5 py-0.5 font-mono text-[12px] text-ink outline-none focus:border-accent"
+                className="mt-1 w-full rounded-lg bg-ink/[0.04] px-2 py-0.5 font-mono text-[12px] text-ink outline-none ring-1 ring-inset ring-ink/[0.1] focus:bg-composer focus:ring-ink/25"
               />
             ) : (
               advanced ? <p className="mt-0.5 truncate font-mono text-[12px] text-ink-tertiary">{skill.name}</p> : null
@@ -66,7 +66,7 @@ function BurgerCard({ skill, onRemove }: { skill: SavedWorkflow; onRemove: () =>
             triggerClassName="shrink-0"
             triggerLabel={t("skillBurger.menu.aria", { name: skill.name })}
             renderTrigger={() => (
-              <span className="ui-icon-button flex size-7 items-center justify-center text-ink-secondary hover:bg-raised hover:text-ink" title={t("skillBurger.menu.aria", { name: skill.name })}>
+              <span className="ui-icon-button flex size-7 items-center justify-center text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink" title={t("skillBurger.menu.aria", { name: skill.name })}>
                 <MoreHorizontal size={16} aria-hidden="true" />
               </span>
             )}
@@ -105,9 +105,9 @@ export function SkillBurgersPage() {
       <div className="min-h-0 flex-1 overflow-y-auto" data-skill-burgers={skills ? skills.length : "loading"}>
         <div className="mx-auto w-full max-w-5xl p-4 sm:p-6">
           {removed && (
-            <div role="status" className="mb-3 flex items-center gap-2 rounded-xl bg-card px-3.5 py-2.5 text-[13px] text-ink-secondary">
+            <div role="status" className="mb-3 flex items-center gap-2 rounded-xl bg-composer px-3.5 py-2.5 text-[13px] text-ink-secondary shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.07]">
               <span className="min-w-0 flex-1 truncate">{t("skillBurger.list.removed", { name: removed.skill.name })}</span>
-              <button type="button" onClick={() => void undo()} className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-accent-text hover:bg-ink/[0.06]">{t("common.undo")}</button>
+              <button type="button" onClick={() => void undo()} className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-ink transition-colors hover:bg-ink/[0.06]">{t("common.undo")}</button>
             </div>
           )}
           {problem && <p role="alert" className="mb-3 text-[13px] text-danger">{problem}</p>}

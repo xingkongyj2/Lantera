@@ -49,7 +49,7 @@ const button = (label: string) => [...host.querySelectorAll("button")].find((nod
 describe("the connection check", () => {
   it("in Settings, shows the headline closed, and the steps and Copy diagnostics open", async () => {
     flushSync(() => root.render(createElement(RemoteAccessCheckRow, { account, state })));
-    expect(host.querySelector("[data-remote-access-headline]")?.textContent).toBe("MausBot Relay didn't answer.");
+    expect(host.querySelector("[data-remote-access-headline]")?.textContent).toBe("Lantera Relay didn't answer.");
     expect(host.querySelector("[data-remote-access-check]")).toBeNull();
     flushSync(() => button("Connection check")!.click());
     const steps = [...host.querySelectorAll("[data-step]")].map((node) => `${node.getAttribute("data-step")}=${node.getAttribute("data-result")}`);
@@ -67,7 +67,34 @@ describe("the connection check", () => {
     flushSync(() => root.render(createElement(PairingFailureCheck, { account: { available: false, status: "signed-out" }, state, setupTimedOut: false })));
     expect(host.querySelector("[data-remote-access-headline]")).toBeNull();
     expect(host.querySelector('[data-step="account"]')?.getAttribute("data-result")).toBe("failed");
-    expect(host.textContent).toContain("This computer can't reach MausBot right now.");
+    expect(host.textContent).toContain("This computer can't reach Lantera right now.");
     expect(button("Copy diagnostics")).not.toBeNull();
+  });
+
+  it("in local standby (routes on, no paired phone yet), shows ready without red error or cloud relay rows", () => {
+    setLocale("zh");
+    const standby: CompanionState = {
+      enabled: false,
+      keepAwake: true,
+      port: 8810,
+      devices: [],
+      pairing: null,
+      routes: {
+        wifi: { on: true, since: 1 },
+        relay: { on: false, since: null },
+        jdxb: { on: true, since: 1, address: "10.235.60.237", computers: true },
+        https: { on: false, since: null },
+      },
+    };
+    flushSync(() => root.render(createElement(RemoteAccessCheckRow, { account: null, state: standby })));
+    const headline = host.querySelector("[data-remote-access-headline]")!;
+    expect(headline.textContent).toBe("已开启「同一 Wi-Fi」与「节点小宝」，点击「添加手机」即可配对。");
+    expect(headline.className).not.toContain("text-danger");
+    flushSync(() => button("连接检查")!.click());
+    const steps = [...host.querySelectorAll("[data-step]")].map((node) => `${node.getAttribute("data-step")}=${node.getAttribute("data-result")}`);
+    expect(steps).toEqual(["computer=ok", "route=ok"]);
+    expect(host.textContent).toContain("已就绪（待机中，添加手机时自动启动）。");
+    expect(host.textContent).not.toContain("账号");
+    expect(host.textContent).not.toContain("中继");
   });
 });

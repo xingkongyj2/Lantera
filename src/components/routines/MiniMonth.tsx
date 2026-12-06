@@ -62,7 +62,7 @@ export function MiniMonth({ anchor, onSelect }: MiniMonthProps) {
           <button
             type="button"
             onClick={() => setVisibleMonth((month) => moveMonth(month, -1))}
-            className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             aria-label={t("routines.miniCalendar.previous")}
           >
             <ChevronLeft size={15} aria-hidden="true" />
@@ -70,7 +70,7 @@ export function MiniMonth({ anchor, onSelect }: MiniMonthProps) {
           <button
             type="button"
             onClick={() => setVisibleMonth((month) => moveMonth(month, 1))}
-            className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className="flex size-7 items-center justify-center rounded-full text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             aria-label={t("routines.miniCalendar.next")}
           >
             <ChevronRight size={15} aria-hidden="true" />
@@ -109,17 +109,17 @@ export function MiniMonth({ anchor, onSelect }: MiniMonthProps) {
               aria-label={label}
               aria-current={isToday ? "date" : undefined}
               aria-pressed={isSelected}
-              className="group flex h-7 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              className="group flex h-7 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               <span
                 className={`flex size-6 items-center justify-center rounded-full text-[11px] transition-colors ${
                   isSelected
-                    ? "bg-accent font-semibold text-white shadow-sm"
+                    ? "bg-ink font-semibold text-app shadow-sm"
                     : isToday
-                      ? "font-semibold text-accent group-hover:bg-accent/12"
+                      ? "font-semibold text-ink ring-1 ring-ink/30 group-hover:bg-ink/[0.06]"
                       : isOutsideMonth
-                        ? "text-ink-tertiary group-hover:bg-raised group-hover:text-ink"
-                        : "text-ink group-hover:bg-raised"
+                        ? "text-ink-tertiary group-hover:bg-ink/[0.06] group-hover:text-ink"
+                        : "text-ink group-hover:bg-ink/[0.06]"
                 }`}
               >
                 {date.getDate()}

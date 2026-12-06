@@ -7,7 +7,6 @@ import { fromMarkdown, type Options as MarkdownParseOptions } from "mdast-util-f
 import { Check, Copy, Download, Eye, FolderOpen, LoaderCircle, RotateCcw, WrapText, X } from "lucide-react";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { cn } from "@/lib/cn";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { localizeZhUiMentions } from "@/lib/ui-copy-zh";
 import { useActiveLocale } from "@/lib/use-active-locale";
@@ -293,7 +292,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
     )}
     {markup && <div data-stream-fade className="overflow-x-auto p-3 [&_svg]:!max-w-full" dangerouslySetInnerHTML={markup} />}
     {(showSource || !svg || error) && (
-      <pre className={cn("overflow-x-auto text-[13px]", simple ? "px-3 py-2 leading-5 text-ink-secondary" : "p-3 leading-relaxed text-ink")}>{code}</pre>
+      <pre className="overflow-x-auto px-4 py-3 text-[13px] leading-[21px] text-ink-secondary">{code}</pre>
     )}
   </>;
   if (simple) {
@@ -308,19 +307,19 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
     );
   }
   return (
-    <div ref={frame} dir="ltr" className="my-2 overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div className="flex items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
-        <span title={t("chat.mermaid.title")} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
+    <div ref={frame} dir="ltr" className="my-3 overflow-hidden rounded-xl bg-ink/[0.04] ring-1 ring-inset ring-ink/[0.06]">
+      <div className="flex items-center justify-between gap-2 border-b border-ink/[0.06] bg-ink/[0.025] px-3.5 py-1.5 text-xs">
+        <span title={t("chat.mermaid.title")} className="min-w-0 truncate rounded-md bg-ink/[0.05] px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink-secondary select-none">
           {t("chat.mermaid.title")}
         </span>
         <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
           <button
             type="button"
             onClick={() => setShowSource((visible) => !visible)}
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition-colors ${
               showSource
-                ? "bg-accent/15 text-accent font-medium"
-                : "text-ink-secondary hover:bg-raised hover:text-ink"
+                ? "bg-ink/[0.09] text-ink font-medium"
+                : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
             }`}
             title={t(showSource ? "chat.mermaid.hideSourceTitle" : "chat.mermaid.showSourceTitle")}
             aria-label={t(showSource ? "chat.mermaid.hideSourceTitle" : "chat.mermaid.showSourceTitle")}
@@ -332,7 +331,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
           <button
             type="button"
             onClick={copy}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-raised hover:text-ink transition-colors"
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-ink/[0.06] hover:text-ink transition-colors"
             title={copied === "copied" ? t("chat.code.copied") : copied === "failed" ? t("common.copyFailed") : t("chat.mermaid.copy")}
             aria-label={copied === "copied" ? t("chat.mermaid.copiedLabel") : copied === "failed" ? t("common.copyFailed") : t("chat.mermaid.copyLabel")}
           >

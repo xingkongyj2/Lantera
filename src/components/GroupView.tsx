@@ -452,6 +452,7 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
     />
   );
 
+  const hideHeader = !advancedMode && topBar && !inForkPanel;
   return (
     <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
       {!isEmptyStage && <ChatBackdrop />}
@@ -460,8 +461,8 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
       )}
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
       {/* z-[25]: below the GroupCallOverlay (z-30). */}
-      <GlassBar edge="top" fade={!advancedMode && !remoteClient && !isEmptyStage && !(topBar && !inForkPanel)} data-chathead-float={isEmptyStage && !topBar ? "" : undefined} className="z-[25]">
-      {!bare && !isEmptyStage && !(topBar && !inForkPanel) && <RoomHeader
+      <GlassBar edge="top" fade={!remoteClient && !isEmptyStage && !hideHeader} data-chathead-float={isEmptyStage && !topBar ? "" : undefined} className="z-[25]">
+      {!bare && !isEmptyStage && !hideHeader && <RoomHeader
         group={group}
         members={members}
         simple={simpleHeader}
@@ -523,18 +524,18 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
           <div
             ref={scrollRef}
             className="glass-scroller h-full overflow-x-hidden overflow-y-auto px-4 [overflow-anchor:none]"
-            data-card-top-fade={topBar && !inForkPanel ? "" : undefined}
+            data-card-top-fade={hideHeader ? "" : undefined}
             {...scrollHandlers}
           >
             <div
               ref={transcriptRef}
-              data-simple-rows={advancedMode ? undefined : ""}
+              data-simple-rows=""
               data-chat-transcript="room"
               className="glass-scroller-content chat-column relative flex w-full flex-col gap-3 data-[simple-rows]:gap-4"
               style={
-                topBar || inForkPanel
+                hideHeader || inForkPanel
                   ? {
-                      paddingTop: `calc(var(--glass-top, 0px) + ${topBar && !inForkPanel ? 24 : 12}px)`,
+                      paddingTop: `calc(var(--glass-top, 0px) + ${hideHeader ? 24 : 12}px)`,
                       paddingBottom: `calc(${composerDock.pad} + 12px)`,
                     }
                   : { paddingBottom: composerDock.pad }
@@ -599,7 +600,7 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
                   avatar={
                     presenceSpeaker ? (
                       <SenderAvatarButton
-                        size={advancedMode ? 36 : 28}
+                        size={28}
                         target={{
                           kind: "bot",
                           bot: presenceSpeaker,
@@ -611,7 +612,7 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
                           <BotAvatar
                             bot={presenceSpeaker}
                             state={toolInFlight && !awaited ? "working" : "thinking"}
-                            size={advancedMode ? 36 : 28}
+                            size={28}
                             forward={false}
                             lookAround={1}
                             trackPointer={false}
@@ -622,7 +623,7 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
                       <BotAvatar
                         bot={{ color: "green" }}
                         state={toolInFlight && !awaited ? "working" : "thinking"}
-                        size={advancedMode ? 36 : 28}
+                        size={28}
                         forward={false}
                         lookAround={1}
                         trackPointer={false}

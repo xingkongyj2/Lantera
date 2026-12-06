@@ -22,7 +22,7 @@ function VersionMenu({ app }: { app: LocalApp }) {
   const label = t("localApps.view.version", { n: app.rev + 1 });
   if (app.versions.length < 2) return <span data-local-app-version className="text-[13px] text-ink-tertiary tabular-nums">{label}</span>;
   const pin = (rev: number | null) => void changeLocalApp(app.id, { pinnedRev: rev }).catch(() => undefined);
-  const mark = (on: boolean) => (on ? <Check size={14} aria-hidden="true" className="text-accent-text" /> : undefined);
+  const mark = (on: boolean) => (on ? <Check size={14} aria-hidden="true" className="text-ink" /> : undefined);
   const items: SidebarMenuItem[] = [
     { key: "newest", label: t("localApps.view.newest"), subtitle: t("localApps.view.newestDetail"), checked: app.pinnedRev === undefined,
       trailing: mark(app.pinnedRev === undefined), onSelect: () => pin(null) },
@@ -156,17 +156,17 @@ export function LocalAppView({ id, botOf, onBack, onGoToChat, onOpenWindow }: {
       {onBack ? (
         <ToolPageHeader backLabel={t("localApps.view.back")} onBack={onBack} backRef={back}>{header}</ToolPageHeader>
       ) : (
-        <header className="shrink-0 border-b border-hairline/35 bg-app px-4 py-3"><div className="flex flex-wrap items-center gap-2">{header}</div></header>
+        <header className="shrink-0 border-b border-ink/[0.06] bg-app px-4 py-3"><div className="flex flex-wrap items-center gap-2">{header}</div></header>
       )}
       {app && !app.chat && app.manifest.uses?.length ? (
-        <p role="status" data-local-app-chat-gone="" className="shrink-0 border-b border-hairline/35 px-4 py-2 text-[13px] text-ink-secondary">{t("localApps.view.chatGoneData")}</p>
+        <p role="status" data-local-app-chat-gone="" className="shrink-0 border-b border-ink/[0.06] px-4 py-2 text-[13px] text-ink-secondary">{t("localApps.view.chatGoneData")}</p>
       ) : null}
-      {installFailed && <p role="alert" className="shrink-0 border-b border-hairline/35 px-4 py-2 text-[13px] text-danger">{installFailed}</p>}
+      {installFailed && <p role="alert" className="shrink-0 border-b border-ink/[0.06] px-4 py-2 text-[13px] text-danger">{installFailed}</p>}
       <div data-local-app-view={id} data-local-app-state={current ? "live" : failed ? "failed" : app ? "loading" : "absent"} className="relative min-h-0 flex-1 bg-app">
         {body}
       </div>
       {problem?.kind === "offline" && (
-        <p role="status" className="shrink-0 border-t border-hairline/35 px-4 py-2 text-[13px] text-ink-secondary">{t("app.strip.offline")}</p>
+        <p role="status" className="shrink-0 border-t border-ink/[0.06] px-4 py-2 text-[13px] text-ink-secondary">{t("app.strip.offline")}</p>
       )}
     </ToolPage>
   );

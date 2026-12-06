@@ -24,7 +24,7 @@ export function UnreadContextCard({
   const { shown: citations, hidden: hiddenCitations } = unreadContextCitations(content.citations);
   return (
     <div className="w-full px-5" data-unread-context-card data-testid="unread-context-card">
-      <div className="mb-2 rounded-lg border border-hairline/40 bg-inset/60 px-3 py-2">
+      <div className="mb-2 rounded-2xl bg-menu px-3.5 py-2.5 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
         <div data-unread-context-header className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 text-[12px] font-medium text-ink-secondary">{t("chat.unreadContext.title")}</span>
           <span className="shrink-0 text-[11px] text-ink-tertiary">{localizedRelativeTime(message.at, activeLocale())}</span>
@@ -58,14 +58,14 @@ export function UnreadContextCard({
           <button
             type="button"
             onClick={onJump}
-            className="rounded-lg border border-hairline/40 px-3 py-1.5 text-[12px] hover:bg-raised"
+            className="ui-button ui-button-sm"
           >
             {t("chat.citation.goToSource")}
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg bg-accent px-3 py-1.5 text-[12px] text-white"
+            className="ui-button ui-button-sm ui-button-primary"
           >
             {t("common.close")}
           </button>

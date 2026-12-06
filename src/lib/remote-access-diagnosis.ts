@@ -65,6 +65,14 @@ function accountProblem(problem: string | null): Problem {
 }
 
 const hasWifiAddress = (companion: NonNullable<RemoteAccessFacts["companion"]>) => companionPairingRoute(companion, "local") !== null;
+const ROUTES = ["wifi", "relay", "jdxb", "https"] as const;
+const hasAnyRouteOn = (companion: NonNullable<RemoteAccessFacts["companion"]>): boolean =>
+  companion.routes ? ROUTES.some((route) => companion.routes?.[route]?.on === true) : companion.enabled;
+const isStandby = (companion: NonNullable<RemoteAccessFacts["companion"]>): boolean =>
+  !companion.enabled
+  && !companion.error
+  && hasAnyRouteOn(companion)
+  && (!Array.isArray(companion.devices) || companion.devices.length === 0);
 
 interface Evaluated {
   result: RemoteAccessStepResult;
@@ -75,7 +83,14 @@ interface Evaluated {
 function computerStep(companion: RemoteAccessFacts["companion"]): Evaluated {
   if (!companion) return { result: "unchecked", reason: t("remote.diagnosis.notChecked") };
   if (companion.error) return { result: "failed", reason: t("remote.diagnosis.computer.failed"), next: [t("remote.diagnosis.next.restart")] };
-  if (!companion.enabled) return { result: "failed", reason: t("remote.diagnosis.computer.off"), next: [t("remote.diagnosis.next.turnOn")] };
+  if (isStandby(companion)) return { result: "ok", reason: t("remote.diagnosis.computer.standby") };
+  if (!companion.enabled) {
+    return {
+      result: "failed",
+      reason: t("remote.diagnosis.computer.off"),
+      next: [hasAnyRouteOn(companion) ? t("remote.diagnosis.next.restart") : t("remote.diagnosis.next.turnOn")],
+    };
+  }
   return { result: "ok", reason: t("remote.diagnosis.computer.on") };
 }
 
@@ -140,9 +155,18 @@ function relayStep(facts: RemoteAccessFacts, accountResult: RemoteAccessStepResu
 
 function routeStep(facts: RemoteAccessFacts, relay: RemoteAccessStepResult): Evaluated {
   const companion = facts.companion;
-  if (!companion?.enabled || companion.error) return { result: "unchecked", reason: t("remote.diagnosis.notChecked") };
-  if (relay === "ok") return { result: "ok", reason: t("remote.diagnosis.route.anywhere") };
+  if (!companion || companion.error) return { result: "unchecked", reason: t("remote.diagnosis.notChecked") };
   const on = (route: "wifi" | "relay" | "jdxb" | "https") => companion.routes?.[route]?.on === true;
+  if (isStandby(companion)) {
+    const wifi = on("wifi");
+    const jdxb = on("jdxb") && Boolean(companion.routes?.jdxb?.address);
+    if (wifi && jdxb) return { result: "ok", reason: t("remote.diagnosis.route.standbyBoth") };
+    if (wifi) return { result: "ok", reason: t("remote.diagnosis.route.standbyWifi") };
+    if (jdxb) return { result: "ok", reason: t("remote.diagnosis.route.standbyPrivateNetwork") };
+    return { result: "ok", reason: t("remote.diagnosis.route.standby") };
+  }
+  if (!companion.enabled) return { result: "unchecked", reason: t("remote.diagnosis.notChecked") };
+  if (relay === "ok") return { result: "ok", reason: t("remote.diagnosis.route.anywhere") };
   if (on("wifi") && hasWifiAddress(companion)) return { result: "ok", reason: t("remote.diagnosis.route.wifi") };
   if (on("jdxb") && companion.routes?.jdxb?.address) return { result: "ok", reason: t("remote.diagnosis.route.privateNetwork") };
   if (on("https") && facts.account?.problem === "address") {
@@ -157,8 +181,6 @@ function routeStep(facts: RemoteAccessFacts, relay: RemoteAccessStepResult): Eva
   return { result: "failed", reason: t("remote.diagnosis.route.off"), next: [t("remote.diagnosis.next.turnOn")] };
 }
 
-const ROUTES = ["wifi", "relay", "jdxb", "https"] as const;
-
 function factsOf(facts: RemoteAccessFacts): Array<[string, string]> {
   const { account, companion } = facts;
   const out: Array<[string, string]> = [];
@@ -172,7 +194,7 @@ function factsOf(facts: RemoteAccessFacts): Array<[string, string]> {
     add("account", `${account.available ? status : "unavailable"}${problem ? ` (${problem})` : ""}`);
   }
   if (companion) {
-    add("phone_link", companion.error ? "error" : companion.enabled ? "on" : "off");
+    add("phone_link", companion.error ? "error" : companion.enabled ? "on" : isStandby(companion) ? "standby" : "off");
     add("ways_on", ROUTES.filter((route) => companion.routes?.[route]?.on === true).join(",") || "none");
     add("wifi_address", hasWifiAddress(companion) ? "yes" : "no");
     add("encrypted", companion.e2e?.enabled === true ? "on" : "off");
@@ -192,14 +214,26 @@ function factsOf(facts: RemoteAccessFacts): Array<[string, string]> {
 
 /** Where this computer's remote access stands, step by step, from the state the desktop already has. */
 export function diagnoseRemoteAccess(facts: RemoteAccessFacts): RemoteAccessDiagnosis {
+  const cloudSteps = Boolean(
+    facts.account
+    || facts.accountWanted
+    || facts.companion?.routes?.relay?.on === true
+    || facts.companion?.routes?.https?.on === true,
+  );
   const computer = computerStep(facts.companion);
-  const account = computer.result === "failed" ? { result: "unchecked" as const, reason: t("remote.diagnosis.notChecked") } : accountStep(facts);
-  const relay = computer.result === "failed" ? { result: "unchecked" as const, reason: t("remote.diagnosis.notChecked") } : relayStep(facts, account.result);
+  const account = !cloudSteps || computer.result === "failed"
+    ? { result: "unchecked" as const, reason: t("remote.diagnosis.notChecked") }
+    : accountStep(facts);
+  const relay = !cloudSteps || computer.result === "failed"
+    ? { result: "unchecked" as const, reason: t("remote.diagnosis.notChecked") }
+    : relayStep(facts, account.result);
   const route = routeStep(facts, relay.result);
   const evaluated: Array<[RemoteAccessStepId, string, Evaluated]> = [
     ["computer", t("remote.diagnosis.step.computer"), computer],
-    ["account", t("remote.diagnosis.step.account"), account],
-    ["relay", t("remote.diagnosis.step.relay"), relay],
+    ...(cloudSteps ? [
+      ["account", t("remote.diagnosis.step.account"), account] as [RemoteAccessStepId, string, Evaluated],
+      ["relay", t("remote.diagnosis.step.relay"), relay] as [RemoteAccessStepId, string, Evaluated],
+    ] : []),
     ["route", t("remote.diagnosis.step.route"), route],
   ];
   const steps = evaluated.map(([id, label, step]): RemoteAccessStep => ({ id, label, result: step.result, reason: step.reason }));

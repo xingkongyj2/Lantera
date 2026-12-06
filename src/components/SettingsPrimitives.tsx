@@ -78,7 +78,7 @@ export function Card({
     );
   }
   return (
-    <div className="rounded-xl bg-card p-4 max-md:rounded-2xl">
+    <div className="rounded-2xl bg-composer p-4 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
       {title && <div className="text-[16px] font-semibold text-ink">{title}</div>}
       {subtitle && <div className={cn(title && "mt-0.5", "text-[13px] leading-relaxed text-ink-secondary")}>{subtitle}</div>}
       {children && <div className={title || subtitle ? "mt-4" : undefined}>{children}</div>}

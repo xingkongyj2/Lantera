@@ -87,7 +87,7 @@ export function CommandRow({
             onClick={() => void openTerminal()}
             aria-label={actionLabel}
             title={actionLabel}
-            className="flex shrink-0 items-center gap-1 rounded-md bg-accent px-2 py-1 text-[11px] font-semibold text-white hover:brightness-110"
+            className="ui-button ui-button-sm ui-button-primary shrink-0"
           >
             {status === "opened" ? <Check size={12} /> : <TerminalSquare size={12} />}
             {status === "opened" ? t("engineSetup.opened") : t("engineSetup.terminal")}
@@ -125,7 +125,7 @@ export function CommandRow({
           <button
             type="button"
             onClick={() => void openTerminal()}
-            className="mt-2 flex w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110"
+            className="ui-button ui-button-primary mt-2 w-full whitespace-nowrap"
           >
             {status === "opened" ? <Check size={14} /> : <TerminalSquare size={14} />}
             {status === "opened" ? t("engineSetup.terminalOpened") : actionLabel}
@@ -185,8 +185,8 @@ function ServerEngineInstall({ instance, mode, command, quiet = false }: { insta
         type="button"
         disabled={busy}
         onClick={() => void run()}
-        className={cn("flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-[13px] font-semibold disabled:cursor-wait disabled:opacity-70",
-          quiet ? "bg-control text-ink hover:bg-raised-hover" : "ui-button-primary bg-accent text-white hover:brightness-110")}
+        className={cn("ui-button w-full disabled:cursor-wait",
+          !quiet && "ui-button-primary")}
       >
         {busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
         {busy
@@ -435,7 +435,7 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
           disabled={busy !== null || installing}
           aria-busy={installing}
           onClick={() => void install()}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:cursor-wait disabled:opacity-70"
+          className="ui-button ui-button-primary w-full disabled:cursor-wait"
         >
           {installing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
           {installing ? t("engineSetup.installing") : instance.driverKind === "antigravityAgent"
@@ -457,7 +457,7 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
         type="button"
         disabled={waiting}
         onClick={() => void signIn()}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:cursor-wait disabled:opacity-70"
+        className="ui-button ui-button-primary w-full disabled:cursor-wait"
       >
         {busy === "signin" ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
         {busy === "signin"

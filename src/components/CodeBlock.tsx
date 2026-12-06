@@ -268,14 +268,14 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
   }
 
   return (
-    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-2 overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
+    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-3 overflow-hidden rounded-xl bg-ink/[0.04] ring-1 ring-inset ring-ink/[0.06]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/[0.06] bg-ink/[0.025] px-3.5 py-1.5 text-xs">
         <div className="flex min-w-0 flex-1 items-center gap-2">
-          <span title={displayLanguage} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
+          <span title={displayLanguage} className="min-w-0 truncate rounded-md bg-ink/[0.05] px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink-secondary select-none">
             {displayLanguage}
           </span>
           {lineCount > 0 && (
-            <span className="shrink-0 whitespace-nowrap text-[11px] text-ink-secondary select-none">
+            <span className="shrink-0 whitespace-nowrap text-[11px] text-ink-tertiary select-none">
               {formatLineCount(lineCount)}
             </span>
           )}
@@ -284,10 +284,10 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
           <button
             type="button"
             onClick={() => setWrapLines((w) => !w)}
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors ${
+            className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition-colors ${
               wrapLines
-                ? "bg-accent/15 text-accent font-medium"
-                : "text-ink-secondary hover:bg-raised hover:text-ink"
+                ? "bg-ink/[0.09] text-ink font-medium"
+                : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
             }`}
             title={wrapLines ? t("code.unwrapLong") : t("code.wrapLong")}
             aria-label={wrapLines ? t("code.unwrapLong") : t("code.wrapLong")}
@@ -299,7 +299,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
           <button
             type="button"
             onClick={download}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-raised hover:text-ink transition-colors"
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-ink/[0.06] hover:text-ink transition-colors"
             title={t("code.saveTitle")}
             aria-label={t("code.saveTitle")}
           >
@@ -309,7 +309,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
           <button
             type="button"
             onClick={copy}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-raised hover:text-ink transition-colors"
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-ink/[0.06] hover:text-ink transition-colors"
             title={copied === "copied" ? t("code.copiedTitle") : copied === "failed" ? t("common.copyFailed") : t("code.copyTitle")}
             aria-label={copied === "copied" ? t("code.copiedAria") : copied === "failed" ? t("common.copyFailed") : t("code.copyAria")}
           >
@@ -323,7 +323,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
           </button>
         </div>
       </div>
-      {body("leading-relaxed [&_pre]:p-3", "text-ink")}
+      {body("leading-[21px] [&_pre]:px-4 [&_pre]:py-3", "text-ink-secondary")}
     </div>
   );
 }

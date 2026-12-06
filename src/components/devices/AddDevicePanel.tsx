@@ -10,7 +10,7 @@ import { OwnServerLink } from "../PlaceAddSheet";
 import { SettingsLinkRow, SettingsMark, SettingsRows } from "../SettingsPrimitives";
 import { networkLine, networkShort } from "./device-words";
 import type { SettingsShell } from "../settings/settings-shell";
-import type { NetworkAction } from "./DeviceRows";
+import { NetworkAddressEditor, type NetworkAction } from "./DeviceRows";
 import { CommandRow, PairCodePanel, SERVER_COMMANDS } from "./PairCodePanel";
 import { StatusMark } from "./device-parts";
 
@@ -64,7 +64,6 @@ const stepLine = (network: PrivateNetwork) => (network.state === "unknown" ? t("
 function NetworkStep({ network, action, waiting, onCheck, onSaveAddress, checking }: {
   network: PrivateNetwork; action: NetworkAction | null; waiting: boolean; onCheck?: () => void; onSaveAddress?: (address: string) => void; checking: boolean;
 }) {
-  const [draft, setDraft] = useState(network.address ?? "");
   const [showManual, setShowManual] = useState(false);
   const autoManual = network.state === "needs-address" || network.state === "invalid-address";
   return (
@@ -77,41 +76,18 @@ function NetworkStep({ network, action, waiting, onCheck, onSaveAddress, checkin
           : <button type="button" className="ui-button ui-button-sm" data-network-action="" disabled={action.busy} onClick={action.run}>{action.label}</button>)}
         {action?.href && onCheck && <button type="button" className="settings-quiet cursor-pointer" disabled={checking} onClick={onCheck}>{checking ? t("common.checking") : t("remote.checkAgain")}</button>}
         {onSaveAddress && !autoManual && !showManual && (
-          <button type="button" className="settings-quiet cursor-pointer" onClick={() => setShowManual(true)}>{t("devicesPage.network.manualAddress")}</button>
+          <button type="button" className="ui-button ui-button-sm" onClick={() => setShowManual(true)}>{t("devicesPage.network.manualAddress")}</button>
         )}
       </span>
       {onSaveAddress && (autoManual || showManual) && (
-        <div className="mt-1 flex w-full flex-col gap-2 rounded-[10px] bg-inset px-3 py-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              data-jdxb-address-input=""
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => { if (event.key === "Enter" && draft.trim()) { event.preventDefault(); onSaveAddress(draft.trim()); } }}
-              placeholder={t("devicesPage.network.addressPlaceholder")}
-              aria-label={t("devicesPage.network.addressLabel")}
-              disabled={checking}
-              autoComplete="off"
-              spellCheck={false}
-              className="h-8 min-w-[min(100%,14rem)] flex-1 rounded-lg bg-card px-2.5 font-mono text-[12px] text-ink placeholder:font-sans placeholder:text-ink-tertiary focus-visible:outline-2 focus-visible:outline-focus"
-            />
-            <button type="button" disabled={checking || !draft.trim()} onClick={() => onSaveAddress(draft.trim())} className="ui-button ui-button-primary ui-button-sm shrink-0">
-              {t("devicesPage.network.saveAddress")}
-            </button>
-          </div>
-          {(network.candidates.length > 0 || network.lanCandidates.length > 0) && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {network.candidates.map((ip) => (
-                <button key={ip} type="button" disabled={checking} onClick={() => { setDraft(ip); onSaveAddress(ip); }}
-                  className="cursor-pointer rounded-full bg-card px-2 py-0.5 font-mono text-[11px] leading-4 text-ink hover:bg-ink/[0.06] disabled:opacity-40">{ip}</button>
-              ))}
-              {network.lanCandidates.map((ip) => (
-                <button key={`l:${ip}`} type="button" disabled={checking} onClick={() => { setDraft(ip); onSaveAddress(ip); }}
-                  className="cursor-pointer rounded-full bg-card px-2 py-0.5 font-mono text-[11px] leading-4 text-ink-secondary hover:bg-ink/[0.06] disabled:opacity-40">{t("devicesPage.network.lanTag", { ip })}</button>
-              ))}
-            </div>
-          )}
+        <div className="mt-1 w-full">
+          <NetworkAddressEditor
+            network={network}
+            config={{ busy: checking, onSave: onSaveAddress }}
+            showHint={false}
+            autoFocus={showManual && !autoManual}
+            onClose={autoManual ? undefined : () => setShowManual(false)}
+          />
         </div>
       )}
     </div>

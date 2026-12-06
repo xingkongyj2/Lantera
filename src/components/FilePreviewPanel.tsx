@@ -55,7 +55,7 @@ function FilePane({ preview }: { preview: FilePreview }) {
         event.stopPropagation();
         dismiss();
       }}
-      className="animate-panel-in relative flex h-full shrink-0 flex-col border-s border-hairline/40 bg-panel motion-reduce:animate-none max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full!">
+      className="animate-panel-in relative flex h-full shrink-0 flex-col border-s-[0.5px] border-ink/[0.06] bg-app motion-reduce:animate-none max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full!">
       <div
         ref={separatorRef}
         role="separator"
@@ -70,7 +70,7 @@ function FilePane({ preview }: { preview: FilePreview }) {
         onPointerMove={onResizeMove}
         onPointerUp={(event) => { setDragging(false); onResizeEnd(event); }}
         onPointerCancel={(event) => { setDragging(false); onResizeEnd(event); }}
-        className="absolute inset-y-0 start-0 z-10 w-1.5 cursor-col-resize hover:bg-accent/40 focus-visible:bg-accent/60 max-md:hidden"
+        className="absolute inset-y-0 start-0 z-10 w-1.5 cursor-col-resize hover:bg-ink/15 focus-visible:bg-ink/25 max-md:hidden"
       />
       <header {...dragProps} className="ms-1.5 flex items-center gap-1 py-2.5 ps-2.5 pe-3">
         <h2 dir="auto" title={preview.name} className="min-w-0 flex-1 truncate text-[17px] font-semibold text-ink">{preview.kind === "changes" ? t("changes.title", { name: preview.name }) : preview.name}</h2>

@@ -153,7 +153,7 @@ export function SidebarSectionHeader({
   }
 
   return (
-    <div className={cn("flex items-center gap-1 rounded-md px-2 pb-1", dropMark)} data-section={name} data-section-drop={dropInto ? "" : undefined} tabIndex={onContextMenu ? -1 : undefined} onContextMenu={naming ? undefined : onContextMenu}>
+    <div className={cn("group/section flex h-[30px] items-center gap-1 rounded-lg ps-2 pe-2 transition-colors hover:bg-ink/[0.045]", dropMark)} data-section={name} data-section-drop={dropInto ? "" : undefined} tabIndex={onContextMenu ? -1 : undefined} onContextMenu={naming ? undefined : onContextMenu}>
       {naming ? <SectionNameField {...naming} /> : onToggle ? (
         <button
           type="button"
@@ -162,18 +162,18 @@ export function SidebarSectionHeader({
           aria-expanded={!collapsed}
           aria-keyshortcuts={reorderable ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
           title={toggleTitle}
-          className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 py-0.5 text-left hover:bg-raised/50"
+          className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-md text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
         >
           {leadingIcon && <span data-section-icon="" className="flex shrink-0 items-center justify-center text-ink-secondary">{leadingIcon}</span>}
           <span className="truncate text-[13.5px] font-medium leading-5 text-ink">
             {name}
           </span>
           {size}
-          <Chevron size={12} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+          <Chevron size={12} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
           <SectionAttention attention={attention} label={attentionLabel} alert={alert} />
         </button>
       ) : (
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 px-1 py-0.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {leadingIcon && <span data-section-icon="" className="flex shrink-0 items-center justify-center text-ink-secondary">{leadingIcon}</span>}
           <span className="truncate text-[13.5px] font-medium leading-5 text-ink">
             {name}
@@ -188,7 +188,7 @@ export function SidebarSectionHeader({
           onClick={onShare}
           aria-label={t("template.shareDepartment", { name })}
           title={t("template.shareDepartment", { name })}
-          className="flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-raised hover:text-ink"
+          className="flex size-6 shrink-0 items-center justify-center rounded-lg text-ink-tertiary opacity-0 transition-opacity hover:bg-ink/[0.08] hover:text-ink focus-visible:opacity-100 group-hover/section:opacity-100 group-focus-within/section:opacity-100 touch:opacity-100"
         >
           <Share2 size={13} aria-hidden="true" />
         </button>
@@ -199,7 +199,7 @@ export function SidebarSectionHeader({
           onClick={onDelete}
           aria-label={t("sidebar.section.deleteAria", { name })}
           title={t("sidebar.section.deleteAria", { name })}
-          className="flex size-6 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-danger/10 hover:text-danger"
+          className="flex size-6 shrink-0 items-center justify-center rounded-lg text-ink-tertiary opacity-0 transition-opacity hover:bg-danger/10 hover:text-danger focus-visible:opacity-100 group-hover/section:opacity-100 group-focus-within/section:opacity-100 touch:opacity-100"
         >
           <Trash2 size={13} aria-hidden="true" />
         </button>
@@ -212,7 +212,7 @@ export function SidebarSectionHeader({
           onDragStart={onDragStart}
           onDragEnd={onDragEnd}
           className={cn(
-            "flex size-6 shrink-0 cursor-grab items-center justify-center rounded text-ink-secondary hover:bg-raised hover:text-ink",
+            "flex size-6 shrink-0 cursor-grab items-center justify-center rounded-lg text-ink-tertiary opacity-0 transition-opacity hover:bg-ink/[0.08] hover:text-ink group-hover/section:opacity-100 group-focus-within/section:opacity-100 touch:opacity-100",
             dragging && "opacity-40",
           )}
         >

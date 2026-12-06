@@ -129,7 +129,8 @@ export const RoomTextMessage = memo(function RoomTextMessage({
           data-chat-bubble={simple ? "simple" : ""} data-look={user ? "user-bubble" : "bot-bubble"}
           className={cn(
             tabled ? "w-full" : "w-fit",
-            simple ? cn(!tabled && SIMPLE_BUBBLE_MAX, SIMPLE_BUBBLE_TEXT) : "max-w-[min(var(--chat-bubble-max),var(--chat-bubble-pct))] rounded-2xl text-[15px] leading-relaxed",
+            !tabled && SIMPLE_BUBBLE_MAX,
+            SIMPLE_BUBBLE_TEXT,
             !user && emerging && !streamedReply(m.id) && "turn-answer",
             tabled
               ? "text-ink"
@@ -138,8 +139,8 @@ export const RoomTextMessage = memo(function RoomTextMessage({
               : !simple && !user && isFormattedReply(m.text ?? "")
                 ? cn(formattedReplyWidth(m.text ?? ""), "px-1 text-ink")
                 : user
-                  ? cn("chat-text whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", simple ? SIMPLE_USER_BUBBLE : "bg-bubble-user px-4 py-2.5")
-                  : simple ? SIMPLE_BOT_BUBBLE : "px-1 py-0.5 text-ink",
+                  ? cn("chat-text whitespace-pre-wrap [overflow-wrap:anywhere] text-ink", SIMPLE_USER_BUBBLE)
+                  : SIMPLE_BOT_BUBBLE,
           )}
           title={new Date(m.at).toLocaleString(intlLocale())}
         >

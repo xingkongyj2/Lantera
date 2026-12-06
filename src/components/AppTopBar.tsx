@@ -5,7 +5,9 @@ import { sayFrameDrawn } from "@/lib/chrome-rail";
 import { cn } from "@/lib/cn";
 import { useLiveToolIds } from "@/hooks/use-live-tool-ids";
 import { t } from "@/lib/i18n";
+import { useAdvancedMode } from "@/lib/interface-mode";
 import { useNavigationHistoryControls } from "@/lib/navigation-history";
+import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useActiveLocale } from "@/lib/use-active-locale";
 import { effectivePlace, liveScreenSurface } from "@/lib/place";
 import { closeRoomPanel, openRoomPanel } from "@/lib/room-panel";
@@ -18,6 +20,7 @@ import { rememberComputerPanelOpen } from "@/lib/computer-panel-focus";
 import { BotAvatar } from "./Avatar";
 import { ChromeRailToggle } from "./ChromeRailToggle";
 import { captionChrome, useDesktopCapabilities, windowFrameable, windowFramed } from "./DesktopCapabilities";
+import { HeaderThreadTabs, useThreadTabsShown } from "./HeaderThreadTabs";
 import { NotificationBell } from "./NotificationsPanel";
 import { SidePanelIcon, SidebarModeIcon, type SidebarMode } from "./SidePanelIcon";
 
@@ -86,6 +89,9 @@ export function AppTopBar({
 }) {
   useActiveLocale();
   const dispatch = useStoreDispatch();
+  const advanced = useAdvancedMode();
+  const webPanels = useWebPanels();
+  const webPanelId = useStoreSelector((s) => s.webPanelId);
   const computerOpen = useStoreSelector((s) => s.computerOpen);
   const settingsOpen = useStoreSelector((s) => s.settingsOpen);
   const density = useSidebarDensity();
@@ -102,7 +108,7 @@ export function AppTopBar({
   const macInset = mac && !framed;
   const win = capabilities.windowChrome === "win-caption";
   const { dragProps, noDragStyle } = captionChrome(capabilities.windowChrome);
-  const studioOpen = split && !inboxOpen && activeView === "chat" && Boolean(bot || group);
+  const studioOpen = !advanced && split && !inboxOpen && activeView === "chat" && Boolean(bot || group);
   const railOnly = split && !studioOpen;
   const macRailOnly = macInset && railOnly;
 
@@ -135,18 +141,25 @@ export function AppTopBar({
   const liveSurface = taskBot ? liveScreenSurface(botMessages, liveTools, place) : null;
   const botThreadTitle = bot ? botConversationTitle(bot) : null;
   const groupThreadTitle = group ? groupConversationTitle(group) : null;
+  const showTopTabs = useThreadTabsShown() && !inboxOpen && activeView === "chat" && Boolean(bot);
 
+  const activeWebPanel = activeView === "web-panel" && webPanelId
+    ? webPanels.find((panel) => panel.id === webPanelId)
+    : undefined;
   const viewTitle =
     activeView === "routines" ? t("sidebar.nav.automations")
       : activeView === "team-map" ? t("sidebar.nav.teamMap")
         : activeView === "published-apps" ? t("sidebar.nav.publishedApps")
-          : null;
+          : activeView === "skill-burgers" ? t("skillBurger.list.title")
+            : activeWebPanel ? activeWebPanel.name
+              : null;
 
   return (
     <header
       data-app-top-bar=""
+      data-app-top-bar-tabs={showTopTabs ? "" : undefined}
       {...dragProps}
-      className="flex h-[38px] shrink-0 select-none items-center bg-panel"
+      className={cn("flex h-[38px] shrink-0 select-none items-center bg-panel", showTopTabs && "relative z-[2]")}
     >
       <div
         data-top-bar-left=""
@@ -176,18 +189,23 @@ export function AppTopBar({
       <div
         data-top-bar-right=""
         className={cn(
-          "grid h-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-center gap-2",
+          showTopTabs
+            ? "flex h-full min-w-0 flex-1 items-end gap-2"
+            : "grid h-full min-w-0 flex-1 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-center gap-2",
           macRailOnly ? "pl-3" : railOnly ? "pl-1" : "pl-2",
           win ? "pr-[140px]" : "pr-3",
         )}
       >
         {railOnly && (
-          <div className="col-start-1 flex items-center gap-1 justify-self-start" style={noDragStyle}>
+          <div className={cn("flex shrink-0 items-center gap-1", showTopTabs ? "self-center" : "col-start-1 justify-self-start")} style={noDragStyle}>
             <ChromeRailToggle bar={TOP_BAR_ICON_BUTTON} />
             <NavHistoryButtons />
             {sidebarModeButton}
           </div>
         )}
+        {showTopTabs && bot ? (
+          <HeaderThreadTabs bot={bot} />
+        ) : (
         <div className="col-start-2 flex min-w-0 max-w-full items-center justify-self-center" style={noDragStyle}>
           {inboxOpen ? (
             <span data-top-bar-title="" className="flex min-w-0 items-center gap-2 px-2 text-[13.5px] font-medium leading-5 text-ink">
@@ -221,6 +239,26 @@ export function AppTopBar({
               )}
             </button>
           ) : activeView === "chat" && group ? (
+            advanced ? (
+              <span data-top-bar-title="" className="flex min-w-0 max-w-full items-center gap-1.5 px-2.5 py-0.5 text-ink">
+                <Users size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
+                <span dir="auto" className="shrink-0 truncate text-[13px] font-medium leading-5 text-ink">
+                  {group.name}
+                </span>
+                {groupThreadTitle && (
+                  <>
+                    <span aria-hidden="true" className="shrink-0 text-[12px] text-ink-tertiary/60">·</span>
+                    <span
+                      data-top-bar-conversation=""
+                      dir="auto"
+                      className="min-w-0 max-w-[260px] truncate text-[12.5px] font-normal leading-5 text-ink-secondary"
+                    >
+                      {groupThreadTitle}
+                    </span>
+                  </>
+                )}
+              </span>
+            ) : (
             <button
               type="button"
               data-top-bar-title=""
@@ -252,14 +290,16 @@ export function AppTopBar({
                 </>
               )}
             </button>
+            )
           ) : viewTitle ? (
             <span data-top-bar-title="" className="truncate px-2 text-[13.5px] font-medium leading-5 text-ink">
               {viewTitle}
             </span>
           ) : null}
         </div>
+        )}
 
-        <div className="col-start-3 flex shrink-0 items-center gap-1 justify-self-end" style={noDragStyle}>
+        <div className={cn("flex shrink-0 items-center gap-1", showTopTabs ? "self-center" : "col-start-3 justify-self-end")} style={noDragStyle}>
           {notifications && <NotificationBell bar={TOP_BAR_ICON_BUTTON} />}
           {!inboxOpen && activeView === "chat" && bot && (
             <button
@@ -287,7 +327,7 @@ export function AppTopBar({
               )}
             </button>
           )}
-          {!inboxOpen && activeView === "chat" && group && !group.dm && (
+          {!advanced && !inboxOpen && activeView === "chat" && group && !group.dm && (
             <button
               type="button"
               data-top-bar-panel=""

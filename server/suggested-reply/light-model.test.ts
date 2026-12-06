@@ -57,6 +57,14 @@ describe("lightModelFor", () => {
     expect(lightModelFor(backgroundEngine("geminiAgent", catalog("gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite")))).toBeNull();
   });
 
+  it("picks Flash for built-in DeepSeek and Qwen API providers, while leaving custom openai-compat off", () => {
+    expect(lightModelFor(textEngine("openai-compat", catalog("deepseek-v4-pro", "deepseek-flash"), { instanceId: "deepseek" })))
+      .toEqual({ model: "deepseek-flash", call: "text" });
+    expect(lightModelFor(textEngine("openai-compat", catalog("qwen3.8-max", "qwen3.8-flash"), { instanceId: "qwenApi" })))
+      .toEqual({ model: "qwen3.8-flash", call: "text" });
+    expect(lightModelFor(textEngine("openai-compat", catalog("gpt-4o", "gpt-4o-flash"), { instanceId: "openaiCompat" }))).toBeNull();
+  });
+
   it("is off for local models, custom endpoints and other agents", () => {
     expect(lightModelFor(textEngine("openai-compat", catalog("gpt-4o", "gpt-4o-mini")))).toBeNull();
     expect(lightModelFor(textEngine("ollama", catalog("llama3.2:1b", "qwen-mini")))).toBeNull();
