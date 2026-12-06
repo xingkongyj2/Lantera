@@ -7,6 +7,7 @@ import { stateForBot } from "@/lib/mascot";
 import { nextRename } from "@/lib/rename";
 import { stepKey } from "@/lib/sidebar-bot-drop";
 import { localizedTaskTitle } from "@/lib/task-title";
+import { useFeature } from "@/lib/use-feature";
 import { api, openBotThread } from "@/state/store";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { BotAvatar } from "./Avatar";
@@ -55,6 +56,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
     botDragging: dragging,
   } = props;
   const remoteClient = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
+  const threadTabs = useFeature("threadTabs");
   const [renamingBot, setRenamingBot] = useState(false);
   const [botDraft, setBotDraft] = useState(bot.name);
   const handledBotRename = useRef(renameRequest ?? 0);
@@ -93,7 +95,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
     if (drafting && focused) setCollapsedManually(false);
   }, [drafting, focused]);
 
-  const expanded = focused && !collapsedManually;
+  const expanded = !threadTabs && focused && !collapsedManually;
   const visible = useVisibleMessages(bot);
   const { waiting, working, failed, teammateWait, queued } = sidebarBotStatus(bot, pendingQueued, visible);
   const { unread, noticing } = useBotUnread(bot);
@@ -103,8 +105,8 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
 
   const chatCount = openBotChatCount(bot);
   const groups = useMemo(
-    () => (focused ? botChatGroups(bot, pendingQueued) : null),
-    [focused, bot, pendingQueued],
+    () => (!threadTabs && focused ? botChatGroups(bot, pendingQueued) : null),
+    [threadTabs, focused, bot, pendingQueued],
   );
   const hasSubRows = Boolean(groups && (groups.open.length > 0 || groups.archived.length > 0));
   const activeThreadId = !drafting ? (bot.switchingTo ?? bot.threadId) : "";
@@ -137,7 +139,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
   const selectBot = () => {
     if (renamingBot) return;
     if (focused) {
-      if (hasSubRows) setCollapsedManually((prev) => !prev);
+      if (!threadTabs && hasSubRows) setCollapsedManually((prev) => !prev);
       return;
     }
     selectBotDefaultChat(dispatch, bot, pendingQueued, drafting);
@@ -448,7 +450,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
         ) : (
           <button
             type="button"
-            aria-expanded="false"
+            aria-expanded={threadTabs ? undefined : "false"}
             title={tooltip}
             onClick={selectBot}
             onDoubleClick={(event) => {
@@ -464,7 +466,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
             {avatar(28)}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className={cn("truncate leading-5 text-ink", manager ? "text-[13.5px] font-semibold" : "text-[13.5px] font-medium")}>
+                <span className={cn("truncate leading-5 text-ink", focused || manager ? "text-[13.5px] font-semibold" : "text-[13.5px] font-medium")}>
                   {bot.name}
                 </span>
                 {(unread || waiting) && <RowDot waiting={waiting} />}
@@ -479,7 +481,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
         )}
         {!renamingBot && !deleting && (
           <div className="flex shrink-0 items-center">
-            {chatCount > 1 && (
+            {!threadTabs && chatCount > 1 && (
               <span className="pe-1 text-[11px] tabular-nums text-ink-tertiary/75 group-hover:hidden group-focus-within:hidden">
                 {chatCount}
               </span>

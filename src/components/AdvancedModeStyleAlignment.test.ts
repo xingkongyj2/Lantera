@@ -31,6 +31,8 @@ import { Card } from "./bot-panel/rows";
 import { RichTable } from "./RichTable";
 import { SidebarFooterNav } from "./SidebarFooterNav";
 import { SidebarInboxRow } from "./SidebarInboxRow";
+import { BotListItem, GroupListItem } from "./Sidebar";
+import { SidebarSimpleBotCard } from "./SidebarSimpleBotCard";
 import { ToolActivity } from "./ToolActivity";
 import { ConfirmDialogCard } from "./ConfirmDialog";
 import { Select } from "./Select";
@@ -139,6 +141,60 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
       expect(chatHtml).not.toContain("data-thread-tabs=");
       expect(chatHtml).not.toContain("data-chathead-pill=");
       expect(chatHtml).toContain('data-testid="chat-more"');
+    } finally {
+      featureFixture.threadTabs = false;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("hides bot threads in the left sidebar in both Simple and Advanced modes when threadTabs is enabled", () => {
+    vi.stubGlobal("window", { ogb: undefined, location: { protocol: "http:", search: "" }, innerWidth: 1280 });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    const multiThreadBot = makeBot({
+      tasks: [
+        { threadId: "t-1", title: "日常协调", createdAt: 100, updatedAt: 300, busy: false, activity: "idle" },
+        { threadId: "t-2", title: "方案评审", createdAt: 200, updatedAt: 250, busy: false, activity: "idle", unread: true },
+      ],
+    });
+    const rowProps = {
+      bot: multiThreadBot,
+      selected: true,
+      deleting: false,
+      mascotMotion: null,
+      reveal: null,
+      pendingQueued: {},
+      instances: [],
+      density: "comfortable" as const,
+      query: "",
+      locale: "zh",
+      dispatch: () => {},
+      onMenu: () => {},
+      renameRequest: 0,
+    };
+    try {
+      featureFixture.threadTabs = false;
+      const simpleOff = renderToStaticMarkup(createElement(StoreProvider, null, createElement(SidebarSimpleBotCard, rowProps)));
+      expect(simpleOff).toContain("data-sidebar-focused-card=");
+      expect(simpleOff).toContain("data-sidebar-chat-row=");
+      expect(simpleOff).toContain("日常协调");
+
+      const advOff = renderToStaticMarkup(createElement(StoreProvider, null, createElement(BotListItem, rowProps)));
+      expect(advOff).toContain("aria-expanded=");
+      expect(advOff).toContain("data-sidebar-bot-activity=");
+
+      featureFixture.threadTabs = true;
+      const simpleOn = renderToStaticMarkup(createElement(StoreProvider, null, createElement(SidebarSimpleBotCard, rowProps)));
+      expect(simpleOn).not.toContain("data-sidebar-focused-card=");
+      expect(simpleOn).not.toContain("data-sidebar-chat-row=");
+      expect(simpleOn).not.toContain("日常协调");
+      expect(simpleOn).toContain("data-sidebar-bot-row=");
+
+      const advOn = renderToStaticMarkup(createElement(StoreProvider, null, createElement(BotListItem, rowProps)));
+      expect(advOn).not.toContain("aria-expanded=");
+      expect(advOn).not.toContain("data-sidebar-bot-activity=");
+      expect(advOn).not.toContain("data-sidebar-thread-row=");
+      expect(advOn).not.toContain("方案评审");
+      expect(advOn).toContain("data-sidebar-bot-row=");
     } finally {
       featureFixture.threadTabs = false;
       vi.unstubAllGlobals();
@@ -320,6 +376,82 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
       expect(routinePageSrc).not.toContain("[color-scheme:dark]");
       expect(cronFieldsSrc).not.toContain("[color-scheme:dark]");
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("aligns Advanced sidebar bot rows, group rows, chief header, and section headers with Simple mode", () => {
+    vi.stubGlobal("window", { ogb: undefined, location: { protocol: "http:", search: "" }, innerWidth: 1280 });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    try {
+      featureFixture.threadTabs = true;
+      const idleBot = makeBot({
+        messages: [{ id: "m1", role: "bot", kind: "text", text: "早上好，现在是上午 9:30，今天", at: 1_700_000_000_000 }],
+      });
+      const botHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(BotListItem, {
+          bot: idleBot,
+          selected: true,
+          deleting: false,
+          mascotMotion: null,
+          reveal: null,
+          pendingQueued: {},
+          instances: [{ instanceId: "claude", driverKind: "claude", displayName: "Claude" } as never],
+          density: "comfortable",
+          query: "",
+          locale: "zh",
+          dispatch: () => {},
+          onMenu: () => {},
+          renameRequest: 0,
+        })),
+      );
+      expect(botHtml).toContain("h-[42px]");
+      expect(botHtml).toContain('data-testid="chief-crown"');
+      expect(botHtml).not.toContain('data-testid="model-badge"');
+      expect(botHtml).not.toContain('data-testid="bot-role"');
+      expect(botHtml).not.toContain("早上好，现在是上午 9:30，今天");
+
+      const busyBotHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(BotListItem, {
+          bot: makeBot({ chiefOfStaff: false, busy: true }),
+          selected: false,
+          deleting: false,
+          mascotMotion: null,
+          reveal: null,
+          pendingQueued: {},
+          instances: [],
+          density: "comfortable",
+          query: "",
+          locale: "zh",
+          dispatch: () => {},
+          onMenu: () => {},
+          renameRequest: 0,
+        })),
+      );
+      expect(busyBotHtml).toContain('data-testid="working-dot"');
+
+      const idleGroup = {
+        ...makeGroup(),
+        messages: [{ id: "gm1", role: "user", kind: "text", text: "你们能干什么", at: 1_700_000_000_000 }],
+      } as Group;
+      const groupHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(GroupListItem, {
+          group: idleGroup,
+          density: "comfortable",
+          onMenu: () => {},
+        })),
+      );
+      expect(groupHtml).toContain("h-[42px]");
+      expect(groupHtml).toContain('data-group-actions="group-adv"');
+      expect(groupHtml).not.toContain("你们能干什么");
+      expect(groupHtml).not.toContain(">架构讨论<");
+
+      const sidebarSrc = readFileSync(resolve(process.cwd(), "src/components/Sidebar.tsx"), "utf8");
+      expect(sidebarSrc).toContain("line\n");
+      expect(sidebarSrc).not.toContain("line={simple}");
+      expect(sidebarSrc).not.toContain("<BotModelBadge");
+    } finally {
+      featureFixture.threadTabs = false;
       vi.unstubAllGlobals();
     }
   });

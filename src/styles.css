@@ -430,12 +430,20 @@
 :where(svg.lucide[stroke-width="2"]) {
   stroke-width: 1.9;
 }
+:where(.popover-surface, .menu-surface) svg.lucide[stroke-width="2"] {
+  stroke-width: 1.7;
+}
 :root[data-skin="midnight"] .popover-surface {
+  border-color: rgb(255 255 255 / 0.08);
   box-shadow: 0 14px 32px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
 }
 :root[data-skin="sheetmate"] .popover-surface {
   border-color: transparent;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.05), 0 12px 32px -6px rgb(0 0 0 / 0.12);
+  box-shadow:
+    0 1px 2px rgb(28 24 20 / 0.04),
+    0 6px 20px -4px rgb(45 38 30 / 0.09),
+    0 18px 42px -10px rgb(45 38 30 / 0.14),
+    0 0 0 0.5px rgb(18 18 20 / 0.05);
 }
 
 /* In Midnight and SheetMate a primary action is a neutral pill: white on dark, black on light. */
@@ -3136,10 +3144,12 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   .menu-surface {
     background-color: #ffffff;
     border: 0;
-    border-radius: 14px;
+    border-radius: var(--radius-menu);
     box-shadow:
-      0 2px 6px rgb(0 0 0 / 0.05),
-      0 12px 32px -6px rgb(0 0 0 / 0.12);
+      0 1px 2px rgb(28 24 20 / 0.04),
+      0 6px 20px -4px rgb(45 38 30 / 0.09),
+      0 18px 42px -10px rgb(45 38 30 / 0.14),
+      0 0 0 0.5px rgb(18 18 20 / 0.05);
   }
 
   /* SheetMate monochrome ink-black primary action button inside the composer */
@@ -4656,11 +4666,15 @@ button:disabled.bg-danger {
 }
 :root,
 :is([data-skin="midnight"]) {
-  --radius-menu: 12px;
+  --radius-menu: 14px;
   --menu-shadow: 0 14px 32px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
 }
 :is([data-skin="sheetmate"]) {
-  --menu-shadow: 0 8px 24px -6px rgb(0 0 0 / 0.1), 0 2px 6px -1px rgb(60 50 40 / 0.04);
+  --radius-menu: 16px;
+  --menu-shadow:
+    0 1px 2px rgb(28 24 20 / 0.04),
+    0 6px 20px -4px rgb(45 38 30 / 0.09),
+    0 18px 42px -10px rgb(45 38 30 / 0.14);
 }
 
 /* ── Phone ─────────────────────────────────────────────────────────────────

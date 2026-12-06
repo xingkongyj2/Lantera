@@ -108,7 +108,8 @@ export function AppTopBar({
   const macInset = mac && !framed;
   const win = capabilities.windowChrome === "win-caption";
   const { dragProps, noDragStyle } = captionChrome(capabilities.windowChrome);
-  const studioOpen = !advanced && split && !inboxOpen && activeView === "chat" && Boolean(bot || group);
+  const threadTabs = useThreadTabsShown();
+  const studioOpen = !advanced && split && !inboxOpen && activeView === "chat" && Boolean((bot && !threadTabs) || group);
   const railOnly = split && !studioOpen;
   const macRailOnly = macInset && railOnly;
 
@@ -141,7 +142,7 @@ export function AppTopBar({
   const liveSurface = taskBot ? liveScreenSurface(botMessages, liveTools, place) : null;
   const botThreadTitle = bot ? botConversationTitle(bot) : null;
   const groupThreadTitle = group ? groupConversationTitle(group) : null;
-  const showTopTabs = useThreadTabsShown() && !inboxOpen && activeView === "chat" && Boolean(bot);
+  const showTopTabs = threadTabs && !inboxOpen && activeView === "chat" && Boolean(bot);
 
   const activeWebPanel = activeView === "web-panel" && webPanelId
     ? webPanels.find((panel) => panel.id === webPanelId)

@@ -133,7 +133,7 @@ export function planUsageSummary(report: PlanUsageWindows | null, now = Date.now
 }
 
 function keyHint(label: string | null | undefined): React.ReactNode {
-  return label ? <span aria-hidden="true" className="shrink-0 text-[12px] leading-4 text-ink-tertiary">{label}</span> : undefined;
+  return label ? <span aria-hidden="true" className="shrink-0 font-mono text-[11px] leading-4 text-ink-tertiary">{label}</span> : undefined;
 }
 
 function settingsKeyHint(): React.ReactNode {
@@ -170,7 +170,7 @@ export function profileMenuItems({
 }): SidebarMenuItem[] {
   const help: SidebarMenuItem[] = [
     { key: "shortcuts", label: t("sidebar.menu.shortcuts"), icon: <Keyboard size={16} />, trailing: keyHint(shortcutLabel("shortcuts-cheat-sheet")), onSelect: onShortcuts },
-    { key: "about", label: t("sidebar.menu.aboutApp", { app: productName() }), icon: <Info size={16} />, separatorBefore: true, onSelect: onAbout },
+    { key: "about", label: t("sidebar.menu.aboutApp", { app: productName() }), icon: <Info size={16} />, onSelect: onAbout },
   ];
   const account: SidebarMenuItem = { key: "account", label: header.name, subtitle: header.line, icon: header.avatar, large: true, chevron: true, onSelect: header.onOpen };
   const settings: SidebarMenuItem = { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={16} />, trailing: settingsKeyHint(), onSelect: onSettings };
@@ -178,7 +178,7 @@ export function profileMenuItems({
   const present = (...items: Array<SidebarMenuItem | null | false>) => items.filter((item): item is SidebarMenuItem => Boolean(item));
   const out: SidebarMenuItem[] = signOut ? [{ key: "sign-out", label: t("accounts.signOut"), icon: <LogOut size={16} />, onSelect: signOut }] : [];
   const groups = simple
-    ? [[account], present(phone, settings), simple.tools, present(switchPlace), [support], out]
+    ? [[account], present(phone, settings), simple.tools, present(switchPlace, support), out]
     : [[account], present(phone, settings), present(switchPlace, support), out];
   return groups.filter((group) => group.length > 0)
     .flatMap((group, at) => group.map((item, index) => (at > 0 && index === 0 ? { ...item, separatorBefore: true } : item)));

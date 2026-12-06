@@ -115,7 +115,7 @@ function MenuRows({
   return (
     <>
       {items.map((item) => (
-        <div key={item.key} className={cn("flex flex-col", !dense || item.separatorBefore || item.heading ? "gap-1" : undefined, dense && item.separatorBefore && "pt-1")}>
+        <div key={item.key} className="flex flex-col">
           {item.separatorBefore && <div role="separator" className={MENU_ITEM_SEPARATOR} />}
           {item.heading && <div className={MENU_HEADING}>{item.heading}</div>}
           <button
@@ -132,14 +132,23 @@ function MenuRows({
             onPointerEnter={(event) => onRowEnter?.(item, event.currentTarget, { x: event.clientX, y: event.clientY })}
             onPointerLeave={() => onRowLeave?.(item)}
             className={cn(
-              "flex min-h-8 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[14px] leading-5 disabled:opacity-60 focus-visible:bg-menu-hover focus-visible:outline-none",
-              item.large && "min-h-12 py-1.5",
-              item.active || (item.submenu && openSubmenu === item.key && (engaged || dense)) ? "bg-menu-active text-ink" : "text-ink hover:bg-menu-hover",
+              "group flex min-h-8 w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[14px] leading-5 transition-colors duration-[120ms] motion-reduce:transition-none disabled:opacity-60 focus-visible:bg-menu-hover focus-visible:outline-none",
+              item.large && "min-h-12 gap-3 bg-ink/[0.035] py-2",
+              item.active || (item.submenu && openSubmenu === item.key && (engaged || dense))
+                ? "bg-menu-active text-ink"
+                : item.large
+                  ? "text-ink hover:bg-ink/[0.06]"
+                  : "text-ink hover:bg-menu-hover",
             )}
           >
             {item.icon && (
               <span
-                className={cn("flex shrink-0 items-center justify-center", item.large ? "size-8" : "size-4 [&>svg]:size-4", item.wrap && (dense ? "h-5 self-start" : "h-[18px] self-start"), item.active ? "text-accent" : "text-ink-secondary")}
+                className={cn(
+                  "flex shrink-0 items-center justify-center transition-colors duration-[120ms] motion-reduce:transition-none",
+                  item.large ? "size-8" : "size-4 [&>svg]:size-4",
+                  item.wrap && (dense ? "h-5 self-start" : "h-[18px] self-start"),
+                  item.active ? "text-ink" : "text-ink-tertiary group-hover:text-ink-secondary",
+                )}
               >
                 {item.icon}
               </span>
@@ -147,13 +156,13 @@ function MenuRows({
             {item.subtitle || item.note ? (
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className={cn(item.wrap ? "break-words" : "truncate", item.large && "font-medium leading-[18px]")}>{item.label}</span>
-                {item.subtitle && <span className="truncate text-[12px] font-normal leading-4 text-ink-secondary">{item.subtitle}</span>}
+                {item.subtitle && <span className="truncate text-[12px] font-normal leading-4 text-ink-tertiary">{item.subtitle}</span>}
                 {item.note && <span className="text-[12px] font-normal leading-snug text-ink-tertiary">{item.note}</span>}
               </span>
             ) : (
               <span className={cn("flex-1", item.wrap ? "min-w-0 break-words" : "truncate")}>{item.label}</span>
             )}
-            {item.value && <span className="shrink-0 text-[13px] font-normal leading-[18px] tabular-nums text-ink-secondary">{item.value}</span>}
+            {item.value && <span className="shrink-0 text-[13px] font-normal leading-[18px] tabular-nums text-ink-tertiary">{item.value}</span>}
             {item.trailing}
             {item.attention && (
               <span
@@ -163,7 +172,7 @@ function MenuRows({
                 )}
               />
             )}
-            {(item.submenu || item.chevron) && <ChevronRight size={14} aria-hidden className="-me-0.5 shrink-0 text-ink-secondary rtl:-scale-x-100" />}
+            {(item.submenu || item.chevron) && <ChevronRight size={13} aria-hidden className="-me-0.5 shrink-0 text-ink-tertiary/70 transition-colors duration-[120ms] group-hover:text-ink-secondary motion-reduce:transition-none rtl:-scale-x-100" />}
           </button>
         </div>
       ))}
@@ -371,9 +380,8 @@ export function SidebarPopoverMenu({
   };
 
   const openItem = submenu ? items.find((item) => item.key === submenu) : undefined;
-  // The account menu (a fixed width) is dense: rows on a 32 px pitch with 4 px padding (§6.13).
   const dense = width !== undefined;
-  const sheetClass = cn(MENU_SHEET, "overflow-hidden", dense && "gap-0 p-1");
+  const sheetClass = cn(MENU_SHEET, "overflow-hidden");
 
   const sheet = motion.shown && (
     <div

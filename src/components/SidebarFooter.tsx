@@ -64,7 +64,6 @@ function SimpleSidebarFooter({ archived }: { archived?: ArchivedBots }) {
         <div className="min-w-0 flex-1">
           <SidebarProfileMenu simple={account} />
         </div>
-        <span aria-hidden="true" className="h-4 w-px shrink-0 bg-ink/[0.08]" />
         <SidebarSettingsButton variant="simple" />
       </div>
     </div>
@@ -88,7 +87,6 @@ export function SidebarFooter({ density, simple = false, archived, toolsCollapse
           <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
           <div data-sidebar-footer-dock="" className="flex flex-col items-center gap-1 rounded-2xl bg-card p-1 ring-[0.5px] ring-ink/[0.08]">
             <SidebarSettingsButton variant="rail" />
-            <span aria-hidden="true" className="h-px w-5 shrink-0 bg-ink/[0.08]" />
             <SidebarProfileMenu iconOnly rail />
           </div>
         </>
@@ -100,7 +98,6 @@ export function SidebarFooter({ density, simple = false, archived, toolsCollapse
           <div className="min-w-0 flex-1">
             <SidebarProfileMenu />
           </div>
-          <span aria-hidden="true" className="h-4 w-px shrink-0 bg-ink/[0.08]" />
           <SidebarSettingsButton variant="simple" />
         </div>
       )}

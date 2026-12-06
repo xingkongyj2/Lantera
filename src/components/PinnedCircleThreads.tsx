@@ -12,6 +12,8 @@ import { lastNonReceipt } from "@/lib/receipts";
 import { t } from "@/lib/i18n";
 import { BotProjectDialog } from "./BotProjects";
 import { useShowThreads } from "@/lib/thread-preferences";
+import { useFeature } from "@/lib/use-feature";
+import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import { sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { setPinnedCircleOrder, usePinnedCircleOrder, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { PINNED_CIRCLE_DRAG_TYPE, pinnedCircleDropPlace, rankPinnedCircles, reorderPinnedCircles, type PinnedCircleDrop, type PinnedCircleDropPlace } from "@/lib/pinned-circle-order";
@@ -53,11 +55,13 @@ function chunkPinnedCircles<T>(items: readonly T[], columns: number): T[][] {
 
 export function PinnedCircleThreadPanel(props: BotRowProps) {
   const showThreads = useShowThreads();
+  const threadTabs = useFeature("threadTabs");
+  const phone = useMediaQuery(PHONE_LAYOUT, false);
   const { bot, query, dispatch } = props;
   const visible = useVisibleMessages(bot);
   const last = lastNonReceipt(visible);
   const [creatingProject, setCreatingProject] = useState(false);
-  if (!showThreads) return null;
+  if (!showThreads || (threadTabs && !phone)) return null;
   return (
     <div id={pinnedCircleThreadPanelId(bot.id)} data-sidebar-pinned-circle-thread-list={bot.id} className="mt-1">
       <BotThreadList {...props} activityLabel={liveActivityLabel(sidebarMessage(last))} query={threadListQuery(bot, query)} />
@@ -178,14 +182,17 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
 }: BotRowProps & PinnedCircleDragProps & { threadPanelHost?: HTMLElement | null }) {
   const { bot, selected, mascotMotion, pendingQueued, reveal, density, query, dispatch, onMenu } = props;
   const showThreads = useShowThreads();
+  const threadTabs = useFeature("threadTabs");
+  const phone = useMediaQuery(PHONE_LAYOUT, false);
+  const showSidebarThreads = showThreads && !(threadTabs && !phone);
   const visible = useVisibleMessages(bot);
-  const [threadsOpen, setThreadsOpen] = useSearchDisclosure(`bot:${bot.id}`, showThreads ? query : "", searchMatchesThreads(query, bot.tasks, bot.projects));
+  const [threadsOpen, setThreadsOpen] = useSearchDisclosure(`bot:${bot.id}`, showSidebarThreads ? query : "", searchMatchesThreads(query, bot.tasks, bot.projects));
   // nonce, not the thread id: a second jump to the same thread opens it again
   useEffect(() => {
-    if (reveal && showThreads) setThreadsOpen(true);
-  }, [reveal?.nonce, showThreads]);
+    if (reveal && showSidebarThreads) setThreadsOpen(true);
+  }, [reveal?.nonce, showSidebarThreads]);
   const hasThreadList = botHasThreadList(bot, query);
-  const expanded = showThreads && density !== "icons" && threadsOpen && hasThreadList;
+  const expanded = showSidebarThreads && density !== "icons" && threadsOpen && hasThreadList;
   const activityTasks = sidebarBotActivityTasks(bot, pendingQueued);
   const waiting = bot.activity === "waiting-on-you" || activityTasks.some((task) => task.activity === "waiting-on-you");
   const working = !waiting && (Boolean(bot.busy) || activityTasks.some((task) => task.busy || task.activity === "working"));
@@ -250,7 +257,7 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
         <span className="w-full truncate text-center text-[11.5px] font-medium leading-4 text-ink">{bot.name}</span>
       </button>
       {/* Same short slot on every circle, so a chevron on only some bots does not shift the row. */}
-      {showThreads && density !== "icons" && <div className="flex h-4 w-full items-center justify-center">
+      {showSidebarThreads && density !== "icons" && <div className="flex h-4 w-full items-center justify-center">
         {hasThreadList && <button
           type="button"
           aria-label={t(threadsOpen ? "task.collapseNamed" : "task.expandNamed", { name: bot.name })}
