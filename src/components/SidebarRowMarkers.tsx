@@ -9,6 +9,16 @@ export function rowSurface(selected: boolean): string {
     : "[--row:var(--color-panel)] max-md:[--row:var(--color-app)] hover:[--row:color-mix(in_srgb,var(--color-ink)_5%,var(--color-panel))]";
 }
 
+/** Background cut token behind a top chief hero row's avatar crown. */
+export function heroRowSurface(selected: boolean): string {
+  return selected
+    ? "[--row:var(--color-composer)]"
+    : "[--row:color-mix(in_srgb,var(--color-composer)_60%,var(--color-panel))] hover:[--row:color-mix(in_srgb,var(--color-composer)_88%,var(--color-panel))]";
+}
+
+/** Resting card surface for the standalone top chief entry (without a section header above it). */
+export const heroUnselectedSurface = "bg-composer/55 ring-[0.5px] ring-ink/[0.06] hover:bg-composer/85";
+
 /** The conversation the chat window has open: floating card matching Simple mode's selected surface. */
 export const rowSelectedSurface = "bg-composer shadow-(--shadow-float)";
 

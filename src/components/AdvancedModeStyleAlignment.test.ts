@@ -446,10 +446,61 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
       expect(groupHtml).not.toContain("你们能干什么");
       expect(groupHtml).not.toContain(">架构讨论<");
 
+      const heroBotHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(BotListItem, {
+          bot: idleBot,
+          selected: false,
+          deleting: false,
+          mascotMotion: null,
+          reveal: null,
+          pendingQueued: {},
+          instances: [{ instanceId: "claude", driverKind: "claude", displayName: "Claude" } as never],
+          density: "comfortable",
+          query: "",
+          locale: "zh",
+          dispatch: () => {},
+          onMenu: () => {},
+          renameRequest: 0,
+          hero: true,
+        })),
+      );
+      expect(heroBotHtml).toContain('data-sidebar-manager=""');
+      expect(heroBotHtml).toContain("h-[52px]");
+      expect(heroBotHtml).toContain("rounded-[14px]");
+      expect(heroBotHtml).toContain('data-testid="chief-crown"');
+      expect(heroBotHtml).not.toContain('data-testid="model-badge"');
+      expect(heroBotHtml).not.toContain("早上好，现在是上午 9:30，今天");
+
+      const simpleHeroHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(SidebarSimpleBotCard, {
+          bot: idleBot,
+          selected: false,
+          deleting: false,
+          mascotMotion: null,
+          reveal: null,
+          pendingQueued: {},
+          instances: [],
+          density: "comfortable",
+          query: "",
+          locale: "zh",
+          dispatch: () => {},
+          onMenu: () => {},
+          renameRequest: 0,
+          manager: true,
+        })),
+      );
+      expect(simpleHeroHtml).toContain('data-sidebar-manager=""');
+      expect(simpleHeroHtml).toContain("h-[52px]");
+      expect(simpleHeroHtml).toContain("rounded-[14px]");
+
       const sidebarSrc = readFileSync(resolve(process.cwd(), "src/components/Sidebar.tsx"), "utf8");
+      const naturalStart = sidebarSrc.indexOf("const naturalSectionIds");
+      expect(sidebarSrc).toContain('[BOTS_SECTION_ID]: "sidebar.section.myBots"');
+      expect(sidebarSrc.indexOf("[BOTS_SECTION_ID]", naturalStart)).toBeLessThan(sidebarSrc.indexOf("[CHANNELS_SECTION_ID]", naturalStart));
       expect(sidebarSrc).toContain("line\n");
       expect(sidebarSrc).not.toContain("line={simple}");
       expect(sidebarSrc).not.toContain("<BotModelBadge");
+      expect(sidebarSrc).not.toContain("flex h-[30px] items-center ps-2 pe-2.5");
     } finally {
       featureFixture.threadTabs = false;
       vi.unstubAllGlobals();

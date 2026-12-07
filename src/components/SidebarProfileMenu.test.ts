@@ -198,6 +198,18 @@ describe("Simple mode's account menu", () => {
     ]);
   });
 
+  it("keeps Switch place and Help in one trailing group without splitting Help's submenu", () => {
+    const items = build({ switchPlace: { key: "switch-place", label: "Switch place", onSelect: noop } });
+    expect(groups(items)).toEqual([
+      ["account"],
+      ["phone-devices", "settings"],
+      ["automations", "team-map"],
+      ["switch-place", "support"],
+    ]);
+    const support = items.find((item) => item.key === "support");
+    expect(support?.submenu?.every((entry) => !entry.separatorBefore)).toBe(true);
+  });
+
   it("adds Archived bots while there are any, after Team map", () => {
     const open = vi.fn();
     const items = toolMenuItems({ activeView: "chat", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, archived: { count: 3, open } });

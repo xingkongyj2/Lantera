@@ -61,3 +61,15 @@ it("puts what a one-line row leaves out in its tooltip, drawn the same as every 
   expect(look("cloud-move")).toBe(look("settings"));
   expect(row("cloud-move")).toContain('<span class="flex-1 truncate">Try My Cloud move again</span>');
 });
+
+it("separates menu groups with whitespace rather than divider lines and frames large account headers softly", () => {
+  const html = render([
+    { key: "account", label: "Ada", subtitle: "On this device", large: true, chevron: true, onSelect: () => {} },
+    { key: "settings", label: "Settings", separatorBefore: true, onSelect: () => {} },
+  ]);
+  const separator = html.match(/<div role="separator" class="([^"]*)"/)?.[1] ?? "";
+  expect(separator).toContain("h-2");
+  expect(separator).not.toMatch(/bg-|border-/);
+  const account = html.match(/<button[^>]*data-menu-key="account"[^>]*>/)?.[0] ?? "";
+  expect(account).toContain("bg-ink/[0.035]");
+});

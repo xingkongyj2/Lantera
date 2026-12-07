@@ -17,7 +17,7 @@ import { openBotContextMenu, useVisibleMessages, type BotRowProps } from "./Side
 import { sidebarBotStatus } from "./SidebarBotActivity";
 import { botRowDropClass, BotDropLine } from "./SidebarBotDrag";
 import { SidebarChatItemActions } from "./SidebarChatItemActions";
-import { AvatarActivityDot, RowDot } from "./SidebarRowMarkers";
+import { AvatarActivityDot, heroRowSurface, heroUnselectedSurface, RowDot, rowSelectedSurface, rowSurface } from "./SidebarRowMarkers";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
 import { isWorking, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 import { botChatGroups, openBotChatCount, selectBotDefaultChat, shortChatTime, type BotChatTask } from "./sidebar-bot-chats";
@@ -178,7 +178,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
       {bot.chiefOfStaff && (
         <span
           data-testid="chief-badge"
-          className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-[#E8993A] text-white ring-[1.5px] ring-composer"
+          className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-[#E8993A] text-white ring-[1.5px] ring-[var(--row)]"
         >
           <Crown size={9} strokeWidth={2} fill="currentColor" aria-hidden="true" />
         </span>
@@ -332,13 +332,14 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
           aria-current="page"
           onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
           className={cn(
-            "group flex h-9 w-full items-center gap-1 rounded-[10px] px-1.5 transition-colors",
+            "group flex w-full items-center gap-1 rounded-[10px] px-1.5 transition-colors [--row:var(--color-composer)]",
+            manager ? "h-[46px]" : "h-9",
             headerSelfActive ? "bg-ink/[0.06]" : "hover:bg-ink/[0.03]",
           )}
         >
           {renamingBot ? (
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              {avatar(28)}
+              {avatar(manager ? 32 : 28)}
               {botNameInput}
             </div>
           ) : (
@@ -357,10 +358,17 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
                 SIMPLE_ROW_FOCUS,
               )}
             >
-              {avatar(28)}
-              <span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold leading-5 text-ink">
-                {bot.name}
-              </span>
+              {avatar(manager ? 32 : 28)}
+              <div className="min-w-0 flex-1">
+                <span className={cn("block truncate font-semibold leading-5 text-ink", manager ? "text-[14px]" : "text-[13.5px]")}>
+                  {bot.name}
+                </span>
+                {manager && (
+                  <p className="truncate text-[11.5px] leading-4 text-ink-tertiary">
+                    {t("sidebar.section.manager")}
+                  </p>
+                )}
+              </div>
             </button>
           )}
           {!renamingBot && !deleting && (
@@ -438,13 +446,17 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
         data-look="sidebar-bot"
         onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
         className={cn(
-          "flex h-[42px] w-full items-center gap-1 rounded-xl px-2.5 text-left transition-colors duration-150 hover:bg-ink/[0.045]",
-          focused && "bg-composer shadow-(--shadow-float)",
+          "flex w-full items-center gap-1 px-2.5 text-left transition-all duration-150",
+          manager ? "h-[52px] rounded-[14px]" : "h-[42px] rounded-xl",
+          focused
+            ? rowSelectedSurface
+            : manager ? heroUnselectedSurface : "hover:bg-ink/[0.045]",
+          manager ? heroRowSurface(focused) : rowSurface(focused),
         )}
       >
         {renamingBot ? (
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            {avatar(28)}
+            {avatar(manager ? 32 : 28)}
             {botNameInput}
           </div>
         ) : (
@@ -463,25 +475,29 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
               SIMPLE_ROW_FOCUS,
             )}
           >
-            {avatar(28)}
+            {avatar(manager ? 32 : 28)}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className={cn("truncate leading-5 text-ink", focused || manager ? "text-[13.5px] font-semibold" : "text-[13.5px] font-medium")}>
+                <span className={cn("truncate leading-5 text-ink", manager ? "text-[14px] font-semibold" : focused ? "text-[13.5px] font-semibold" : "text-[13.5px] font-medium")}>
                   {bot.name}
                 </span>
                 {(unread || waiting) && <RowDot waiting={waiting} />}
               </div>
-              {!manager && (working || waiting || deleting) && (
+              {(working || waiting || deleting) ? (
                 <p className={cn("truncate text-[11.5px] leading-4", waiting ? "text-warning" : "text-ink-tertiary")}>
                   {deleting ? t("sidebar.bot.deletingRow") : waiting ? t("sidebar.preview.waiting") : t("sidebar.preview.working")}
                 </p>
-              )}
+              ) : manager ? (
+                <p className="truncate text-[11.5px] leading-4 text-ink-tertiary">
+                  {t("sidebar.section.manager")}
+                </p>
+              ) : null}
             </div>
           </button>
         )}
         {!renamingBot && !deleting && (
           <div className="flex shrink-0 items-center">
-            {!threadTabs && chatCount > 1 && (
+            {!threadTabs && !unread && !waiting && chatCount > 1 && (
               <span className="pe-1 text-[11px] tabular-nums text-ink-tertiary/75 group-hover:hidden group-focus-within:hidden">
                 {chatCount}
               </span>

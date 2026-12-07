@@ -2708,11 +2708,17 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     box-shadow: none;
   }
   [data-sidebar] [data-sidebar-manager]:not([aria-current="page"]) {
-    background-color: transparent;
+    background-color: rgb(255 255 255 / 0.58);
+    --tw-ring-color: transparent;
+    box-shadow:
+      0 1px 2px rgb(60 50 40 / 0.03),
+      0 0 0 0.5px rgb(11 11 12 / 0.055);
   }
   [data-sidebar] [data-sidebar-manager]:not([aria-current="page"]):hover {
-    background-color: rgb(0 0 0 / 0.035);
-    box-shadow: none;
+    background-color: rgb(255 255 255 / 0.88);
+    box-shadow:
+      0 1px 3px rgb(60 50 40 / 0.045),
+      0 2px 8px -2px rgb(60 50 40 / 0.04);
   }
   [data-sidebar] [data-sidebar-studio-pane] :is([data-studio-chat-row][data-active], [data-studio-chat-draft]) {
     background-color: #ffffff;
@@ -2730,7 +2736,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   [data-sidebar] [data-sidebar-tile]:not([aria-current="page"]):hover {
     --tile: rgb(0 0 0 / 0.035);
   }
-  [data-sidebar] :is([data-sidebar-bot-row], [data-sidebar-group-row]):not([aria-current="page"]):hover {
+  [data-sidebar] :is([data-sidebar-bot-row], [data-sidebar-group-row]):not([aria-current="page"], [data-sidebar-manager]):hover {
     background-color: rgb(0 0 0 / 0.035);
   }
   [data-sidebar] [data-sidebar-search-pill] > div {
@@ -4655,7 +4661,7 @@ button:disabled.bg-danger {
 .menu-surface {
   background: var(--color-menu);
   border-radius: var(--radius-menu);
-  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--color-ink) 10%, transparent), var(--menu-shadow);
+  box-shadow: 0 0 0 0.5px var(--menu-edge, color-mix(in srgb, var(--color-ink) 10%, transparent)), var(--menu-shadow);
 }
 .menu-surface:focus-visible {
   outline: none;
@@ -4667,10 +4673,12 @@ button:disabled.bg-danger {
 :root,
 :is([data-skin="midnight"]) {
   --radius-menu: 14px;
+  --menu-edge: rgb(255 255 255 / 0.08);
   --menu-shadow: 0 14px 32px -10px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.35);
 }
 :is([data-skin="sheetmate"]) {
   --radius-menu: 16px;
+  --menu-edge: rgb(18 18 20 / 0.05);
   --menu-shadow:
     0 1px 2px rgb(28 24 20 / 0.04),
     0 6px 20px -4px rgb(45 38 30 / 0.09),
