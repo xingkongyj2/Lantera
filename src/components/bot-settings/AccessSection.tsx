@@ -22,7 +22,15 @@ import { ToolGroupsCard } from "./ToolGroupsCard";
 import { ToolSelectionCard } from "./ToolSelectionCard";
 import { BotApiCard } from "./BotApiCard";
 import { ToolBudgetLine } from "./ToolBudgetLine";
-import { inputCls } from "./field";
+import {
+  inputCls,
+  settingsBtnCls,
+  settingsCardCls,
+  settingsInsetCls,
+  settingsListCls,
+  settingsQuietBtnCls,
+  settingsSectionTitleCls,
+} from "./field";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
@@ -65,20 +73,20 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
   const pinnedElsewhere = pinned !== undefined && (pinned ?? undefined) !== bot.cwd && !isOwnThreadFolder(pinned, bot.id, bot.threadId);
 
   return (
-    <div className="rounded-xl bg-card p-4">
-      <div className="text-[15px] font-medium text-ink">{t("botAccess.folder.title")}</div>
-      <div className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.folder.description")}</div>
+    <div className={settingsCardCls}>
+      <div className={settingsSectionTitleCls}>{t("botAccess.folder.title")}</div>
+      <div className="mt-0.5 text-[12.5px] text-ink-secondary">{t("botAccess.folder.description")}</div>
       <ProposalStatus bot={bot} kind="chief" />
       {canPick ? (
         <div className="mt-3 flex items-center gap-2">
-          <div className="min-w-0 flex-1 truncate rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[13px] text-ink" title={bot.cwd}>
-            {bot.cwd ? shortPath(bot.cwd, home) : <span className="text-ink-secondary">{t("botAccess.folder.private")}</span>}
+          <div className={cn(settingsInsetCls, "min-w-0 flex-1 truncate px-3 py-2 font-mono text-[12.5px] text-ink")} title={bot.cwd}>
+            {bot.cwd ? shortPath(bot.cwd, home) : <span className="text-ink-tertiary">{t("botAccess.folder.private")}</span>}
           </div>
-          <button onClick={() => void pick()} disabled={saving} className="flex shrink-0 items-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
+          <button onClick={() => void pick()} disabled={saving} className={cn(settingsBtnCls, "shrink-0 py-2")}>
             <FolderOpen size={14} /> {t("botAccess.folder.choose")}
           </button>
           {bot.cwd && (
-            <button onClick={() => void save(null)} disabled={saving} className="shrink-0 rounded-lg px-2 py-2 text-[13px] text-ink-secondary hover:text-ink disabled:opacity-50">
+            <button onClick={() => void save(null)} disabled={saving} className={cn(settingsQuietBtnCls, "shrink-0")}>
               {t("botAccess.folder.clear")}
             </button>
           )}
@@ -98,7 +106,7 @@ export function WorkingFolder({ bot }: { bot: Bot }) {
             value={draft ?? bot.cwd ?? ""}
             onChange={(e) => setDraft(e.target.value)}
           />
-          <button type="submit" disabled={saving || draft === null} className="shrink-0 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
+          <button type="submit" disabled={saving || draft === null} className={cn(settingsBtnCls, "shrink-0 py-2")}>
             {t("botAccess.folder.save")}
           </button>
         </form>
@@ -134,11 +142,11 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
   };
 
   return (
-    <div className="rounded-xl bg-card p-4">
+    <div className={settingsCardCls}>
       <div className="flex items-center justify-between gap-4">
         <div>
-          <div className="text-[15px] font-medium text-ink">{t("connectors.tab.mcp")}</div>
-          <div className="mt-0.5 text-[13px] text-ink-secondary">
+          <div className={settingsSectionTitleCls}>{t("connectors.tab.mcp")}</div>
+          <div className="mt-0.5 text-[12.5px] text-ink-secondary">
             {t("botAccess.mcpDescription")}
           </div>
           <ProposalStatus bot={bot} kind="owner" />
@@ -152,9 +160,9 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
       {servers === null ? !error && (
         <div className="mt-3 text-[12px] text-ink-secondary">{t("mcp.loading")}</div>
       ) : servers.length === 0 ? (
-        <div className="mt-3 rounded-lg bg-inset px-3 py-2 text-[12px] text-ink-secondary">{t("botAccess.mcpEmpty")}</div>
+        <div className={cn(settingsInsetCls, "mt-3 px-3 py-2 text-[12px] text-ink-secondary")}>{t("botAccess.mcpEmpty")}</div>
       ) : (
-        <div className="mt-3 divide-y divide-hairline/40 overflow-hidden rounded-lg border border-hairline/40">
+        <div className={cn(settingsListCls, "mt-3")}>
           {servers.map((server) => (
             <div key={server.name} className="flex items-center justify-between gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
@@ -175,11 +183,11 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
       )}
       <ToolBudgetLine botId={bot.id} busy={!!bot.busy} />
       <div className="mt-3 flex items-center gap-2">
-        <button type="button" onClick={openMcp} className="flex items-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover">
+        <button type="button" onClick={openMcp} className={cn(settingsBtnCls, "py-2")}>
           <Plus size={14} /> {t("botAccess.mcpAdd")}
         </button>
         {!usesAll && servers && servers.length > 0 && (
-          <button type="button" disabled={error} onClick={() => { if (!error) patch({ mcpServers: null }); }} className="rounded-lg px-2 py-2 text-[13px] text-ink-secondary hover:text-ink disabled:opacity-50">
+          <button type="button" disabled={error} onClick={() => { if (!error) patch({ mcpServers: null }); }} className={settingsQuietBtnCls}>
             {t("botAccess.mcpUseAll")}
           </button>
         )}
@@ -191,10 +199,10 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
 
 function RecordStepsRow({ on, browserOn, myChrome, onChange }: { on: boolean; browserOn: boolean; myChrome: boolean; onChange: (on: boolean) => void }) {
   return (
-    <div className="mt-3 flex items-center justify-between gap-4 border-t border-hairline/40 pt-3">
+    <div className="mt-3 flex items-center justify-between gap-4 border-t border-ink/[0.06] pt-3">
       <div>
-        <div className="text-[14px] font-medium text-ink">{t("botAccess.recordSteps.title")}</div>
-        <div className="mt-0.5 text-[13px] text-ink-secondary">
+        <div className="text-[13px] font-medium text-ink">{t("botAccess.recordSteps.title")}</div>
+        <div className="mt-0.5 text-[12.5px] text-ink-secondary">
           {!browserOn ? t("botAccess.recordSteps.needsBrowser") : on ? t("botAccess.recordSteps.on") : t("botAccess.recordSteps.off")}
           {browserOn && on && myChrome ? ` ${t("botAccess.recordSteps.myChrome")}` : ""}
         </div>
@@ -220,7 +228,7 @@ export function CloudPreference({ bot, patch }: { bot: Bot; patch: ReturnType<ty
   return (
     <>
       {!bot.computer && !draft && (
-        <div className="mt-3 rounded-lg bg-inset px-3 py-2.5 text-[12px] leading-relaxed text-ink-secondary">
+        <div className={cn(settingsInsetCls, "mt-3 px-3 py-2.5 text-[12px] leading-relaxed text-ink-secondary")}>
           <span className="font-medium text-ink">{t("botAccess.cloud.autoTitle")}</span>{" "}
           {t("botAccess.cloud.autoDescription")}
         </div>
@@ -232,7 +240,7 @@ export function CloudPreference({ bot, patch }: { bot: Bot; patch: ReturnType<ty
       {/* A saved bot only: a new bot starts on the default server, and new-bot defaults never name one. */}
       {bot.cloudBackend === "vps" && !draft && <VpsAliasField bot={bot} />}
       {!bot.computer && bot.cloudBackend === "vps" && (
-        <div className="mt-3 flex items-center justify-between gap-4 rounded-lg bg-inset px-3 py-2.5">
+        <div className={cn(settingsInsetCls, "mt-3 flex items-center justify-between gap-4 px-3 py-2.5")}>
           <div className="min-w-0">
             <div className="text-[13px] text-ink">{t("botAccess.cloud.startVps")}</div>
             <div className="mt-0.5 text-[12px] text-ink-secondary">
@@ -314,10 +322,10 @@ export function AccessSection({
   const shows = (part: AccessPart) => !parts || parts.includes(part);
 
   return (
-    <div className="flex flex-col gap-4">
-      {shows("worksOn") && <div className="rounded-xl bg-card p-4" data-testid="access-works-on">
+    <div className="flex flex-col gap-3">
+      {shows("worksOn") && <div className={settingsCardCls} data-testid="access-works-on">
         {draft ? <DraftWorksOn bot={bot} patch={patch} seat={placeSeat} /> : <>
-          <div className="text-[15px] font-medium text-ink">{t("access.worksOn", { name: bot.name, short: worksOn.short })}</div>
+          <div className={settingsSectionTitleCls}>{t("access.worksOn", { name: bot.name, short: worksOn.short })}</div>
           <ProposalStatus bot={bot} kind="owner" />
           <button
             type="button"
@@ -325,7 +333,7 @@ export function AccessSection({
               dispatch({ type: "toggleSettings", open: false });
               dispatch({ type: "toggleComputer", open: true });
             }}
-            className="mt-3 rounded-lg bg-control px-3 py-1.5 text-[13px] text-ink hover:bg-raised-hover"
+            className={cn(settingsBtnCls, "mt-3")}
           >
             {t("place.action.openComputerPanel")}
           </button>
@@ -340,11 +348,11 @@ export function AccessSection({
       {!draft && shows("tools") && <ToolGroupsCard bot={bot} patch={patch} />}
       {shows("tools") && <ToolSelectionCard key={bot.id} bot={bot} engineKind={derived.engine?.driverKind} />}
 
-      {shows("browser") && <div className="rounded-xl bg-card p-4">
+      {shows("browser") && <div className={settingsCardCls}>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <div className="text-[15px] font-medium text-ink">{t("botAccess.browser.title")}</div>
-            <div className="mt-0.5 text-[13px] text-ink-secondary">
+            <div className={settingsSectionTitleCls}>{t("botAccess.browser.title")}</div>
+            <div className="mt-0.5 text-[12.5px] text-ink-secondary">
               {!desktopBrowser
                 ? browserBlockedOnWindows && !browserInstallable
                   ? t("botAccess.browser.windowsUnavailable")
@@ -385,21 +393,21 @@ export function AccessSection({
 
       {!draft && shows("webhooks") && <BotApiCard bot={bot} />}
 
-      {!draft && shows("webhooks") && <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("botAccess.webhooks.title")}</div>
-        <div className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.webhooks.description")}</div>
+      {!draft && shows("webhooks") && <div className={settingsCardCls}>
+        <div className={settingsSectionTitleCls}>{t("botAccess.webhooks.title")}</div>
+        <div className="mt-0.5 text-[12.5px] text-ink-secondary">{t("botAccess.webhooks.description")}</div>
         <ProposalStatus bot={bot} kind="owner" />
         {webhooks.length === 0 ? (
-          <div className="mt-3 rounded-lg bg-inset px-3 py-2 text-[12px] text-ink-secondary">{t("botAccess.webhooks.empty")}</div>
+          <div className={cn(settingsInsetCls, "mt-3 px-3 py-2 text-[12px] text-ink-secondary")}>{t("botAccess.webhooks.empty")}</div>
         ) : (
-          <div className="mt-3 divide-y divide-hairline/40 overflow-hidden rounded-lg border border-hairline/40">
+          <div className={cn(settingsListCls, "mt-3")}>
             {webhooks.map((webhook) => (
               <div key={webhook.id} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{webhook.name}</span>
                 <span
                   className={cn(
                     "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
-                    webhook.enabled ? "bg-accent/15 text-accent-text" : "bg-control text-ink-secondary",
+                    webhook.enabled ? "bg-success/12 text-success" : "bg-ink/[0.06] text-ink-secondary",
                   )}
                 >
                   {webhook.enabled ? t("botAccess.webhooks.active") : t("botAccess.webhooks.paused")}
@@ -413,14 +421,14 @@ export function AccessSection({
         )}
       </div>}
 
-      {!draft && shows("always") && <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("botAccess.always.title")}</div>
-        <div className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.always.description")}</div>
+      {!draft && shows("always") && <div className={settingsCardCls}>
+        <div className={settingsSectionTitleCls}>{t("botAccess.always.title")}</div>
+        <div className="mt-0.5 text-[12.5px] text-ink-secondary">{t("botAccess.always.description")}</div>
         <ProposalStatus bot={bot} kind="owner" />
         {alwaysAllow.length === 0 ? (
-          <div className="mt-3 rounded-lg bg-inset px-3 py-2 text-[12px] text-ink-secondary">{t("botAccess.always.empty")}</div>
+          <div className={cn(settingsInsetCls, "mt-3 px-3 py-2 text-[12px] text-ink-secondary")}>{t("botAccess.always.empty")}</div>
         ) : (
-          <div className="mt-3 divide-y divide-hairline/40 overflow-hidden rounded-lg border border-hairline/40">
+          <div className={cn(settingsListCls, "mt-3")}>
             {alwaysAllow.map((entry) => (
               <div key={entry} className="flex items-center justify-between gap-3 px-3 py-2">
                 <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">{entry}</span>
@@ -428,7 +436,7 @@ export function AccessSection({
                   type="button"
                   aria-label={t("botAccess.always.remove", { entry })}
                   onClick={() => patch({ alwaysAllow: alwaysAllow.filter((key) => key !== entry) })}
-                  className="shrink-0 rounded-md px-2 py-1 text-[12px] text-ink-secondary hover:bg-danger/10 hover:text-danger"
+                  className="shrink-0 rounded-md px-2 py-1 text-[12px] text-ink-secondary transition-colors hover:bg-danger/10 hover:text-danger"
                 >
                   {t("botAccess.always.removeButton")}
                 </button>

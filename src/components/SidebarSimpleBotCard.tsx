@@ -1,4 +1,4 @@
-import { ChevronRight, Crown, Loader2, MoreHorizontal, Pin, Plus } from "lucide-react";
+import { Crown, Loader2, MoreHorizontal, Pin, Plus } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { cn } from "@/lib/cn";
@@ -62,7 +62,6 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
   const handledBotRename = useRef(renameRequest ?? 0);
   const finishingBotRename = useRef(false);
   const [collapsedManually, setCollapsedManually] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
   const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
   const [threadDraft, setThreadDraft] = useState("");
   const finishingRename = useRef(false);
@@ -86,7 +85,6 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
   useEffect(() => {
     if (!focused) {
       setCollapsedManually(false);
-      setShowArchived(false);
       setRenamingThreadId(null);
     }
   }, [focused]);
@@ -108,7 +106,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
     () => (!threadTabs && focused ? botChatGroups(bot, pendingQueued) : null),
     [threadTabs, focused, bot, pendingQueued],
   );
-  const hasSubRows = Boolean(groups && (groups.open.length > 0 || groups.archived.length > 0));
+  const hasSubRows = Boolean(groups && groups.open.length > 0);
   const activeThreadId = !drafting ? (bot.switchingTo ?? bot.threadId) : "";
 
   const commitBotName = (name: string) => {
@@ -308,10 +306,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
   };
 
   if (expanded && groups) {
-    const isAnyListedCurrent = !drafting && (
-      groups.open.some((task) => task.threadId === activeThreadId)
-      || groups.archived.some((task) => task.threadId === activeThreadId)
-    );
+    const isAnyListedCurrent = !drafting && groups.open.some((task) => task.threadId === activeThreadId);
     const headerSelfActive = hasSubRows && !isAnyListedCurrent;
 
     return (
@@ -320,7 +315,8 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
         data-bot-drop={drop ?? undefined}
         {...(drag && !renamingBot ? drag.row(bot.id) : {})}
         className={cn(
-          "relative my-1 rounded-[14px] bg-composer p-1.5 shadow-(--shadow-float) transition-shadow",
+          "relative bg-composer p-1 shadow-(--shadow-float) transition-shadow",
+          manager ? "rounded-[14px]" : "rounded-xl",
           botRowDropClass(drop, dragging),
         )}
       >
@@ -333,7 +329,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
           onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
           className={cn(
             "group flex w-full items-center gap-1 rounded-[10px] px-1.5 transition-colors [--row:var(--color-composer)]",
-            manager ? "h-[46px]" : "h-9",
+            manager ? "h-[44px]" : "h-[34px]",
             headerSelfActive ? "bg-ink/[0.06]" : "hover:bg-ink/[0.03]",
           )}
         >
@@ -409,22 +405,9 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
           <div
             role="list"
             aria-label={t("task.namedList", { name: bot.name })}
-            className="mt-1 flex flex-col gap-0.5 ps-2 pe-0.5 pb-0.5"
+            className="mt-1 flex flex-col gap-0.5 ps-2 pe-1 pb-0.5"
           >
             {groups.open.map(renderChatRow)}
-            {groups.archived.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowArchived((prev) => !prev)}
-                  className="flex h-7 items-center gap-1 rounded-lg px-2.5 text-left text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
-                >
-                  <ChevronRight size={11} className={cn("transition-transform", showArchived && "rotate-90")} aria-hidden="true" />
-                  {t("task.archivedList", { count: groups.archived.length })}
-                </button>
-                {showArchived && groups.archived.map(renderChatRow)}
-              </>
-            )}
           </div>
         )}
       </div>

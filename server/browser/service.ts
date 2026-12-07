@@ -29,6 +29,7 @@ import { fillDisplay, resizeDisplay } from "./desktop/window.ts";
 import { installedExtensions } from "./extensions.ts";
 import { HealthShown, pageHealthLine } from "./health.ts";
 import type { HoldLimits } from "./hold.ts";
+import { BrowserLastPages, reclaimRestoredProfileTabs, recordProfilePages, restoreSavedProfileTabs } from "./last-pages.ts";
 import { errorResult, shapeResult, textResult, withParts, type ToolResult } from "./shape.ts";
 import { TabRegistry, type Tab } from "./tabs.ts";
 import { parseToolCall, RESTART_TOOL, TOOL_LIST } from "./tools.ts";
@@ -76,6 +77,8 @@ export interface BrowserServiceOptions {
   capacityWaitMs?: number;
   /** How long a person's hold lasts without a hand-back; the standard limits when unset. */
   holdLimits?: HoldLimits;
+  /** Shared persistent last-page store across restarts; defaults to a file under `dataDir`. */
+  lastPages?: BrowserLastPages;
   log?: (line: string) => void;
 }
 
@@ -193,10 +196,12 @@ export class BrowserService {
     return this.#lanes.run(profile.key, () => profile.control.agent(null, clear), this.#options.laneWaitMs).then((ran) => ran !== null);
   });
   readonly #scrub: (text: string) => string;
+  readonly #lastPages: BrowserLastPages;
 
   constructor(options: BrowserServiceOptions) {
     this.#options = { callBudgetMs: BROWSER_CALL_DEFAULTS.callBudgetMs, laneWaitMs: BROWSER_CALL_DEFAULTS.laneWaitMs, takeoverMs: 15_000, capacityWaitMs: CAPACITY_WAIT_MS, ...options };
     this.#scrub = options.scrub ?? scrubHeldSecrets;
+    this.#lastPages = options.lastPages ?? new BrowserLastPages(join(browserRoot(options.dataDir), "last-pages.json"));
   }
 
   profile(target: BrowserTarget): ProfileState {
@@ -267,8 +272,8 @@ export class BrowserService {
       page.auth.answerable = () => profile.hub.answersAuth();
       run.offs.push(page.auth.onChange(() => profile.hub.offerAuthPrompt()));
       run.offs.push(page.dialogs.onOpen(() => profile.hub.broadcastControl()), page.dialogs.onClose(() => profile.hub.broadcastControl()));
-      run.offs.push(page.frames.onChange((change) => { if (change.frameId === page.frames.mainFrameId) profile.hub.urlChanged(tab); }));
-      run.offs.push(page.session.on("Page.navigatedWithinDocument", (params) => { if (params.frameId === page.frames.mainFrameId) profile.hub.urlChanged(tab); }));
+      run.offs.push(page.frames.onChange((change) => { if (change.frameId === page.frames.mainFrameId) { profile.hub.urlChanged(tab); recordProfilePages(this.#lastPages, profile, tab.threadId); } }));
+      run.offs.push(page.session.on("Page.navigatedWithinDocument", (params) => { if (params.frameId === page.frames.mainFrameId) { profile.hub.urlChanged(tab); recordProfilePages(this.#lastPages, profile, tab.threadId); } }));
       run.offs.push(page.session.on("Page.loadEventFired", () => {
         if (profile.hub.size) void browser.refreshTargets().then(() => profile.hub.titlesChanged(), () => undefined);
       }));
@@ -310,7 +315,15 @@ export class BrowserService {
       died.catch(() => undefined);
       await Promise.race([firstTab, died]);
       for (const page of browser.pages()) await page.ready.then(() => adopt(page, "restored"), () => undefined);
-      if (fresh) await this.#onlyBlankTab(profile, browser);
+      if (fresh) {
+        await this.#onlyBlankTab(profile, browser);
+      } else {
+        reclaimRestoredProfileTabs(this.#lastPages, profile);
+        const firstBlank = profile.tabs.list().length === 1 && profile.tabs.list()[0]?.threadId === null ? profile.tabs.list()[0] : null;
+        if (firstBlank && firstBlank.page.url() === "about:blank") {
+          await restoreSavedProfileTabs(this.#lastPages, profile, null, firstBlank, () => this.#openTab(profile, "restored", null));
+        }
+      }
       // Chrome gives a new window's keyboard to its address bar, and the bot's DevTools Protocol work never moves it: on a
       // display a person's keys went there, and Google Chrome opened its suggestions over the page. The page takes it.
       const front = browser.activePage ?? browser.pages()[0];
@@ -373,6 +386,7 @@ export class BrowserService {
       profile.control.changed();
       try {
         if (run) {
+          if (!erase && !profile.fresh && reopened?.kind !== "restart") recordProfilePages(this.#lastPages, profile, undefined, { flush: true });
           run.closing = true;
           for (const off of run.offs) off();
           profile.hub.stopped(reopened?.kind === "idle" ? "asleep" : "closed");
@@ -403,6 +417,7 @@ export class BrowserService {
   }
 
   #erase(profile: ProfileState): void {
+    this.#lastPages.clearSession(profile.session);
     if (this.#profiles.get(profile.key) !== profile) return;
     this.#eraseFiles(profile.key);
     this.#profiles.delete(profile.key);
@@ -482,6 +497,7 @@ export class BrowserService {
 
   async closeAll(): Promise<void> {
     await Promise.all(this.profiles().map((profile) => this.#stop(profile, null)));
+    this.#lastPages.flush();
   }
 
   // Bot calls.
@@ -554,6 +570,9 @@ export class BrowserService {
     }
     beforeDispatch?.();
     if (control.owner !== null && !readsDuringHold(parsed.call)) throw new Error(BROWSER_CONTROL_REFUSAL);
+    if (threadId && !profile.active(threadId) && parsed.call.name !== "agent_browser_open" && parsed.call.name !== "agent_browser_close" && this.#lastPages.get(profile.session, threadId).length > 0) {
+      await this.#ensureThreadTab(profile, threadId, "restored").catch(() => undefined);
+    }
     // A pane tab the person holds takes the same reads; the pane's endpoint refuses any other command to it as well.
     const asked = (parsed.call.input as { tab?: string }).tab;
     const paneTab = asked === "new" ? null : asked ? profile.tabFor(asked, threadId) : profile.active(threadId);
@@ -610,7 +629,7 @@ export class BrowserService {
       closeTab: (tab) => this.#closeTab(profile, tab, threadId),
       closeBrowser: () => (
         threadId && profile.tabs.list().some((tab) => tab.threadId !== threadId)
-          ? this.closeThreadTabs(profile.session, threadId)
+          ? this.closeThreadTabs(profile.session, threadId, { forgetLastPages: false })
           : this.#stop(profile, null)
       ),
       pointer: (tab) => profile.hub.pointer(tab),
@@ -661,15 +680,15 @@ export class BrowserService {
     if (!threadId) return profile.active();
     const existing = profile.active(threadId);
     if (existing) return existing;
-    const unassigned = profile.tabs.list().find((tab) =>
-      tab.threadId === null && tab.page.url() === "about:blank" && !profile.run?.opened.personControl?.held(tab.page.targetId));
+    let tab: Tab | null = null;
+    const unassigned = profile.tabs.list().find((candidate) =>
+      candidate.threadId === null && candidate.page.url() === "about:blank" && !profile.run?.opened.personControl?.held(candidate.page.targetId));
     if (unassigned) {
       profile.tabs.assignThread(unassigned, threadId);
       profile.setActive(threadId, unassigned);
       profile.hub.tabsChanged(threadId);
-      return unassigned;
-    }
-    if (profile.tabs.list().length >= RECLAIM_BLANK_THRESHOLD) {
+      tab = unassigned;
+    } else if (profile.tabs.list().length >= RECLAIM_BLANK_THRESHOLD) {
       const reclaimed = this.#reclaimableBlankTab(profile, threadId);
       if (reclaimed) {
         const previousThread = reclaimed.threadId;
@@ -677,13 +696,17 @@ export class BrowserService {
         profile.tabs.assignThread(reclaimed, threadId);
         profile.setActive(threadId, reclaimed);
         profile.hub.tabsChanged(threadId);
-        return reclaimed;
+        tab = reclaimed;
       }
     }
-    return this.#openTab(profile, origin, threadId);
+    tab ??= await this.#openTab(profile, origin, threadId);
+    if (origin === "person" || origin === "restored") {
+      return restoreSavedProfileTabs(this.#lastPages, profile, threadId, tab, () => this.#openTab(profile, "restored", threadId));
+    }
+    return tab;
   }
 
-  async #openTab(profile: ProfileState, origin: Tab["origin"], threadId: string | null = null, { reuseBlank = false }: { reuseBlank?: boolean } = {}): Promise<Tab> {
+  async #openTab(profile: ProfileState, origin: Tab["origin"], threadId: string | null = null, { reuseBlank = false, frontForPerson = false }: { reuseBlank?: boolean; frontForPerson?: boolean } = {}): Promise<Tab> {
     const run = await this.running(profile);
     if (reuseBlank && threadId) {
       const ensured = await this.#ensureThreadTab(profile, threadId, origin);
@@ -709,21 +732,24 @@ export class BrowserService {
       profile.tabs.assignThread(tab, threadId);
       profile.setActive(threadId, tab);
     }
+    if (frontForPerson) run.opened.personControl?.front?.(tab.page.targetId);
     profile.hub.tabsChanged(threadId);
     return tab;
   }
 
-  async #closeTab(profile: ProfileState, tab: Tab, threadId: string | null = null): Promise<void> {
+  async #closeTab(profile: ProfileState, tab: Tab, threadId: string | null = null, explicit = false): Promise<void> {
     const run = profile.run;
     if (!run) return;
     const effectiveThread = threadId ?? tab.threadId;
     const last = (effectiveThread ? profile.tabs.listFor(effectiveThread) : profile.tabs.list()).length <= 1;
     if (last) await this.#openTab(profile, "agent", effectiveThread);
     await run.browser.closePage(tab.page);
+    if (explicit) recordProfilePages(this.#lastPages, profile, effectiveThread, { clearIfEmpty: true, flush: true });
   }
 
   /** Closes every tab owned by a deleted or reset conversation while keeping the profile and other threads intact. */
-  async closeThreadTabs(session: string, threadId: string): Promise<void> {
+  async closeThreadTabs(session: string, threadId: string, { forgetLastPages = true }: { forgetLastPages?: boolean } = {}): Promise<void> {
+    if (forgetLastPages) this.#lastPages.clearThread(session, threadId);
     const profile = this.#bySession(session);
     const run = profile?.run;
     if (!profile || !run || run.closing) return;
@@ -762,6 +788,7 @@ export class BrowserService {
     if (control.owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);
     if (control.closing || control.releasing || control.agents > 0 || control.humans > 0) throw new Error("The browser is busy. Wait for current work to finish before restarting.");
     profile.fresh = true;
+    this.#lastPages.clearSession(profile.session);
     await this.#stop(profile, null);
     profile.reopened = null;
   }
@@ -918,6 +945,7 @@ export class BrowserService {
     if (control.closing || control.releasing || control.agents > 0 || control.humans > 0) throw new Error("The browser is busy. Wait for current work to finish before restarting.");
     if (control.owner !== null && control.owner !== owner) throw new Error("Another person controls this browser.");
     profile.fresh = true;
+    this.#lastPages.clearSession(profile.session);
     await this.#stop(profile, { kind: "restart", pages: [] });
     if (control.owner === owner) {
       control.owner = null;
@@ -947,18 +975,32 @@ export class BrowserService {
       },
       release: (owner: string, releaseInput: (tab: Tab) => Promise<boolean>) => profile.control.release(owner, releaseInput),
       openTab: async (url: string | null, owner: string, threadId?: string | null) => {
-        const tab = await this.#openTab(profile, "person", threadId ?? null);
+        const tab = await this.#openTab(profile, "person", threadId ?? null, { frontForPerson: true });
+        await tab.page.bringToFront();
         const address = url ? personUrl(url) : null;
         if (address) await profile.control.human(owner, tab, () => tab.page.navigate(address, { readiness: "none" }));
         return tab;
       },
-      closeTab: (tab: Tab, threadId?: string | null) => this.#closeTab(profile, tab, threadId ?? null),
+      closeTab: async (tab: Tab, threadId?: string | null) => {
+        const effectiveThread = threadId ?? tab.threadId;
+        const personControl = profile.run?.opened.personControl;
+        const wasHeld = personControl?.held(tab.page.targetId) === true;
+        if (wasHeld) personControl.hold(tab.page.targetId, false);
+        await this.#closeTab(profile, tab, threadId ?? null, true);
+        const next = profile.active(effectiveThread);
+        if (next) {
+          if (wasHeld) personControl?.hold(next.page.targetId, true);
+          personControl?.front?.(next.page.targetId);
+        }
+      },
       showTab: async (tab: Tab, threadId?: string | null) => {
         const scope = threadId ?? tab.threadId;
         if (scope) profile.setActive(scope, tab);
+        profile.run?.opened.personControl?.front?.(tab.page.targetId);
         await tab.page.bringToFront();
         await profile.hub.fit();
         profile.hub.tabsChanged(scope);
+        recordProfilePages(this.#lastPages, profile, scope);
       },
       download: (id: string): Download | undefined => profile.run?.browser.downloads?.list().find((download) => download.id === id),
       extensions: () => (["mychrome", "cdp"].includes(profileKind(profile.key)) ? [] : installedExtensions(profileDir(this.#options.dataDir, profile.key))),

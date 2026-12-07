@@ -24,6 +24,7 @@ import type { PaneBackend } from "./pane/backend.ts";
 import type { CookieSink } from "./cookies/importer.ts";
 import { cdpSink } from "./cookies/sinks.ts";
 import type { Download } from "./cdp/downloads.ts";
+import type { BrowserLastPages } from "./last-pages.ts";
 import { BrowserService, type BrowserTarget } from "./service.ts";
 import { LiveV1 } from "./viewers/live-v1.ts";
 import { StreamV2, type StreamRequest } from "./viewers/stream-v2.ts";
@@ -63,12 +64,13 @@ export interface ChromeEngineOptions {
   cloudDisplay?(): boolean;
   /** Finds a usable bubblewrap; tests pass their own. */
   probeBwrap?: (env: NodeJS.ProcessEnv, platform: NodeJS.Platform) => string | null;
+  lastPages?: BrowserLastPages;
   log?: (line: string) => void;
 }
 
 /** Each start of a profile's browser picks again, so turning the pane on or off takes effect at the next start. */
 export function backendFor(local: Backend, pane: ChromeEngineOptions["pane"]): Backend {
-  return pane && pane.wanted() && pane.backend.available ? pane.backend : local;
+  return pane && pane.wanted() && (pane.backend.available || pane.backend.configured === true) ? pane.backend : local;
 }
 
 /** The new engine: one Chrome launcher (no agent-browser wrapper), the browser service, its live views and its sweep. */
@@ -136,6 +138,7 @@ export class ChromeEngine {
       idleMs: options.idleMs,
       held: options.held,
       egressNotice: options.egressNotice,
+      ...(options.lastPages ? { lastPages: options.lastPages } : {}),
       ...(options.log ? { log: options.log } : {}),
     });
     this.live = new LiveV1({ service: this.service, target: (session) => this.target(session) });
@@ -182,7 +185,8 @@ export class ChromeEngine {
     this.#inUse = inUse;
     if (!inUse && !this.#cleared && this.#everUsed()) this.#tick();
     this.#cleared = true;
-    if (inUse && prepare && this.launcher.plan().kind !== "legacy") void this.launcher.prepare();
+    const paneOnly = Boolean(this.#options.pane?.wanted() && (this.#options.pane.backend.available || this.#options.pane.backend.configured === true));
+    if (inUse && prepare && !paneOnly && this.launcher.plan().kind !== "legacy") void this.launcher.prepare();
     if (starting) this.#tick();
     this.#timer ??= setInterval(() => { if (this.#inUse || this.#running()) this.#tick(); }, SWEEP_MS);
     this.#timer.unref?.();
@@ -230,6 +234,9 @@ export class ChromeEngine {
 
   /** For the browser status: what the new engine will run here. */
   summary(): { kind: "engine"; version: string; chrome: string; desktopView?: true } | { kind: "unavailable"; reason: string } {
+    if (this.#options.pane?.wanted() && this.#options.pane.backend.available) {
+      return { kind: "engine", version: "omb-cdp", chrome: "Electron" };
+    }
     const plan = this.launcher.plan();
     if (plan.kind === "legacy") return { kind: "unavailable", reason: `Chrome is needed for the new browser: ${plan.reason}` };
     return { kind: "engine", version: "omb-cdp", chrome: this.launcher.describe(), ...(this.desktopView() ? { desktopView: true as const } : {}) };

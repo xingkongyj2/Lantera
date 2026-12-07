@@ -16,6 +16,13 @@ import { ProposalStatus } from "./ProposalStatus";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { useBotEditor } from "./BotEditorContext";
 import { sameItems, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import {
+  settingsCardCls,
+  settingsLinkBtnCls,
+  settingsSectionTitleCls,
+  settingsSegmentedItemCls,
+  settingsSegmentedTrackCls,
+} from "./field";
 
 export type PermissionsPart = "chief" | "approval" | "outbound";
 
@@ -55,24 +62,24 @@ export function PermissionsSection({
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {shows("chief") && <div
         className={cn(
-          "rounded-xl border p-4",
-          bot.chiefOfStaff ? "border-ink/15 bg-ink/[0.04]" : "border-hairline/40 bg-card",
+          settingsCardCls,
+          bot.chiefOfStaff && "ring-[1.5px] ring-ink",
         )}
       >
         <div className="flex items-center gap-3">
           <span
             className={cn(
-              "flex size-8 shrink-0 items-center justify-center rounded-lg",
-              bot.chiefOfStaff ? "bg-ink text-app" : "bg-control text-ink-secondary",
+              "flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+              bot.chiefOfStaff ? "bg-ink text-app" : "bg-ink/[0.05] text-ink-secondary",
             )}
           >
-            <Crown size={17} />
+            <Crown size={16} />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[15px] font-medium text-ink">{t("permissions.chief.title")}</div>
+            <div className={settingsSectionTitleCls}>{t("permissions.chief.title")}</div>
             <div className="text-[12px] text-ink-secondary">{t("permissions.chief.oneFor", { section: displaySectionName })}</div>
           </div>
           <Switch
@@ -84,7 +91,7 @@ export function PermissionsSection({
             className="disabled:cursor-not-allowed"
           />
         </div>
-        <div className="mt-3 text-[13px] leading-relaxed text-ink-secondary">
+        <div className="mt-3 text-[12.5px] leading-relaxed text-ink-secondary">
           {bot.chiefOfStaff && !canCoordinate
             ? t("permissions.chief.unsupportedCurrent")
             : bot.chiefOfStaff
@@ -106,9 +113,9 @@ export function PermissionsSection({
         {bot.chiefOfStaff && <ProposalStatus bot={bot} kind="owner" />}
       </div>}
 
-      {shows("approval") && <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("permissions.approval.title")}</div>
-        <div className="mt-0.5 text-[13px] text-ink-secondary">
+      {shows("approval") && <div className={settingsCardCls}>
+        <div className={settingsSectionTitleCls}>{t("permissions.approval.title")}</div>
+        <div className="mt-0.5 text-[12.5px] text-ink-secondary">
           {draft ? t("permissions.approval.draftHanded") : t("permissions.approval.helpHanded")}
         </div>
         <ProposalStatus bot={bot} kind="owner" />
@@ -128,12 +135,12 @@ export function PermissionsSection({
         </div>
         {!draft && approvalMode === "full" && <button
           type="button"
-          className="mt-3 text-[13px] text-accent hover:underline disabled:opacity-40"
+          className={cn(settingsLinkBtnCls, "-ms-1.5 mt-3")}
           onClick={() => applyEverywhere("full")}
         >{t("permissions.approval.applyFull")}</button>}
         {!draft && <button
           type="button"
-          className="mt-3 block text-[13px] text-accent hover:underline"
+          className={cn(settingsLinkBtnCls, "-ms-1.5 mt-2 block")}
           onClick={() => setCommandAllowlistTarget({ botId: bot.id, botName: bot.name })}
         >{t("commandAllowlist.manage")}</button>}
       </div>}
@@ -162,12 +169,12 @@ function OutboundControl({ bot, fullAccess, onChange }: { bot: Bot; fullAccess: 
   const policy = effectiveOutboundPolicy(bot.outbound, fullAccess);
 
   return (
-    <div className="rounded-xl bg-card p-4">
-      <div className="text-[15px] font-medium text-ink">{t("permissions.outbound.title")}</div>
-      <div className="mt-0.5 text-[13px] text-ink-secondary">
+    <div className={settingsCardCls}>
+      <div className={settingsSectionTitleCls}>{t("permissions.outbound.title")}</div>
+      <div className="mt-0.5 text-[12.5px] text-ink-secondary">
         {t("permissions.outbound.help")}
       </div>
-      <div className="mt-3 flex gap-1 rounded-lg bg-inset p-0.5">
+      <div className={cn(settingsSegmentedTrackCls, "mt-3")}>
         {(
           [
             ["ask", t("permissions.outbound.ask"), t("permissions.outbound.askHint")],
@@ -182,10 +189,7 @@ function OutboundControl({ bot, fullAccess, onChange }: { bot: Bot; fullAccess: 
             onClick={() => {
               if (value !== bot.outbound?.policy) onChange({ policy: value });
             }}
-            className={cn(
-              "flex-1 rounded-md px-2.5 py-1.5 text-[13px] font-medium",
-              policy.policy === value ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink",
-            )}
+            className={settingsSegmentedItemCls(policy.policy === value)}
           >
             {label}
           </button>

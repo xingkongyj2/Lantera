@@ -49,8 +49,10 @@ import { browserProcessTree } from "../browser-processes.ts";
 import { pssBytes } from "../bot-memory-cap.ts";
 import { boxMemory } from "../box-memory.ts";
 import { CHROME_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
+import { browserRoot } from "../browser/chrome/profile.ts";
+import { BrowserLastPages } from "../browser/last-pages.ts";
 import { PaneBackend } from "../browser/pane/backend.ts";
-import { desktopPaneLink } from "../browser/pane/link.ts";
+import { desktopPaneLink, PaneLink, type PanePort } from "../browser/pane/link.ts";
 import { cookieRequests } from "../browser/cookies/requests.ts";
 import { keyStoreFor, systemFiles } from "../browser/cookies/sources.ts";
 import { sweep as sweepCookieCopies } from "../browser/cookies/snapshot.ts";
@@ -81,6 +83,7 @@ export interface BrowserHostDeps {
   DESKTOP_MANAGED: boolean;
   /** Local source dev server (`pnpm dev:server`): runs on the developer's own machine, so desktop egress (e.g. proxy fake-IP) applies. */
   LOCAL_DEV?: boolean;
+  devPane?: { port: PanePort; connected(): boolean } | null;
   CLOUD_HOME: unknown;
   /** A shared company workspace: the server's network is the operator's, so the stored local-sites switch and allow-list are ignored. */
   HOSTED_WORKSPACE?: boolean;
@@ -120,6 +123,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     } } : {}),
   });
   const agentBrowserThreadTabs = new BrowserThreadTabs();
+  const browserLastPages = new BrowserLastPages(join(browserRoot(DATA_DIR), "last-pages.json"));
   const agentBrowserRuntime: BrowserRuntime = new BrowserRuntime({
     closeBrowser: (session, spec) => closeBrowserSession(spec.command, browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session })),
     applyViewport: (spec, size) => setBrowserViewport(spec.command, spec.env, size),
@@ -137,6 +141,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       throw error instanceof RelayTimeout ? new TransportError(error.message) : error;
     }),
     threadTabs: agentBrowserThreadTabs,
+    lastPages: browserLastPages,
     tabCommand: (session, spec, args, timeoutMs) => inRunningBrowser(spec.command, browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session }), args, timeoutMs),
     isThreadWatched: (session, threadId) => agentBrowserLive.hasViewerFor(session, threadId),
     steps: browserSteps,
@@ -145,26 +150,33 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   const browserBox = deps.browserBox;
   const boxed = Boolean(browserBox?.(LAUNCHER_SECCOMP_FD, []));
   if (browserBox) chromeLauncher.boxWith(() => browserBox(LAUNCHER_SECCOMP_FD, []));
-  const agentBrowserLive = new BrowserLive({ runtime: agentBrowserRuntime, threadTabs: agentBrowserThreadTabs, devTools: {
+  const agentBrowserLive = new BrowserLive({ runtime: agentBrowserRuntime, threadTabs: agentBrowserThreadTabs, lastPages: browserLastPages, devTools: {
     url: (port) => relay(port, { action: "cdp_url" }, { timeoutMs: 5_000, maxBytes: 65_536 }).then((answer) => answer.data?.cdpUrl),
   } });
   const host: HostKind = DESKTOP_MANAGED ? "desktop" : CLOUD_HOME || existsSync("/.dockerenv") ? "container" : "server";
-  // per-bot: a bot's browser, kept for any of its conversations; shorter as the server runs short of room (session-idle.ts).
+  // On local desktop (packaged or dev Electron bridge), keep browsers open on their final page unless idleTimeoutMinutes is explicitly configured.
+  const paneLink = DESKTOP_MANAGED
+    ? desktopPaneLink(true)
+    : deps.devPane
+      ? new PaneLink(deps.devPane.port, { readyWaitMs: 2_000 })
+      : null;
+  const desktopPaneActive = () => (DESKTOP_MANAGED ? Boolean(paneLink) : Boolean(paneLink && (deps.devPane?.connected() || paneLink.available)));
   const idleMs = () => {
+    if ((DESKTOP_MANAGED || desktopPaneActive()) && cfg.browserEngine?.idleTimeoutMinutes === undefined) return 0;
     const configured = browserIdleMs(cfg, { cloudHome: Boolean(CLOUD_HOME) });
     return idleAfter(configured, Math.min(configured, BROWSER_IDLE_FLOOR_MS), deps.engineMemory?.roomFactor?.() ?? 1);
   };
-  const paneLink = desktopPaneLink(DESKTOP_MANAGED);
   const chromeEngine = new ChromeEngine({
     dataDir: DATA_DIR,
     host,
-    ...(paneLink ? { pane: { backend: new PaneBackend(paneLink, DATA_DIR, (key) => browserEgress.open(key), { identity: () => cfg.browserEngine?.paneIdentity ?? "native" }), wanted: () => browserPaneWanted(cfg) } } : {}),
+    ...(paneLink ? { pane: { backend: new PaneBackend(paneLink, DATA_DIR, (key) => browserEgress.open(key), { identity: () => cfg.browserEngine?.paneIdentity ?? "native" }), wanted: () => browserPaneWanted(cfg, { desktopPane: desktopPaneActive() }) } } : {}),
     egressPort: (key) => browserEgress.open(key),
     egressNotice: (key) => browserEgress.takeNotice(key),
     idleMs,
     language: deps.language,
     cloudDisplay: () => cloudDisplayWanted(cfg, host),
     held: (session) => isBrowserSessionHeld(turnResources, session),
+    lastPages: browserLastPages,
     log: (line) => console.warn(line),
   });
   const browserRuntime = new RuntimeRouter(agentBrowserRuntime, chromeEngine, {
@@ -212,7 +224,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       gateTimer.unref?.();
       if (browserCeiling) ceilingLoop = startCeilingLoop(() => browserCeiling.tick());
       agentBrowserSweep.start();
-      chromeEngine.start({ inUse: browserEngineKind(cfg) === "chrome", prepare: builtInBrowserEnabled(cfg) });
+      chromeEngine.start({ inUse: browserEngineKind(cfg, { desktopPane: desktopPaneActive() }) === "chrome", prepare: builtInBrowserEnabled(cfg) });
       return browserSweep;
     },
     closeAll: () => {
@@ -359,9 +371,9 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const target = profile && profile !== "guest" ? browserProfilePartitionTarget(cfg, profile) : null;
     return target?.profileId ?? profile;
   }
-  /** The new engine runs a bot's browser when the flag is on, except in the person's own Chrome. */
+  /** The new engine runs a bot's browser when the flag is on (or by default on desktop native pane), except in the person's own Chrome. */
   function onChrome(profile: string | undefined): boolean {
-    return browserEngineKind(cfg) === "chrome" && !usesMyChrome(browserProfileIdOf(profile));
+    return browserEngineKind(cfg, { desktopPane: desktopPaneActive() }) === "chrome" && !usesMyChrome(browserProfileIdOf(profile));
   }
   function chromeSpec(botId: string, profile: string | undefined, audience: Audience): { session: string; spec: ReturnType<ChromeEngine["spec"]> } {
     const suffix = noted(audience);
@@ -372,7 +384,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   /** The profile a bot's panel shows as desktop panes, or null when its browser is not one. */
   paneLink?.resolveWith((botId, threadId) => {
     const bot = store.bot(botId);
-    if (!bot || bot.browser === false || !browserPaneWanted(cfg) || !onChrome(bot.browserProfile)) return null;
+    if (!bot || bot.browser === false || !browserPaneWanted(cfg, { desktopPane: desktopPaneActive() }) || !onChrome(bot.browserProfile)) return null;
     const { session, spec } = chromeSpec(botId, bot.browserProfile, browserAudience(threadId ?? undefined));
     return chromeTarget(session, spec)?.key ?? null;
   });
@@ -485,8 +497,13 @@ export function createBrowserHost(deps: BrowserHostDeps) {
         if (!closed) console.warn(`browser ${session}: could not close it after the browser engine changed`);
       });
     }
-    if (browserEngineKind(cfg) !== "chrome") void chromeEngine.service.closeAll().catch(() => undefined);
-    chromeEngine.start({ inUse: browserEngineKind(cfg) === "chrome", prepare: builtInBrowserEnabled(cfg) });
+    void chromeEngine.service.closeAll().catch(() => undefined);
+    chromeEngine.start({ inUse: browserEngineKind(cfg, { desktopPane: desktopPaneActive() }) === "chrome", prepare: builtInBrowserEnabled(cfg) });
+  }
+  /** Tears down dev-bridged panes when an external Electron dev window closes. */
+  function disconnectDevPane(): void {
+    paneLink?.disconnect();
+    browserEngineSwitched();
   }
   function browserRunning(session: string, spec: Spec | undefined): boolean {
     if (chromeTarget(session, spec)) return chromeEngine.service.runs(session);
@@ -573,8 +590,14 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   deps.engineMemory?.useBrowsers(engineBrowsers);
   /** A deleted bot's or profile's browser on the new engine, whatever the flag says now. */
   function eraseChromeBrowser(request: { type: string; botId?: string; partitionId?: string }): Promise<boolean> {
-    if (request.type === "lantera:browser-bot-deleted" && request.botId) return chromeEngine.erase({ kind: "bot", id: request.botId, partitionId: "" });
-    if (request.partitionId) return chromeEngine.erase({ kind: "profile", id: request.partitionId, partitionId: request.partitionId });
+    if (request.type === "lantera:browser-bot-deleted" && request.botId) {
+      browserLastPages.clearSession(browserSessionId(request.botId, ""));
+      return chromeEngine.erase({ kind: "bot", id: request.botId, partitionId: "" });
+    }
+    if (request.partitionId) {
+      browserLastPages.clearSession(browserSessionId("", request.partitionId));
+      return chromeEngine.erase({ kind: "profile", id: request.partitionId, partitionId: request.partitionId });
+    }
     return Promise.resolve(true);
   }
   /**
@@ -656,14 +679,17 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   /** What Settings shows of the engine that runs bots' browsers here; My Chrome stays on agent-browser. */
   function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; pane?: true; cookieImport?: true; noChrome?: true; serverSites?: boolean; proxyConfigured?: boolean; proxySaved?: boolean } {
     const serverSites = sitesSwitch ? { serverSites: cfg.browserEngine?.egress?.localNetwork === true } : {};
-    const engine = browserEngineKind(cfg);
+    const desktopPane = desktopPaneActive();
+    const engine = browserEngineKind(cfg, { desktopPane });
     const proxyValue = cfg.browserEngine?.egress?.proxy;
     const proxySaved = typeof proxyValue === "string" && proxyValue.trim().length > 0;
     const proxyConfigured = builtInBrowserEnabled(cfg) && !hostedServer && parseSocks5Proxy(proxyValue) !== null;
+    const paneEnabled = desktopPane && browserPaneWanted(cfg, { desktopPane });
+    const chromeSummary = paneEnabled ? { kind: "engine" as const, version: "omb-cdp", chrome: "Electron" } : chromeEngine.summary();
     return {
-      ...(engine === "chrome" ? { ...chromeEngine.summary(), myChrome: agentBrowser.myChrome, ...lentChromeSummary(), engine } : { ...agentBrowser, engine }),
-      ...(paneLink?.available && browserPaneWanted(cfg) ? { pane: true as const } : {}),
-      ...(paneLink?.available && engine === "chrome" ? { cookieImport: true as const } : {}),
+      ...(engine === "chrome" ? { ...chromeSummary, myChrome: agentBrowser.myChrome, ...lentChromeSummary(), engine } : { ...agentBrowser, engine }),
+      ...(paneEnabled ? { pane: true as const } : {}),
+      ...(desktopPane && engine === "chrome" ? { cookieImport: true as const } : {}),
       ...(engine !== "chrome" && agentBrowser.kind === "engine" && chromeLauncher.runsShellForWantOfChrome() ? { noChrome: true as const } : {}),
       ...serverSites,
       ...(proxyConfigured ? { proxyConfigured: true } : {}),
@@ -674,7 +700,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   return {
     browserRuntime, browserLive, browserRoom, usedBrowserSessions, browserSweep, temporaryBrowserSessions, browserIdleMs: idleMs,
     currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, lentChromeSummary, usesMyChrome, browserSessionSpec, browserIntegration,
-    browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, closeThreadBrowserTabs, browserEngineSwitched,
+    browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, closeThreadBrowserTabs, browserEngineSwitched, disconnectDevPane,
     eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, uploadPaths,
     eraseAudienceBrowsers, browserOwners, closeCapBrowsers,
     cloudBrowserBusy: (_owner: string) => false,

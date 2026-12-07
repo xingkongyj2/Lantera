@@ -338,8 +338,9 @@ export function StreamSurface(props: {
       const size = sizeRef.current;
       if (!size) return;
       const ratio = window.devicePixelRatio || 1;
-      const width = Math.round(size.width * ratio);
-      const height = Math.round(size.height * ratio);
+      // Floor at 1280x800 CSS * DPR so compact side-panel streams and sudden fullscreen transitions start crisp on Retina screens.
+      const width = Math.max(Math.round(size.width * ratio), Math.round(1280 * ratio));
+      const height = Math.max(Math.round(size.height * ratio), Math.round(800 * ratio));
       const current = capRef.current;
       if (current !== null && current.width >= width && current.height >= height) return;
       const next = { width: Math.max(width, current?.width ?? 0), height: Math.max(height, current?.height ?? 0) };
@@ -356,10 +357,10 @@ export function StreamSurface(props: {
       if (previous?.width === size.width && previous.height === size.height) return;
       sizeRef.current = size;
       clientRef.current?.send({ type: "resize", ...size });
-      // Outgrowing the cap restarts the screencast, so grow it once the size settles rather than on every throttled
-      // resize of a drag.
+      // Outgrowing the cap restarts the screencast, so debounce small drags while applying fullscreen jumps immediately.
+      const jumped = previous !== null && (size.width > previous.width * 1.25 || size.height > previous.height * 1.25);
       if (capTimer !== null) clearTimeout(capTimer);
-      capTimer = setTimeout(growCap, previous === null ? 0 : RESIZE_THROTTLE_MS * 2);
+      capTimer = setTimeout(growCap, previous === null || jumped ? 0 : RESIZE_THROTTLE_MS * 2);
     };
     const observer = new ResizeObserver(() => {
       // A pending measure reads the latest size when it fires, so a drag resizes the page at most every

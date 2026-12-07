@@ -1,7 +1,101 @@
+import { useSyncExternalStore } from "react";
 import type { Bot, Task } from "@/state/store";
 import type { NewChat } from "@/state/new-chat";
 import { isNewChatThread, newChatThreadId } from "@/state/new-chat";
 import { isArchived, isSnoozed, isWorking, orderedThreadList } from "./SidebarThreadRow";
+
+const CLOSED_TABS_KEY = "lantera:closed-thread-tabs";
+const MAX_CLOSED_TABS_PER_BOT = 200;
+const EMPTY_CLOSED_SET: ReadonlySet<string> = new Set();
+
+const closedListeners = new Set<() => void>();
+let closedStore: Record<string, string[]> | null = null;
+const closedSetCache = new Map<string, ReadonlySet<string>>();
+
+function readClosedStore(): Record<string, string[]> {
+  if (closedStore !== null) return closedStore;
+  try {
+    const raw = typeof localStorage !== "undefined" ? localStorage.getItem(CLOSED_TABS_KEY) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const clean: Record<string, string[]> = {};
+        for (const [botId, ids] of Object.entries(parsed as Record<string, unknown>)) {
+          if (Array.isArray(ids)) {
+            const list = ids.filter((id): id is string => typeof id === "string" && id.length > 0);
+            if (list.length > 0) clean[botId] = list.slice(-MAX_CLOSED_TABS_PER_BOT);
+          }
+        }
+        closedStore = clean;
+        return closedStore;
+      }
+    }
+  } catch {
+    // Ignore unreadable storage in restricted contexts.
+  }
+  closedStore = {};
+  return closedStore;
+}
+
+function writeClosedStore(next: Record<string, string[]>): void {
+  closedStore = next;
+  closedSetCache.clear();
+  try {
+    if (typeof localStorage !== "undefined") {
+      if (Object.keys(next).length === 0) localStorage.removeItem(CLOSED_TABS_KEY);
+      else localStorage.setItem(CLOSED_TABS_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // Ignore quota or restricted storage failures.
+  }
+  for (const listener of closedListeners) listener();
+}
+
+export function closedThreadTabsFor(botId: string): ReadonlySet<string> {
+  const cached = closedSetCache.get(botId);
+  if (cached) return cached;
+  const list = readClosedStore()[botId];
+  if (!list || list.length === 0) return EMPTY_CLOSED_SET;
+  const set: ReadonlySet<string> = new Set(list);
+  closedSetCache.set(botId, set);
+  return set;
+}
+
+export function closeThreadTab(botId: string, threadId: string): void {
+  const current = readClosedStore();
+  const existing = current[botId] ?? [];
+  if (existing.includes(threadId)) return;
+  const updated = [...existing, threadId].slice(-MAX_CLOSED_TABS_PER_BOT);
+  writeClosedStore({ ...current, [botId]: updated });
+}
+
+export function reopenThreadTab(botId: string, threadId: string): void {
+  const current = readClosedStore();
+  const existing = current[botId];
+  if (!existing || !existing.includes(threadId)) return;
+  const remaining = existing.filter((id) => id !== threadId);
+  const next = { ...current };
+  if (remaining.length > 0) next[botId] = remaining;
+  else delete next[botId];
+  writeClosedStore(next);
+}
+
+export function clearClosedThreadTabs(): void {
+  writeClosedStore({});
+}
+
+function subscribeClosedTabs(listener: () => void): () => void {
+  closedListeners.add(listener);
+  return () => { closedListeners.delete(listener); };
+}
+
+export function useClosedThreadTabs(botId: string): ReadonlySet<string> {
+  return useSyncExternalStore(
+    subscribeClosedTabs,
+    () => closedThreadTabsFor(botId),
+    () => EMPTY_CLOSED_SET,
+  );
+}
 
 /** The factory title a thread starts with, shown localized. */
 const UNTITLED = "New thread";
@@ -32,9 +126,13 @@ const tabbed = (task: Task, open: string, main: string | undefined) =>
  * A bot's threads as tabs, in its sidebar order: pinned first, then by recent use. The blank New thread chat sits where
  * its thread will land once the first message makes it, after the pinned ones.
  */
-export function threadTabs(bot: TabsBot): ThreadTab[] {
+export function threadTabs(bot: TabsBot, closedThreadIds?: ReadonlySet<string>): ThreadTab[] {
   const open = openTabId({ threadId: bot.threadId, switchingTo: bot.switchingTo });
-  const tasks = orderedThreadList((bot.tasks ?? []).filter((task) => tabbed(task, open, bot.mainThreadId)));
+  const tasks = orderedThreadList(
+    (bot.tasks ?? []).filter(
+      (task) => tabbed(task, open, bot.mainThreadId) && (task.threadId === open || !closedThreadIds?.has(task.threadId)),
+    ),
+  );
   const main = bot.mainThreadId;
   const real = tasks.length;
   const tabs: ThreadTab[] = tasks.map((task) => {
@@ -67,8 +165,8 @@ export const showsTabs = (tabs: readonly ThreadTab[]): boolean => tabs.length > 
 
 /** The thread tab strip's tabs: the bot's threads, and the open one before it has a thread row of its own, so a bot
  * with one thread, or none yet, still gets a tab to sit on beside the strip's +. */
-export function stripTabs(bot: TabsBot): ThreadTab[] {
-  const tabs = threadTabs(bot);
+export function stripTabs(bot: TabsBot, closedThreadIds?: ReadonlySet<string>): ThreadTab[] {
+  const tabs = threadTabs(bot, closedThreadIds);
   const open = openTabId({ threadId: bot.threadId, switchingTo: bot.switchingTo });
   if (!open || tabs.some((tab) => tab.threadId === open)) return tabs;
   const at = tabs.findIndex((tab) => !tab.pinned);

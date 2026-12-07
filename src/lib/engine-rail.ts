@@ -21,18 +21,20 @@ export function modelsAwaitEngine(instance: Pick<InstanceInfo, "modelsUnconfirme
     && instance.snapshot.authenticated !== false;
 }
 
-export type SignInFamily = "openai";
+export type SignInFamily = "claude" | "openai";
 
 export function signInFamily(instance: { driverKind: string; access?: InstanceInfo["access"] } | undefined): SignInFamily | undefined {
   if (!instance || instance.access === "api") return undefined;
+  // A custom Anthropic-compatible endpoint or Bedrock is its own provider, not another Claude sign-in.
+  if (instance.driverKind === "claudeAgent") return instance.access === "custom" ? undefined : "claude";
   if (instance.driverKind === "codex") return "openai";
   return undefined;
 }
 
-export const SIGN_IN_FAMILY_LABEL: Record<SignInFamily, string> = { openai: "Codex" };
+export const SIGN_IN_FAMILY_LABEL: Record<SignInFamily, string> = { claude: "Claude", openai: "Codex" };
 
-export function isClaudeAccount(_instance: { driverKind: string; access?: InstanceInfo["access"] } | undefined): boolean {
-  return false;
+export function isClaudeAccount(instance: { driverKind: string; access?: InstanceInfo["access"] } | undefined): boolean {
+  return signInFamily(instance) === "claude";
 }
 
 export function splitEngineRail<T>(instances: readonly T[]): {

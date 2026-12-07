@@ -1,0 +1,227 @@
+/* Container layer enables responsive container queries so the effect scales cleanly across window sizes. */
+.ai-control-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  user-select: none;
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+.ai-control-layer--contained {
+  position: absolute;
+  z-index: 25;
+}
+
+.ai-control-layer--pill-only {
+  overflow: visible;
+}
+
+/* Full-viewport or contained canvas layers. The effect never captures pointer events. */
+.particle-wave {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  contain: strict;
+}
+
+.particle-wave--contained {
+  position: absolute;
+  z-index: 1;
+}
+
+.particle-wave canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.particle-wave::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1.5px rgb(59 130 246 / 0.5),
+    inset 0 0 28px 2px rgb(37 99 235 / 0.28);
+}
+
+.particle-wave-glow {
+  filter: blur(24px);
+  opacity: 1;
+}
+
+.particle-wave-dots {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .particle-wave { opacity: 0.6; }
+  .ai-notice-dot::after { animation: none; opacity: 0; }
+}
+
+[data-reduced-motion="true"] .particle-wave {
+  opacity: 0.6;
+}
+
+[data-reduced-motion="true"] .ai-notice-dot::after {
+  animation: none;
+  opacity: 0;
+}
+
+/* Style D: Liquid Frosted Glass pill shown only when the browser is expanded or full-screen. */
+.ai-control-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 45;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  height: 36px;
+  padding: 4px 5px 4px 13px;
+  border: 1px solid rgb(255 255 255 / 0.74);
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.68);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.88),
+    0 0 0 0.5px rgb(15 23 42 / 0.08),
+    0 10px 28px -8px rgb(15 23 42 / 0.20);
+  color: #0f172a;
+  -webkit-backdrop-filter: blur(28px) saturate(190%);
+  backdrop-filter: blur(28px) saturate(190%);
+}
+
+.ai-control-notice--contained {
+  position: absolute;
+  z-index: 2;
+}
+
+.ai-control-notice--pill-only {
+  bottom: 16px;
+}
+
+.ai-notice-dot {
+  position: relative;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: #3b82f6;
+  color: #3b82f6;
+}
+
+.ai-notice-dot--user {
+  background: #22c55e;
+  color: #22c55e;
+  box-shadow: 0 0 0 3px rgb(34 197 94 / 0.16);
+}
+
+.ai-notice-dot--user::after {
+  display: none;
+}
+
+.ai-notice-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1.5px solid currentColor;
+  animation: ai-dot-ring 2.2s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.ai-notice-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ai-notice-copy strong {
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.ai-notice-sub {
+  max-width: 150px;
+  font-size: 11.5px;
+  font-weight: 450;
+  line-height: 1;
+  color: rgb(15 23 42 / 0.52);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ai-stop-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9999px;
+  background: rgb(15 23 42 / 0.08);
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease, transform 120ms ease;
+}
+
+.ai-stop-control:hover:not(:disabled) {
+  background: #0f172a;
+  color: #ffffff;
+}
+
+.ai-stop-control:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ai-stop-control:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.ai-stop-control:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: 2px;
+}
+
+@keyframes ai-dot-ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@container (max-width: 480px) {
+  .ai-notice-sub {
+    display: none;
+  }
+}

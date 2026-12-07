@@ -28,7 +28,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 
 export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: SidebarMenuItem[]; on: boolean } {
   const bot = useMemo(() => currentTaskBot(profile), [profile]);
-  const messages = useMemo(() => visibleMessages(bot), [bot]);
+  const messages = useMemo(() => visibleMessages(bot) ?? [], [bot]);
   const state = useStoreSelector((s) => ({ activityOpen: s.activityOpen, computerOpen: s.computerOpen, inspectorOpen: s.inspectorOpen, instances: s.instances }), sameFields), dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
   const showThreads = useShowThreads();
@@ -237,24 +237,26 @@ function ShareMenu({ bot, className }: { bot: Bot; className: string }) {
   );
 }
 
-export function ChatHeaderMenu({ bot }: { bot: Bot }): JSX.Element {
+export function ChatHeaderMenu({ bot, compact = false }: { bot: Bot; compact?: boolean }): JSX.Element {
   const { items, on } = useChatMoreItems(bot);
   return (
     <SidebarPopoverMenu
       items={items}
       ariaLabel={t("chat.more")}
-      openOnHover
+      openOnHover={!compact}
+      align={compact ? "end" : "start"}
       placement="below"
       renderTrigger={({ open }) => (
         <span
           data-testid="chat-more"
           className={cn(
-            "flex size-9 items-center justify-center rounded-full transition-colors hover:bg-ink/[0.06]",
+            "flex items-center justify-center rounded-full transition-colors hover:bg-ink/[0.06]",
+            compact ? "size-7" : "size-9",
             open || on ? "text-accent" : "text-ink-secondary hover:text-ink",
           )}
           title={t("chat.more")}
         >
-          <MoreHorizontal size={16} />
+          <MoreHorizontal size={compact ? 15 : 16} />
         </span>
       )}
     />

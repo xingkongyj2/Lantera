@@ -197,7 +197,7 @@ function Shell() {
   const notificationFeed = useNotificationFeed() && !remoteClient;
   const skillBurger = useFeature("skillBurger"), roomFeed = useRoomFeed(group);
   const feedThreadFull = useFeedThreadFull(group && roomFeed && sidebarInline && state.forkPanel?.kind === "group" && state.forkPanel.ownerId === group.id ? state.forkPanel.threadId : null);
-  const roomPanelOpen = useRoomPanelShown({ group, state, simple: !advanced && !remoteClient });
+  const roomPanelOpen = useRoomPanelShown({ group, state, simple: !remoteClient });
   const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);
   const calendarFocus = state.activeView === "routines" && state.routinesFocus.view === "calendar";
   const framed = windowFramed(capabilities);
@@ -494,22 +494,22 @@ function Shell() {
       )}
       {!inboxFullPage && state.computerOpen && bot && (
         remoteClient ? (
-          <RemoteDesktopPanel key={`computer:${bot.id}`} bot={bot} />
+          <RemoteDesktopPanel key={`computer:${bot.id}`} bot={chatBot ?? bot} />
         ) : (
           <ComputerPanel
             key={`computer:${bot.id}`}
-            bot={bot}
+            bot={chatBot ?? bot}
           />
         )
       )}
       {!inboxFullPage && <AppPreviewPanel />}
-      {!inboxFullPage && <FilePreviewPanel threadId={group?.threadId ?? bot?.threadId} />}
+      {!inboxFullPage && <FilePreviewPanel threadId={group?.threadId ?? chatBot?.threadId ?? bot?.threadId} />}
       {!inboxFullPage && state.forkPanel && sidebarInline && !feedThreadFull && <ForkPanel />}
       {!inboxFullPage && !state.forkPanel && !state.settingsOpen && roomPanelOpen && group && (
         <RoomPanel key={`room:${group.id}`} group={group} overlay={notificationFeed && state.notificationsOpen && !twoSidePanelsFit} />
       )}
-      {!inboxFullPage && !remoteClient && !state.forkPanel && state.inspectorOpen && bot && <InspectorPanel key={bot.threadId} bot={bot} />}
-      {!inboxFullPage && !remoteClient && state.activityOpen && bot && <ActivityPanel key={`activity:${bot.id}`} bot={bot} />}
+      {!inboxFullPage && !remoteClient && !state.forkPanel && state.inspectorOpen && bot && <InspectorPanel key={(chatBot ?? bot).threadId} bot={chatBot ?? bot} />}
+      {!inboxFullPage && !remoteClient && state.activityOpen && bot && <ActivityPanel key={`activity:${bot.id}`} bot={chatBot ?? bot} />}
       {!inboxFullPage && inboxShown && <InboxPanel />}
       {notificationTray && state.notificationsOpen && <NotificationsPanel />}
       {notificationTray && !framed && <NotificationRail />}

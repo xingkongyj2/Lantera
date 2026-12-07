@@ -233,6 +233,10 @@ export interface AcpSupport extends AcpDriverHooks {
   authFailure: "fail" | "fail-request" | "continue";
   /** Whether this CLI can run a turn (env carries the merged config). */
   isAuthenticated(env: Record<string, string | undefined>, config: AcpConfig, instanceId: string, allowEnv?: readonly string[]): boolean | Promise<boolean>;
+  /** Account metadata reported in snapshot() when authenticated (defaults to apiKeyAccount when omitted). */
+  accountInfo?(env: Record<string, string | undefined>, authenticated: boolean): ProviderSnapshot["account"] | undefined;
+  /** Sign-out handler for CLIs that store credentials locally without an in-app OAuth flow. */
+  signOut?(env: Record<string, string | undefined>, config: AcpConfig, instanceId: string): Promise<void>;
   /** Ask isAuthenticated before authenticate: this CLI's login method, run again, clears the login it holds. */ skipAuthenticateWhenAuthenticated?: boolean;
   /** Refuse a first-party cloud turn before spawning when snapshot auth is
    * false. Local injected models deliberately bypass this subscription gate. */
@@ -1422,7 +1426,11 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
           });
         });
         if (!probe.version) return { state: "unavailable", reason: probe.reason, ...(probe.other ? { notEngineCli: true } : {}), ...busyOf(probe) };
-        const authenticated = await support.isAuthenticated(env, config, instanceId, instanceEnvNames(input.environment, env)); return { state: "available", version: probe.version, authenticated, ...apiKeyAccount(env, support.credentialEnv, authenticated) };
+        const authenticated = await support.isAuthenticated(env, config, instanceId, instanceEnvNames(input.environment, env));
+        const account = support.accountInfo
+          ? support.accountInfo(env, authenticated)
+          : apiKeyAccount(env, support.credentialEnv, authenticated).account;
+        return { state: "available", version: probe.version, authenticated, ...(account ? { account } : {}) };
       };
 
     /** Memory upkeep's one-shot: a fresh process and session, no MCP servers, an empty folder, every tool/permission refused. */
@@ -1489,6 +1497,16 @@ export function createAcpDriver(support: AcpSupport): ProviderDriver<AcpConfig> 
         refreshModels: support.resolveModels ? () => refreshModels(true) : undefined,
         ...(startupModelRefresh ? { startupModelRefresh } : {}),
         ...(support.deviceSignIn && deviceSignIn ? deviceAuthInstanceSurface(deviceSignIn, support.deviceSignIn) : {}), ...(support.browserSignIn && browserSignIn ? acpBrowserAuthInstanceSurface(browserSignIn, support.browserSignIn) : {}),
+        ...(support.signOut && !support.deviceSignIn && !support.browserSignIn ? {
+          signOut: async () => {
+            await support.signOut!(childEnv(), config, instanceId);
+            for (const { stop } of active.values()) stop();
+            for (const threadId of Array.from(sessions.keys())) closeSession(threadId, "sign-out");
+            catalog.models = support.models;
+            catalog.accountModels = null;
+            if (support.resolveModels) await refreshModels(true).catch(() => undefined);
+          },
+        } : {}),
         snapshot,
         adapter: {
           provider: DRIVER_KIND,

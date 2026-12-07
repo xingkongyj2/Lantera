@@ -1,11 +1,19 @@
 import { useState } from "react";
 import { ChevronRight, Circle, Sparkles } from "lucide-react";
 
+import { cn } from "@/lib/cn";
 import type { BotOverview } from "@/lib/bot-overview-types";
 import { t } from "@/lib/i18n";
 import { whenLabel } from "@/lib/schedule-label";
 import { overviewLineText, overviewRoutineText, recentChangeText } from "@/lib/bot-overview-text";
 import type { BotSettingsSection } from "@/state/store";
+import {
+  settingsCardCls,
+  settingsInsetCls,
+  settingsLinkBtnCls,
+  settingsPrimaryBtnCls,
+  settingsSectionTitleCls,
+} from "./field";
 import { PromptPreview, type PromptPreviewData } from "./PromptPreview";
 
 export function OverviewSection({
@@ -34,65 +42,65 @@ export function OverviewSection({
   const setupLabel = (id: string, fallback: string) => t(`botOverview.setup.${id}` as never) || fallback;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {refreshError && (
-        <div className="rounded-lg bg-inset px-3 py-2 text-[13px] text-ink-secondary">
+        <div className={cn(settingsInsetCls, "px-3 py-2 text-[12.5px] text-ink-secondary")}>
           {t("botOverview.refreshError")}
         </div>
       )}
 
       {remaining.length > 0 && (
-        <div className="rounded-xl border border-accent/30 bg-accent/[0.06] p-4">
-          <div className="text-[15px] font-medium text-ink">{t("botSetup.ideas")}</div>
-          <p className="mt-1 text-[13px] text-ink-secondary">{t("botSetup.optional")}</p>
-          <ul className="mt-2 flex flex-col gap-1">
+        <div className={cn(settingsCardCls, "ring-[1.5px] ring-ink/15")}>
+          <div className={settingsSectionTitleCls}>{t("botSetup.ideas")}</div>
+          <p className="mt-1 text-[12.5px] text-ink-secondary">{t("botSetup.optional")}</p>
+          <ul className="mt-2.5 flex flex-col gap-1">
             {remaining.map((step) => (
               <li key={step.id}>
                 {!step.section ? (
-                  <div className="flex items-center gap-2.5 px-1 py-1 text-[13px] text-ink">
-                    <Circle aria-hidden="true" size={14} className="shrink-0 text-ink-secondary" />
+                  <div className="flex items-center gap-2.5 px-1.5 py-1 text-[13px] text-ink">
+                    <Circle aria-hidden="true" size={13} className="shrink-0 text-ink-tertiary" />
                     <span>{setupLabel(step.id, step.label)}</span>
                   </div>
                 ) : (
                   <button
                     type="button"
                     onClick={() => onOpen(step.section!)}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1 text-left text-[13px] text-ink hover:bg-inset"
+                    className="flex w-full items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left text-[13px] text-ink transition-colors hover:bg-ink/[0.045]"
                   >
-                    <Circle aria-hidden="true" size={14} className="shrink-0 text-ink-secondary" />
+                    <Circle aria-hidden="true" size={13} className="shrink-0 text-ink-tertiary" />
                     <span className="flex-1">{setupLabel(step.id, step.label)}</span>
-                    <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-ink-secondary rtl:-scale-x-100" />
+                    <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-ink-tertiary rtl:-scale-x-100" />
                   </button>
                 )}
               </li>
             ))}
           </ul>
           {onSetup && (
-            <div className="mt-3 flex items-center gap-3">
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={onSetup}
-                className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-2 text-[13px] font-medium text-accent-ink hover:brightness-110"
+                className={settingsPrimaryBtnCls}
               >
-                <Sparkles size={14} /> {t("botSetup.withBot")}
+                <Sparkles size={13} /> {t("botSetup.withBot")}
               </button>
-              <span className="text-[12px] text-ink-secondary">{t("botSetup.help")}</span>
+              <span className="text-[12px] text-ink-tertiary">{t("botSetup.help")}</span>
             </div>
           )}
         </div>
       )}
 
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{overview.who.name}</div>
-        {overview.who.title && <div className="mt-0.5 text-[13px] text-ink-secondary">{overview.who.title}</div>}
+      <div className={settingsCardCls}>
+        <div className={settingsSectionTitleCls}>{overview.who.name}</div>
+        {overview.who.title && <div className="mt-0.5 text-[12.5px] text-ink-secondary">{overview.who.title}</div>}
         {overview.who.blurb && <p className="mt-2 text-[13px] leading-relaxed text-ink">{overview.who.blurb}</p>}
         {overview.who.soulLead && (
-          <div className="mt-3 rounded-lg bg-inset px-3 py-2.5">
-            <p className="text-[13px] leading-relaxed text-ink-secondary">{overview.who.soulLead}</p>
+          <div className={cn(settingsInsetCls, "mt-3 px-3 py-2.5")}>
+            <p className="text-[12.5px] leading-relaxed text-ink-secondary">{overview.who.soulLead}</p>
             <button
               type="button"
               onClick={() => onOpen("soul")}
-              className="mt-1.5 rounded-md text-[12px] font-medium text-accent-text hover:underline"
+              className={cn(settingsLinkBtnCls, "-ms-1.5 mt-1.5")}
             >
               {t("botOverview.readAll")}
             </button>
@@ -100,10 +108,10 @@ export function OverviewSection({
         )}
       </div>
 
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("botOverview.does")}</div>
+      <div className={settingsCardCls}>
+        <div className={settingsSectionTitleCls}>{t("botOverview.does")}</div>
         {overview.does.length === 0 ? (
-          <p className="mt-2 text-[13px] text-ink-secondary">{t("botOverview.doesEmpty")}</p>
+          <p className="mt-2 text-[12.5px] text-ink-secondary">{t("botOverview.doesEmpty")}</p>
         ) : (
           <ul className="mt-2 flex flex-col gap-1.5 text-[13px] leading-relaxed text-ink">
             {overview.does.map((line, i) => (
@@ -113,10 +121,10 @@ export function OverviewSection({
         )}
       </div>
 
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("botOverview.canReach")}</div>
+      <div className={settingsCardCls}>
+        <div className={settingsSectionTitleCls}>{t("botOverview.canReach")}</div>
         {overview.reaches.length === 0 ? (
-          <p className="mt-2 text-[13px] text-ink-secondary">{t("botOverview.reachEmpty")}</p>
+          <p className="mt-2 text-[12.5px] text-ink-secondary">{t("botOverview.reachEmpty")}</p>
         ) : (
           <ul className="mt-2 flex flex-col gap-1.5 text-[13px] leading-relaxed text-ink">
             {overview.reaches.map((line, i) => (
@@ -126,8 +134,8 @@ export function OverviewSection({
         )}
       </div>
 
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("botOverview.wont")}</div>
+      <div className={settingsCardCls}>
+        <div className={settingsSectionTitleCls}>{t("botOverview.wont")}</div>
         <ul className="mt-2 flex flex-col gap-1.5 text-[13px] leading-relaxed text-ink">
           {overview.wont.map((line, i) => (
             <li key={i}>{overviewLineText(line, overview.managedSections)}</li>
@@ -142,25 +150,25 @@ export function OverviewSection({
         onToggle={() => setPromptOpen((current) => !current)}
       />
 
-      <div className="rounded-xl bg-card p-4">
+      <div className={settingsCardCls}>
         <div className="flex items-baseline justify-between gap-3">
-          <div className="text-[15px] font-medium text-ink">{t("botOverview.recentChanges")}</div>
+          <div className={settingsSectionTitleCls}>{t("botOverview.recentChanges")}</div>
           <button
             type="button"
             onClick={() => onOpen("history")}
-            className="shrink-0 text-[12px] text-ink-secondary hover:text-ink"
+            className="shrink-0 text-[12px] font-medium text-ink-secondary transition-colors hover:text-ink"
           >
-            {t("botOverview.viewAll")} <ChevronRight size={14} aria-hidden="true" className="inline align-[-2px] rtl:-scale-x-100" />
+            {t("botOverview.viewAll")} <ChevronRight size={13} aria-hidden="true" className="inline align-[-2px] rtl:-scale-x-100" />
           </button>
         </div>
         {overview.recent.length === 0 ? (
-          <p className="mt-2 text-[13px] text-ink-secondary">{t("botOverview.recentEmpty")}</p>
+          <p className="mt-2 text-[12.5px] text-ink-secondary">{t("botOverview.recentEmpty")}</p>
         ) : (
           <ul className="mt-2 flex flex-col gap-1.5 text-[13px] text-ink">
             {overview.recent.map((entry, i) => (
               <li key={i} className="flex items-baseline justify-between gap-3">
                 <span className="min-w-0 truncate">{recentChangeText(entry.summary)}</span>
-                <span className="shrink-0 text-[12px] text-ink-secondary">· {whenLabel(entry.at)}</span>
+                <span className="shrink-0 text-[12px] text-ink-tertiary">· {whenLabel(entry.at)}</span>
               </li>
             ))}
           </ul>

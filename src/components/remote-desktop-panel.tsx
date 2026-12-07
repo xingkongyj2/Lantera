@@ -10,6 +10,7 @@ import type { Routine } from "@/lib/routines";
 import { dayName, scheduleLabel } from "@/lib/schedule-label";
 import { intlLocale, t } from "@/lib/i18n";
 import { api, ApiError, useStore, type Bot } from "@/state/store";
+import { isNewChatThread } from "@/state/new-chat";
 import { releaseComputerPanelFocus, takeComputerPanelBrowserView, useComputerPanelEntry } from "@/lib/computer-panel-focus";
 import { RoutineEditor } from "./RoutinesPage";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel";
@@ -79,7 +80,8 @@ export function RemoteDesktopPanel({ bot }: { bot: Bot }) {
   const [creatingRoutine, setCreatingRoutine] = useState(false);
   const [view, setView] = useState<"desktop" | "browser">(() => takeComputerPanelBrowserView(bot.id) ? "browser" : "desktop");
   const [signIn, setSignIn] = useState<BrowserSignIn>();
-  const help = state.computerControl[bot.id]?.help ?? null;
+  const rawHelp = state.computerControl[bot.id]?.help ?? null;
+  const help = isNewChatThread(bot.threadId) || (rawHelp && rawHelp.botId === bot.id && rawHelp.threadId !== bot.threadId) ? null : rawHelp;
   const asker = help ? state.bots.find((candidate) => candidate.id === help.botId)?.name ?? bot.name : bot.name;
   const requestedSignIn = state.signInFocus?.botId === bot.id ? state.signInFocus : undefined;
   useEffect(() => {

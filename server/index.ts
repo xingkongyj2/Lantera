@@ -8,8 +8,9 @@ import { join } from "node:path";
 import { authorizeExternalRuntime, externalRuntimeIsActive, type ExternalRuntimeGrant } from "./external-runtime.ts";
 import { z } from "zod";
 import { DEFAULT_REBUILD_BYTES } from "./context-rebuild.ts";
-import { createConversationCompaction } from "./host/conversation-compaction.ts"; import { createResumeCheck } from "./host/resume-check.ts";
+import { claudeCompactionDisabled, createConversationCompaction } from "./host/conversation-compaction.ts"; import { createResumeCheck } from "./host/resume-check.ts";
 import { compactionReading } from "./context-budget.ts";
+import { autoCompactWindow } from "./drivers/claude.ts";
 import { RoomContextTracker, roomResetNote } from "./room-context.ts";
 import { createRoomTranscript, GROUP_CONTEXT_MESSAGES } from "./host/room-transcript.ts";
 import { createRoomSessions } from "./host/room-sessions.ts";
@@ -46,6 +47,7 @@ import { bindSafetyFloor, denyAtSafetyFloor, heldAtSafetyFloor, safetyFloorOn } 
 import { CommandAllowlistStore, commandAllowlistCandidate } from "./command-allowlist.ts";
 import { providerMcpTool, providerToolAllowKey, providerToolConfig, savedToolGrant } from "./provider-tool-allow.ts";
 import type { CommandAllowlistCandidate, CommandAllowlistResponse } from "../shared/command-allowlist.ts";
+import { claudeAccountInfo } from "./claude-accounts.ts";
 import {
   BrowserCleanupCoordinator,
   requireBrowserCleanupAcknowledged,
@@ -145,6 +147,7 @@ import {
   vpsResources, vpsSshAlias,
   DATA_DIR,
   onConfigSaved,
+  CLAUDE_API_INSTANCE,
 } from "./config.ts";
 import { serveStatic } from "./static-files.ts";
 import { startUpkeep } from "./host/start-upkeep.ts";
@@ -387,7 +390,7 @@ import { loginSite } from "../shared/logins.ts";
 import { browserRestartRefusal } from "./browser-live.ts";
 import { browserEngineStatus } from "./browser-engine.ts";
 import { chromeLauncher } from "./browser/chrome/launcher.ts";
-import { botThreadLimitText, botThreadsHost, maxConcurrentBotThreads, maxConcurrentChildThreads } from "./bot-thread-limits.ts"; import { browserResource, createBrowserSeats } from "./host/browser-seats.ts"; import { createBrowserHost } from "./host/browser.ts";
+import { botThreadLimitText, botThreadsHost, maxConcurrentBotThreads, maxConcurrentChildThreads } from "./bot-thread-limits.ts"; import { browserResource, createBrowserSeats } from "./host/browser-seats.ts"; import { createBrowserHost } from "./host/browser.ts"; import { createDevPaneBridge, DEV_PANE_PATH } from "./browser/pane/dev-bridge.ts";
 import { createScreenFrameSource, rememberTurnFrame, type ScreenCapture } from "./screen-frame-source.ts";
 import { screenFrameHash, screenSurfaceForTool, screenTouchingTool, settledFrameIsNews } from "./screen-frame-gate.ts";
 import { RoutineRequestService } from "./routine-requests.ts"; import { routineRunCard, routineRunFallbackText } from "./routine-run-card.ts"; import { isScheduledRun } from "./routine-occurrences.ts";
@@ -723,7 +726,7 @@ function canManageCommandAllowlist(auth: RequestAuth): boolean {
 }
 
 const COMMAND_ALLOWLIST_DRIVERS = new Set([
-  "codex", "antigravityAgent", "kimiAgent", "qwenAgent",
+  "claudeAgent", "codex", "antigravityAgent", "kimiAgent", "qwenAgent",
 ]);
 
 function commandAllowlistResponse(bot: BotRecord): CommandAllowlistResponse {
@@ -1745,11 +1748,26 @@ function cancelDirectTurnDispatch(botId: string, expectedThreadId?: string): Dir
   return claim;
 }
 
+let onDevPaneConnectionChange: ((connected: boolean) => void) | null = null;
+const devPaneBridge = !DESKTOP_MANAGED && LOOPBACK.localBrowsers
+  ? createDevPaneBridge({
+    dataDir: DATA_DIR,
+    port: PORT,
+    onConnectionChange: (connected) => onDevPaneConnectionChange?.(connected),
+    log: (line) => console.warn(line),
+  })
+  : null;
+
 const {
   browserRuntime, browserLive, usedBrowserSessions, browserSweep, temporaryBrowserSessions,
   currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, usesMyChrome, lentChromeSummary, browserSessionSpec, browserIntegration,
-  browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, closeBrowser, closeThreadBrowserTabs, browserEngineSwitched, eraseDeletedBrowser, engineSummary, browserSessionsOf, signedInSitesTarget, uploadPaths, browserOwners, closeCapBrowsers,
-} = createBrowserHost({ cfg, language: appLanguage, store: () => store, turnResources, activeInternalGenerationByThread, mintInternalCapability, DESKTOP_MANAGED, LOCAL_DEV: LOOPBACK.localBrowsers, CLOUD_HOME: null, HOSTED_WORKSPACE: false, PORT, engineMemory });
+  browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, closeBrowser, closeThreadBrowserTabs, browserEngineSwitched, disconnectDevPane, eraseDeletedBrowser, engineSummary, browserSessionsOf, signedInSitesTarget, uploadPaths, browserOwners, closeCapBrowsers,
+} = createBrowserHost({ cfg, language: appLanguage, store: () => store, turnResources, activeInternalGenerationByThread, mintInternalCapability, DESKTOP_MANAGED, LOCAL_DEV: LOOPBACK.localBrowsers, devPane: devPaneBridge ? { port: devPaneBridge.port, connected: () => devPaneBridge.connected() } : null, CLOUD_HOME: null, HOSTED_WORKSPACE: false, PORT, engineMemory });
+onDevPaneConnectionChange = (connected) => {
+  if (connected) browserEngineSwitched();
+  else disconnectDevPane();
+  broadcast({ kind: "config", ...configStatus() });
+};
 
 const dataSheets = new DataSheetRegistry({
   broadcast: (frame) => broadcast({ ...frame }),
@@ -6099,7 +6117,7 @@ const { replayInputs, sessionConfigFor, nextTurnResumes } = createResumeCheck({ 
 const compactConversation = createConversationCompaction({
   store, context: () => cfg.context, directContext, latestCompaction,
   nativeCompactTokens: (instance, model) => nativeCompactTokens(instance, model),
-  engineCompactionOn: () => true,
+  engineCompactionOn: (instance) => instance.driverKind !== "claudeAgent" || !claudeCompactionDisabled({ ...process.env, ...cfg.instances?.[instance.instanceId]?.environment }),
   engineCompact: (target, signal, check) => warmSummaries.compactNow(target, signal, check),
   resumesSession: (input, session) => nextTurnResumes(input, session),
   currentSelection: (botId, threadId) => store.projectBotForTask(botId, threadId)?.modelSelection,
@@ -6116,7 +6134,7 @@ const handoffs = new Handoffs({
     .filter((m) => m.role === "bot" && m.kind === "text" && !m.from && m.turnId === turnId).map((m) => m.id),
 });
 const roomSessions = createRoomSessions({ settings: () => cfg.context, messagesFor: (threadId) => store.messagesFor(threadId) });
-const nativeCompactTokens = (_instance: { driverKind: string; instanceId: string }, _model: string | null | undefined): number | undefined => undefined;
+const nativeCompactTokens = (instance: { driverKind: string; instanceId: string }, model: string | null | undefined) => instance.driverKind === "claudeAgent" ? Number(autoCompactWindow({ ...process.env, ...cfg.instances?.[instance.instanceId]?.environment }, model)) : undefined;
 
 const loopingEngine = (threadId: string, bot = store.botByThread(threadId)) => bot ? runningTurnInstance(botForThread(bot.id, threadId), threadId)?.adapter : undefined;
 const canSteerThread = (threadId: string) => {
@@ -10288,6 +10306,7 @@ function configStatus() {
     deepseek: apiProviderStatus(cfg.deepseek, "https://api.deepseek.com", "deepseek-v4-pro"),
     qwenApi: apiProviderStatus(cfg.qwenApi, "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash"),
     treg: keyStatus(cfg.treg?.key),
+    anthropic: { ...keyStatus(cfg.anthropic?.key), everyClaudeBot: cfg.anthropic?.everyClaudeBot !== false },
     toolGroups: availableToolGroups({ meetings: boat.boatConfigured(cfg), data: dataEngine.installed(), images: imageGenerationReady(cfg), email: false }),
     decisions: { retentionDays: decisionRetentionDays(cfg.decisions?.retentionDays) },
     safetyFloor: { enabled: safetyFloorOn() },
@@ -10371,7 +10390,42 @@ async function describeInstances() {
     };
     // Windows keeps what Google Gemini's runtime unpacked whenever it is stopped by force.
     if (instance.driverKind === "antigravityAgent" && process.platform === "win32") return { ...described, freeUpSpace: true };
-    return described;
+    if (entry?.driver === "codex") {
+      const cfgRecord = entry.config as { authMode?: unknown; endpoint?: unknown; managed?: unknown } | undefined;
+      const isDefaultCodexTerminal = cfgRecord?.authMode !== "chatgpt-plan" && !cfgRecord?.endpoint && !cfgRecord?.managed && !instance.instanceId.startsWith("chatgpt");
+      if (isDefaultCodexTerminal) {
+        const hasSignOut = "authentication" in instance && instance.authentication?.signOut === true;
+        return {
+          ...described,
+          authentication: hasSignOut ? { signOut: true } : undefined,
+          install: { ...instance.install, signInCommand: "codex" },
+        };
+      }
+      return described;
+    }
+    if (entry?.driver !== "claudeAgent") return described;
+    if (instance.instanceId === CLAUDE_API_INSTANCE) {
+      return { ...described, authentication: undefined, install: { ...instance.install, signInCommand: undefined } };
+    }
+    try {
+      const claudeAccount = claudeAccountInfo(instance.instanceId, entry, instance.cli ?? instance.cliDefault ?? "claude");
+      const isDefaultTerminal = claudeAccount.isDefault
+        && !("claudeEndpoint" in described && described.claudeEndpoint)
+        && !("claudeBedrock" in described && described.claudeBedrock);
+      const hasSignOut = "authentication" in instance && instance.authentication?.signOut === true;
+      return {
+        ...described,
+        claudeAccount,
+        ...(isDefaultTerminal
+          ? {
+              authentication: hasSignOut ? { signOut: true } : undefined,
+              install: { ...instance.install, signInCommand: "claude" },
+            }
+          : { install: { ...instance.install, signInCommand: claudeAccount.signInCommand } }),
+      };
+    } catch {
+      return { ...described, install: { ...instance.install, signInCommand: undefined } };
+    }
   });
 }
 
@@ -10810,6 +10864,7 @@ ROUTES.push(createStatusRoutes({
 }));
 
 ROUTES.push(desktopViewer.route, phoneScreen.route);
+if (devPaneBridge) upgrades.route((path) => path === DEV_PANE_PATH);
 ROUTES.push(createBrowserViewerRoutes({
   upgrades, viewers: browserLive, dataDir: DATA_DIR, person: (auth) => (auth.kind === "session" ? actorKey(auth) : "local-owner"),
   audience: () => "team" as const,
@@ -10853,6 +10908,12 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
   let m: RegExpMatchArray | null = null;
   let releaseWorkspaceRequest: (() => void) | undefined;
   try {
+    if (devPaneBridge && path === DEV_PANE_PATH) {
+      const pending = upgrades.pending(req);
+      if (!pending) return json(res, 426, { error: "WebSocket upgrade required" });
+      if (!devPaneBridge.acceptUpgrade(req, pending)) return json(res, 403, { error: "forbidden" });
+      return;
+    }
     // Public like the loopback listener it stands in for: the state is the credential, checked once.
     if (path === MCP_OAUTH_CALLBACK_PATH) {
       const answer = method === "GET"
@@ -12813,7 +12874,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (m && method === "GET") {
       const bot = computerPreviewBot(m[1], url);
       if (!bot) return json(res, 404, { error: "no such bot" });
-      const surface = url.searchParams.has("threadId") ? await computerPreviewSurface(bot, bot.threadId) : "cloud";
+      const surface = url.searchParams.has("threadId")
+        ? await computerPreviewSurface(bot, bot.threadId)
+        : url.searchParams.get("draft") === "1"
+          ? await computerPreviewSurface(bot)
+          : "cloud";
       if (surface !== "cloud") return json(res, 200, { surface, configured: false, backend: bot.cloudBackend === "vps" ? "vps" : "box" });
       const teamComputer = inheritedTeamComputer(bot);
       if (teamComputer) return json(res, 200, { surface, backend: "box", teamComputer: { id: teamComputer.id, name: teamComputer.name }, ...(await boat.boatStatus(cfg, teamComputerOwner(teamComputer.id))) });
@@ -13149,6 +13214,7 @@ const gracefulShutdown = createGracefulShutdown({
       phones.close();
       sharedComputerControl.close();
       browserLive.closeAll({ stopping: true });
+      devPaneBridge?.close();
       desktopViewer.closeAll();
       upgrades.close();
       cancelAllVpsIdles();

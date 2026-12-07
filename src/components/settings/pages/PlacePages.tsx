@@ -154,7 +154,7 @@ export function DesktopsPage() {
   useEffect(() => { if (anchor === "desktop-details") setDetails(true); }, [anchor]);
   return <>
     <AdvancedPagePart anchor="browser"><SettingsGroup label={t("settings.desktops.browserSection")} block="browser">
-      <SettingsRows><BuiltInBrowserRow /><ServerSitesRow /><BrowserProxyRow />{ctx.advanced && <div data-settings-block="new-browser" className="contents"><NewBrowserSettings /></div>}</SettingsRows>
+      <SettingsRows><BuiltInBrowserRow /><div data-settings-block="new-browser" className="contents"><NewBrowserSettings /></div><ServerSitesRow /><BrowserProxyRow /></SettingsRows>
     </SettingsGroup></AdvancedPagePart>
     <AdvancedPagePart anchor="desktops"><DesktopKinds /></AdvancedPagePart>
     <AdvancedPagePart anchor="browser"><BrowserProfilesRow /></AdvancedPagePart>

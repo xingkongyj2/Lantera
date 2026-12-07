@@ -1,0 +1,191 @@
+// Sibling transparent WebContentsView stacked above the native browser pane: renders either the full-area
+// AI particle/edge-glow layer (blocking stray clicks while AI holds control) or a compact bottom-center
+// floating pill (letting the person interact directly with the native page while offering Take/Hand back).
+
+export const BROWSER_OVERLAY_PATH = "/browser-overlay";
+
+const PILL_BOX_WIDTH = 340;
+const PILL_BOX_HEIGHT = 64;
+const PILL_BOX_BOTTOM_INSET = 4;
+
+const EMPTY_STATE = Object.freeze({
+  active: false,
+  showParticles: false,
+  showBanner: false,
+  variant: "ai",
+  title: "",
+  subtitle: "",
+  stopLabel: "",
+  stopDisabled: false,
+});
+
+function normalizeState(raw) {
+  if (!raw || typeof raw !== "object" || raw.active !== true) return EMPTY_STATE;
+  const showParticles = raw.showParticles !== false;
+  const showBanner = raw.showBanner !== false;
+  if (!showParticles && !showBanner) return EMPTY_STATE;
+  return {
+    active: true,
+    showParticles,
+    showBanner,
+    variant: raw.variant === "user" ? "user" : "ai",
+    title: typeof raw.title === "string" ? raw.title.slice(0, 120) : "",
+    subtitle: typeof raw.subtitle === "string" ? raw.subtitle.slice(0, 200) : "",
+    stopLabel: typeof raw.stopLabel === "string" ? raw.stopLabel.slice(0, 60) : "",
+    stopDisabled: raw.stopDisabled === true,
+  };
+}
+
+function sameState(a, b) {
+  return a.active === b.active
+    && a.showParticles === b.showParticles
+    && a.showBanner === b.showBanner
+    && a.variant === b.variant
+    && a.title === b.title
+    && a.subtitle === b.subtitle
+    && a.stopLabel === b.stopLabel
+    && a.stopDisabled === b.stopDisabled;
+}
+
+/** Bounds of the compact bottom-center pill view so user clicks pass straight through to the native page around it. */
+export function pillOverlayBounds(bounds) {
+  if (!bounds || !(bounds.width > 0) || !(bounds.height > 0)) return null;
+  const width = Math.min(Math.max(bounds.width - 16, 1), PILL_BOX_WIDTH);
+  const height = Math.min(bounds.height, PILL_BOX_HEIGHT);
+  const x = bounds.x + Math.round((bounds.width - width) / 2);
+  const y = bounds.y + Math.max(0, bounds.height - height - PILL_BOX_BOTTOM_INSET);
+  return { x, y, width, height };
+}
+
+/**
+ * `createView(options)`: a WebContentsView.
+ * `preload`: path to `browser-overlay-preload.cjs`.
+ * `url()`: the local server's `/browser-overlay` URL, or null when unavailable.
+ */
+export function createBrowserPaneOverlay({ createView, preload, url, log = () => {} }) {
+  let view = null;
+  let hostWindow = null;
+  let attached = false;
+  let loaded = false;
+  let currentUrl = null;
+  let state = EMPTY_STATE;
+
+  const pushState = () => {
+    if (!view || !loaded || view.webContents.isDestroyed()) return;
+    try {
+      view.webContents.send("browser-overlay:state", state);
+    } catch {}
+  };
+
+  const ensureView = () => {
+    const targetUrl = typeof url === "function" ? url() : null;
+    if (!targetUrl) return null;
+    if (view && !view.webContents.isDestroyed()) {
+      if (currentUrl !== targetUrl) {
+        currentUrl = targetUrl;
+        loaded = false;
+        void view.webContents.loadURL(targetUrl).catch((error) => log(`browser overlay: ${error?.message ?? error}`));
+      }
+      return view;
+    }
+    view = createView({
+      webPreferences: {
+        preload,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false,
+      },
+    });
+    view.setBackgroundColor?.("#00000000");
+    loaded = false;
+    currentUrl = targetUrl;
+    const contents = view.webContents;
+    contents.setWindowOpenHandler?.(() => ({ action: "deny" }));
+    contents.on("did-finish-load", () => {
+      loaded = true;
+      pushState();
+    });
+    contents.on("render-process-gone", () => {
+      loaded = false;
+      if (currentUrl) void contents.loadURL(currentUrl).catch(() => {});
+    });
+    void contents.loadURL(targetUrl).catch((error) => log(`browser overlay: ${error?.message ?? error}`));
+    return view;
+  };
+
+  const detach = () => {
+    if (!view) return;
+    try { view.setVisible?.(false); } catch {}
+    if (attached && hostWindow && !hostWindow.isDestroyed()) {
+      try { hostWindow.contentView.removeChildView(view); } catch {}
+    }
+    attached = false;
+    hostWindow = null;
+  };
+
+  return {
+    owns(event) {
+      return Boolean(view && !view.webContents.isDestroyed() && event?.sender === view.webContents);
+    },
+
+    sync({ window: win, bounds, visible, borderRadius = 0, overlay = null }) {
+      const nextState = normalizeState(overlay);
+      const shouldShow = Boolean(visible && nextState.active && bounds && win && !win.isDestroyed());
+      const changed = !sameState(state, nextState);
+      state = nextState;
+
+      if (!shouldShow) {
+        if (changed) pushState();
+        detach();
+        return;
+      }
+
+      const activeView = ensureView();
+      if (!activeView) {
+        detach();
+        return;
+      }
+      if (hostWindow && hostWindow !== win && !hostWindow.isDestroyed()) {
+        try { hostWindow.contentView.removeChildView(activeView); } catch {}
+        attached = false;
+      }
+      const pillOnly = !nextState.showParticles && nextState.showBanner;
+      const targetBounds = pillOnly ? pillOverlayBounds(bounds) : bounds;
+      if (!targetBounds) {
+        detach();
+        return;
+      }
+      activeView.setBorderRadius?.(pillOnly ? 0 : Math.max(0, Math.round(borderRadius)));
+      activeView.setBounds(targetBounds);
+      // Re-adding places the overlay above the browser pane view in contentView z-order.
+      if (attached && win.contentView.children?.includes(activeView)) {
+        try { win.contentView.removeChildView(activeView); } catch {}
+      }
+      win.contentView.addChildView(activeView);
+      activeView.setVisible?.(true);
+      hostWindow = win;
+      attached = true;
+      if (changed) pushState();
+    },
+
+    hide() {
+      state = EMPTY_STATE;
+      pushState();
+      detach();
+    },
+
+    destroy() {
+      const target = view;
+      state = EMPTY_STATE;
+      detach();
+      view = null;
+      loaded = false;
+      currentUrl = null;
+      if (!target) return;
+      try {
+        if (!target.webContents.isDestroyed()) target.webContents.close({ waitForBeforeUnload: false });
+      } catch {}
+    },
+  };
+}

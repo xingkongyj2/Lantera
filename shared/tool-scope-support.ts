@@ -3,6 +3,7 @@ import { narrowsNativeTools, parseToolScope, type ToolScope } from "./tool-scope
 /** Native contracts and app-supplied MCP gates are separate capabilities. */
 export const TOOL_SCOPE_SUPPORT = {
   "openai-compat": "native-and-mcp",
+  claudeAgent: "mcp",
   codex: "mcp",
   kimiAgent: "mcp",
   qwenAgent: "mcp",

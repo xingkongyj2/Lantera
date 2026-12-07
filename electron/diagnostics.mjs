@@ -5,6 +5,8 @@ import path from "node:path";
 // Mirrors WORKSPACE_CREDENTIAL_ENV in server/credential-env.ts; a test asserts the two lists never drift apart.
 export const CREDENTIAL_ENV_NAMES = [
   "OMB_DEEPSEEK_API_KEY",
+  "OMB_ANTHROPIC_API_KEY",
+  "OMB_ANTHROPIC_API_URL",
   "OMB_QWEN_API_KEY",
   "OMB_HOSTED_MODEL_TOKEN",
   "OMB_HOSTED_MODELS",

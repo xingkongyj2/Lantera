@@ -28,9 +28,10 @@ import {
 import { EngineSetup } from "./EngineSetup";
 import { CHATGPT_USAGE_URL, ManageUsageLink } from "./ChatGptPlanStatus";
 import { CODEX_USAGE_URL, codexUsageLimitReached } from "../../shared/codex-usage-limit";
+import { ClaudeUpdatePrompt } from "./ClaudeUpdatePrompt";
 import { MacCuaRecoveryActions } from "./MacCuaRecoveryActions";
 import { macCuaPermissionMessage, missingMacCuaPermissions } from "@/lib/mac-cua-permissions";
-import { failedTurnCause, failedTurnNotice, signedOutEngine } from "@/lib/failed-turn";
+import { claudeUpdateTarget, failedTurnCause, failedTurnNotice, signedOutEngine } from "@/lib/failed-turn";
 import { plainErrorLine } from "@/lib/plain-error";
 import { openPlaceAction, placeRowViewFor, usePlaceSeat, worksOnSimpleLabel } from "@/lib/place-view";
 import type { PlaceRow } from "../../shared/place-view";
@@ -78,7 +79,7 @@ import { ScreenFrame } from "./ScreenFrame";
 import { CompactionChip, DigestChip } from "./DigestChip";
 import { RenameTitle } from "./RenameTitle"; import { ChatHeadRole, chiefOfStaffBadge } from "./BotRole";
 import { BotActivityPicker } from "./TaskPicker"; import { ChatHeadPill } from "./ChatHeadPill"; import { useStoreRef } from "@/state/store-ref"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { sameDrawnBots } from "@/lib/drawn-bots"; import { ChatActivityControls, chatActivityMessages, useChatActivity } from "./ChatActivity";
-import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated"; import { NewThreadHeaderButton } from "./NewThreadHeaderButton"; import { HeaderThreadTabs, useThreadTabsShown } from "./HeaderThreadTabs";
+import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated"; import { HeaderThreadTabs, useThreadTabsShown } from "./HeaderThreadTabs";
 import { SidePanelIcon } from "./SidePanelIcon"; import { useFailedTurnFix } from "./FailedTurnFix";
 import { ChatHeaderMenu, ChatMoreMenu } from "./ChatMoreMenu";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
@@ -129,12 +130,14 @@ export function ErrorRow({
   onRetry,
   action, control,
   setupInstance,
+  claudeUpdateInstance,
 }: {
   message: string;
   headline?: string;
   onRetry?: () => void;
   action?: { label: string; onClick: () => void } | null; /** a setting's own control that fixes this failure, below the row's action */ control?: ReactNode;
   setupInstance?: InstanceInfo;
+  claudeUpdateInstance?: InstanceInfo;
 }) {
   const { capabilities, ready } = useDesktopCapabilities();
   const failedPermissions = missingMacCuaPermissions(message);
@@ -158,6 +161,8 @@ export function ErrorRow({
             {macCuaReason && <MacCuaRecoveryActions reason={message} />}
             {usageUrl ? (
               <ManageUsageLink href={usageUrl} className="ui-button ui-button-md ui-button-primary mt-3" />
+            ) : claudeUpdateInstance ? (
+              <ClaudeUpdatePrompt instance={claudeUpdateInstance} onRetry={onRetry} />
             ) : isProviderSafetyBlock(message) ? (
               <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
                 {t("chat.providerSafety.guidance")}{" "}
@@ -210,6 +215,7 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId, messageA
       onRetry={onRetry}
       action={resume ?? fix.action} control={fix.control}
       setupInstance={tool.setup ? engine : undefined}
+      claudeUpdateInstance={tool.claudeUpdate ? claudeUpdateTarget(engine) : undefined}
     />
   );
 }
@@ -850,7 +856,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   const routineExecution = routineRun && (routineRun.resultsThreadId ?? routineRun.sourceThreadId) !== bot.threadId ? routineRun : undefined;
   const resultsThreadId = routineExecution?.resultsThreadId ?? routineExecution?.sourceThreadId;
   const canOpenResults = useStoreSelector((s) => Boolean(resultsThreadId) && [...s.bots, ...s.groups].some((owner) => owner.threadId === resultsThreadId || owner.tasks?.some((task) => task.threadId === resultsThreadId)));
-  const isHome = simpleHead && !inForkPanel && windowedMessages.length === 0 && !bot.busy;
+  const isHome = !remoteClient && !inForkPanel && windowedMessages.length === 0 && !bot.busy;
   const composerElement = (
     <Composer
       key={bot.threadId}
@@ -867,8 +873,8 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
     />
   );
 
-  const hideHeader = !advanced && topBar && !inForkPanel;
-  const topBarTabs = headTabs && topBar && !inForkPanel;
+  const inTopBar = topBar && !inForkPanel;
+  const hideHeader = inTopBar;
   return (
     <ThreadLinkContext value={threadLink}>
     <main data-look="chat" className="relative flex h-full min-w-0 flex-1 flex-col bg-app">
@@ -876,16 +882,16 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
       <GlassBar edge="top" fade={!remoteClient && !isHome && !hideHeader} data-chathead-float={simpleHead && !topBar ? "" : undefined} className="z-[25]">
       {!hideHeader && <div
-        {...(topBar && !inForkPanel ? {} : headerDragProps)} data-look="chat-header" data-chathead-tabs={headTabs && !topBar ? (simpleHead ? "simple" : "advanced") : undefined}
+        {...(inTopBar ? {} : headerDragProps)} data-look="chat-header" data-chathead-tabs={headTabs && !topBar ? (simpleHead ? "simple" : "advanced") : undefined}
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
           "@container/chathead",
-          simpleHead ? "px-5 pt-2.5 pb-2.5 max-md:pl-14 max-md:pr-3" : topBarTabs ? "px-5 py-1.5 max-md:pl-14 max-md:pr-3" : topBar && !inForkPanel ? "px-5 py-2 max-md:pl-14 max-md:pr-3" : "px-5 py-3 pl-11 md:pl-5 max-md:pl-14 max-md:pr-3",
+          simpleHead ? "px-5 pt-2.5 pb-2.5 max-md:pl-14 max-md:pr-3" : inTopBar ? "px-5 py-1.5 max-md:pl-14 max-md:pr-3" : "px-5 py-3 pl-11 md:pl-5 max-md:pl-14 max-md:pr-3",
         )}
       >
         <div data-chathead-row className={cn("flex items-center justify-between", phone ? "gap-2" : "@max-[30rem]/chathead:flex-wrap @max-[30rem]/chathead:gap-y-1 @min-[30rem]/chathead:grid @min-[30rem]/chathead:grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(max-content,1fr)]")}>{advanced && !inForkPanel && <ChatActivityControls key={bot.threadId} activity={activity} botId={bot.id} style={headerNoDragStyle} />}
         <div data-chathead-identity className={cn("flex min-w-0 items-center gap-2", phone ? "flex-1" : "@max-[30rem]/chathead:basis-full @min-[30rem]/chathead:col-start-2 @min-[30rem]/chathead:justify-self-center", simpleHead && phone && "justify-center")} style={headerNoDragStyle}>{headTabs && !topBar && <HeaderThreadTabs bot={bot} />}
-          {topBarTabs ? null : simpleHead ? (!isHome && (
+          {inTopBar ? null : simpleHead ? (!isHome && (
             <ChatHeadPill
               bot={bot} switcher={false}
               avatar={{ state: stateForBot({ ...bot, messages }), motion: headerMotion, motionKey: mascotMotion?.nonce ?? 0, animated: headerAnimated }}
@@ -945,9 +951,9 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               <ChevronRight size={14} aria-hidden="true" className="-ml-2.5 w-0 shrink-0 text-ink-secondary opacity-0 transition-[width,margin,opacity] duration-150 group-hover:ml-0 group-hover:w-3.5 group-hover:opacity-100 group-focus-visible:ml-0 group-focus-visible:w-3.5 group-focus-visible:opacity-100" />
             </button>
           )}
-          {!phone && !simpleHead && !topBarTabs && <ChatHeadRole bot={bot} />}<span role="status" className="sr-only" data-chathead-status>{bot.busy ? t("sidebar.preview.working") : ""}</span>
-          {!simpleHead && !topBarTabs && !bot.busy && bot.waitingForTeammates && <span className="truncate text-[12px] text-ink-secondary" role="status">{t("chat.teammatesWorking")}</span>}
-          {(advanced || remoteClient) && !topBarTabs && awayFromMainThread(profile, showThreads) && (
+          {!phone && !simpleHead && !inTopBar && <ChatHeadRole bot={bot} />}<span role="status" className="sr-only" data-chathead-status>{bot.busy ? t("sidebar.preview.working") : ""}</span>
+          {!simpleHead && !inTopBar && !bot.busy && bot.waitingForTeammates && <span className="truncate text-[12px] text-ink-secondary" role="status">{t("chat.teammatesWorking")}</span>}
+          {(advanced || remoteClient) && !inTopBar && awayFromMainThread(profile, showThreads) && (
             <button
               type="button"
               data-chathead-back
@@ -997,7 +1003,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           >
             <SidePanelIcon size={18} open={state.computerOpen} />{liveSurface && <span aria-hidden="true" className="absolute right-1 top-1 size-1.5 animate-pulse rounded-full bg-success" data-testid="computer-button-live" />}
           </button>}
-          {!inForkPanel && (!simpleHead || phone) && <NewThreadHeaderButton botId={bot.id} />}{phoneMenu ? <ChatMoreMenu bot={bot} phoneHeader /> : (advanced || remoteClient) && <ChatHeaderMenu key={`menu:${bot.threadId}`} bot={bot} />}
+          {phoneMenu ? <ChatMoreMenu bot={bot} phoneHeader /> : (advanced || remoteClient) && <ChatHeaderMenu key={`menu:${bot.threadId}`} bot={bot} />}
         </div>
         </div>
       </div>}

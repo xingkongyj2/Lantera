@@ -1,9 +1,45 @@
 import { useEffect, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, TriangleAlert } from "lucide-react";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { Switch } from "../SettingsPrimitives";
 import { KEY_FIELD } from "./KeyRow";
+
+export function AnthropicEveryClaudeBot() {
+  const { state, dispatch } = useStore();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!state.config?.anthropic?.configured) return null;
+  const on = state.config.anthropic.everyClaudeBot === true;
+  const toggle = () => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    api("/api/config", { method: "PUT", body: JSON.stringify({ anthropic: { everyClaudeBot: !on } }) })
+      .then((status: ConfigStatus) => dispatch({ type: "configStatus", config: status }))
+      .catch((e) => setError(e.message))
+      .finally(() => setSaving(false));
+  };
+  return (
+    <div data-anthropic-every-claude-bot className="flex flex-col gap-1.5">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] leading-[18px] text-ink">{t("keys.anthropic.everyBot")}</div>
+          <div className="text-[12px] leading-4 text-ink-secondary">{on ? t("keys.anthropic.everyBotOn") : t("keys.anthropic.everyBotOff")}</div>
+        </div>
+        <Switch checked={on} disabled={saving} onClick={toggle} aria-label={t("keys.anthropic.everyBot")} />
+      </div>
+      {on && (
+        <p className="flex gap-1.5 text-[12px] leading-4 text-warning">
+          <TriangleAlert size={13} className="mt-px shrink-0" aria-hidden="true" />
+          <span>{t("keys.anthropic.warning")}</span>
+        </p>
+      )}
+      {error && <div role="alert" className="text-[12px] leading-4 text-danger">{error}</div>}
+    </div>
+  );
+}
 
 export function OpenAiCompatUrl() {
   const { state, dispatch } = useStore();

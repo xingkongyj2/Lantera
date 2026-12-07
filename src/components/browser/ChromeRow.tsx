@@ -1,13 +1,15 @@
 // The tab strip and address bar above a bot's browser. The address bar follows pingdotgg/t3code@00cdceb1
 // apps/web/src/components/preview/PreviewChromeRow.tsx, MIT License, Copyright (c) 2026 T3 Tools Inc. (full text in
 // third_party/t3-code/LICENSE); modified: Lantera's tabs, control pill and profile button.
-import { AppWindow, ArrowLeft, ArrowRight, Hand, Loader2, Maximize, Minimize, Plus, RotateCw, Shrink, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Hand, Loader2, Maximize2, Minimize2, Plus, RotateCw, UserRound, X } from "lucide-react";
 import { forwardRef, useState, type ReactNode } from "react";
 import { BrowserWindowIcon } from "../PlaceIcons";
 
 import type { PreviewStreamControl } from "@/lib/browser-stream-client";
 import type { BrowserTakeStatus } from "@/lib/browser-control";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useCaptionChrome, useDesktopCapabilities, useWindowFullScreen } from "../DesktopCapabilities";
 
 export interface BrowserTab {
   tabId: string;
@@ -153,8 +155,11 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   hint?: string;
   /** Toolbar commands are open while connected and the browser is not held on another device. */
   commandsReady: boolean;
+  /** Allows opening a fresh tab or entering a URL from a blank new chat before its thread exists. */
+  blankReady?: boolean;
+  /** Tab selection is also open while idle so open tabs can be inspected freely. */
+  canSwitchTabs?: boolean;
   profileName: string;
-  fullscreen: boolean;
   /** Maximized: the panel overlays the whole window, instead of its usual share of it. */
   maximized: boolean;
   /** When the control pill renders outside the browser card, this row hides its inline copy. */
@@ -164,17 +169,26 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   onAddress: (text: string) => void;
   onTake: () => void;
   onHandBack: () => void;
-  onFullscreen: () => void;
   onMaximize: () => void;
   onProfiles: () => void;
 }>(function ChromeRow(props, addressRef) {
-  const { botName, tabs, nav, connected, control, takeStatus, commandsReady } = props;
+  const { botName, tabs, nav, connected, control, takeStatus, commandsReady, blankReady = false } = props;
+  const tabSwitchReady = props.canSwitchTabs ?? commandsReady;
+  const addressReady = commandsReady || blankReady;
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
+  const { capabilities } = useDesktopCapabilities();
+  const { dragProps } = useCaptionChrome();
+  const windowFullScreen = useWindowFullScreen(capabilities.windowFullScreen);
+  const macInset = props.maximized && capabilities.windowChrome === "mac-inset" && !windowFullScreen;
   const shown = nav.url === "about:blank" ? "" : nav.url;
   return (
     <div className="computer-browser-chrome shrink-0 border-b border-ink/[0.06]">
-      <div className="flex h-10 items-center gap-1 px-2">
+      <div
+        data-browser-tab-row=""
+        {...(props.maximized ? dragProps : undefined)}
+        className={cn("flex h-10 items-center gap-1 px-2", macInset && "pl-[86px]")}
+      >
         <div
           className="flex h-7 min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           role="tablist"
@@ -188,11 +202,11 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           {tabs.length ? tabs.map((tab) => (
             <div key={tab.tabId} className={`flex h-7 max-w-52 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] ${tab.active ? "computer-browser-tab-active font-medium text-ink" : "text-ink-secondary hover:bg-ink/[0.04]"}`}>
               <BrowserWindowIcon size={13} className="shrink-0 opacity-65" />
-              <button type="button" role="tab" aria-selected={tab.active} className="truncate px-1 leading-none text-left disabled:cursor-default" disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabSelect", tabId: tab.tabId })} title={tab.title || tab.url}>{tab.title || t("browser.panel.newTab")}</button>
+              <button type="button" role="tab" aria-selected={tab.active} className="truncate px-1 leading-none text-left disabled:cursor-default" disabled={!tabSwitchReady} onClick={() => props.onCommand({ type: "tabSelect", tabId: tab.tabId })} title={tab.title || tab.url}>{tab.title || t("browser.panel.newTab")}</button>
               <button type="button" className={tabCloseButton} aria-label={t("browser.panel.closeTab", { title: tab.title || t("browser.panel.tab") })} disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabClose", tabId: tab.tabId })}><X size={13} /></button>
             </div>
           )) : <div className="computer-browser-tab-active flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] text-ink-secondary"><BrowserWindowIcon size={13} className="opacity-70" />{t("browser.panel.newTab")}</div>}
-          <button type="button" className={button} disabled={!commandsReady} aria-label={t("browser.panel.newTab")} title={t("browser.panel.newTab")} onClick={() => props.onCommand({ type: "tabNew" })}><Plus size={16} /></button>
+          <button type="button" className={button} disabled={!addressReady} aria-label={t("browser.panel.newTab")} title={t("browser.panel.newTab")} onClick={() => props.onCommand({ type: "tabNew" })}><Plus size={16} /></button>
         </div>
         {!props.pillBelow && (
           <BrowserControlPill
@@ -205,8 +219,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
             onHandBack={props.onHandBack}
           />
         )}
-        <button type="button" className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <Shrink size={15} /> : <AppWindow size={15} />}</button>
-        <button type="button" className={button} title={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreenHint")} aria-label={t(props.fullscreen ? "browser.panel.exitFullscreen" : "browser.panel.fullscreen")} onClick={props.onFullscreen}>{props.fullscreen ? <Minimize size={15} /> : <Maximize size={15} />}</button>
+        <button type="button" className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
         <button type="button" className={profileButton} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><UserRound size={15} /></button>
       </div>
       <form
@@ -227,13 +240,13 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
         <input
           ref={addressRef}
           aria-label={t("browser.panel.address")}
-          readOnly={!commandsReady}
+          readOnly={!addressReady}
           value={editing ? draft : shown}
           onChange={(event) => setDraft(event.target.value)}
           onFocus={(event) => {
             setDraft(shown);
             setEditing(true);
-            if (commandsReady) queueMicrotask(() => event.target.select());
+            if (addressReady) queueMicrotask(() => event.target.select());
           }}
           onBlur={() => setEditing(false)}
           onKeyDown={(event) => {
@@ -242,7 +255,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
             setDraft(shown);
             event.currentTarget.blur();
           }}
-          placeholder={t(connected ? "browser.panel.searchOrAddress" : "browser.panel.connecting")}
+          placeholder={t(connected || blankReady ? "browser.panel.searchOrAddress" : "browser.panel.connecting")}
           spellCheck={false}
           className="computer-browser-address mx-1 min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-left text-[12px] outline-none placeholder:text-ink-tertiary"
         />

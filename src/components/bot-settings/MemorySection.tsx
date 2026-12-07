@@ -42,9 +42,18 @@ import { useMinuteTick } from "@/lib/minute-tick";
 import { ThreadMemoryCard } from "../bot-panel/MemoryText";
 import { MemoryModelSetting } from "./MemoryModelSetting";
 import { useMemoryUpkeepStatus } from "./use-memory-upkeep-status";
+import {
+  settingsBtnCls,
+  settingsCardCls,
+  settingsInsetCls,
+  settingsLinkBtnCls,
+  settingsListCls,
+  settingsQuietBtnCls,
+  settingsSectionTitleCls,
+} from "./field";
 
-const buttonCls = "rounded-lg bg-control px-3 py-1.5 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50";
-const quietButtonCls = "rounded-md px-2 py-1 text-[13px] text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-50";
+const buttonCls = settingsBtnCls;
+const quietButtonCls = settingsQuietBtnCls;
 
 interface Editing {
   path: string;
@@ -91,7 +100,7 @@ function localizedJournalSummary(row: MemoryJournalRow, botName: string): string
 
 export function LendingReviewNotice({ changed, stale, busy, onReviewed }: { changed: readonly string[]; stale: boolean; busy: boolean; onReviewed: () => void }) {
   return (
-    <div role="status" className="rounded-xl border border-danger/40 bg-card p-4">
+    <div role="status" className={cn(settingsCardCls, "ring-danger/35")}>
       <p className="text-[13px] leading-relaxed text-ink">{t(stale ? "memory.lendingReviewStale" : "memory.lendingReview")}</p>
       {changed.length > 0 && (
         <>
@@ -294,9 +303,9 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
   const home = capabilities.host.homeDir;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("memory.title")}</div>
+    <div className="flex flex-col gap-3">
+      <div className={settingsCardCls}>
+        <div className={settingsSectionTitleCls}>{t("memory.title")}</div>
         <label className="mt-3 flex items-center gap-2 text-[13px] text-ink">
           <input type="checkbox" checked={bot.memoryEnabled !== false} disabled={bot.busy} onChange={(event) => onToggle(event.target.checked)} />
           {t("memory.enable")}
@@ -357,11 +366,11 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
         onTidy={() => void tidyNow()}
         rooms={{ enabled: learnFromRooms, saving: roomsSaving, error: roomsError, onToggle: () => void toggleRooms() }}
         model={active && bot.memoryUpkeep !== false
-          ? <MemoryModelSetting key={bot.id} bot={bot} upkeep={upkeep} className="mt-3 border-t border-hairline/40" /> : undefined}
+          ? <MemoryModelSetting key={bot.id} bot={bot} upkeep={upkeep} className="mt-3 border-t border-ink/[0.06]" /> : undefined}
       />}
 
       {editing && (
-        <div className="rounded-xl bg-card p-4">
+        <div className={settingsCardCls}>
           <div className="flex items-center justify-between gap-2">
             <span className="truncate font-mono text-[13px] text-ink">{editing.path}</span>
             {editing.path !== MEMORY_INDEX && (
@@ -407,7 +416,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
           {savedDraft !== null && (
             <div className="mt-3">
               <div className="mb-1 text-[12px] text-ink-secondary">{t("memory.unsavedDraft")}</div>
-              <pre className="max-h-[160px] overflow-auto whitespace-pre-wrap rounded-lg border border-hairline/40 bg-inset p-3 font-mono text-[12px] leading-relaxed text-ink">
+              <pre className={cn(settingsInsetCls, "max-h-[160px] overflow-auto whitespace-pre-wrap p-3 font-mono text-[12px] leading-relaxed text-ink")}>
                 {savedDraft}
               </pre>
               <button type="button" className={cn(quietButtonCls, "mt-1")} onClick={() => setSavedDraft(null)}>
@@ -419,7 +428,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
       )}
 
       {overview && (
-        <div className="rounded-xl bg-card p-4">
+        <div className={settingsCardCls}>
           <MemoryFileRows
             title={t("memory.topicFiles")}
             hint={t("memory.topicFilesHint")}
@@ -458,9 +467,9 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
         </div>
       )}
 
-      <div className="rounded-xl bg-card p-4">
-        <div className="text-[15px] font-medium text-ink">{t("memory.changes")}</div>
-        <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">
+      <div className={settingsCardCls}>
+        <div className={settingsSectionTitleCls}>{t("memory.changes")}</div>
+        <p className="mt-1 text-[12.5px] leading-relaxed text-ink-secondary">
           {t("memory.changesHelp")}
         </p>
         <div className="mt-3">
@@ -498,17 +507,17 @@ export function MemoryUpkeepCard({
   model?: ReactNode;
 }) {
   return (
-    <div className="rounded-xl bg-card p-4">
+    <div className={settingsCardCls}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="text-[15px] font-medium text-ink">{t("memory.upkeep.title")}</div>
-          <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("memory.upkeep.help")}</p>
+          <div className={settingsSectionTitleCls}>{t("memory.upkeep.title")}</div>
+          <p className="mt-1 text-[12.5px] leading-relaxed text-ink-secondary">{t("memory.upkeep.help")}</p>
         </div>
         <Switch checked={enabled} aria-label={t("memory.upkeep.title")} onClick={onToggle} />
       </div>
       {model}
       {enabled && rooms && (
-        <div className="mt-3 flex items-start justify-between gap-3 border-t border-hairline/40 pt-3">
+        <div className="mt-3 flex items-start justify-between gap-3 border-t border-ink/[0.06] pt-3">
           <div className="min-w-0">
             <div className="text-[13px] font-medium text-ink">{t("memory.learnFromRooms.title")}</div>
             <p className="mt-0.5 text-[13px] leading-relaxed text-ink-secondary">{t("memory.learnFromRooms.subtitle")}</p>
@@ -546,9 +555,9 @@ export function MemoryUpkeepCard({
 
 export function MemoryGauge({ index }: { index: MemoryCapacity }) {
   const status = capacityStatus(index);
-  const fill = status.level === "over" ? "bg-danger" : status.level === "near" ? "bg-warning" : "bg-accent";
+  const fill = status.level === "over" ? "bg-danger" : status.level === "near" ? "bg-warning" : "bg-ink";
   return (
-    <div className={cn("rounded-xl p-4", status.level === "over" ? "border border-danger/30 bg-danger/10" : "bg-card")}>
+    <div className={cn(status.level === "over" ? "rounded-[14px] border border-danger/30 bg-danger/10 p-3.5" : settingsCardCls)}>
       <div className="flex items-center justify-between gap-3 text-[13px]">
         <span className="font-medium text-ink">{t("memory.capacity.title")}</span>
         <span className={cn("text-[12px]", status.level === "over" ? "text-danger" : "text-ink-secondary")}>
@@ -571,7 +580,7 @@ function GaugeBar({ label, share, fill }: { label: string; share: number; fill: 
     <div className="mt-2 flex items-center gap-2 text-[12px] text-ink-secondary">
       <span className="w-10 shrink-0">{label}</span>
       <div
-        className="h-1.5 flex-1 overflow-hidden rounded-full bg-inset"
+        className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/[0.08]"
         role="meter"
         aria-label={t("memory.capacity.used", { label })}
         aria-valuemin={0}
@@ -635,13 +644,13 @@ export function MemoryFileRows({
       {files.length === 0 ? (
         <div className="mt-2 text-[13px] text-ink-secondary">{t("memory.noneYet")}</div>
       ) : (
-        <div className="mt-2 overflow-hidden rounded-lg border border-hairline/40">
+        <div className={cn(settingsListCls, "mt-2")}>
           {files.map((file) => (
             <div
               key={file.path}
               className={cn(
-                "flex items-center gap-2 border-b border-hairline/40 px-3 py-2 last:border-b-0",
-                selected === file.path ? "bg-control/60" : "hover:bg-control/40",
+                "flex items-center gap-2 px-3 py-2 transition-colors",
+                selected === file.path ? "bg-ink/[0.06]" : "hover:bg-ink/[0.035]",
               )}
             >
               <button type="button" onClick={() => onOpen(file)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
@@ -656,7 +665,7 @@ export function MemoryFileRows({
                 onClick={() => onDelete(file)}
                 aria-label={t("memory.deleteFile", { name: file.name })}
                 title={t("memory.delete")}
-                className="shrink-0 rounded-md p-1 text-ink-secondary hover:bg-control hover:text-danger"
+                className="shrink-0 rounded-md p-1 text-ink-secondary transition-colors hover:bg-danger/10 hover:text-danger"
               >
                 <Trash2 size={14} />
               </button>
@@ -690,7 +699,7 @@ export function MemoryJournalList({
         const source = journalSource(row);
         const sourceKey = journalSourceKey(row);
         return (
-          <div key={row.id} className="rounded-lg bg-inset px-3 py-2">
+          <div key={row.id} className={cn(settingsInsetCls, "px-3 py-2")}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">
                 <span>{localizedJournalSummary(row, botName)}</span>
@@ -708,7 +717,7 @@ export function MemoryJournalList({
                   type="button"
                   disabled={reverting !== null}
                   onClick={() => onRevert(row)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium text-accent-text hover:bg-accent/10 disabled:opacity-50"
+                  className={cn(settingsLinkBtnCls, "shrink-0")}
                 >
                   <RotateCcw size={12} />
                   {reverting === row.id ? t("memory.undoing") : t("memory.undo")}
@@ -724,7 +733,7 @@ export function MemoryJournalList({
                 <summary className="cursor-pointer text-[12px] text-ink-secondary">
                   +{row.added} −{row.removed} · {t("memory.showChanged")}
                 </summary>
-                <pre className="mt-1 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-md bg-card p-2 font-mono text-[12px] leading-relaxed text-ink">
+                <pre className="mt-1 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-lg bg-composer p-2 font-mono text-[12px] leading-relaxed text-ink ring-1 ring-inset ring-ink/[0.06]">
                   {row.diff}
                 </pre>
               </details>

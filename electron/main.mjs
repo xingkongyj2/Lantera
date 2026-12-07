@@ -1,6 +1,8 @@
 import { launchRecord } from "./launch-record-main.mjs";
 import { app, BrowserWindow, Tray, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeImage, Notification, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, utilityProcess, nativeTheme } from "electron";
 import { createBrowserPanes, fromAppWindow } from "./browser-pane-main.mjs";
+import { BROWSER_OVERLAY_PATH, createBrowserPaneOverlay } from "./browser-pane-overlay.mjs";
+import { createDevPaneBridgeClient } from "./dev-pane-bridge.mjs";
 import { createRequire } from "node:module";
 import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -166,6 +168,14 @@ const appLaunches = createAppLaunches();
 appLaunches.fromArgs(process.argv);
 let mainWindow = null;
 
+let devPaneBridge = null;
+const browserPaneOverlay = createBrowserPaneOverlay({
+  createView: (options) => new WebContentsView(options),
+  preload: path.join(__dirname, "browser-overlay-preload.cjs"),
+  url: () => (serverReady ? `${rendererOrigin()}${BROWSER_OVERLAY_PATH}` : null),
+  log: (line) => slog(line),
+});
+
 const browserPanes = createBrowserPanes({
   createView: (options) => new WebContentsView(options),
   createPopup: (options) => new BrowserWindow(options),
@@ -175,6 +185,8 @@ const browserPanes = createBrowserPanes({
   fromPartition: (name) => session.fromPartition(name),
   owner: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
   chromeVersion: process.versions.chrome,
+  overlay: browserPaneOverlay,
+  backgroundColor: () => (skinIsLight((desktopPrefs ?? nativeText.prefs).skin() ?? DEFAULT_SKIN) ? "#faf9f7" : "#18181b"),
   log: (line) => slog(line),
 });
 
@@ -1448,6 +1460,8 @@ function createWindow({ deferNavigation = false } = {}) {
   hiddenStart = false;
   chromeRail.attach(win);
   win.on("show", () => desktopTray?.windowShown(win));
+  win.on("enter-full-screen", () => { void broadcastDesktopCapabilities().catch(() => undefined); });
+  win.on("leave-full-screen", () => { void broadcastDesktopCapabilities().catch(() => undefined); });
   win.on("close", (event) => {
     if (process.platform === "win32" && !desktopShutdownStarted && desktopTray) {
       event.preventDefault();
@@ -1799,6 +1813,13 @@ ipcMain.handle("browser-pane:hold", localOnly("browser-pane:hold", (event, input
   fromAppWindow(event, mainWindow);
   return browserPanes.hold(input);
 }));
+ipcMain.handle("browser-pane-overlay:stop", (event) => {
+  if (!browserPaneOverlay.owns(event)) throw new Error("Only the browser overlay can stop AI control");
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("browser-pane:overlay-stop");
+  }
+  return true;
+});
 ipcMain.handle("browser-cookies:sources", localOnly("browser-cookies:sources", (event) => {
   fromAppWindow(event, mainWindow);
   return browserPanes.cookieSources();
@@ -2260,6 +2281,7 @@ ipcMain.handle("desktop:capabilities", async (event) =>
     packaged: app.isPackaged,
     localConnection: await cuaReady,
     frame: windowFrameNow(),
+    fullScreen: BrowserWindow.fromWebContents(event.sender)?.isFullScreen() === true,
   }),
 );
 
@@ -2325,19 +2347,17 @@ ipcMain.handle("approvals:set-trusted-mode", localOnly("approvals:set-trusted-mo
 const windowFrameNow = () => (process.platform === "win32" ? windowFrameMade : null) ?? desktopPrefs?.windowFrame() === true;
 async function broadcastDesktopCapabilities() {
   const localConnection = await cuaReady;
-  const build = (remote) =>
-    desktopCapabilities({ remote, platform: process.platform, env: process.env, packaged: app.isPackaged, localConnection, frame: windowFrameNow() });
-  const local = build(false);
-  chromeRail.send("desktop:capabilities-changed", local);
-  let redacted = null;
+  const build = (remote, fullScreen) =>
+    desktopCapabilities({ remote, platform: process.platform, env: process.env, packaged: app.isPackaged, localConnection, frame: windowFrameNow(), fullScreen });
+  const mainFullScreen = Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen());
+  chromeRail.send("desktop:capabilities-changed", build(false, mainFullScreen));
   for (const window of appWindows()) {
     if (window.isDestroyed()) continue;
     let isLocal = false;
     try {
       isLocal = new URL(window.webContents.getURL()).origin === rendererOrigin();
     } catch {}
-    if (!isLocal) redacted ??= build(true);
-    window.webContents.send("desktop:capabilities-changed", isLocal ? local : redacted);
+    window.webContents.send("desktop:capabilities-changed", build(!isLocal, window.isFullScreen()));
   }
 }
 
@@ -2566,6 +2586,13 @@ app.whenReady().then(async () => {
       if (showBootFailure(dialog, nativeT, { retried: await startServerPackaged(), folder: bootDataDir })) app.quit();
     }
     if (!serverReady && !desktopShutdownStarted) serverSupervisor.startLater(startServerPackaged);
+  } else {
+    devPaneBridge = createDevPaneBridgeClient({
+      dataDir: desktopDataDir(),
+      browserPanes,
+      log: slog,
+    });
+    await devPaneBridge.start();
   }
   if (desktopShutdownStarted) return;
 
@@ -2622,6 +2649,7 @@ process.once("SIGINT", requestSignalQuit);
 process.once("SIGTERM", requestSignalQuit);
 
 app.on("before-quit", (e) => {
+  devPaneBridge?.stop();
   browserPanes.closeAll();
   desktopShutdownStarted = true;
   startupScreen?.dispose();

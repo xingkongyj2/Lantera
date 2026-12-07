@@ -84,7 +84,7 @@ const STALE_MS = 30 * 60_000;
 /** An expected start that never came (a refused dispatch, a held room member) must not adopt a later turn. */
 const EXPECT_TTL_MS = 60_000;
 
-const PER_CALL = new Set<string>();
+const PER_CALL = new Set<string>(["claude"]);
 const THREAD_TOTALS = new Set(["codex"]);
 const TURN_TOTALS = new Set(["openai-compat"]);
 const MAX_LINKS = 5_000;

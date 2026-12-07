@@ -116,8 +116,13 @@ export interface Screenshot {
 }
 
 interface LayoutMetrics {
-  cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number };
+  cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number; zoom?: number };
   cssContentSize: { width: number; height: number };
+}
+
+/** Chromium page zoom factor (setZoomFactor) from Page.getLayoutMetrics, or 1 when unzoomed. */
+export function layoutZoom(viewport?: { zoom?: number }): number {
+  return typeof viewport?.zoom === "number" && viewport.zoom > 0 ? viewport.zoom : 1;
 }
 
 /**
@@ -128,6 +133,7 @@ export async function captureScreenshot(session: CdpSession, devicePixelRatio: n
   const format = options.format ?? "png";
   const metrics = await session.send<LayoutMetrics>("Page.getLayoutMetrics");
   const viewport = metrics.cssVisualViewport;
+  const zoom = layoutZoom(viewport);
   const region = options.clip
     ?? (options.fullPage
       ? { x: 0, y: 0, width: Math.ceil(metrics.cssContentSize.width), height: Math.min(Math.ceil(metrics.cssContentSize.height), 16_384) }
@@ -136,8 +142,14 @@ export async function captureScreenshot(session: CdpSession, devicePixelRatio: n
   const { data } = await session.send<{ data: string }>("Page.captureScreenshot", {
     format,
     ...(format === "jpeg" ? { quality: Math.min(100, Math.max(1, Math.round(options.quality ?? 80))) } : {}),
-    // Chrome draws a clip at its scale times the device pixel ratio (measured on 156).
-    clip: { ...region, scale: scale / devicePixelRatio },
+    // Chrome interprets clip in unzoomed DIPs (CSS * page zoom) and draws at clip.scale * backing DPR (measured on Chromium 146/156).
+    clip: {
+      x: region.x * zoom,
+      y: region.y * zoom,
+      width: region.width * zoom,
+      height: region.height * zoom,
+      scale: scale / (devicePixelRatio * zoom),
+    },
     ...(options.fullPage ? { captureBeyondViewport: true } : {}),
   });
   return {

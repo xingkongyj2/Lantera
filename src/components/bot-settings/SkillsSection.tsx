@@ -8,7 +8,7 @@ import { type Bot } from "@/state/store";
 import { useBotEditor } from "./BotEditorContext";
 import { skillAuthoringEnabled, skillsLibraryEnabled } from "@/lib/feature-flags";
 import { Switch } from "../SettingsPrimitives";
-import { inputCls } from "./field";
+import { inputCls, settingsCardCls, settingsSectionTitleCls } from "./field";
 import { WriteCommandCard } from "./WriteCommandCard";
 import { Select } from "../Select";
 import { sameFields, useStoreSelector } from "@/state/store-select";
@@ -430,11 +430,11 @@ export function SkillsSection({ bot }: { bot: Bot }) {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="rounded-2xl bg-composer p-4 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
+    <div className="flex flex-col gap-3">
+      <div className={settingsCardCls}>
         <div className="flex items-center gap-2">
-          <BookOpen size={16} className="text-ink-secondary" />
-          <div className="text-[15px] font-medium text-ink">{t("skills.learned.title")}</div>
+          <BookOpen size={15} className="text-ink-secondary" />
+          <div className={settingsSectionTitleCls}>{t("skills.learned.title")}</div>
         </div>
         <div className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
           {featureEnabled ? t("skills.learned.hintOn") : t("skills.learned.hintOff")}
@@ -511,15 +511,17 @@ export function SkillsSection({ bot }: { bot: Bot }) {
                     onClick={() => void view(skill)}
                     className="min-w-0 flex-1 text-left"
                   >
-                    <div className="truncate font-mono text-[13px] text-ink">{skill.name}</div>
-                    {(libraryOn || onAllBots(skill) || skill.origin === "imported" || inFolder(skill)) && (
-                      <span
-                        className="ml-1.5 rounded bg-control px-1 py-px font-mono text-[10px] uppercase tracking-wide text-ink-secondary"
-                        title={onAllBots(skill) ? t("skills.allBots.tagHint") : skill.origin === "imported" ? t("skills.origin.importedHint") : skill.origin === "native" ? t("skills.origin.nativeHint") : skill.origin === "project" ? t("skills.origin.projectHint") : undefined}
-                      >
-                        {onAllBots(skill) ? t("skills.allBots.tag") : skill.origin === "imported" ? t("skills.origin.imported") : skill.origin === "native" ? t("skills.origin.native") : skill.origin === "project" ? t("skills.origin.project") : skill.origin === "library" ? t("skills.origin.library") : t("skills.origin.private")}
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="truncate font-mono text-[13px] font-medium text-ink">{skill.name}</span>
+                      {(libraryOn || onAllBots(skill) || skill.origin === "imported" || inFolder(skill)) && (
+                        <span
+                          className="shrink-0 rounded-full bg-ink/[0.055] px-1.5 py-px font-mono text-[10px] uppercase tracking-wide text-ink-secondary"
+                          title={onAllBots(skill) ? t("skills.allBots.tagHint") : skill.origin === "imported" ? t("skills.origin.importedHint") : skill.origin === "native" ? t("skills.origin.nativeHint") : skill.origin === "project" ? t("skills.origin.projectHint") : undefined}
+                        >
+                          {onAllBots(skill) ? t("skills.allBots.tag") : skill.origin === "imported" ? t("skills.origin.imported") : skill.origin === "native" ? t("skills.origin.native") : skill.origin === "project" ? t("skills.origin.project") : skill.origin === "library" ? t("skills.origin.library") : t("skills.origin.private")}
+                        </span>
+                      )}
+                    </div>
                     <div className="mt-0.5 line-clamp-2 text-[12px] text-ink-secondary">{skill.description}</div>
                     <div className="mt-0.5 text-[11px] text-ink-secondary">{t(skill.enabled && skill.listed === false ? "skills.foundWhenNeeded" : "skills.usedWhenRelevant")}</div>
                   </button>
@@ -538,7 +540,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
                       title={t("skills.allBots.use")}
                       disabled={Boolean(working)}
                       onClick={() => void putOnAllBots(skill)}
-                      className="flex size-8 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-40"
+                      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:opacity-40"
                     >
                       <Users size={15} />
                     </button>

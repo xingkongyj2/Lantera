@@ -1,5 +1,6 @@
 import nativeText from "./native-text.cjs";
 export const CREDENTIAL_PATCH = {
+  anthropicApiKey: (value, options) => ({ anthropic: { key: value, ...(options?.everyClaudeBot === false ? { everyClaudeBot: false } : {}) } }),
   deepseekApiKey: (value) => ({ deepseek: { key: value } }),
   qwenApiKey: (value) => ({ qwenApi: { key: value } }),
   openaiCompatApiKey: (value) => ({ openaiCompat: { key: value } }),
@@ -23,6 +24,7 @@ export const CREDENTIAL_PATCH = {
 
 /** The providers a paired phone may set a key for, by credential name. Never openaiCompat: its patch carries the URL the key goes to. */
 const PHONE_KEY_CREDENTIALS = Object.freeze({
+  anthropic: "anthropicApiKey",
   deepseek: "deepseekApiKey",
   qwenApi: "qwenApiKey",
 });

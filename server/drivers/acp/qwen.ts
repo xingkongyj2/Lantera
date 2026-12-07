@@ -1,9 +1,9 @@
 // Qwen Code (`qwen --acp`), custom-only: live local hosts are written into ~/.qwen/settings.json modelProviders.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
-import type { ModelCatalog } from "../../contracts.ts";
+import type { ModelCatalog, ProviderSnapshot } from "../../contracts.ts";
 import { qualifiedModelLabel } from "../../contracts.ts";
 import { harnessHome } from "../../env-path.ts";
 import { parseQwenLogLine } from "./quiet-status.ts";
@@ -11,9 +11,148 @@ import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../loca
 import { createAcpDriver, type AcpSupport } from "./core.ts";
 
 const EMPTY: ModelCatalog = { default: "", options: [] };
+const QWEN_CREDENTIAL_ENV = [
+  "QWEN_API_KEY",
+  "DASHSCOPE_API_KEY",
+  "BAILIAN_CODING_PLAN_API_KEY",
+  "BAILIAN_TOKEN_PLAN_API_KEY",
+] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function readQwenSettings(env: Record<string, string | undefined>): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(readFileSync(join(harnessHome("qwen", env), "settings.json"), "utf8")) as unknown;
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readQwenOAuthCreds(env: Record<string, string | undefined>): Record<string, unknown> | null {
+  try {
+    const parsed = JSON.parse(readFileSync(join(harnessHome("qwen", env), "oauth_creds.json"), "utf8")) as unknown;
+    if (!isRecord(parsed)) return null;
+    return Object.keys(parsed).length > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function hasQwenDotEnv(env: Record<string, string | undefined>): boolean {
+  try {
+    const raw = readFileSync(join(harnessHome("qwen", env), ".env"), "utf8");
+    return raw.split(/\r?\n/u).some((line) => {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) return false;
+      const eq = trimmed.indexOf("=");
+      return eq > 0 && trimmed.slice(eq + 1).trim().replace(/^["']|["']$/gu, "") !== "";
+    });
+  } catch {
+    return false;
+  }
+}
+
+function readQwenAuthType(settings: Record<string, unknown> | null): string | undefined {
+  if (!settings || !isRecord(settings.security) || !isRecord(settings.security.auth)) return undefined;
+  const selected = settings.security.auth.selectedType;
+  return typeof selected === "string" && selected.trim() ? selected.trim() : undefined;
+}
+
+function readQwenActiveModel(settings: Record<string, unknown> | null): string | undefined {
+  if (!settings || !isRecord(settings.model)) return undefined;
+  const name = settings.model.name;
+  return typeof name === "string" && name.trim() ? name.trim() : undefined;
+}
+
+function hasQwenEnvKey(env: Record<string, string | undefined>): boolean {
+  return QWEN_CREDENTIAL_ENV.some((key) => typeof env[key] === "string" && env[key]!.trim() !== "");
+}
+
+function safeReadQwenRoutes(env: Record<string, string | undefined>): QwenRoute[] {
+  try {
+    return readQwenRoutes(env);
+  } catch {
+    return [];
+  }
+}
+
+function hasQwenDiskAuth(env: Record<string, string | undefined>): boolean {
+  if (readQwenOAuthCreds(env)) return true;
+  const settings = readQwenSettings(env);
+  if (readQwenAuthType(settings)) return true;
+  if (safeReadQwenRoutes(env).length > 0) return true;
+  if (hasQwenDotEnv(env)) return true;
+  return false;
+}
+
+/** True when Qwen Code has local OAuth/provider settings or Qwen/Bailian API env credentials. */
+export function qwenSignedIn(env: Record<string, string | undefined> = process.env): boolean {
+  return hasQwenDiskAuth(env) || hasQwenEnvKey(env);
+}
+
+/** Public account summary for Qwen Code without exposing keys, tokens, or endpoint URLs. */
+export function qwenAccountInfo(
+  env: Record<string, string | undefined>,
+  authenticated: boolean,
+): ProviderSnapshot["account"] | undefined {
+  if (!authenticated) return undefined;
+  const oauth = readQwenOAuthCreds(env);
+  const settings = readQwenSettings(env);
+  const authType = readQwenAuthType(settings);
+  const activeModel = readQwenActiveModel(settings);
+  const routes = safeReadQwenRoutes(env);
+  const diskAuth = Boolean(oauth || authType || routes.length > 0 || hasQwenDotEnv(env));
+  const oauthEmail = typeof oauth?.email === "string" && oauth.email.trim() ? oauth.email.trim() : undefined;
+  let label: string | undefined;
+  if (authType === "qwen-oauth" || (!authType && oauth)) {
+    label = oauthEmail ?? "Qwen OAuth";
+  } else if (authType) {
+    label = activeModel ? `${authType} · ${activeModel}` : authType;
+  } else if (activeModel) {
+    label = activeModel;
+  } else if (routes[0]) {
+    label = `${routes[0].provider} · ${routes[0].model}`;
+  } else if (hasQwenDotEnv(env)) {
+    label = "Qwen CLI (.env)";
+  }
+  return {
+    method: diskAuth ? "login" : "api-key",
+    ...(label ? { email: label } : {}),
+  };
+}
+
+/** Clears Qwen Code's local OAuth/provider auth files while preserving non-auth settings (MCP, hooks, UI). */
+export async function qwenSignOut(env: Record<string, string | undefined> = process.env): Promise<void> {
+  const dir = harnessHome("qwen", env);
+  rmSync(join(dir, "oauth_creds.json"), { force: true });
+  rmSync(join(dir, ".env"), { force: true });
+  const settingsPath = join(dir, "settings.json");
+  if (existsSync(settingsPath)) {
+    const settings = readQwenSettings(env);
+    if (settings) {
+      const next: Record<string, unknown> = { ...settings };
+      delete next.modelProviders;
+      delete next.providerProtocol;
+      delete next.model;
+      delete next.env;
+      if (isRecord(next.security)) {
+        const security = { ...next.security };
+        delete security.auth;
+        if (Object.keys(security).length === 0) delete next.security;
+        else next.security = security;
+      }
+      writeFileSync(settingsPath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+      try {
+        chmodSync(settingsPath, 0o600);
+      } catch {}
+    }
+  }
+  if (qwenSignedIn(env)) {
+    throw new Error("Qwen is signed in by an environment variable on this computer. Unset it to sign out.");
+  }
 }
 
 type QwenRoute = { id: string; model: string; label: string; provider: string; protocol: string; baseUrl?: string; envKey?: string };
@@ -214,13 +353,14 @@ const support: AcpSupport = {
   resolveTurnModel: resolveQwenTurnModel,
   defaultCli: "qwen",
   nativeSource: "qwen.acp",
-  loginNote: "Qwen Code CLI is not installed",
+  loginNote: "Qwen Code isn't signed in yet. Run `qwen` in Terminal and use `/auth` to sign in or configure a model provider.",
   install: {
     command: {
       darwin: "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash",
       linux: "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash",
       win32: "irm https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1 | iex",
     },
+    signInCommand: "qwen",
     docsUrl: "https://qwenlm.github.io/qwen-code-docs/en/users/overview/",
   },
   // A raw -m changes the model only within the saved provider; ACP switches and confirms the whole route.
@@ -230,7 +370,9 @@ const support: AcpSupport = {
   selectModel: { configId: "model" },
   pickAuthMethod: () => null,
   authFailure: "continue",
-  isAuthenticated: () => true,
+  isAuthenticated: (env) => qwenSignedIn(env),
+  accountInfo: qwenAccountInfo,
+  signOut: (env) => qwenSignOut(env),
   buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
   // Qwen says nothing over ACP while it retries or compresses, but its debug log does.
   transformEnv: (env) => {

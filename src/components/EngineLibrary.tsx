@@ -16,6 +16,7 @@ export function engineReady(instance: InstanceInfo): boolean {
 }
 
 const providers: Record<string, string> = {
+  claudeAgent: "Anthropic",
   codex: "OpenAI",
   kimiAgent: "Moonshot AI",
   antigravityAgent: "Google",

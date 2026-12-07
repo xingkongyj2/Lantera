@@ -5,8 +5,69 @@ import { join } from "node:path";
 import { execCli } from "../procs.ts";
 import { inconclusiveFailure } from "../harness/probe-hold.ts";
 import { codexHome } from "./codex-identity.ts";
+import { OFFICIAL_CODEX_PROVIDER, parseCodexToml } from "./codex-catalog.ts";
 
 type Env = Record<string, string | undefined>;
+
+export interface CodexTerminalConfig {
+  configured: boolean;
+  source?: "config" | "env";
+  provider?: string;
+  model?: string;
+  label?: string;
+  usesOpenAiApiKeyEnv: boolean;
+}
+
+function safeDisplayText(value: unknown, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= max && !/[\p{Cc}\p{Cf}]/u.test(trimmed) ? trimmed : undefined;
+}
+
+function safeHost(rawUrl: unknown): string | undefined {
+  const text = safeDisplayText(rawUrl, 512);
+  if (!text) return undefined;
+  try {
+    const parsed = new URL(text);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+    return parsed.host || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Reads non-secret terminal config summary from ~/.codex/config.toml and shell env. */
+export function readCodexTerminalConfig(env: Env): CodexTerminalConfig {
+  let raw = "";
+  const home = codexHome(env);
+  if (home) {
+    try { raw = readFileSync(join(home, "config.toml"), "utf8"); } catch { raw = ""; }
+  }
+  const parsed = raw ? parseCodexToml(raw) : { providers: [] };
+  const providerId = parsed.modelProvider;
+  const activeProvider = providerId ? parsed.providers.find((candidate) => candidate.id === providerId) : undefined;
+  const customProviderConfigured = Boolean(providerId && providerId !== OFFICIAL_CODEX_PROVIDER && activeProvider);
+  const envConfigured = Boolean(env.CODEX_API_KEY?.trim() || (env.OPENAI_BASE_URL?.trim() && env.OPENAI_API_KEY?.trim()));
+  const usesOpenAiApiKeyEnv = Boolean(env.OPENAI_BASE_URL?.trim() || activeProvider?.envKey === "OPENAI_API_KEY");
+  const providerLabel = safeDisplayText(activeProvider?.name, 80)
+    ?? safeHost(activeProvider?.baseUrl)
+    ?? safeHost(env.OPENAI_BASE_URL)
+    ?? (customProviderConfigured ? providerId : undefined);
+  const model = safeDisplayText(parsed.model, 120);
+  const configured = customProviderConfigured || envConfigured;
+  const source: "config" | "env" | undefined = customProviderConfigured ? "config" : envConfigured ? "env" : undefined;
+  const label = [providerLabel, model].filter(Boolean).join(" · ")
+    || (source === "config" ? "~/.codex/config.toml" : source === "env" ? "Terminal env" : undefined);
+
+  return {
+    configured,
+    ...(source ? { source } : {}),
+    ...(providerLabel ? { provider: providerLabel } : {}),
+    ...(model ? { model } : {}),
+    ...(label ? { label } : {}),
+    usesOpenAiApiKeyEnv,
+  };
+}
 
 export function storedCodexLogin(env: Env): string | null {
   const home = codexHome(env);

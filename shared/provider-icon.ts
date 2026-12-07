@@ -1,5 +1,5 @@
 export const PROVIDER_ICON_PRESETS = [
-  "openai", "google", "deepseek", "qwen", "moonshot", "custom",
+  "openai", "anthropic", "google", "aws", "deepseek", "qwen", "moonshot", "custom",
 ] as const;
 
 export type ProviderIconPreset = typeof PROVIDER_ICON_PRESETS[number];
@@ -14,7 +14,9 @@ export const PROVIDER_ICON_MEDIA_TYPES = ["image/png", "image/jpeg", "image/webp
 
 export const PROVIDER_ICON_LABELS: Record<ProviderIconPreset, string> = {
   openai: "Codex",
+  anthropic: "Anthropic",
   google: "Google Gemini",
+  aws: "Amazon Bedrock (AWS)",
   deepseek: "DeepSeek",
   qwen: "Qwen",
   moonshot: "Kimi",

@@ -66,14 +66,15 @@ function withServerInstall(install: AnyProviderDriver["install"], npmPresent: bo
 
 /** How Settings signs this engine in, when the app can: what its provider card shows, and what list_models tells a bot. */
 export function signInOf(inst: ProviderInstance) {
-  return inst.startAuthentication
-    ? {
-        // Named, else a link then a code pasted back (Claude), a code to enter at the provider's page (Codex), or a link
-        // and a callback URL (managed engines).
-        method: signInMethodOf(inst),
-        signOut: inst.signOut !== undefined,
-      }
-    : undefined;
+  if (inst.startAuthentication) {
+    return {
+      // Named, else a link then a code pasted back (Claude), a code to enter at the provider's page (Codex), or a link
+      // and a callback URL (managed engines).
+      method: signInMethodOf(inst),
+      signOut: inst.signOut !== undefined,
+    };
+  }
+  return inst.signOut !== undefined ? { signOut: true } : undefined;
 }
 
 type InstallStandalone = (release: StandaloneRelease, options: { baseDir?: string }) => Promise<StandaloneInstalled>;

@@ -5,11 +5,15 @@
 // To add a model: edit model-manifest.json, bump `updatedAt`, open a PR. `scripts/check-model-manifest.mjs` runs in CI.
 import { z } from "zod";
 
-export const MANIFEST_ENGINES = ["kimi", "antigravity"] as const;
+// Claude Code's `[1m]` suffix selects a model's 1M-token context.
+export const CLAUDE_MODEL_ID = /^[a-z0-9][a-z0-9._:/-]*(?:\[1m\])?$/i;
+
+export const MANIFEST_ENGINES = ["claude", "kimi", "antigravity"] as const;
 export type ManifestEngine = (typeof MANIFEST_ENGINES)[number];
 
 /** A model id reaches the engine's command line, so each engine keeps its own rule; a download passes the same one. */
 export const ENGINE_MODEL_ID: Readonly<Record<ManifestEngine, RegExp>> = {
+  claude: CLAUDE_MODEL_ID,
   kimi: /^[a-z0-9][a-z0-9._:/-]*$/i,
   antigravity: /^[a-z0-9][a-z0-9._-]*$/i,
 };
@@ -80,6 +84,7 @@ function manifestSchema(objectOf: ObjectOf, nowMs: number) {
     version: z.literal(1),
     updatedAt: z.iso.datetime({ offset: true }).refine(hasNoFutureDate(nowMs), "updatedAt is in the future"),
     engines: objectOf({
+      claude: engineSchema("claude", objectOf),
       kimi: engineSchema("kimi", objectOf),
       antigravity: engineSchema("antigravity", objectOf),
     }),

@@ -1,4 +1,4 @@
-import { ChevronRight, Loader2, Pin, Plus, Search, X } from "lucide-react";
+import { Loader2, Pin, Plus, Search, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/cn";
@@ -31,21 +31,19 @@ function BotStudioPane({
   const dispatch = useStoreDispatch();
   const now = useRelativeNow();
   const [filter, setFilter] = useState("");
-  const [showArchived, setShowArchived] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const finishing = useRef(false);
 
   useEffect(() => {
     setFilter("");
-    setShowArchived(false);
     setRenamingId(null);
   }, [bot.id]);
 
   const groups = useMemo(() => botChatGroups(bot, pendingQueued), [bot, pendingQueued]);
   const allToPreview = useMemo(
-    () => [...groups.open, ...groups.ended, ...(showArchived ? groups.archived : [])],
-    [groups.open, groups.ended, groups.archived, showArchived],
+    () => [...groups.open, ...groups.ended],
+    [groups.open, groups.ended],
   );
   const recentMessages = useBotChatPreviews(bot, allToPreview);
   const previewOf = (threadId: string) => {
@@ -255,19 +253,6 @@ function BotStudioPane({
             </p>
           )}
         </div>
-        {!needle && groups.archived.length > 0 && (
-          <div className="mt-2">
-            <button
-              type="button"
-              onClick={() => setShowArchived((prev) => !prev)}
-              className="flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
-            >
-              <ChevronRight size={11} className={cn("transition-transform", showArchived && "rotate-90")} aria-hidden="true" />
-              {t("task.archivedList", { count: groups.archived.length })}
-            </button>
-            {showArchived && <div className="mt-1 flex flex-col gap-1">{groups.archived.map(renderCard)}</div>}
-          </div>
-        )}
       </div>
     </div>
   );

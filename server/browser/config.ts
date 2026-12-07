@@ -45,13 +45,29 @@ export interface BrowserEngineConfig {
   paneIdentity?: "native" | "cleaned";
 }
 
-export function browserEngineKind(cfg: { browserEngine?: BrowserEngineConfig }): BrowserEngineKind {
-  return cfg.browserEngine?.engine === "chrome" ? "chrome" : "agent-browser";
+export function browserEngineKind(
+  cfg: { browserEngine?: BrowserEngineConfig },
+  options: { desktopPane?: boolean } = {},
+): BrowserEngineKind {
+  // Desktop always uses the native Electron WebContentsView engine (which exposes all agent_browser_* tools in-process)
+  // regardless of legacy `engine: "agent-browser"` entries saved in older config.json files.
+  if (options.desktopPane) return "chrome";
+  if (cfg.browserEngine?.engine === "chrome") return "chrome";
+  return "agent-browser";
 }
 
-/** The desktop pane needs the Chrome engine too: it is that engine's browser, shown natively. */
-export function browserPaneWanted(cfg: { browserEngine?: BrowserEngineConfig }): boolean {
-  return browserEngineKind(cfg) === "chrome" && cfg.browserEngine?.surface === "pane";
+/**
+ * The desktop pane needs the Chrome engine too: it is that engine's browser, shown natively.
+ * When running inside the Electron desktop app (`desktopPane: true`), native WebContentsView panes
+ * are always active by default unless `surface: "stream"` is explicitly set.
+ */
+export function browserPaneWanted(
+  cfg: { browserEngine?: BrowserEngineConfig },
+  options: { desktopPane?: boolean } = {},
+): boolean {
+  if (options.desktopPane) return cfg.browserEngine?.surface !== "stream";
+  if (browserEngineKind(cfg, options) !== "chrome") return false;
+  return cfg.browserEngine?.surface === "pane";
 }
 
 /** The bots' browsers should run on a display a person sees: asked for in config, on the new engine, on a server. */

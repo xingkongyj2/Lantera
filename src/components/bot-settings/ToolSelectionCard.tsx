@@ -4,7 +4,7 @@ import type { Bot } from "@/state/store";
 import { narrowsNativeTools, parseToolScope } from "../../../shared/tool-scope";
 import { TOOL_SCOPE_SUPPORT } from "../../../shared/tool-scope-support";
 import { useBotEditor } from "./BotEditorContext";
-import { inputCls } from "./field";
+import { inputCls, settingsBtnCls, settingsCardCls, settingsSectionTitleCls } from "./field";
 import { Select } from "../Select";
 
 type Draft = { custom: boolean; onlyListed: boolean; allow: string; deny: string };
@@ -49,9 +49,9 @@ export function ToolSelectionCard({ bot, engineKind }: { bot: Bot; engineKind?: 
   };
   const example = support === "mcp" ? "native:*\nmcp:mail:read_notes" : "native:ask_user\nmcp:mail:read_notes";
 
-  return <div className="rounded-xl bg-card p-4">
-    <div className="text-[15px] font-medium text-ink">{t("botAccess.tools.title")}</div>
-    <p className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.tools.description")}</p>
+  return <div className={settingsCardCls}>
+    <div className={settingsSectionTitleCls}>{t("botAccess.tools.title")}</div>
+    <p className="mt-0.5 text-[12.5px] text-ink-secondary">{t("botAccess.tools.description")}</p>
     <p role={saved.ok ? "status" : "alert"} className={`mt-2 text-[12px] ${saved.ok ? "text-ink-secondary" : "text-danger"}`}>
       {!saved.ok ? t("botAccess.tools.corrupt") : scope?.allow?.length === 0 ? t("botAccess.tools.none")
         : scope === undefined ? t("botAccess.tools.all") : t("botAccess.tools.customSaved")}
@@ -88,7 +88,7 @@ export function ToolSelectionCard({ bot, engineKind }: { bot: Bot; engineKind?: 
     {bot.busy && <p className="mt-2 text-[12px] text-ink-secondary">{t("botAccess.nextTurn")}</p>}
     <div className="mt-3 flex flex-wrap items-center gap-3">
       <button type="button" disabled={saving || !draft || !parsed.ok} onClick={() => void save()}
-        className="rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50">
+        className={settingsBtnCls}>
         {t(saving ? "botAccess.tools.saving" : "botAccess.tools.save")}
       </button>
       <a href="https://github.com/milind-soni/Lantera/blob/main/docs/tool-selection.md" target="_blank" rel="noreferrer" className="text-[12px] text-ink-secondary underline">{t("botAccess.tools.examples")}</a>

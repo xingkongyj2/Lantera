@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, MoreHorizontal, Pencil, Pin, PinOff, Star, Trash2 } from "lucide-react";
+import { MoreHorizontal, Pencil, Pin, PinOff, Star, Trash2 } from "lucide-react";
 import { useState, type Dispatch } from "react";
 
 import { cn } from "@/lib/cn";
@@ -7,7 +7,7 @@ import { localizedTaskTitle } from "@/lib/task-title";
 import type { Action } from "@/state/store";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
-import { isArchived, isWorking, threadRowActions } from "./SidebarThreadRow";
+import { isWorking, threadRowActions } from "./SidebarThreadRow";
 import type { BotChatTask } from "./sidebar-bot-chats";
 
 export function SidebarChatItemActions({
@@ -28,7 +28,6 @@ export function SidebarChatItemActions({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const remoteClient = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const actions = threadRowActions(botId, dispatch);
-  const archived = isArchived(task);
   const working = isWorking(task);
   const title = localizedTaskTitle(task.title || t("task.newShort"));
 
@@ -47,7 +46,7 @@ export function SidebarChatItemActions({
       icon: task.pinned === true ? <PinOff size={15} /> : <Pin size={15} />,
       onSelect: () => actions.onPin(task, task.pinned !== true),
     },
-    ...(!remoteClient && !task.routineRunId && !task.private && !archived
+    ...(!remoteClient && !task.routineRunId && !task.private
       ? [{
           key: "set-main",
           label: t("sidebar.bot.simple.setMainThread"),
@@ -57,13 +56,6 @@ export function SidebarChatItemActions({
           onSelect: () => actions.onSetMain(task),
         }]
       : []),
-    {
-      key: "archive",
-      label: archived ? t("task.unarchive") : t("task.archive"),
-      icon: archived ? <ArchiveRestore size={15} /> : <Archive size={15} />,
-      disabled: working,
-      onSelect: () => actions.onArchive(task, archived ? null : Date.now()),
-    },
     ...(!task.sharedChat
       ? [{
           key: "delete",

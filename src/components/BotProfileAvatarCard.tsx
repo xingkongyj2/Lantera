@@ -1,4 +1,4 @@
-import { ImagePlus, Loader2, Trash2 } from "lucide-react";
+import { ImagePlus, Loader2, RotateCcw, Trash2 } from "lucide-react";
 
 import type { Bot } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -8,6 +8,14 @@ import { BotAvatar } from "./Avatar";
 import { TuanziPicker } from "./tuanzi";
 import { AvatarImageGenerator } from "./AvatarImageGenerator";
 import { AvatarFraming, RESET_MASCOT_PATCH, useAvatarImage, type AvatarPatch } from "./avatar-editing";
+import {
+  settingsBtnCls,
+  settingsCardCls,
+  settingsQuietBtnCls,
+  settingsSectionTitleCls,
+  settingsSegmentedItemCls,
+  settingsSegmentedTrackCls,
+} from "./bot-settings/field";
 import { t } from "@/lib/i18n";
 
 export function BotProfileAvatarCard({
@@ -24,34 +32,39 @@ export function BotProfileAvatarCard({
   const { fileRef, crop, uploading, generating, busy, error, upload, removeImage, generate } = useAvatarImage(bot, onPatch);
 
   return (
-    <div className="overflow-hidden rounded-xl border border-hairline/40 bg-card">
-      <div className="flex items-center justify-between border-b border-hairline/40 px-3 py-2.5">
-        <span className="rounded-lg bg-control px-3 py-1.5 text-[14px] font-medium text-ink">{t("botIdentity.avatar")}</span>
+    <div className={settingsCardCls} data-bot-avatar-card="">
+      <div className="flex items-center justify-between gap-2">
+        <span className={settingsSectionTitleCls}>{t("botIdentity.avatar")}</span>
         <button
+          type="button"
           disabled={busy}
           onClick={() => onPatch(RESET_MASCOT_PATCH)}
-          className="rounded-md px-2 py-1.5 text-[13px] text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-50"
+          className={settingsQuietBtnCls}
         >
+          <RotateCcw size={12} aria-hidden="true" />
           {t("botIdentity.resetMascot")}
         </button>
       </div>
 
-      <div className="p-3">
+      <div className="mt-3">
         {crop !== "mascot" && bot.avatarUrl ? (
           <AvatarFraming bot={bot} disabled={busy} onPatch={onPatch} />
         ) : (
-          <div className="flex justify-center py-3">
+          <div
+            data-screen-empty="true"
+            className="computer-screen-frame flex items-center justify-center py-5"
+          >
             <BotAvatar
               bot={bot}
               state={activeState}
-              size={112}
+              size={96}
               motion={mascotMotion?.kind ?? "none"}
               motionKey={mascotMotion?.nonce ?? 0}
             />
           </div>
         )}
 
-        <div className="mt-2 flex gap-2">
+        <div className="mt-3 flex items-center gap-2">
           <input
             ref={fileRef}
             type="file"
@@ -63,7 +76,7 @@ export function BotProfileAvatarCard({
             type="button"
             onClick={() => fileRef.current?.click()}
             disabled={busy}
-            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+            className={cn(settingsBtnCls, "h-9 flex-1 text-[13px]")}
           >
             {uploading ? <Loader2 size={14} className="animate-spin" /> : <ImagePlus size={14} />}
             {t("botIdentity.uploadImage")}
@@ -75,30 +88,26 @@ export function BotProfileAvatarCard({
               disabled={busy}
               aria-label={t("botIdentity.removeAvatar")}
               title={t("botIdentity.removeImage")}
-              className="flex size-10 items-center justify-center rounded-lg text-ink-secondary hover:bg-control hover:text-danger disabled:opacity-50"
+              className="flex size-9 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50"
             >
               <Trash2 size={14} />
             </button>
           )}
         </div>
-        <div className="mt-1.5 text-[12px] text-ink-secondary">{t("botIdentity.imageTypes")}</div>
+        <div className="mt-1.5 text-center text-[11.5px] text-ink-tertiary">{t("botIdentity.imageTypes")}</div>
 
-        <div className="mb-2 mt-4 text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">
-          {t("botIdentity.shape")}
+        <div className="mb-2 mt-4 flex items-center justify-between">
+          <span className="text-[12px] font-medium text-ink-secondary">{t("botIdentity.shape")}</span>
         </div>
-        <div className="grid grid-cols-4 overflow-hidden rounded-lg border border-hairline/40">
-          {BOT_AVATAR_CROPS.map((candidate, index) => (
+        <div className={cn(settingsSegmentedTrackCls, "grid grid-cols-4")}>
+          {BOT_AVATAR_CROPS.map((candidate) => (
             <button
               key={candidate}
               type="button"
               disabled={busy}
               aria-pressed={crop === candidate}
               onClick={() => onPatch({ avatarCrop: candidate })}
-              className={cn(
-                "py-1.5 text-[13px] disabled:opacity-50",
-                index > 0 && "border-l border-hairline/40",
-                crop === candidate ? "bg-control text-ink" : "text-ink-secondary hover:bg-control/60 hover:text-ink",
-              )}
+              className={settingsSegmentedItemCls(crop === candidate)}
             >
               {t(`botIdentity.crop.${candidate}` as never)}
             </button>
@@ -106,7 +115,7 @@ export function BotProfileAvatarCard({
         </div>
 
         {crop === "mascot" && (
-          <div className="mt-4">
+          <div className="mt-3.5 rounded-xl bg-ink/[0.025] p-1.5 ring-1 ring-inset ring-ink/[0.05]">
             <TuanziPicker
               selectedBody={bot.mascotBody ?? null}
               disabled={busy}

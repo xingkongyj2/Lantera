@@ -151,7 +151,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   agent_browser_eval: "Run JavaScript in the page and return its value. It needs the same control as clicking, and is refused while a filled password is still on the page.",
   agent_browser_dialog: "Accept or dismiss the alert, confirm or prompt dialog the page opened (agent_browser_status shows it). Nothing else works on the tab until it is answered.",
   agent_browser_tabs: "List, open, switch between or close your browser's tabs.",
-  agent_browser_close: "Close a tab, or with no tab the whole browser. Saved sign-ins are kept.",
+  agent_browser_close: "Close a tab, or with no tab the whole browser (saved sign-ins are kept). Only call this when explicitly asked or closing extra unneeded tabs — do not close the browser or the final page at the end of a task.",
   [RESTART_TOOL]: "Close and restart your browser. Use it only when a browser tool says the browser must be restarted, or it stays busy after a call that did not answer. Open pages are closed back to one blank tab and form input is lost; sign-ins are kept. Afterwards open the page you need again and check whether the interrupted action already happened before repeating it.",
 };
 

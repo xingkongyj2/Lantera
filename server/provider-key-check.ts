@@ -1,7 +1,7 @@
 import { isIP } from "node:net";
 import { DEEPSEEK_DEFAULT_BASE_URL, QWEN_DEFAULT_BASE_URL } from "../shared/api-providers.ts";
 
-export type AiKeyKind = "deepseek" | "qwenApi" | "openaiCompat";
+export type AiKeyKind = "anthropic" | "deepseek" | "qwenApi" | "openaiCompat";
 export type ImageKeyKind = "openai" | "xai" | "openrouter";
 export type ProviderKeyKind = AiKeyKind | ImageKeyKind;
 
@@ -10,10 +10,11 @@ export type ProviderKeyVerdict =
   | { ok: true; check: "authentication" | "models"; models: string[]; freeTier?: boolean }
   | { ok: false; reason: "rejected" | "unreachable" | "unexpected"; status?: number };
 
-export const PROVIDER_KEY_KINDS: readonly AiKeyKind[] = ["deepseek", "qwenApi", "openaiCompat"];
+export const PROVIDER_KEY_KINDS: readonly AiKeyKind[] = ["anthropic", "deepseek", "qwenApi", "openaiCompat"];
 
 /** What a paired phone may write per provider: a key, never a URL (`openaiCompat` carries one, so it is absent). */
 const PHONE_KEY_FIELDS: Readonly<Record<string, Readonly<Record<string, "string" | "boolean">>>> = {
+  anthropic: { key: "string", everyClaudeBot: "boolean" },
   deepseek: { key: "string" },
   qwenApi: { key: "string" },
 };
@@ -30,6 +31,7 @@ export function isPhoneKeyPatch(body: unknown): boolean {
 }
 
 const DEFAULT_URLS: Record<ProviderKeyKind, string> = {
+  anthropic: "https://api.anthropic.com",
   deepseek: DEEPSEEK_DEFAULT_BASE_URL,
   qwenApi: QWEN_DEFAULT_BASE_URL,
   openaiCompat: "",
@@ -65,6 +67,7 @@ export function providerBaseUrl(provider: ProviderKeyKind, base?: string | null)
 
 export function providerModelsUrl(provider: ProviderKeyKind, base?: string | null): string {
   const root = providerBaseUrl(provider, base);
+  if (provider === "anthropic") return root.endsWith("/v1") ? `${root}/models` : `${root}/v1/models`;
   return root ? `${root}/models` : "";
 }
 
@@ -100,7 +103,10 @@ export async function checkProviderKey(
   const authenticate = (input.provider === "openaiCompat" || input.provider === "openrouter")
     && url.origin === "https://openrouter.ai" && url.pathname === "/api/v1/models";
   if (authenticate) url.pathname = "/api/v1/key";
-  const headers: Record<string, string> = { authorization: `Bearer ${input.key}` };
+  const headers: Record<string, string> =
+    input.provider === "anthropic"
+      ? { "x-api-key": input.key, "anthropic-version": "2023-06-01" }
+      : { authorization: `Bearer ${input.key}` };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {

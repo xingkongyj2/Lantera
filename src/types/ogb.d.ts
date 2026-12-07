@@ -24,6 +24,8 @@ declare global {
     windowChrome: "mac-inset" | "win-caption" | "native";
     /** The page draws the window's frame: false once the person turned it off. */
     windowFrame?: boolean;
+    /** True while the native host window is in OS full screen (macOS hides the traffic lights there). */
+    windowFullScreen?: boolean;
     screenPreview: {
       available: boolean;
       interaction: "direct" | "portal-picker" | "none";
@@ -293,8 +295,27 @@ declare global {
         onState(cb: (state: DesktopWorkspaceState) => void): () => void;
       };
       browserPane?: {
-        show(input: { botId: string; threadId: string | null; profile: string | null; bounds: DesktopWorkspaceBounds | null; visible: boolean }): Promise<{ shown: boolean }>;
+        show(input: {
+          botId: string;
+          threadId: string | null;
+          profile: string | null;
+          bounds: DesktopWorkspaceBounds | null;
+          visible: boolean;
+          zoom?: number;
+          borderRadius?: number;
+          overlay?: {
+            active: boolean;
+            showParticles?: boolean;
+            showBanner?: boolean;
+            variant?: "ai" | "user";
+            title?: string;
+            subtitle?: string;
+            stopLabel?: string;
+            stopDisabled?: boolean;
+          } | null;
+        }): Promise<{ shown: boolean }>;
         hold(input: { botId: string; threadId: string | null; held: boolean }): Promise<{ held: boolean }>;
+        onOverlayStop?(cb: () => void): () => void;
       };
       browserCookies?: {
         sources(): Promise<BrowserCookieSource[]>;
@@ -312,9 +333,9 @@ declare global {
       alwaysOnHome?: { state(): Promise<AlwaysOnHomeState>; set(on: boolean): Promise<AlwaysOnHomeState> };
       credentialStore?: { unreadable(): Promise<boolean>; reset(): Promise<"reset" | "cancelled" | "quitting" | "failed" | "readable"> };
       setCredential?(
-        name: "deepseekApiKey" | "qwenApiKey" | "openaiCompatApiKey" | "boxToken" | "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "customDeciderKey" | "openaiImageApiKey" | "xaiImageApiKey" | "openrouterImageApiKey" | "customImageApiKey" | "openaiLiveKey" | "tregApiKey" | "geminiImageApiKey",
+        name: "anthropicApiKey" | "deepseekApiKey" | "qwenApiKey" | "openaiCompatApiKey" | "boxToken" | "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "customDeciderKey" | "openaiImageApiKey" | "xaiImageApiKey" | "openrouterImageApiKey" | "customImageApiKey" | "openaiLiveKey" | "tregApiKey" | "geminiImageApiKey",
         value: string,
-        options?: Record<string, unknown>,
+        options?: { everyClaudeBot?: false } & Record<string, unknown>,
       ): Promise<import("../state/config-status").ConfigStatus>;
       appInstall?: {
         install(input: { id: string; name: string; iconPng?: Uint8Array; desktopShortcut?: boolean }): Promise<

@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { firstSentence, soulPatchFor, utf8Bytes } from "@/lib/soul";
 import { useStore, type Bot } from "@/state/store";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
-import { inputCls } from "./bot-settings/field";
+import { inputCls, settingsCardCls, settingsLinkBtnCls } from "./bot-settings/field";
 import { intlLocale, t } from "@/lib/i18n";
 
 type SoulRead = { soul: string; revision: string; bytes: number; limit: number; file: string; drift: boolean; fileText?: string };
@@ -76,7 +76,7 @@ export function SoulField({
   const canMigrate = bot.description.length > 400 && !(bot.soul ?? "").trim();
 
   return (
-    <div className={modal ? "flex min-h-0 flex-1 flex-col" : "block"}>
+    <div className={modal ? "flex min-h-0 flex-1 flex-col" : simple ? "block" : settingsCardCls}>
       {!modal && (
         <div className="mb-1.5 flex items-center justify-between gap-3">
           <label htmlFor={`bot-soul-${bot.id}`} className={simple ? "text-[12px] text-ink-secondary" : "text-[13px] text-ink-secondary"}>
@@ -87,7 +87,7 @@ export function SoulField({
               type="button"
               disabled={resolving}
               onClick={() => onPatch({ soul: bot.description, description: firstSentence(bot.description) })}
-              className="rounded-md px-1.5 py-1 text-[12px] font-medium text-accent-text hover:bg-accent/10"
+              className={settingsLinkBtnCls}
             >
               {t("botIdentity.soul.moveToFile")}
             </button>
@@ -100,7 +100,7 @@ export function SoulField({
           <div className="mt-1 text-ink-secondary">
             {t("botIdentity.soul.externalEditHelp")} {t("botIdentity.soul.fileLabel")} <span className="break-all">{info.file}</span>
           </div>
-          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-control p-2 text-[12px]">{info.fileText}</pre>
+          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-ink/[0.045] p-2 text-[12px]">{info.fileText}</pre>
           <div className="mt-2 flex gap-2">
             <button type="button" disabled={resolving} onClick={() => void resolve("apply-file")} className="rounded-full bg-ink px-3 py-1.5 text-[12px] font-medium text-app hover:opacity-90 disabled:opacity-50">
               {t("botIdentity.soul.useFile")}

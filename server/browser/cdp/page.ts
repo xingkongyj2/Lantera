@@ -12,7 +12,7 @@ import { Mouse, type Point } from "./input.ts";
 import { Navigations } from "./navigations.ts";
 import { Keyboard } from "./keyboard.ts";
 import { RefTable, type RefCounter } from "./refs.ts";
-import { captureScreenshot, type Screenshot, type ScreenshotOptions } from "./screencast.ts";
+import { captureScreenshot, layoutZoom, type Screenshot, type ScreenshotOptions } from "./screencast.ts";
 import { SecretGuard } from "./secrets.ts";
 import { resolveElement } from "./selectors.ts";
 import { takeSnapshot, visibleText, type Snapshot } from "./snapshot.ts";
@@ -311,10 +311,17 @@ export class CdpPage implements ActionContext, WaitContext {
     return ended;
   }
 
-  async devicePixelRatio(): Promise<number> {
-    if (this.#devicePixelRatio === null) {
-      const ratio = await valueInWorld<number>(this.frames, this.frames.mainFrameId, "devicePixelRatio");
-      this.#devicePixelRatio = typeof ratio === "number" && ratio > 0 ? ratio : 1;
+  async devicePixelRatio(options?: { fresh?: boolean }): Promise<number> {
+    if (this.#devicePixelRatio === null || (options?.fresh && !this.#emulated)) {
+      const [ratio, metrics] = await Promise.all([
+        valueInWorld<number>(this.frames, this.frames.mainFrameId, "devicePixelRatio"),
+        this.session.send<{ cssVisualViewport?: { zoom?: number } }>("Page.getLayoutMetrics").catch(() => null),
+      ]);
+      // Chromium multiplies window.devicePixelRatio by the page zoom factor (setZoomFactor); divide it out to keep the backing DPR.
+      const zoom = layoutZoom(metrics?.cssVisualViewport);
+      const emulated = this.#emulated?.zoom ?? 1;
+      const base = typeof ratio === "number" && ratio > 0 ? ratio / (zoom * emulated) : 1;
+      this.#devicePixelRatio = base > 0 ? base : 1;
     }
     return this.#devicePixelRatio;
   }
@@ -352,7 +359,7 @@ export class CdpPage implements ActionContext, WaitContext {
         height: Math.max(1, Math.max(...ys) - Math.min(...ys)),
       };
     }
-    return captureScreenshot(this.session, (await this.devicePixelRatio()) * (this.#emulated?.zoom ?? 1), { ...options, ...(clip ? { clip } : {}) });
+    return captureScreenshot(this.session, (await this.devicePixelRatio({ fresh: true })) * (this.#emulated?.zoom ?? 1), { ...options, ...(clip ? { clip } : {}) });
   }
 
   async evaluate(expression: string, options: EvaluateOptions = {}): Promise<unknown> {

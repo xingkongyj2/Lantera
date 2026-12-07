@@ -10,7 +10,7 @@ import { reportUnsupportedCalls, rolloutMark, type RolloutMark } from "./codex-u
 // The `codex` CLI headless over its app-server JSON-RPC (NDJSON on stdio): completion is
 // `turn/completed`, approvals arrive as server→client requests, resumeCursor is the codex thread id.
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { codexConfigMcp, codexConfigRunsServer, codexMcpDisableArgs, mountedMcpServerName } from "./codex-mcp-names.ts";
@@ -43,7 +43,7 @@ import type {
 import { newEventId, newId } from "../contracts.ts";
 import { codexSelectedProviderArgs, codexThreadSelection, decodeCodexSelection, OFFICIAL_CODEX_PROVIDER, readCodexModelCatalog, STATIC_CODEX_MODELS } from "./codex-catalog.ts";
 import { codexBackgroundProviderArgs, codexBackgroundRoute, runCodexBackgroundRoute, runCodexOneShot } from "./codex-background-text.ts";
-import { augmentedPath } from "../env-path.ts";
+import { augmentedPath, loginShellEnv, waitForLoginShellProbe } from "../env-path.ts";
 import { classifyError, computeBackoff, interruptibleDelay, RETRY_MAX_ATTEMPTS } from "./retry.ts";
 import { appendNative } from "./native.ts";
 import { answersAlone, permissionLaunchCwd, shellRequest } from "./permission-command.ts";
@@ -56,7 +56,7 @@ import { codexAccountEmail, codexHome } from "./codex-identity.ts";
 import { keepChatsOutOfCodexHistory, linkSharedCodexHome } from "./codex-shared-home.ts";
 import { mcpAppApprovalForm, mcpAppApprovalText, mcpElicitationDeclined, plainRecord } from "./codex-app-approval.ts";
 import { archivedNativeCodexThread, CODEX_MISSING_CREDENTIALS, codexProviderMismatch, CODEX_SIGN_IN_EXPIRED, codexLimitFacts, codexNotSignedIn, CodexRpcError, codexSignInExpired, codexPlanModelRefused, codexPlanUnsupportedInput, codexSignInRefused, codexUserError, codexUserFailure, missingNativeCodexThread, type CodexRoute } from "./codex-errors.ts";
-import { codexTierOf } from "./codex-tier.ts"; import { codexLoginCheck, keptCodexLogin, readCodexLogin, storedCodexLogin } from "./codex-login.ts";
+import { codexTierOf } from "./codex-tier.ts"; import { codexLoginCheck, keptCodexLogin, readCodexLogin, readCodexTerminalConfig, storedCodexLogin } from "./codex-login.ts";
 import { keyRejected, noteKeyAccepted, noteKeyRejected } from "../key-rejections.ts";
 import { classifyResumeFailure, instructionsOverflowNotice, mayReplay, rebuiltSessionNotice, recoveryPromptFor } from "../resume-recovery.ts";
 import { extractMcpImages } from "../mcp-tool-images.ts"; import { codexImageInputs, withoutInlineImages } from "./codex-images.ts";
@@ -218,15 +218,19 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     // Where the browser sign-in cannot call back, an added ChatGPT account is Codex's own login in a Codex home of its own.
     const deviceHome = chatgptAccountSignsInByDevice(config) ? chatgptAccountHome(instanceId) : null;
     const plan = config.authMode === "chatgpt-plan" && !deviceHome, planDirectory = chatgptAccountDirectory(instanceId);
+    const isLocalTerminal = !plan && !routed && !deviceHome;
     const childEnv = (): Record<string, string | undefined> => {
+      const shellDefaults = isLocalTerminal ? loginShellEnv() : {};
       const env: Record<string, string | undefined> = {
+        ...shellDefaults,
         ...process.env,
         ...input.environment,
         PATH: augmentedPath(),
         NPM_CONFIG_LOGLEVEL: "error",
       };
-      // A leaked API key silently flips Codex's own ChatGPT login to pay-as-you-go.
-      delete env.OPENAI_API_KEY;
+      // Keep OPENAI_API_KEY only when local terminal Codex explicitly routes via OPENAI_BASE_URL or env_key="OPENAI_API_KEY".
+      const keepOpenAiKey = isLocalTerminal && readCodexTerminalConfig(env).usesOpenAiApiKeyEnv;
+      if (!keepOpenAiKey) delete env.OPENAI_API_KEY;
       stripWorkspaceCredentialEnv(env);
       delete env.LANTERA_CHATGPT_TOKEN;
       delete env.LANTERA_CODEX_API_KEY;
@@ -241,9 +245,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     // The person's Codex setup is linked in, its login stays its own; Codex refuses a CODEX_HOME that does not exist.
     const prepareDeviceHome = () => { if (deviceHome) linkSharedCodexHome(codexHome({ ...process.env, ...input.environment }), deviceHome); };
     try { prepareDeviceHome(); } catch {}
-    const catalogEnv = childEnv();
     const planAuth = plan ? new ChatGptPlanAuthController({ directory: planDirectory }) : null;
-    const planRenewal = planTokenRenewal(() => readCliVersion(catalogEnv));
+    const planRenewal = planTokenRenewal(() => readCliVersion(childEnv()));
     let planGeneration = 0;
     let planSigningOut = false;
     let disposed = false;
@@ -265,7 +268,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         }
       } else {
         try {
-          const resolved = await readCodexModelCatalog(catalogEnv, fetch, config.cli);
+          const resolved = await readCodexModelCatalog(childEnv(), fetch, config.cli);
           if (resolved.options.length) models = resolved; else unconfirmedModelCatalog(models);
         } catch { unconfirmedModelCatalog(models); }
       }
@@ -1389,7 +1392,14 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
   };
 
   const readCliVersion = cliVersionProbe(config.cli), signedIn = keptCodexLogin();
+  const readLocalToml = (env: Record<string, string | undefined>): string | null => {
+    const home = codexHome(env);
+    if (!home) return null;
+    try { return readFileSync(join(home, "config.toml"), "utf8"); } catch { return null; }
+  };
+  let lastCodexToml: string | null | undefined = undefined;
   const snapshot = async (): Promise<ProviderSnapshot> => {
+    if (isLocalTerminal) await waitForLoginShellProbe(2000);
     const env = childEnv();
     const probe = await readCliVersion(env);
     if (!("version" in probe)) return { state: "unavailable", ...probe, ...(plan ? { chatgptPlan: true } : {}) }; // `busy` when the check could not finish
@@ -1401,19 +1411,47 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     if (config.managed) return { state: "available", version, authenticated: Boolean(input.environment.LANTERA_COMPANY_API_KEY && input.environment.CODEX_HOME), billing: "metered" };
     const previousCliVersion = modelsCliVersion;
     modelsCliVersion = version;
-    if (previousCliVersion !== null && previousCliVersion !== version) await refreshModels();
+    const tomlText = isLocalTerminal ? readLocalToml(env) : null;
+    const configChanged = isLocalTerminal && lastCodexToml !== undefined && tomlText !== lastCodexToml;
+    lastCodexToml = tomlText;
+    if ((previousCliVersion !== null && previousCliVersion !== version) || configChanged) await refreshModels();
     const login = await readCodexLogin(config.cli, env), authenticated = signedIn(login);
-    if (authenticated && loginRejected()) {
+    const terminal = isLocalTerminal ? readCodexTerminalConfig(env) : null;
+    if (authenticated && loginRejected() && !terminal?.configured) {
       return { state: "available", version, authenticated: false, reason: CODEX_SIGN_IN_EXPIRED,
         update: await codexReleaseUpdate(version, config.cli), billing: "subscription" };
     }
-    const email = authenticated && !login.apiKey ? await codexAccountEmail(config.cli, env) : null;
+    const update = await codexReleaseUpdate(version, config.cli);
+    if (authenticated) {
+      const email = !login.apiKey ? await codexAccountEmail(config.cli, env) : null;
+      return {
+        state: "available",
+        version,
+        authenticated: true,
+        ...(login.apiKey
+          ? { account: { method: "api-key" as const, ...(terminal?.label ? { email: terminal.label } : {}) } }
+          : email ? { account: { email } }
+          : terminal?.label ? { account: { email: terminal.label } } : {}),
+        update,
+        billing: login.apiKey ? "metered" : "subscription",
+      };
+    }
+    if (terminal?.configured) {
+      return {
+        state: "available",
+        version,
+        authenticated: true,
+        account: { method: "api-key" as const, ...(terminal.label ? { email: terminal.label } : {}) },
+        update,
+        billing: "metered",
+      };
+    }
+    // Installed local Codex is immediately usable without forcing an in-app ChatGPT device sign-in gate.
     return {
       state: "available",
       version,
-      authenticated,
-      ...(login.apiKey ? { account: { method: "api-key" as const } } : email ? { account: { email } } : {}), // no ChatGPT sign-out
-      update: await codexReleaseUpdate(version, config.cli),
+      ...(isLocalTerminal ? {} : { authenticated: false }),
+      update,
       billing: "subscription",
     };
   };

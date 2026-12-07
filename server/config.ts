@@ -11,6 +11,7 @@ import { writeFileAtomic } from "./atomic.ts";
 import { isValidSshAlias, normalizeVpsConfig, storedVpsServersSchema, vpsConfigSchema, vpsIdleConfigSchema, vpsServersSchema, type VpsConfig, type VpsServer } from "./vps-config.ts";
 import { configBackupRefusal, configSaveRefusal, readConfigFile, writeConfigBackup } from "./config-backup.ts";
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "./bot-thread-limits.ts";
+import { anthropicKeyEnv } from "./anthropic-key-env.ts";
 import { withoutComputerEngine } from "./computer-engine-removal.ts";
 import { newBotDefaultsSchema, type NewBotDefaults } from "./new-bot-defaults.ts";
 import { replaySettings } from "./replay-settings.ts";
@@ -18,13 +19,14 @@ import { EFFORT_LEVELS, type EffortLevel } from "../shared/wire.ts";
 import { isModelVariant, type InstanceConfigMap, type McpServerSpec, type ModelSelection } from "./contracts.ts";
 import {
   API_KEY_FLEET,
+  CLAUDE_API_INSTANCE,
   CUSTOM_API_INSTANCE,
   DEEPSEEK_API_INSTANCE,
   DEFAULT_FLEET,
   PRODUCT_FLEET_ADDITIONS,
   QWEN_API_INSTANCE,
 } from "./instance-fleets.ts";
-export { CUSTOM_API_INSTANCE, DEEPSEEK_API_INSTANCE, QWEN_API_INSTANCE } from "./instance-fleets.ts";
+export { CLAUDE_API_INSTANCE, CUSTOM_API_INSTANCE, DEEPSEEK_API_INSTANCE, QWEN_API_INSTANCE } from "./instance-fleets.ts";
 import type { StructuredOutputMode, ThinkingProtocol } from "../shared/api-providers.ts";
 import { DEFAULT_WINDOW_MINUTES, MAX_WINDOW_MINUTES } from "./cache-keepwarm.ts";
 import { PROVIDER_ICON_PRESETS, providerIconError } from "../shared/provider-icon.ts";
@@ -298,6 +300,8 @@ const appConfigSchema = z.object({
     phone: z.enum(["ios", "android"]).optional(),
   }).optional(),
   treg: z.object({ key: secretText }).optional(),
+  /** Anthropic API key for Claude Code billed per token; `url` is for a proxy or test double. Never a login OAuth token. */
+  anthropic: z.object({ key: secretText, url: optionalText, everyClaudeBot: z.boolean().optional() }).optional(),
   deepseek: z.object({
     key: secretText,
     url: optionalText,
@@ -410,6 +414,8 @@ export interface AppConfig extends HelperConfig {
   mcpServers?: Record<string, unknown>;
   language?: string; computerName?: string;
   treg?: { key?: string };
+  /** `everyClaudeBot`: the key runs every Claude bot instead of its login; unset means true. */
+  anthropic?: { key?: string; url?: string; everyClaudeBot?: boolean };
   deepseek?: ApiProviderConfig;
   qwenApi?: ApiProviderConfig;
   usageCaps?: UsageCapsConfig;
@@ -688,6 +694,10 @@ export function loadConfig(): AppConfig {
   cfg.qwenApi = { ...cfg.qwenApi };
   if (process.env.OMB_QWEN_API_KEY !== undefined) cfg.qwenApi.key = process.env.OMB_QWEN_API_KEY;
   if (process.env.OMB_TREG_KEY !== undefined) cfg.treg = { ...cfg.treg, key: process.env.OMB_TREG_KEY };
+  // Never ANTHROPIC_API_KEY: an operator's stray variable must not move every Claude bot onto API billing.
+  cfg.anthropic = { ...cfg.anthropic };
+  if (process.env.OMB_ANTHROPIC_API_KEY !== undefined) cfg.anthropic.key = process.env.OMB_ANTHROPIC_API_KEY;
+  if (process.env.OMB_ANTHROPIC_API_URL !== undefined) cfg.anthropic.url = process.env.OMB_ANTHROPIC_API_URL;
   cfg.openaiCompat = { ...cfg.openaiCompat };
   if (process.env.OPENAI_COMPAT_API_KEY !== undefined) cfg.openaiCompat.key = process.env.OPENAI_COMPAT_API_KEY;
   if (process.env.OPENAI_COMPAT_URL !== undefined) cfg.openaiCompat.url = process.env.OPENAI_COMPAT_URL;
@@ -731,6 +741,7 @@ export function cacheUntilConfigChanges<T>(derive: (config: AppConfig) => T): ()
 export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "newBots" | "imageGen">> & { imageGen?: ImageGenCredentialPatch }): void {
   const secrets: Array<[value: string | undefined, name: string]> = [
     [patch.treg?.key, "OMB_TREG_KEY"],
+    [patch.anthropic?.key, "OMB_ANTHROPIC_API_KEY"],
     [patch.deepseek?.key, "OMB_DEEPSEEK_API_KEY"],
     [patch.qwenApi?.key, "OMB_QWEN_API_KEY"],
     [patch.openaiCompat?.key, "OPENAI_COMPAT_API_KEY"],
@@ -752,6 +763,7 @@ export function syncCredentialEnv(patch: Partial<Omit<AppConfig, "threads" | "ne
   }
   const settings: Array<[value: string | undefined, name: string]> = [
     [patch.openaiCompat?.url, "OPENAI_COMPAT_URL"],
+    [patch.anthropic?.url, "OMB_ANTHROPIC_API_URL"],
     [patch.openaiCompat?.model, "OPENAI_COMPAT_MODEL"],
     [patch.openaiCompat?.provider, "OPENAI_COMPAT_PROVIDER"],
     [patch.box?.provider, "E2B_PROVIDER"],
@@ -795,7 +807,7 @@ export function saveConfig(
   const keepImageModels = keepKeysOutOfImageModels(disk, checkedPatch.imageGen);
   const storedProfiles = storedBrowserProfilesSchema.safeParse(disk.browserProfiles);
   if (storedProfiles.success) disk.browserProfiles = storedProfiles.data;
-  for (const key of ["treg", "deepseek", "qwenApi", "openaiCompat", "box", "decider", "imageGen", "profile", "rooms", "mcp", "threads", "context", "memory", "vpsIdle", "features", "decisions", "loopGuard", "onboarding", "browserEngine", "newBots", "safetyFloor"] as const) {
+  for (const key of ["treg", "anthropic", "deepseek", "qwenApi", "openaiCompat", "box", "decider", "imageGen", "profile", "rooms", "mcp", "threads", "context", "memory", "vpsIdle", "features", "decisions", "loopGuard", "onboarding", "browserEngine", "newBots", "safetyFloor"] as const) {
     const section = checkedPatch[key];
     if (!section) continue;
     const current = jsonObjectSchema.safeParse(disk[key]);
@@ -954,10 +966,26 @@ interface InstanceCliUpdate {
   config: AppConfig;
 }
 
+/** Claude Code env that picks its endpoint and sign-in; an instance setting any owns its routing. */
+const CLAUDE_ROUTING_ENV = [
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_CUSTOM_HEADERS",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+] as const;
+
+/** The workspace Anthropic key must never reach a Claude instance with its own routing: it would go as x-api-key to that host. */
+export function claudeInstanceOwnsRouting(environment: Record<string, string> | undefined): boolean {
+  return CLAUDE_ROUTING_ENV.some((key) => typeof environment?.[key] === "string" && environment[key] !== "");
+}
+
 const sameUrl = (a: string, b: string) => a.trim().replace(/\/+$/u, "") === b.trim().replace(/\/+$/u, "");
 
 const REMOVED_DRIVERS = new Set([
-  "claudeAgent", "claudeApi", "grokAgent", "grok", "cursorAgent", "droidAgent", "copilotAgent",
+  "claudeApi", "grokAgent", "grok", "cursorAgent", "droidAgent", "copilotAgent",
   "commandCodeAgent", "kiroAgent", "devinAgent", "opencodeGo", "hermesAgent", "clineAgent",
   "piAgent", "ompAgent", "mistral", "mistralVibeAgent", "cerebras", "groq", "greenference",
   "modelgo", "meta", "museCode", "minimax", "deepseekAgent", "geminiAgent", "customAcp",
@@ -985,6 +1013,8 @@ export function instanceOwnsRouting(
     && !workspace.some((url) => url !== undefined && sameUrl(config.url as string, url));
   const compatKeyEnv = routingDefaults?.apiKeyEnv ?? "OPENAI_COMPAT_API_KEY";
   switch (entry.driver) {
+    case "claudeAgent":
+      return claudeInstanceOwnsRouting(entry.environment);
     case "openai-compat":
       return own(config.key) || own(entry.environment?.OPENAI_COMPAT_API_KEY)
         || own(entry.environment?.[compatKeyEnv])
@@ -998,6 +1028,12 @@ export function instanceOwnsRouting(
 /** Each secret goes only to the driver that reads it; the Boat token reaches no engine. */
 function injectedEnvironment(cfg: AppConfig, instanceId: string, driver: string): Map<string, string> {
   const environment = new Map<string, string>();
+  if (driver === "claudeAgent") {
+    for (const [name, value] of Object.entries(anthropicKeyEnv(cfg.anthropic, instanceId === CLAUDE_API_INSTANCE))) {
+      environment.set(name, value);
+    }
+    return environment;
+  }
   if (driver !== "openai-compat") return environment;
   const builtIn = BUILTIN_API_INSTANCES.get(instanceId);
   if (builtIn) {

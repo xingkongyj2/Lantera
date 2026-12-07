@@ -7,7 +7,7 @@ import { scrollParent, scrollWithin } from "@/lib/scroll-within";
 import { t } from "@/lib/i18n";
 import { KEY_CATALOG, KEY_SECTIONS, keyHidden, keyMatches, savedState, type KeyEntry, type KeyId, type KeySectionId } from "./key-catalog";
 import { finishKeyFocus, useKeyFocus, type KeyFocusRequest } from "./key-focus";
-import { OpenAiCompatUrl } from "./KeyPanels";
+import { AnthropicEveryClaudeBot, OpenAiCompatUrl } from "./KeyPanels";
 import { VpsConnection } from "./VpsServersPanel";
 import { KEY_CONTENT, KEY_ROW, KeyRow, MaskedKey, RowHeading, type KeyStatus } from "./KeyRow";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -20,6 +20,7 @@ const PANELS: Partial<Record<KeyId, (visible: boolean) => ReactNode>> = {
 };
 
 const EXTRAS: Partial<Record<KeyId, () => ReactNode>> = {
+  anthropic: () => <AnthropicEveryClaudeBot />,
   openaiCompat: () => <OpenAiCompatUrl />,
 };
 

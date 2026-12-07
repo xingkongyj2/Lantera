@@ -3,7 +3,7 @@ import { Hand, Loader2, Maximize2, Minimize2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
-import { useCaptionChrome, useDesktopCapabilities } from "./DesktopCapabilities";
+import { useCaptionChrome, useDesktopCapabilities, useWindowFullScreen } from "./DesktopCapabilities";
 
 /**
  * Full screen under the bot's screen. Without control it only watches: the bot keeps working and the picture fills
@@ -63,8 +63,9 @@ function WatchFullScreen({ frame, name, takeDisabled, error, onClose, onTakeCont
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const exitRef = useRef<HTMLButtonElement>(null);
+  const { capabilities } = useDesktopCapabilities();
   const { dragProps, noDragStyle } = useCaptionChrome();
-  const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
+  const macInset = capabilities.windowChrome === "mac-inset" && !useWindowFullScreen(capabilities.windowFullScreen);
   const takeRef = useRef<HTMLButtonElement>(null);
   const [tried, setTried] = useState(false);
   useModalDialog(dialogRef, onClose);

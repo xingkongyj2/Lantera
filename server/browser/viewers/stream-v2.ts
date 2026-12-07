@@ -33,7 +33,7 @@ export const STREAM_CLOSE = {
   failed: 1011,
 } as const;
 
-const DEFAULT_QUALITY = 70;
+const DEFAULT_QUALITY = 92;
 const MAX_SOCKET_BUFFER_BYTES = 8 * 1024 * 1024;
 const MAX_UNACKNOWLEDGED_FRAMES = 64;
 const MAX_MESSAGE_BYTES = 64 * 1024;
@@ -319,8 +319,8 @@ export class StreamV2 {
       ...(request.person ? { person: request.person } : {}),
       ...(threadId ? { threadId } : {}),
       canOperate,
-      maxWidth: intParam(params, "maxWidth", 1280, FRAME_CAP_LIMITS.maxWidth),
-      maxHeight: intParam(params, "maxHeight", 800, FRAME_CAP_LIMITS.maxHeight),
+      maxWidth: intParam(params, "maxWidth", 2560, FRAME_CAP_LIMITS.maxWidth),
+      maxHeight: intParam(params, "maxHeight", 1600, FRAME_CAP_LIMITS.maxHeight),
       quality: intParam(params, "quality", DEFAULT_QUALITY, 100),
       pace: "hi",
       authPrompts: true,

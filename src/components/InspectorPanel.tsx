@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bug, ChevronDown, ChevronRight, RefreshCw, X } from "lucide-react";
 import { useStore, visibleMessages, type Bot } from "@/state/store";
+import { isNewChatThread } from "@/state/new-chat";
 import { cn } from "@/lib/cn";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { formatTime, toRows, type InspectorPage, type InspectorRow } from "@/lib/inspector";
@@ -38,6 +39,12 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
 
   const load = useCallback(async () => {
     loadAbort.current?.abort();
+    if (isNewChatThread(threadId)) {
+      loadAbort.current = null;
+      setPage({ entries: [], total: { runtime: 0, native: 0 } });
+      setError(null);
+      return;
+    }
     const controller = new AbortController();
     loadAbort.current = controller;
     try {

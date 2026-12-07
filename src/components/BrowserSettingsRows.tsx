@@ -128,11 +128,14 @@ export function BrowserProxyRow() {
   );
 }
 
-/** browserEngine.engine: the bots' browsers run on Lantera's own Chrome driver instead of agent-browser. */
+/** browserEngine.engine: on non-desktop hosts, lets operators switch between agent-browser and Lantera's Chrome driver.
+ * Desktop always uses the built-in native Electron WebContentsView automatically, so no separate toggle is needed. */
 export function NewBrowserSettings() {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const on = state.config?.browserEngine?.engine === "chrome";
+  const nativeDesktopPane = state.config?.browserEngine?.pane === true && Boolean(window.ogb?.browserPane);
   const { saving, error, save } = useConfigSave();
+  if (nativeDesktopPane) return null;
 
   return (
     <div data-testid="new-browser-settings" className="contents">

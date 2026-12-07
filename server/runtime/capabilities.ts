@@ -13,6 +13,7 @@ type EngineRow = Pick<EngineCapabilities, "resume"> & { transcript?: true };
 const CHAT_ROW: EngineRow = { resume: false, transcript: true };
 
 const ENGINES: Readonly<Record<string, EngineRow>> = {
+  claudeAgent: { resume: true },
   codex: { resume: true },
   antigravityAgent: { resume: true },
   kimiAgent: { resume: true },

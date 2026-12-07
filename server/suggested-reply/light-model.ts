@@ -21,6 +21,7 @@ export interface LightModelEngine {
 type Option = ModelCatalog["options"][number];
 
 const named = (pattern: RegExp) => (option: Option) => pattern.test(option.id);
+const HAIKU = named(/(?:^|[-_./])haiku(?:$|[-_.])/i);
 const FLASH_LITE = named(/(?:^|[-_./])flash-lite(?:$|[-_.])/i);
 const FLASH = named(/(?:^|[-_./])flash(?:$|[-_.])/i);
 const CODEX_SMALL = /(?:^|[-.])(?:luna|mini|nano)(?:$|[-.])/i;
@@ -50,6 +51,7 @@ export function lightModelFor(engine: LightModelEngine, refused: ReadonlySet<str
   const text = (model: string | null): LightModel | null => model && engine.generateText ? { model, call: "text" } : null;
   const background = (model: string | null): LightModel | null => model && engine.generateMemoryText ? { model, call: "background" } : null;
   switch (engine.driverKind) {
+    case "claudeAgent": return text(first(engine.models, refused, HAIKU));
     case "codex": return background(codexLight(engine, refused));
     case "antigravityAgent": return background(first(engine.models, refused, FLASH_LITE, FLASH));
     case "openai-compat":

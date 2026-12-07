@@ -43,6 +43,25 @@ export function useDesktopCapabilities(): DesktopState {
   return useContext(DesktopContext);
 }
 
+/** True while the host window is in native full screen (where macOS hides the top-left traffic lights). */
+export function useWindowFullScreen(fromCapabilities?: boolean): boolean {
+  const { capabilities } = useDesktopCapabilities();
+  const [mediaFullScreen, setMediaFullScreen] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(display-mode: fullscreen)").matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(display-mode: fullscreen)");
+    const sync = () => setMediaFullScreen(query.matches);
+    sync();
+    query.addEventListener("change", sync);
+    return () => query.removeEventListener("change", sync);
+  }, []);
+  return (fromCapabilities ?? capabilities.windowFullScreen) === true || mediaFullScreen;
+}
+
 /**
  * Electron zooms or minimizes on a double-click in a hiddenInset window's drag region, so no handler is needed.
  * styles.css opts the controls inside a drag region back out.

@@ -6,7 +6,7 @@ import { sameFields, useStoreSelector } from "@/state/store-select";
 import { KeysLink } from "../keys/KeysLink";
 import { Select } from "../Select";
 import { useBotEditor } from "./BotEditorContext";
-import { inputCls } from "./field";
+import { inputCls, settingsBtnCls, settingsInsetCls } from "./field";
 
 /** The picker's last choice, which opens the alias field; no SSH alias can contain a space. */
 const OTHER_ALIAS = " other";
@@ -53,7 +53,7 @@ export function VpsAliasField({ bot }: { bot: Bot }) {
     setDraft(picked === OTHER_ALIAS ? "" : picked === current ? null : picked);
   };
   return (
-    <div className="mt-3 rounded-lg bg-inset p-3">
+    <div className={cn(settingsInsetCls, "mt-3 p-3")}>
       <div className="text-[13px] text-ink">{t("botAccess.cloud.server")}</div>
       <div className="mt-0.5 text-[12px] text-ink-secondary">
         {picking
@@ -97,7 +97,7 @@ export function VpsAliasField({ bot }: { bot: Bot }) {
         <button
           type="submit"
           disabled={saving || draft === null || (typing && !value.trim())}
-          className="shrink-0 rounded-lg bg-control px-3 py-2 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50"
+          className={cn(settingsBtnCls, "shrink-0 py-2")}
         >
           {t("botAccess.cloud.serverSave")}
         </button>

@@ -10,6 +10,7 @@ import { BOT_API_KEY_PLACEHOLDER, BOT_API_UPGRADE, botApiCurl } from "../../../s
 import { Switch } from "../SettingsPrimitives";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useMinuteTick } from "@/lib/minute-tick";
+import { settingsBtnCls, settingsCardCls } from "./field";
 
 export interface BotApiCall {
   id: string;
@@ -41,7 +42,7 @@ export interface BotApiView {
 /** The key rides only on the answer that made it: nothing keeps it after this view. */
 type Minted = BotApiView & { key: string };
 
-const buttonCls = "rounded-lg bg-control px-3 py-1.5 text-[13px] text-ink hover:bg-raised-hover disabled:cursor-not-allowed disabled:opacity-50";
+const buttonCls = settingsBtnCls;
 const panelButtonCls = "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink/[0.055] px-3.5 text-[13px] font-medium text-ink transition-colors hover:bg-ink/[0.09] disabled:cursor-not-allowed disabled:opacity-45";
 
 export function callsLine(view: Pick<BotApiView, "callCount" | "lastCalledAt">, now = Date.now()): string {
@@ -131,7 +132,7 @@ function BotApiSection({ bot, webhooksLink = false, panel = false, className }: 
       className={cn(
         panel
           ? "overflow-hidden rounded-[12px] bg-composer ring-1 ring-inset ring-ink/[0.06]"
-          : "rounded-xl bg-card p-4",
+          : settingsCardCls,
         className,
       )}
       data-testid="bot-api"

@@ -6,6 +6,7 @@ import { PageSizes, type PageSize } from "./browser-page-size.ts";
 import { SECRET_ON_PAGE, SecretHolds, type SecretHold } from "./browser-secret-hold.ts";
 import type { BrowserSteps, StepCall, StepContext } from "./browser-steps.ts";
 import { BrowserThreadTabs, parseTabList, tabIdFromResult, type BrowserThreadTabInfo } from "./browser-thread-tabs.ts";
+import type { BrowserLastPages } from "./browser/last-pages.ts";
 import { HARNESS_CALL_BUDGET_MS } from "./harness-budget.ts";
 import { launchSettingsKey } from "./browser-launch-key.ts";
 import { refusedSlot, SharedToolLists, slotRefusal, type BrowserRoom } from "./browser-room.ts";
@@ -354,6 +355,7 @@ export class BrowserRuntime {
   private listings = new SharedToolLists();
   private relayCommand?: RelayCommand;
   private threadTabs?: BrowserThreadTabs;
+  private lastPages?: BrowserLastPages;
   private tabCommand?: TabCommand;
   private isThreadWatched?: (session: string, threadId: string) => boolean;
   private steps?: Pick<BrowserSteps, "before" | "after" | "signIn" | "note" | "forget" | "recentFrame" | "personTook"> & Partial<Pick<BrowserSteps, "replaceRefs">>;
@@ -369,13 +371,14 @@ export class BrowserRuntime {
   private scrub: (text: string) => string;
   private onTiming?: (timing: BrowserTiming) => void;
 
-  constructor({ closeBrowser, applyViewport, launch, room, relayCommand, threadTabs, tabCommand, isThreadWatched, steps, scrub, onTiming, ...options }: Partial<BrowserRuntime["options"]> & { closeBrowser?: CloseBrowser; applyViewport?: ApplyViewport; launch?: BrowserLaunch; room?: BrowserRoom; relayCommand?: RelayCommand; threadTabs?: BrowserThreadTabs; tabCommand?: TabCommand; isThreadWatched?: (session: string, threadId: string) => boolean; steps?: BrowserRuntime["steps"]; scrub?: (text: string) => string; onTiming?: (timing: BrowserTiming) => void } = {}) {
+  constructor({ closeBrowser, applyViewport, launch, room, relayCommand, threadTabs, lastPages, tabCommand, isThreadWatched, steps, scrub, onTiming, ...options }: Partial<BrowserRuntime["options"]> & { closeBrowser?: CloseBrowser; applyViewport?: ApplyViewport; launch?: BrowserLaunch; room?: BrowserRoom; relayCommand?: RelayCommand; threadTabs?: BrowserThreadTabs; lastPages?: BrowserLastPages; tabCommand?: TabCommand; isThreadWatched?: (session: string, threadId: string) => boolean; steps?: BrowserRuntime["steps"]; scrub?: (text: string) => string; onTiming?: (timing: BrowserTiming) => void } = {}) {
     this.options = { ...BROWSER_CALL_DEFAULTS, takeoverTimeoutMs: 15_000, idleMs: 60_000, maxPending: 16, resultBudget: DEFAULT_BROWSER_RESULT_BUDGET, recoveryCheckMs: 30_000, ...options };
     this.closeBrowser = closeBrowser ?? (async () => false);
     this.applyViewport = applyViewport;
     this.launch = launch; this.room = room;
     this.relayCommand = relayCommand;
     this.threadTabs = threadTabs;
+    this.lastPages = lastPages;
     this.tabCommand = tabCommand;
     this.isThreadWatched = isThreadWatched;
     this.steps = steps;
@@ -390,6 +393,7 @@ export class BrowserRuntime {
 
   /** Closes every tab owned by a deleted conversation while leaving other conversations and cookies intact. */
   async closeThreadTabs(session: string, spec: BrowserSpawnSpec, threadId: string): Promise<void> {
+    this.lastPages?.clearThread(session, threadId);
     if (!this.threadTabs || !this.tabCommand) return;
     await this.lanes.run(session, async () => {
       await this.closeOwnedTabs(session, spec, threadId, 10_000);
@@ -835,6 +839,7 @@ export class BrowserRuntime {
                 this.threadTabs.assign(session, created.tabId, threadId);
                 this.threadTabs.setActive(session, threadId, created.tabId);
               }
+              this.lastPages?.save(session, threadId, this.threadTabs.tabsFor(session, after, threadId));
             }
           }
         }
@@ -1222,6 +1227,7 @@ export class BrowserRuntime {
 
   async closeAll(): Promise<void> {
     await Promise.all([...new Set([...this.clients.keys(), ...this.gates.keys(), ...this.holds.sessions()])].map((session) => this.close(session)));
+    this.lastPages?.flush();
   }
 }
 

@@ -7,6 +7,7 @@ import { engineDisplayName } from "@/lib/engine-name";
 import { copyText } from "@/lib/copy-text";
 import { DEVICE_SIGN_IN_COPY, DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
 import { EngineBrowserSignIn } from "./EngineBrowserSignIn";
+import { ClaudeSignIn } from "./ClaudeSignIn";
 import { RefreshEngines } from "./EngineLibrary";
 import { AppCopyNotice, AppCopySetup } from "./EngineAppCopy";
 import { installCommandFor, noteAppCopySwitch } from "@/state/engine-install";
@@ -640,6 +641,7 @@ export function EngineSetup({
   const deviceSignIn = signInOnly && instance.authentication?.method === "device-code";
   const engineBrowserSignIn = signInOnly && instance.authentication?.method === "browser";
   const browserSignIn = signInOnly && instance.authentication?.method === "browser-pkce";
+  const pasteSignIn = signInOnly && instance.authentication?.method === "paste-code";
   const provider = deviceSignInProvider(instance.driverKind);
   const command = signInOnly ? signInCommand : installCommand;
   const title = signInOnly
@@ -652,8 +654,16 @@ export function EngineSetup({
       ? t("engineSetup.chatgpt.description")
       : deviceSignIn
       ? t(DEVICE_SIGN_IN_COPY[provider].description)
+      : pasteSignIn
+      ? t("engineSetup.claude.description")
       : install?.managed
       ? t("engineSetup.managedSignIn")
+      : instance.driverKind === "claudeAgent"
+      ? t("engineSetup.claude.terminalSignInDesc")
+      : instance.driverKind === "codex"
+      ? t("engineSetup.codex.terminalSignInDesc")
+      : instance.driverKind === "qwenAgent"
+      ? t("engineSetup.qwen.signInDesc")
       : t("engineSetup.terminalSignInCheck")
     : intent === "inject"
       ? t("engineSetup.injectDesc")
@@ -691,7 +701,7 @@ export function EngineSetup({
   }
 
   // The app's own copy is out of reach of the person's terminal, so its sign-in is finished here.
-  if (signInOnly && install.appCopy && !deviceSignIn && !browserSignIn && !engineBrowserSignIn) {
+  if (signInOnly && install.appCopy && !deviceSignIn && !browserSignIn && !engineBrowserSignIn && !pasteSignIn) {
     return <AppCopySetup instance={instance} className={className} unframed={unframed} />;
   }
 
@@ -730,6 +740,8 @@ export function EngineSetup({
             </details>
           )}
         </>
+      ) : pasteSignIn ? (
+        <ClaudeSignIn key={instance.instanceId} instanceId={instance.instanceId} />
       ) : install.server && !signInOnly ? (
         <ServerEngineInstall instance={instance} mode="install" command={installCommand} />
       ) : install.managed ? (
@@ -737,7 +749,15 @@ export function EngineSetup({
       ) : command ? (
         <CommandRow
           command={command}
-          actionLabel={signInOnly ? t("engineSetup.openSignIn") : t("engineSetup.openInstall")}
+          actionLabel={signInOnly
+            ? instance.driverKind === "claudeAgent"
+              ? t("engineSetup.claude.openTerminal")
+              : instance.driverKind === "codex"
+                ? t("engineSetup.codex.openTerminal")
+              : instance.driverKind === "qwenAgent"
+                ? t("engineSetup.qwen.openTerminal")
+                : t("engineSetup.openSignIn")
+            : t("engineSetup.openInstall")}
           allowTerminal
         />
       ) : (
@@ -756,7 +776,7 @@ export function EngineSetup({
         </p>
       )}
 
-      {(install.command || signInCommand) && !deviceSignIn && !browserSignIn && !install.managed && (
+      {(install.command || signInCommand) && !deviceSignIn && !browserSignIn && !pasteSignIn && !install.managed && (
         <div className="mt-3 border-t border-hairline/40 pt-2">
           <p className="mb-1 text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.sameMachine")}</p>
           {needsCli(instance) && <p className="mb-1 text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.pathHint")}</p>}

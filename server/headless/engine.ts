@@ -8,6 +8,7 @@ import type { VerbContext, VerbOutcome } from "./context.ts";
 type Rec = Record<string, any>;
 
 export const ENGINE_KINDS: Record<string, { config: string; instance: string; apiInstance?: string; baseUrl: "no" | "allowed" | "required" }> = {
+  claude: { config: "anthropic", instance: "claude", apiInstance: "claudeApi", baseUrl: "allowed" },
   deepseek: { config: "deepseek", instance: "deepseek", baseUrl: "allowed" },
   "qwen-api": { config: "qwenApi", instance: "qwenApi", baseUrl: "allowed" },
   "openai-compatible": { config: "openaiCompat", instance: "openaiCompat", baseUrl: "required" },

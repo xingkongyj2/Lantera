@@ -11,7 +11,7 @@ import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { BotAvatar } from "./Avatar";
 import { reducedMotion } from "./MenuMotion";
-import { botShowsTabs, neighbourOf, openTabId, sameTabs, stripTabs, type ThreadTab } from "./thread-tabs";
+import { botShowsTabs, closeThreadTab, neighbourOf, openTabId, reopenThreadTab, sameTabs, stripTabs, useClosedThreadTabs, type ThreadTab } from "./thread-tabs";
 import { useSlidingIndicator, useTabMotion } from "./thread-tab-motion";
 import { UndoToast, useUndoToast } from "./UndoToast";
 
@@ -34,8 +34,16 @@ export function useBotHasThreads(botId: string): boolean {
 /** A bot's threads as tabs in the chat header, with a + for a new one, once Thread tabs is on. */
 export function HeaderThreadTabs({ bot }: { bot: Bot }) {
   const on = useFeature("threadTabs");
+  const closed = useClosedThreadTabs(bot.id);
+  const active = openTabId(bot);
+  const prevActive = useRef(active);
+  useEffect(() => {
+    const changed = prevActive.current !== active;
+    prevActive.current = active;
+    if (on && changed && active && closed.has(active)) reopenThreadTab(bot.id, active);
+  }, [on, bot.id, active, closed]);
   if (!on) return null;
-  return <Strip bot={bot} tabs={stripTabs(bot)} active={openTabId(bot)} />;
+  return <Strip bot={bot} tabs={stripTabs(bot, closed)} active={active} />;
 }
 
 /** The mask that fades a sideways-scrolling row's edges where more of it is hidden, none when it all fits. */
@@ -100,8 +108,8 @@ const Strip = memo(function Strip({ bot, tabs, active }: StripProps) {
       const next = neighbourOf(tabs, tab.threadId);
       if (next) dispatch({ type: "switchTask", botId: bot.id, threadId: next });
     }
-    dispatch({ type: "updateTask", botId: bot.id, threadId: tab.threadId, patch: { archivedAt: Date.now() } });
-    setToast({ text: t("sidebar.threads.hidden"), undo: () => dispatch({ type: "updateTask", botId: bot.id, threadId: tab.threadId, patch: { archivedAt: null } }) });
+    closeThreadTab(bot.id, tab.threadId);
+    setToast({ text: t("sidebar.threads.hidden"), undo: () => reopenThreadTab(bot.id, tab.threadId) });
   };
   const focusTab = (threadId: string) =>
     requestAnimationFrame(() => scroller.current?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(threadId)}"]`)?.focus());

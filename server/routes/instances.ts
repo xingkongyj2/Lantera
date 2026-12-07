@@ -1,8 +1,31 @@
-import { z } from "zod";
+import { agentEndpointAddress, discoverAgentEndpointModels, hasExplicitModel, isGatewayEndpoint } from "../agent-endpoint-models.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
 import { signInReasonOf } from "../../shared/sign-in-outcome.ts";
 import { modelManifest } from "../model-manifest/manifest.ts";
 import { providerIconError } from "../../shared/provider-icon.ts";
+import {
+  assertSeparateClaudeAccount,
+  configuredAccountDirectory,
+  createClaudeAccountSchema,
+  instanceSettingsSchema,
+  newClaudeAccount,
+} from "../claude-accounts.ts";
+import {
+  claudeEndpointSchema,
+  claudeEndpointUpdateSchema,
+  newClaudeEndpoint,
+  isClaudeEndpoint,
+  updateClaudeEndpoint,
+  withClaudeEndpointInfo,
+} from "../claude-endpoints.ts";
+import {
+  claudeBedrockSchema,
+  claudeBedrockUpdateSchema,
+  newClaudeBedrock,
+  updateClaudeBedrock,
+  withClaudeBedrockInfo,
+} from "../claude-bedrock.ts";
+import { updateClaudeCli } from "../claude-update.ts";
 import { instanceConfigs, persistableInstanceConfigs, saveConfig, withInstanceCli, type AppConfig } from "../config.ts";
 import { testApiProviderConnection, previewApiModels, normalizeAndValidateApiUrl } from "../api-connection-test.ts";
 import { normalizeThinkingProtocol, type ThinkingProtocol } from "../../shared/api-providers.ts";
@@ -16,16 +39,6 @@ import { checkEngine, type EngineCheck } from "../engine-check.ts";
 import type { ProviderAuthSessions } from "../provider-auth-sessions.ts";
 const productName = () => "Lantera";
 const HOSTED_PROVIDER_SETTINGS_ERROR = "AI provider settings are managed by this workspace.";
-const instanceSettingsSchema = z.object({
-  cli: z.string().trim().max(512).optional(),
-  hidden: z.boolean().optional(),
-  tools: z.boolean().optional(),
-  replyWaitMinutes: z.number().int().min(1).max(120).nullable().optional(),
-  url: z.string().max(512).optional(),
-  apiKey: z.string().trim().min(1).max(4096).optional(),
-  models: z.array(z.string().trim().min(1).max(200)).max(64).optional(),
-  displayName: z.string().trim().min(1).max(80).optional(),
-}).strict();
 import { providerIconPatchSchema, withInstanceIcon } from "../provider-icon.ts";
 import { fromPairedDevice, isLoopbackHost, isProxied, ownerOrAdmin } from "../request-auth.ts";
 import type { SessionRegistry } from "../sessions.ts";
@@ -60,12 +73,12 @@ export interface InstanceRouteDeps {
 export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   const {
     store, cfg, registry, sessions, providerAuthSessions, hostedModels, providerConfigBusy, providerInstancesChanging,
-    persistProviderInstance, configStatus, broadcast, testCliBinary, threadBusy,
+    persistProviderInstance, configStatus, broadcast, testCliBinary, cliProbeEnvironment, threadBusy,
     botForThread, activeGroupTurnForBot,
   } = deps;
   const detectModels = deps.endpointModelsReadable ?? endpointModelsReadable;
   const describeInstances = async () => hostedModels ? deps.describeInstances()
-    : withEndpointUrls(await deps.describeInstances(), cfg.instances ?? {});
+    : withEndpointUrls(withClaudeBedrockInfo(withClaudeEndpointInfo(await deps.describeInstances(), cfg.instances ?? {}), cfg.instances ?? {}), cfg.instances ?? {});
   /** Bots, their backups and threads, the new-bot default, or a turn running on it: a provider in use can't go away. */
   const providerInUse = (instanceId: string): boolean => cfg.defaultModelSelection?.instanceId === instanceId || store.bots.some((bot) =>
     bot.modelSelection.instanceId === instanceId || bot.fallback?.some(candidate => candidate.instanceId === instanceId) || store.tasks(bot.id).some((task) => task.modelSelection?.instanceId === instanceId)) ||
@@ -96,6 +109,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   // A saved CLI path that runs another program (an install command pasted as the path) gives way to the engine's own CLI
   // once one is installed, by itself: nobody has to find Reset.
   registry?.onWrongCli?.((instanceId, cli) => useAppCopy(instanceId, cli));
+  // One updater per executable: Claude instances can share an install, and two self-updates would race its files.
+  const claudeUpdatesInFlight = new Set<string>();
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     if (method === "GET" && path === "/api/instances/hidden") {
       const hidden = Object.entries(persistableInstanceConfigs(cfg)).filter(([, entry]) => entry.hidden === true);
@@ -161,6 +176,115 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       } finally { providerConfigBusy.set(false); }
     }
 
+    if (method === "POST" && path === "/api/instances/claude-endpoint") {
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      const parsed = claudeEndpointSchema.safeParse(await readBody(req, 16384));
+      if (!parsed.success) return json(res, 400, { error: "Enter a name, an http(s) base URL, an API key." });
+      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
+      providerConfigBusy.set(true);
+      try {
+        const { instanceId, instances } = newClaudeEndpoint(cfg, parsed.data);
+        if (!parsed.data.model) await discoverAgentEndpointModels(instances[instanceId]);
+        await persistProviderInstance(instanceId, instances);
+        return json(res, 201, { instanceId, instances: await describeInstances() });
+      } catch (error) {
+        const status = (error as { status?: unknown }).status;
+        return json(res, typeof status === "number" ? status : 400, { error: error instanceof Error ? error.message : String(error) });
+      } finally { providerConfigBusy.set(false); }
+    }
+
+    const endpointPatch = /^\/api\/instances\/([\w.-]+)\/claude-endpoint$/.exec(path);
+    if (method === "PATCH" && endpointPatch) {
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      const instanceId = endpointPatch[1];
+      const parsed = claudeEndpointUpdateSchema.safeParse(await readBody(req, 16384));
+      if (!parsed.success) return json(res, 400, { error: "Check the address and API key." });
+      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
+      if (busyProviderSelections().some((selection) => selection.instanceId === instanceId)) {
+        return json(res, 409, { error: "Wait for bots using this endpoint to finish before changing its settings." });
+      }
+      providerConfigBusy.set(true);
+      providerInstancesChanging.add(instanceId);
+      try {
+        const { instances } = updateClaudeEndpoint(cfg, instanceId, parsed.data);
+        const previous = persistableInstanceConfigs(cfg)[instanceId];
+        const addressChanged = agentEndpointAddress(previous) !== agentEndpointAddress(instances[instanceId]);
+        if (!parsed.data.model && !hasExplicitModel(previous) && (parsed.data.token !== undefined || addressChanged)) await discoverAgentEndpointModels(instances[instanceId]);
+        await persistProviderInstance(instanceId, instances);
+        return json(res, 200, { instances: await describeInstances() });
+      } catch (error) {
+        const status = (error as { status?: unknown }).status;
+        return json(res, typeof status === "number" ? status : 400, { error: error instanceof Error ? error.message : String(error) });
+      } finally {
+        providerInstancesChanging.delete(instanceId);
+        providerConfigBusy.set(false);
+      }
+    }
+
+    if (method === "POST" && path === "/api/instances/claude-bedrock") {
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      const parsed = claudeBedrockSchema.safeParse(await readBody(req, 16384));
+      if (!parsed.success) return json(res, 400, { error: parsed.error.issues[0]?.message ?? "Enter a name, an AWS profile and a region." });
+      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
+      providerConfigBusy.set(true);
+      try {
+        const { instanceId, instances } = newClaudeBedrock(cfg, parsed.data);
+        await persistProviderInstance(instanceId, instances);
+        return json(res, 201, { instanceId, instances: await describeInstances() });
+      } catch (error) {
+        const status = (error as { status?: unknown }).status;
+        return json(res, typeof status === "number" ? status : 400, { error: error instanceof Error ? error.message : String(error) });
+      } finally { providerConfigBusy.set(false); }
+    }
+
+    const bedrockPatch = /^\/api\/instances\/([\w.-]+)\/claude-bedrock$/.exec(path);
+    if (method === "PATCH" && bedrockPatch) {
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      const instanceId = bedrockPatch[1];
+      const parsed = claudeBedrockUpdateSchema.safeParse(await readBody(req, 16384));
+      if (!parsed.success) return json(res, 400, { error: parsed.error.issues[0]?.message ?? "Check the AWS profile, region and models." });
+      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
+      if (busyProviderSelections().some((selection) => selection.instanceId === instanceId)) {
+        return json(res, 409, { error: "Wait for bots using this engine to finish before changing its settings." });
+      }
+      providerConfigBusy.set(true);
+      providerInstancesChanging.add(instanceId);
+      try {
+        const { instances } = updateClaudeBedrock(cfg, instanceId, parsed.data);
+        await persistProviderInstance(instanceId, instances);
+        return json(res, 200, { instances: await describeInstances() });
+      } catch (error) {
+        const status = (error as { status?: unknown }).status;
+        return json(res, typeof status === "number" ? status : 400, { error: error instanceof Error ? error.message : String(error) });
+      } finally {
+        providerInstancesChanging.delete(instanceId);
+        providerConfigBusy.set(false);
+      }
+    }
+
+    if (method === "POST" && path === "/api/instances/claude-accounts") {
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      const parsed = createClaudeAccountSchema.safeParse(await readBody(req, 8192));
+      if (!parsed.success) return json(res, 400, { error: "Enter an account name (up to 80 characters) and an optional configuration directory." });
+      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
+      providerConfigBusy.set(true);
+      try {
+        const { instanceId, instances } = newClaudeAccount(cfg, parsed.data);
+        await persistProviderInstance(instanceId, instances);
+        return json(res, 201, { instanceId, instances: await describeInstances() });
+      } finally { providerConfigBusy.set(false); }
+    }
+
     // Each phone has its own sign-in, so it never resumes or reads the computer's, or another phone's.
     const signInOwner = () => auth.kind === "session" ? auth.session.id
       : fromPairedDevice(req, auth) ? `companion:${String(req.headers["x-lantera-companion-device"] ?? "")}` : "loopback";
@@ -192,6 +316,16 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           return json(res, 200, await (deps.checkInstance ?? checkEngine)(instance));
         }
         if (action === "refresh-models") {
+          const endpoint = persistableInstanceConfigs(cfg)[instanceId];
+          if (endpoint && isClaudeEndpoint(endpoint) && isGatewayEndpoint(endpoint) && !hasExplicitModel(endpoint)) {
+            if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
+            providerConfigBusy.set(true);
+            try {
+              const instances = persistableInstanceConfigs(cfg);
+              await discoverAgentEndpointModels(instances[instanceId]);
+              await persistProviderInstance(instanceId, instances);
+            } finally { providerConfigBusy.set(false); }
+          }
           if (!(await registry.refreshModels(instanceId))) return json(res, 404, { error: "unknown instance" });
           return json(res, 200, { instances: await describeInstances() });
         }
@@ -272,6 +406,41 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       return json(res, 200, probe);
     }
 
+    // No command or path comes from the request: the registry supplies this instance's executable. JSON-only.
+    const claudeUpdate = /^\/api\/instances\/([\w.-]+)\/claude-update$/.exec(path);
+    if (method === "POST" && claudeUpdate) {
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      await readBody(req, 4096);
+      const target = registry.cliTarget(claudeUpdate[1]);
+      if (!target) return json(res, 404, { error: "no such provider instance" });
+      if (target.driverKind !== "claudeAgent") {
+        return json(res, 400, { error: "only Claude Code instances can be updated here" });
+      }
+      if (!target.cli) return json(res, 409, { error: "this Claude instance has no configured executable" });
+      if (claudeUpdatesInFlight.has(target.cli)) {
+        return json(res, 409, { error: "this Claude installation is already updating" });
+      }
+      const active = busyProviderSelections().some((selection) => registry.cliTarget(selection.instanceId)?.cli === target.cli);
+      if (active) {
+        return json(res, 409, { error: "wait for running Claude tasks to finish before updating" });
+      }
+
+      claudeUpdatesInFlight.add(target.cli);
+      try {
+        const result = await updateClaudeCli(target.cli, cliProbeEnvironment());
+        resetPathCache();
+        return json(res, 200, { ok: true, version: result.version });
+      } catch (error) {
+        return json(res, 500, { error: error instanceof Error ? error.message : String(error), ...userErrorFields(error) });
+      } finally {
+        claudeUpdatesInFlight.delete(target.cli);
+        // Even a failed update may have replaced the executable.
+        registry.forgetSnapshots();
+      }
+    }
+
     // POST /api/instances/:id/test and /models-preview run with optional unsaved draft { url, key, model, thinkingProtocol }
     // while keeping any saved secret bound strictly to its saved origin.
     const apiProbeMatch = /^\/api\/instances\/([\w.-]+)\/(test|models-preview)$/.exec(path);
@@ -345,8 +514,8 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         const instances = persistableInstanceConfigs(result.config);
         if (!result.ok || !Object.hasOwn(instances, instanceId)) return json(res, 404, { error: `unknown instance "${instanceId}"` });
         const entry = instances[instanceId];
-        if (body.displayName !== undefined && !["codex", "antigravityAgent", "openai-compat"].includes(entry.driver)) {
-          return json(res, 400, { error: "Account settings are available for Codex, Google Gemini and API instances only." });
+        if ((body.configDir !== undefined && entry.driver !== "claudeAgent") || (body.displayName !== undefined && !["claudeAgent", "codex", "antigravityAgent", "openai-compat"].includes(entry.driver))) {
+          return json(res, 400, { error: "Account settings are available for Claude, Codex, Google Gemini and API instances only." });
         }
         if (body.hidden === true && providerInUse(instanceId)) {
           return json(res, 409, { error: "Choose another model for the bots and default model using this provider before hiding it." });
@@ -386,6 +555,17 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           if ((changed.addressChanged || body.apiKey !== undefined) && !Array.isArray(config.managedModels)) detect = { url: config.url, key: config.key, catalog: config.catalog };
         }
         if (body.displayName !== undefined) entry.displayName = body.displayName;
+        if (body.configDir !== undefined) {
+          let previousDir: string | undefined;
+          try { previousDir = configuredAccountDirectory(entry); } catch { }
+          entry.config = { ...entry.config as Record<string, unknown>, configDir: body.configDir };
+          if (previousDir !== configuredAccountDirectory(entry)) {
+            const used = store.bots.some((bot) => bot.modelSelection.instanceId === instanceId || bot.fallback?.some(candidate => candidate.instanceId === instanceId) || store.tasks(bot.id).some((task) =>
+              task.modelSelection?.instanceId === instanceId || task.resumeCursors[instanceId] || task.lastInstanceId === instanceId));
+            if (used) return json(res, 409, { error: "This account is used by bots or conversation history. Add another account and select it for the bot instead." });
+            assertSeparateClaudeAccount(instances, instanceId, entry);
+          }
+        }
         await persistProviderInstance(instanceId, instances);
         if (!detect) return json(res, 200, { instances: await describeInstances() });
       } finally {
@@ -411,7 +591,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
         const instances = persistableInstanceConfigs(cfg);
         if (!Object.hasOwn(instances, instanceId)) return json(res, 404, { error: "unknown instance" });
         const addedAntigravity = instances[instanceId].driver === "antigravityAgent" && instanceId.startsWith("antigravity-");
-        if (!addedAntigravity && !isAddedEndpoint(instanceId, instances[instanceId])) {
+        if (!addedAntigravity && !isAddedEndpoint(instanceId, instances[instanceId]) && (instances[instanceId].driver !== "claudeAgent" || instanceId === "claude")) {
           return json(res, 400, { error: "Only added accounts and custom endpoints can be removed here." });
         }
         if (providerInUse(instanceId)) {

@@ -26,6 +26,8 @@ interface Pending {
 
 export interface PaneLinkOptions extends PaneEndpointOptions {
   openTimeoutMs?: number;
+  /** How long open() waits for Electron main's initial `hello` handshake before treating panes as unavailable. */
+  readyWaitMs?: number;
   /** A command main never answers fails after this; the driver's own timeouts are usually shorter. */
   requestTimeoutMs?: number;
 }
@@ -66,6 +68,7 @@ export class PaneLink {
   #resolver: ((botId: string, threadId: string | null) => string | null) | null = null;
   #cookies: CookieRequests | null = null;
   #ready = false;
+  readonly #readyWaiters = new Set<() => void>();
   #next = 0;
 
   constructor(port: PanePort | null | undefined, options: PaneLinkOptions = {}) {
@@ -83,9 +86,30 @@ export class PaneLink {
     this.#post({ op: "hello" });
   }
 
+  /** True when the desktop utility-process parent port is present (even before the async `hello` finishes). */
+  get configured(): boolean {
+    return this.#port !== null;
+  }
+
   /** True once the desktop app said it shows panes. */
   get available(): boolean {
     return this.#ready && this.#port !== null;
+  }
+
+  /** Waits briefly for the initial `hello` handshake when a browser opens right after server start. */
+  whenReady(timeoutMs = this.#options.readyWaitMs ?? 0): Promise<boolean> {
+    if (this.available) return Promise.resolve(true);
+    if (!this.#port || !(timeoutMs > 0)) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.#readyWaiters.delete(done);
+        resolve(this.available);
+      };
+      const timer = setTimeout(done, timeoutMs);
+      timer.unref?.();
+      this.#readyWaiters.add(done);
+    });
   }
 
   /** Which profile the panel of a bot (in a conversation) shows; null when it is not a pane. */
@@ -104,7 +128,7 @@ export class PaneLink {
   }
 
   async open(browser: string, partition: string, egress: number, downloads: string, identity: "native" | "cleaned" = "native"): Promise<OpenedPanes> {
-    if (!this.available) throw new PaneUnavailable("The desktop app does not show browser panes here.");
+    if (!this.available && !await this.whenReady()) throw new PaneUnavailable("The desktop app does not show browser panes here.");
     this.close(browser);
     const answer = await new Promise<{ version: string; userAgent: string }>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -143,6 +167,21 @@ export class PaneLink {
         return () => inputs.delete(listener);
       },
     };
+  }
+
+  /** Drops every open pane and marks panes unavailable when the dev desktop bridge disconnects. */
+  disconnect(reason = "The desktop app disconnected."): void {
+    this.#ready = false;
+    for (const resolve of this.#readyWaiters) resolve();
+    for (const [browser, opening] of this.#opening) {
+      this.#opening.delete(browser);
+      opening.reject(new PaneUnavailable(reason));
+    }
+    for (const [browser, open] of this.#browsers) {
+      this.#browsers.delete(browser);
+      this.#fail(browser, reason);
+      open.endpoint.closed(reason);
+    }
   }
 
   /** Closes every pane of one profile. */
@@ -207,6 +246,7 @@ export class PaneLink {
     switch (message.op) {
       case "hello":
         this.#ready = true;
+        for (const resolve of this.#readyWaiters) resolve();
         for (const browser of this.#browsers.keys()) this.close(browser);
         return;
       case "opened":
@@ -300,5 +340,5 @@ export class PaneLink {
 /** The desktop app's link, on the server it starts as a utility process; null anywhere else. */
 export function desktopPaneLink(managed: boolean): PaneLink | null {
   const port = (process as NodeJS.Process & { parentPort?: PanePort }).parentPort;
-  return managed && port ? new PaneLink(port) : null;
+  return managed && port ? new PaneLink(port, { readyWaitMs: 2_000 }) : null;
 }

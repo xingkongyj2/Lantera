@@ -189,6 +189,12 @@ export class BrowserThreadTabs {
     return owned.map((tab) => ({ ...tab, active: tab.tabId === activeId }));
   }
 
+  currentTabsFor(session: string, threadId: string | null | undefined): BrowserThreadTabInfo[] {
+    const state = this.#sessions.get(session);
+    if (!state) return [];
+    return this.tabsFor(session, state.tabs, threadId);
+  }
+
   unassignedBlankTab(session: string, tabs: readonly BrowserThreadTabInfo[]): string | null {
     const state = this.#sessions.get(session);
     for (const tab of tabs) {

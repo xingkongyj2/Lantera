@@ -22,7 +22,7 @@ export interface EngineHintInput {
   snapshot: ProviderSnapshot | undefined;
   install: EngineInstall | undefined;
   /** How the app signs it in, when it can (the provider card's sign-in button). */
-  signIn: { method: string } | undefined;
+  signIn: { method?: string; signOut?: boolean } | undefined;
   /** The account whose subscription that sign-in uses (driver metadata signInAccount). */
   account?: string;
   /** The organization's rule that turns it off here. */
@@ -62,16 +62,16 @@ export function engineHint(engine: EngineHintInput): EngineHint {
   const installed = snapshot?.state === "available" || Boolean(snapshot?.version);
   if (installed && snapshot?.authenticated === false) {
     if (keyOnly) return { why: "no working API key saved", connect: key };
-    if (engine.signIn && engine.access !== "api") return { why: "not signed in", connect: signIn };
+    if (engine.signIn?.method && engine.access !== "api") return { why: "not signed in", connect: signIn };
     const command = engine.install?.signInCommand;
     return { why: "not signed in", connect: command ? `run \`${clip(command)}\` in a terminal on the computer the bots run on, or follow ${providers}` : `sign in from ${providers}` };
   }
   if (snapshot?.state === "unavailable" && !snapshot.version) {
     // The app downloads a managed runtime as part of its sign-in: nothing to install first.
-    if (engine.install?.managed && engine.signIn) return { why: "not set up yet", connect: `${signIn} (the app installs it first)` };
+    if (engine.install?.managed && engine.signIn?.method) return { why: "not set up yet", connect: `${signIn} (the app installs it first)` };
     if (keyOnly && !engine.install?.command && !engine.install?.server) return { why: "no API key saved", connect: key };
     // Claude's API-key instance has a sign-in too: an "api" engine is never said to need no key.
-    const then = keyOnly || engine.access === "api" ? `, then ${key}` : engine.signIn ? ", then sign in there with that provider's account (no API key)" : "; it then shows how it signs in";
+    const then = keyOnly || engine.access === "api" ? `, then ${key}` : engine.signIn?.method ? ", then sign in there with that provider's account (no API key)" : "; it then shows how it signs in";
     return { why: "not installed", connect: `install it in ${providers}${then}` };
   }
   // Installed but refused for its own reason (a key it needs, a check that failed): the key when it takes only one.
@@ -84,7 +84,7 @@ export function createEngineHints(deps: {
   registry: {
     get(instanceId: string): { driverKind: string; displayName: string | undefined; enabled: boolean; models: { default: string } } | null;
     knownSnapshot(instanceId: string): ProviderSnapshot | undefined;
-    connection(instanceId: string): { install: EngineInstall | undefined; signIn: { method: string } | undefined; account: string | undefined };
+    connection(instanceId: string): { install: EngineInstall | undefined; signIn: { method?: string; signOut?: boolean } | undefined; account: string | undefined };
     entries(): ReadonlyArray<{ shadow?: { driverKind: string; displayName: string | undefined } }>;
   };
   /** The engine's access as Settings has it (a saved override, else its driver's). */

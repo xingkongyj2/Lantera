@@ -33,9 +33,11 @@ export function TuanziPicker({
         data-tuanzi-option={key}
         onClick={() => onSelect(id)}
         className={cn(
-          "flex items-center justify-center rounded-xl transition-transform hover:scale-105 disabled:opacity-50",
+          "flex items-center justify-center rounded-xl transition-[transform,background-color,box-shadow] duration-150 hover:scale-105 disabled:opacity-50",
           compact ? "h-10" : "h-12",
-          selected ? "bg-ink/[0.1] ring-[1.5px] ring-inset ring-ink/35" : "hover:bg-ink/[0.05]",
+          selected
+            ? "bg-composer shadow-(--shadow-float) ring-[1.5px] ring-inset ring-ink"
+            : "hover:bg-ink/[0.05]",
         )}
       >
         <TuanziMascot variant={key} size={iconSize} animated={false} trackPointer={false} />

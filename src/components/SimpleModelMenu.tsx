@@ -95,7 +95,7 @@ function MenuModel({ instance, row, onPick, onPickCurrent }: {
   onPickCurrent: SimpleMenuActions["onPickCurrent"];
 }) {
   const { option } = row;
-  const reason = row.blocked ? t("model.orgBlocked") : undefined;
+  const reason = row.blocked ? t(option.needsCliUpdate ? "chat.claudeUpdate.offer" : "model.orgBlocked") : undefined;
   const badge = row.route ?? row.source ?? row.detail;
   const accessible = [modelOptionLabel(option), option.provider, row.detail, reason].filter(Boolean).join(" · ");
   const active = row.current && !row.blocked;

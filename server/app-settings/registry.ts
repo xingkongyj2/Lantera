@@ -3,6 +3,8 @@ import { z } from "zod";
 import { credentialIsConfigured, CREDENTIAL_TARGETS, PROVIDER_CREDENTIAL_TARGETS, type CredentialConfig, type CredentialTargetId } from "../../shared/credential-request.ts";
 import { WINDOW_PREFS, type WindowPrefId } from "../../shared/app-settings.ts";
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "../bot-thread-limits.ts";
+import { isClaudeBedrock } from "../claude-bedrock.ts";
+import { isClaudeEndpoint } from "../claude-endpoints.ts";
 import { persistableInstanceConfigs, roomTurnTimeoutMinutes, MAX_MCP_CALL_TIMEOUT_MINUTES, MAX_ROOM_TURN_TIMEOUT_MINUTES, mcpCallTimeoutMinutes, MIN_MCP_CALL_TIMEOUT_MINUTES, MIN_ROOM_TURN_TIMEOUT_MINUTES, type AppConfig } from "../config.ts";
 import type { InstanceConfig } from "../contracts.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
@@ -87,7 +89,7 @@ export interface RegistryDeps {
   /** The engines Settings → AI lists; never a key. */
   engines(): Array<{ instanceId: string; name: string; working: boolean }>;
   /** POST /api/instances/<path> and DELETE /api/instances/<id>, as Settings does; a refusal comes back as its text. */
-  addEngine(path: "openai-compat", body: Record<string, unknown>): Promise<string | null>;
+  addEngine(path: "openai-compat" | "claude-bedrock", body: Record<string, unknown>): Promise<string | null>;
   removeEngine(instanceId: string): Promise<string | null>;
 }
 
@@ -117,6 +119,7 @@ export const withoutKeys = <T extends z.ZodType>(schema: T, except: readonly str
   .pipe(schema as unknown as z.ZodType<z.output<T>, Record<string, unknown>>);
 
 const PROVIDER_KEY_SECTION = {
+  anthropicApiKey: "anthropic",
   deepseekApiKey: "deepseek",
   qwenApiKey: "qwenApi",
 } as const satisfies Record<(typeof PROVIDER_CREDENTIAL_TARGETS)[number], keyof CredentialConfig>;
@@ -128,13 +131,15 @@ const engineUrl = z.string().trim().min(1).max(512);
  * secure card (`keyFrom`), and the server reads it at the moment the owner taps Change. */
 const engineChange = withoutKeys(z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("openai-compat"), name: engineName, url: engineUrl, keyFrom: z.enum(PROVIDER_CREDENTIAL_TARGETS), models: z.array(z.string().trim().min(1).max(200)).max(64).optional() }).strict(),
+    z.object({ kind: z.literal("bedrock"), name: engineName, awsProfile: z.string().trim().min(1).max(128), awsRegion: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(160) }).strict(),
     z.object({ kind: z.literal("remove"), instanceId: z.string().regex(/^[\w.-]{1,120}$/) }).strict(),
   ]), ["keyFrom"]);
 type EngineChange = z.infer<typeof engineChange>;
 /** What Undo of an added engine writes: remove any engine a bot may remove that is not in this list. */
 type EngineKeep = { kind: "keep"; instanceIds: string[] };
 /** The engines a bot may remove: added without a sign-in. Accounts and the built-in engines stay with the owner. */
-const removableKind = (instanceId: string, entry: InstanceConfig | undefined) => isAddedEndpoint(instanceId, entry) ? "OpenAI-compatible server" : null;
+const removableKind = (instanceId: string, entry: InstanceConfig | undefined) => isAddedEndpoint(instanceId, entry) ? "OpenAI-compatible server"
+  : isClaudeBedrock(entry) ? "Claude on Amazon Bedrock" : isClaudeEndpoint(entry) ? "Claude endpoint" : null;
 
 export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
   const cfg = deps.cfg;
@@ -239,6 +244,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
     value: url, allowed: "an http(s) address, or empty to clear", current: () => current() ?? "", write: config(patch),
   });
   const providers: SettingEntry[] = [
+    provider("providers.anthropic.url", "Anthropic address", ["anthropic", "claude"], () => cfg().anthropic?.url, (text) => ({ anthropic: { ...cfg().anthropic, url: text } })),
     provider("providers.deepseek.url", "DeepSeek address", ["deepseek"], () => cfg().deepseek?.url, (text) => ({ deepseek: { ...cfg().deepseek, url: text } })),
     writable({
       id: "providers.deepseek.model", label: "DeepSeek model", help: "The model name sent to DeepSeek.", where: "providers",
@@ -278,12 +284,13 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
   }).join("; ");
   const engines = writable({
     id: "engines", label: "AI engines", help: "The AI engines bots run on. get lists each one's id; set adds one, with Undo. Removing one deletes its setup and key, so only the person does that, in Settings.", where: "providers",
-    synonyms: ["engine", "engines", "ai engine", "add engine", "remove engine", "provider", "providers", "endpoint"],
+    synonyms: ["engine", "engines", "ai engine", "add engine", "remove engine", "provider", "providers", "bedrock", "endpoint"],
     value: engineChange,
-    allowed: '{"kind":"openai-compat","name","url","keyFrom":"<a keys.* id>","models"?:[...]}. Sign-in accounts are signed in by the user: show_card ai-sign-in puts that sign-in in the chat',
+    allowed: '{"kind":"openai-compat","name","url","keyFrom":"<a keys.* id>","models"?:[...]}; {"kind":"bedrock","name","awsProfile","awsRegion","model"}. Sign-in accounts (Claude, Codex, Antigravity) are signed in by the user: show_card ai-sign-in puts that sign-in in the chat',
     current: (): EngineKeep => ({ kind: "keep", instanceIds: deps.engines().map((engine) => engine.instanceId) }), read: listEngines,
     describe: (change: EngineChange) => {
       if (change.kind === "remove") return { refusal: personOnly("Removing an AI engine", "providers") };
+      if (change.kind === "bedrock") return { change: `Add the engine "${change.name}" (Claude on Amazon Bedrock), AWS profile ${change.awsProfile} in ${change.awsRegion}, model ${change.model}` };
       if (!savedKey(change.keyFrom)) return { refusal: keyMissing(change.keyFrom) };
       return { change: `Add the engine "${change.name}" (OpenAI-compatible) at ${change.url}, sending it your saved ${CREDENTIAL_TARGETS[change.keyFrom].label}` };
     },
@@ -297,6 +304,7 @@ export function createSettingsRegistry(deps: RegistryDeps): SettingEntry[] {
         return null;
       }
       if (change.kind === "remove") return personOnly("Removing an AI engine", "providers");
+      if (change.kind === "bedrock") return deps.addEngine("claude-bedrock", { displayName: change.name, awsProfile: change.awsProfile, awsRegion: change.awsRegion, model: change.model });
       const key = savedKey(change.keyFrom);
       return key ? deps.addEngine("openai-compat", { displayName: change.name, url: change.url, key, ...(change.models ? { models: change.models } : {}) }) : keyMissing(change.keyFrom);
     },

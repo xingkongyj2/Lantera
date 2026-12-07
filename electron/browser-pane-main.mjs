@@ -24,10 +24,27 @@ const POPUP_SIZE = { width: 520, height: 680 };
 const LEAVING = new Set(["Page.navigate", "Page.reload", "Page.navigateToHistoryEntry", "Page.close"]);
 const CAPTURE_MS = 10_000;
 const HIDDEN_SIZE = { width: 1280, height: 800 };
+const DESKTOP_FIT_WIDTH = 1280;
+const DESKTOP_FIT_HEIGHT = 800;
+const MIN_ZOOM_FACTOR = 0.25;
+const MAX_ZOOM_FACTOR = 5;
+const DEFAULT_PANE_BG = "#faf9f7";
 /** Granted as a normal profile has them; everything else is refused without a prompt. */
 const GRANTED = new Set(["clipboard-sanitized-write", "fullscreen", "pointerLock"]);
 const BOT = /^[\w.-]{1,128}$/;
 const PROFILE = /^[\w.:-]{1,128}$/;
+
+/**
+ * Edge-to-edge desktop viewport zoom for a native WebContentsView slot (inspired by koi-space's BrowserPool):
+ * renders at native Retina sharpness with zero JPEG compression while keeping a desktop-class CSS viewport
+ * when the panel is narrower or shorter than 1280x800, and 1:1 when expanded.
+ */
+export function fitPaneZoom(bounds, userZoom = 1) {
+  if (!bounds || !(bounds.width > 0) || !(bounds.height > 0)) return 1;
+  const fit = Math.min(1, bounds.width / DESKTOP_FIT_WIDTH, bounds.height / DESKTOP_FIT_HEIGHT);
+  const manual = Number.isFinite(userZoom) && userZoom > 0 ? userZoom : 1;
+  return Math.max(MIN_ZOOM_FACTOR, Math.min(MAX_ZOOM_FACTOR, fit * manual));
+}
 
 const originOf = (url) => { try { return new URL(url).origin; } catch { return ""; } };
 const isObject = (value) => Object.prototype.toString.call(value) === "[object Object]";
@@ -43,8 +60,25 @@ export function fromAppWindow(event, window) {
   }
 }
 
-const NO_PANEL = Object.freeze({ botId: null, threadId: null, profile: null, wanted: false, bounds: null, browser: null });
+const NO_PANEL = Object.freeze({ botId: null, threadId: null, profile: null, wanted: false, bounds: null, browser: null, zoom: 1, borderRadius: 0, overlay: null });
 const samePanel = (a, b) => a.botId === b.botId && a.threadId === b.threadId && a.profile === b.profile;
+
+function normalizeOverlayInput(raw) {
+  if (!isObject(raw) || raw.active !== true) return null;
+  const showParticles = raw.showParticles !== false;
+  const showBanner = raw.showBanner !== false;
+  if (!showParticles && !showBanner) return null;
+  return {
+    active: true,
+    showParticles,
+    showBanner,
+    variant: raw.variant === "user" ? "user" : "ai",
+    title: typeof raw.title === "string" ? raw.title.slice(0, 120) : "",
+    subtitle: typeof raw.subtitle === "string" ? raw.subtitle.slice(0, 200) : "",
+    stopLabel: typeof raw.stopLabel === "string" ? raw.stopLabel.slice(0, 60) : "",
+    stopDisabled: raw.stopDisabled === true,
+  };
+}
 
 /**
  * `createView(options)`: a WebContentsView. `createPopup(options)`: a BrowserWindow, for a sign-in popup the person
@@ -52,9 +86,9 @@ const samePanel = (a, b) => a.botId === b.botId && a.threadId === b.threadId && 
  * bot's pages, sign-ins and its one cookie jar live on; only while `keepsRunning()`, as a window that stays would keep
  * the app from quitting when its last window closes, and never once `quitting()`, as a window made then cancels the quit.
  * `fromPartition(name)`: Electron's session. `owner()`: the app window
- * or null. `chromeVersion`: process.versions.chrome.
+ * or null. `chromeVersion`: process.versions.chrome. `overlay`: optional transparent takeover overlay controller.
  */
-export function createBrowserPanes({ createView, createPopup = null, createParking = null, keepsRunning = () => false, quitting = () => false, fromPartition, owner, chromeVersion, log = () => {}, now = Date.now, captureMs = CAPTURE_MS }) {
+export function createBrowserPanes({ createView, createPopup = null, createParking = null, keepsRunning = () => false, quitting = () => false, fromPartition, owner, chromeVersion, overlay = null, backgroundColor = () => DEFAULT_PANE_BG, log = () => {}, now = Date.now, captureMs = CAPTURE_MS }) {
   const browsers = new Map();
   const configured = new Set();
   /** Per partition: Electron's own UA, read before this module changed it, and the identity mode in force. */
@@ -158,20 +192,36 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     return panel.bounds ? { width: panel.bounds.width, height: panel.bounds.height } : HIDDEN_SIZE;
   }
 
+  function applyZoom(entry, factor) {
+    if (entry.popup || entry.contents.isDestroyed?.()) return;
+    try { entry.contents.setZoomFactor?.(factor); } catch {}
+  }
+
   function layout() {
     const win = owner();
     const shownIn = win && !win.isDestroyed() ? win : null;
+    let shownAny = false;
     for (const [key, browser] of browsers) {
       for (const [tab, entry] of browser.tabs) {
         if (entry.popup) continue;
         const visible = Boolean(shownIn && panel.wanted && panel.bounds && panel.browser === key && browser.active === tab);
         try {
           if (visible) {
+            shownAny = true;
+            try { entry.view.setBackgroundColor?.(backgroundColor()); } catch {}
+            entry.view.setBorderRadius?.(panel.borderRadius ?? 0);
             entry.view.setBounds(panel.bounds);
+            entry.bounds = { width: panel.bounds.width, height: panel.bounds.height };
+            applyZoom(entry, fitPaneZoom(panel.bounds, panel.zoom));
             if (entry.window !== shownIn) place(entry, shownIn);
             else if (!entry.visible) shownIn.contentView.addChildView(entry.view);
           } else if (!panel.bounds) {
             entry.view.setBounds({ x: 0, y: 0, ...HIDDEN_SIZE });
+            entry.bounds = HIDDEN_SIZE;
+            applyZoom(entry, 1);
+          } else {
+            const manual = panel.browser === key && browser.active === tab ? panel.zoom : 1;
+            applyZoom(entry, fitPaneZoom(entry.bounds, manual));
           }
           entry.view.setVisible(visible);
         } catch (error) {
@@ -179,6 +229,17 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         }
         entry.visible = visible;
       }
+    }
+    try {
+      overlay?.sync({
+        window: shownIn,
+        bounds: shownAny ? panel.bounds : null,
+        visible: shownAny,
+        borderRadius: panel.borderRadius ?? 0,
+        overlay: shownAny ? panel.overlay : null,
+      });
+    } catch (error) {
+      log(`browser pane: could not sync overlay: ${error?.message ?? error}`);
     }
   }
 
@@ -193,11 +254,15 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     const [width, height] = win.getContentSize();
     const page = size();
     entry.view.setBounds({ x: Math.max(0, width - 1), y: Math.max(0, height - 1), ...page });
+    entry.bounds = page;
+    applyZoom(entry, fitPaneZoom(page, 1));
     entry.view.setVisible(true);
     return () => {
       if (entry.visible) return;
       entry.view.setVisible(false);
       entry.view.setBounds({ x: 0, y: 0, ...page });
+      entry.bounds = page;
+      applyZoom(entry, fitPaneZoom(page, 1));
     };
   }
 
@@ -330,11 +395,12 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       });
     } else {
       view = createView({ webPreferences: webPreferences(browser), ...(adopt ? { webContents: adopt } : {}) });
+      try { view.setBackgroundColor?.(backgroundColor()); } catch {}
     }
     const contents = (popup ?? view).webContents;
     contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     const entry = {
-      tab: `p${++tabCount}`, view, popup, contents, window: null, target: null, visible: false, echoes: createEchoes(now), botInputAt: -Infinity,
+      tab: `p${++tabCount}`, view, popup, contents, window: null, target: null, visible: false, bounds: null, echoes: createEchoes(now), botInputAt: -Infinity,
       personAt: -Infinity, windowOpen: null, agent: null, ...(opener ? { opener } : {}),
       gate: createDialogGate({ apply: (method, params) => contents.debugger.sendCommand(method, params) }),
     };
@@ -366,6 +432,13 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     contents.on("render-process-gone", () => removeTab(key, entry.tab, true));
     contents.on("destroyed", () => removeTab(key, entry.tab));
     for (const event of ["did-navigate", "did-navigate-in-page", "page-title-updated"]) contents.on(event, () => info(key, entry));
+    // Re-apply desktop fit zoom after cross-origin navigations, which reset per-origin zoom in Electron.
+    for (const event of ["dom-ready", "did-finish-load"]) {
+      contents.on(event, () => {
+        const bounds = entry.visible && panel.bounds ? panel.bounds : entry.bounds;
+        if (bounds) applyZoom(entry, fitPaneZoom(bounds, entry.visible ? panel.zoom : 1));
+      });
+    }
     contents.on("input-event", (_event, input) => {
       if (entry.echoes.take(input)) return;
       if (PERSON_INPUT.has(input?.type)) ping(key, entry);
@@ -379,7 +452,9 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       });
       popup.on("closed", () => removeTab(key, entry.tab));
     } else {
-      view.setBounds({ x: 0, y: 0, ...size() });
+      const initial = size();
+      view.setBounds({ x: 0, y: 0, ...initial });
+      entry.bounds = initial;
       view.setVisible(false);
       win.contentView.addChildView(view);
       entry.window = win;
@@ -643,8 +718,13 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       const bounds = wanted
         ? normalizeDesktopWorkspaceBounds(input.bounds, win.getContentSize())
         : input.bounds === null ? null : panel.bounds;
+      const zoom = Number.isFinite(input.zoom) && input.zoom > 0 ? Math.max(MIN_ZOOM_FACTOR, Math.min(MAX_ZOOM_FACTOR, input.zoom)) : 1;
+      const borderRadius = Number.isFinite(input.borderRadius) && input.borderRadius >= 0 ? Math.min(32, Math.round(input.borderRadius)) : 0;
+      const overlayState = wanted ? normalizeOverlayInput(input.overlay) : null;
       const next = { botId: input.botId, threadId, profile };
-      panel = samePanel(next, panel) ? { ...panel, wanted, bounds } : { ...next, wanted, bounds, browser: null };
+      panel = samePanel(next, panel)
+        ? { ...panel, wanted, bounds, zoom, borderRadius, overlay: overlayState }
+        : { ...next, wanted, bounds, browser: null, zoom, borderRadius, overlay: overlayState };
       layout();
       if (panel.browser === null) await ask();
       return { shown: Boolean(panel.wanted && panel.browser && browsers.get(panel.browser)?.active) };
@@ -687,6 +767,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
 
     /** Every pane closes, and the parking window with them: the app is quitting or its server is gone. */
     closeAll() {
+      try { overlay?.destroy(); } catch {}
       for (const key of browsers.keys()) closeBrowser(key);
       try { if (parking && !parking.isDestroyed()) parking.destroy(); } catch {}
       parking = null;
@@ -699,6 +780,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
      */
     windowClosed(win) {
       panel = NO_PANEL;
+      try { overlay?.hide(); } catch {}
       // Nobody is left at the window a hold was taken from: the bot may go on.
       if (server) post({ op: "let-go" });
       if (quitting()) {

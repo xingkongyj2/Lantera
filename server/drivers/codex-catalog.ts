@@ -264,7 +264,7 @@ interface CodexToml {
   providers: CodexProvider[];
 }
 
-function parseCodexToml(text: string): CodexToml {
+export function parseCodexToml(text: string): CodexToml {
   const result: CodexToml = { providers: [] };
   const byId = new Map<string, CodexProvider>();
   let section: "root" | "other" | CodexProvider = "root";

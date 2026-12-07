@@ -4,7 +4,7 @@ import type RFB from "@novnc/novnc";
 import { cn } from "@/lib/cn";
 import { connectDesktop, typeOnDesktop } from "@/lib/desktop-connection";
 import { t } from "@/lib/i18n";
-import { useCaptionChrome, useDesktopCapabilities } from "./DesktopCapabilities";
+import { useCaptionChrome, useDesktopCapabilities, useWindowFullScreen } from "./DesktopCapabilities";
 import { DesktopViewerPill } from "./viewer-pill-host";
 
 type Connection = "connecting" | "connected" | "disconnected";
@@ -31,8 +31,9 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
   const [attempt, setAttempt] = useState(0);
   const [text, setText] = useState("");
   const live = useRef(false);
+  const { capabilities } = useDesktopCapabilities();
   const { dragProps, noDragStyle } = useCaptionChrome();
-  const macInset = useDesktopCapabilities().capabilities.windowChrome === "mac-inset";
+  const macInset = capabilities.windowChrome === "mac-inset" && !useWindowFullScreen(capabilities.windowFullScreen);
   const unreachable = useRef(onUnreachable);
   unreachable.current = onUnreachable;
 

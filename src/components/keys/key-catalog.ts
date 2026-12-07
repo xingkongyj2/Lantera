@@ -13,7 +13,7 @@ export const KEY_SECTIONS: ReadonlyArray<{ id: KeySectionId; titleKey: LocaleKey
   { id: "helpers", titleKey: "keys.section.helpers", purposeKey: "keys.section.helpers.purpose" },
 ];
 
-export type TestableProvider = "deepseek" | "qwenApi" | "openaiCompat";
+export type TestableProvider = "anthropic" | "deepseek" | "qwenApi" | "openaiCompat";
 
 export type DesktopSlot = Parameters<NonNullable<NonNullable<Window["ogb"]>["setCredential"]>>[0];
 export type DesktopSlotOptions = NonNullable<Parameters<NonNullable<NonNullable<Window["ogb"]>["setCredential"]>>[2]>;
@@ -38,7 +38,7 @@ export interface KeyTarget {
 }
 
 export type KeyId =
-  | "deepseek" | "qwenApi" | "openaiCompat"
+  | "anthropic" | "deepseek" | "qwenApi" | "openaiCompat"
   | "box" | "vps" | "onePassword"
   | "jev" | "openrouterHelper" | "workersAi" | "customDecider" | "imageOpenai" | "imageGemini" | "imageCustom";
 
@@ -69,6 +69,11 @@ const OPENAI_SHAPE = /^sk-(proj|svcacct|admin)-/;
 const provider = (driverKind: string, preset?: ProviderIconPreset): KeyMark => ({ driverKind, ...(preset ? { preset } : {}) });
 
 export const KEY_CATALOG: readonly KeyEntry[] = [
+  { id: "anthropic", section: "ai", labelKey: "keys.anthropic.label", purposeKey: "keys.purpose.anthropic", name: "Anthropic", env: ["OMB_ANTHROPIC_API_KEY"],
+    words: ["anthropic", "claude"], mark: provider("claudeAgent", "anthropic"), kind: "key",
+    target: { patch: (value, firstKey) => ({ anthropic: { key: value, ...(firstKey && value ? { everyClaudeBot: false } : {}) } }), saved: (config) => flag(config.anthropic),
+      slot: "anthropicApiKey", storeOptions: (value, firstKey) => firstKey && value ? { everyClaudeBot: false } : undefined,
+      placeholder: "sk-ant-…", href: "https://console.anthropic.com/settings/keys", test: "anthropic", shape: /^sk-ant-/ } },
   { id: "deepseek", section: "ai", labelKey: "keys.deepseek.label", purposeKey: "keys.purpose.deepseek", name: "DeepSeek", env: ["OMB_DEEPSEEK_API_KEY"],
     words: ["deepseek", "api"], mark: provider("deepseek", "deepseek"), kind: "key",
     target: { patch: (value) => ({ deepseek: { key: value } }), slot: "deepseekApiKey", saved: (config) => flag(config.deepseek),
@@ -164,7 +169,7 @@ export function looksLikeOtherKey(entry: KeyEntry, value: string): KeyEntry | nu
 }
 
 const INSTANCE_KEYS: Readonly<Record<string, KeyId>> = {
-  deepseek: "deepseek", qwenApi: "qwenApi", openaiCompat: "openaiCompat",
+  claudeApi: "anthropic", deepseek: "deepseek", qwenApi: "qwenApi", openaiCompat: "openaiCompat",
 };
 
 export function keyForInstance(instanceId: string | undefined): KeyId | undefined {

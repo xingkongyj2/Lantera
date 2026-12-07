@@ -19,19 +19,24 @@ export function windowDraws(win) {
   return win.isVisible?.() !== false;
 }
 
+function pageZoom(view) {
+  const zoom = Number(view?.zoom);
+  return zoom > 0 ? zoom : 1;
+}
+
 /**
- * The page's own device pixel ratio, which CDP draws at and the driver divides its clip's scale by; the window's
- * screen may have another. Read from the page, else from the layout metrics' device and CSS widths.
+ * The page's unzoomed backing device pixel ratio, which CDP scales clips by; the window's screen may have another.
+ * Read from the page (dividing out page zoom), else from the layout metrics' device and CSS widths.
  */
-async function pageRatio(contents, css, device) {
+async function pageRatio(contents, css, device, zoom) {
   // A page under a dialog answers no script: the metrics answer then.
   const read = await Promise.race([
     contents.debugger.sendCommand("Runtime.evaluate", { expression: "window.devicePixelRatio", returnByValue: true }).catch(() => null),
     sleep(RATIO_READ_MS).then(() => null),
   ]);
   const value = Number(read?.result?.value);
-  if (value > 0) return value;
-  return css > 0 && device > 0 ? device / css : 1;
+  if (value > 0) return value / zoom;
+  return css > 0 && device > 0 ? (device / css) / zoom : 1;
 }
 
 /** CDP's Page.captureScreenshot answer, `{ data }` in base64, for a pane that is not drawing. */
@@ -39,12 +44,13 @@ export async function captureUndrawn(contents, params = {}, { wait = sleep } = {
   if (params.captureBeyondViewport) throw new Error("A whole-page screenshot needs the browser shown in the app window. Take a screenshot of the visible part instead.");
   const metrics = await contents.debugger.sendCommand("Page.getLayoutMetrics");
   const view = metrics?.cssVisualViewport ?? {};
+  const zoom = pageZoom(view);
   const css = Number(view.clientWidth);
-  const ratio = await pageRatio(contents, css, Number(metrics?.visualViewport?.clientWidth));
+  const ratio = await pageRatio(contents, css, Number(metrics?.visualViewport?.clientWidth), zoom);
   const clip = params.clip;
   const region = clip
-    ? { x: Math.round(clip.x - (view.pageX ?? 0)), y: Math.round(clip.y - (view.pageY ?? 0)), width: Math.max(1, Math.round(clip.width)), height: Math.max(1, Math.round(clip.height)) }
-    : css > 0 && Number(view.clientHeight) > 0 ? { x: 0, y: 0, width: Math.round(css), height: Math.round(Number(view.clientHeight)) } : null;
+    ? { x: Math.round(clip.x - (view.pageX ?? 0) * zoom), y: Math.round(clip.y - (view.pageY ?? 0) * zoom), width: Math.max(1, Math.round(clip.width)), height: Math.max(1, Math.round(clip.height)) }
+    : css > 0 && Number(view.clientHeight) > 0 ? { x: 0, y: 0, width: Math.max(1, Math.round(css * zoom)), height: Math.max(1, Math.round(Number(view.clientHeight) * zoom)) } : null;
   const rect = clip ? region : undefined;
   // The first capture makes the page visible and may hold the frame it drew before; the page then draws a fresh one.
   await contents.capturePage(rect);
@@ -54,8 +60,10 @@ export async function captureUndrawn(contents, params = {}, { wait = sleep } = {
   if (image.isEmpty()) throw new Error("The page did not draw, so no screenshot was taken.");
   if (region) {
     const scale = clip && Number(clip.scale) > 0 ? Number(clip.scale) : 1;
-    const width = Math.max(1, Math.round(region.width * scale * ratio));
-    const height = Math.max(1, Math.round(region.height * scale * ratio));
+    const baseWidth = clip ? clip.width : region.width;
+    const baseHeight = clip ? clip.height : region.height;
+    const width = Math.max(1, Math.round(baseWidth * scale * ratio));
+    const height = Math.max(1, Math.round(baseHeight * scale * ratio));
     const size = image.getSize();
     if (size.width !== width || size.height !== height) image = image.resize({ width, height, quality: "good" });
   }

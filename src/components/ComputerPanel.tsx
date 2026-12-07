@@ -6,6 +6,7 @@ import { z } from "zod";
 import { CalendarClock, Check, ChevronRight, Hand, Loader2, Maximize2, Moon, Settings, X } from "lucide-react";
 import { AutoPlaceIcon, BrowserWindowIcon, CloudDesktopIcon, LocalMacIcon, ScreenOffIcon } from "./PlaceIcons";
 import { api, ApiError, currentTaskBot, useStore, visibleMessages, type Bot, type ConfigStatus } from "@/state/store";
+import { isNewChatThread, newChatSurface, newChatThreadId } from "@/state/new-chat";
 import { useLiveToolIds } from "@/hooks/use-live-tool-ids";
 import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
@@ -108,7 +109,11 @@ export function ComputerPanel({
   const { dragProps } = useCaptionChrome();
   const { panelWidth, maxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize();
   const { state, dispatch, flushBotPatches } = useStore();
-  const liveTask = profileBot.tasks?.find((task) => task.threadId === profileBot.threadId);
+  const isBlankChat = isNewChatThread(profileBot.threadId);
+  const blankSurface = isBlankChat ? newChatSurface(state.newChat, profileBot.id) : undefined;
+  const liveTask = isBlankChat
+    ? (blankSurface ? { threadId: profileBot.threadId, surface: blankSurface } : undefined)
+    : profileBot.tasks?.find((task) => task.threadId === profileBot.threadId);
   const livePlace = effectivePlace(profileBot, liveTask);
   const livePin = personPin(liveTask);
   const threadBot = currentTaskBot(profileBot);
@@ -126,9 +131,13 @@ export function ComputerPanel({
   const panelMessages = useMemo(() => visibleMessages(bot), [bot.messages, bot.activeLeafId]);
   const liveTools = useLiveToolIds(panelMessages, bot);
   const liveSurface = liveScreenSurface(panelMessages, liveTools, bot.computer ?? livePlace);
-  const threadPath = useCallback((suffix: string) =>
-    `/api/bots/${profileBot.id}/${suffix}?threadId=${encodeURIComponent(profileBot.threadId)}`,
-  [profileBot.id, profileBot.threadId]);
+  const threadPath = useCallback((suffix: string) => (
+    isBlankChat
+      ? suffix === "computer"
+        ? `/api/bots/${profileBot.id}/computer?draft=1`
+        : `/api/bots/${profileBot.id}/${suffix}`
+      : `/api/bots/${profileBot.id}/${suffix}?threadId=${encodeURIComponent(profileBot.threadId)}`
+  ), [isBlankChat, profileBot.id, profileBot.threadId]);
   const canManageCloud = profileBot.computer === "cloud" && livePlace === "cloud";
   const { capabilities, ready: capabilitiesReady } = useDesktopCapabilities();
   const localAvailable = capabilities.localComputer.available;
@@ -263,6 +272,7 @@ export function ComputerPanel({
     (instance) => instance.instanceId === bot.modelSelection.instanceId,
   );
   const pendingSignInView = useRef<{ threadId: string; view: ComputerPanelView } | null>(null);
+  const preserveBlankView = useRef(false);
   const selectPanelView = (view: ComputerPanelView) => {
     pendingSignInView.current = null;
     setPanelView(view);
@@ -282,8 +292,16 @@ export function ComputerPanel({
       writeComputerPanelView(bot.id, preserved.view);
       return;
     }
+    const materializedFromBlank = previous === `${profileBot.id}:${newChatThreadId(profileBot.id)}`
+      && !isBlankChat
+      && (preserveBlankView.current || profileBot.busy === true);
+    preserveBlankView.current = false;
+    if (materializedFromBlank) return;
+    setDataRequest(undefined);
+    setSignInRequest(undefined);
+    setPageRequest(undefined);
     setPanelView(previous === null ? readComputerPanelView(bot.id) : "computer");
-  }, [panelTargetKey, bot.id, profileBot.threadId]);
+  }, [panelTargetKey, bot.id, profileBot.id, profileBot.threadId, profileBot.busy, isBlankChat]);
 
   useEffect(() => {
     if (!requestedDataResult || requestedDataResult.consumed) return;
@@ -671,7 +689,10 @@ export function ComputerPanel({
         : null;
   const previewOpensDesktop = Boolean(frameSrc && (liveTarget || cloudPreviewReady));
 
-  const signInHelp = control.help ?? null;
+  const rawSignInHelp = control.help ?? null;
+  const signInHelp = isBlankChat || (rawSignInHelp && rawSignInHelp.botId === bot.id && rawSignInHelp.threadId !== bot.threadId)
+    ? null
+    : rawSignInHelp;
   const signInAsker = signInHelp ? state.bots.find((candidate) => candidate.id === signInHelp.botId)?.name ?? bot.name : bot.name;
   const hasDesktopSurface = Boolean(bot.computer && isComputerPlace(bot.computer));
   const activeScreenTarget = resolveActiveScreenSurface({
@@ -682,7 +703,7 @@ export function ComputerPanel({
     resolvedPlace: bot.computer,
     liveDesktopHeld: liveHere,
   });
-  const browserPreviewWanted = panelView === "computer" && activeScreenTarget === "browser" && browserEnabled && !liveHere;
+  const browserPreviewWanted = !isBlankChat && panelView === "computer" && activeScreenTarget === "browser" && browserEnabled && !liveHere;
   const browserActivityKey = latestBrowserActivityKey(bot.messages, signInHelp?.place ?? null);
   const browserPreview = useScreenBrowserPreview({
     botId: bot.id,
@@ -1128,7 +1149,7 @@ export function ComputerPanel({
         <div {...tabPanelProps("browser")} className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2.5", TAB_PANEL_FOCUS)}>
           {browserSwitchRow}
           {signInHelp?.place === "browser" && <div className="-mt-1 mb-3">{signInBanner()}</div>}
-          <BrowserPanel bot={bot} signIn={signInRequest} page={pageRequest} />
+          <BrowserPanel bot={bot} signIn={signInRequest} page={pageRequest} onMaterializeNewChat={() => { preserveBlankView.current = true; }} />
           {errorText && (
             <div role="alert" className="mt-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
               {errorText}
@@ -1218,6 +1239,7 @@ export function ComputerPanel({
               canvasRef={browserPreview.canvasRef}
               visible={showingLiveBrowser}
               botName={bot.name}
+              aiControlling={showingLiveBrowser && browserPreview.aiHasControl && ((bot.busy === true && bot.activity !== "waiting-on-you") || browserPreview.agentWorking)}
               onOpen={() => selectPanelView("browser")}
             />
           )}

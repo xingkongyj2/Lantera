@@ -11,21 +11,22 @@ import { Select } from "../Select";
 import { BackupReasoning } from "../BackupReasoning";
 import { backupNote } from "@/lib/engine-rail";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { settingsCardCls, settingsInsetCls, settingsSectionTitleCls } from "./field";
 
 export function ModelSection({ bot }: { bot: Bot }) {
   const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances }), sameFields), dispatch = useStoreDispatch();
   const { draft } = useBotEditor();
   const modelVariants = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.modelVariants;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="rounded-xl bg-card p-4">
+    <div className="flex flex-col gap-3">
+      <div className={settingsCardCls}>
         <ModelPicker
           bot={bot}
           contained
           label={
             <div>
-              <div className="text-[15px] font-medium text-ink">{t("model.section.default")}</div>
-              <div className="mt-0.5 text-[13px] text-ink-secondary">
+              <div className={settingsSectionTitleCls}>{t("model.section.default")}</div>
+              <div className="mt-0.5 text-[12.5px] text-ink-secondary">
                 {draft ? t("model.section.starting") : t("model.section.threads")}
               </div>
               <ProposalStatus bot={bot} kind="chief" />
@@ -33,17 +34,17 @@ export function ModelSection({ bot }: { bot: Bot }) {
           }
         />
         {!draft && <ThreadModelsLine bot={bot} className="mt-3" />}
-        {!draft && <div className="mt-3 text-[13px] text-ink-secondary">{t("model.section.installationDefault")}</div>}
+        {!draft && <div className="mt-3 text-[12px] text-ink-tertiary">{t("model.section.installationDefault")}</div>}
       </div>
 
       <EffortRow
         bot={bot}
-        className="rounded-xl bg-card p-4"
+        className={settingsCardCls}
         label={
           <div>
-            <div className="text-[15px] font-medium text-ink">{modelVariants ? t("model.simple.reasoning") : t("model.section.effort")}</div>
+            <div className={settingsSectionTitleCls}>{modelVariants ? t("model.simple.reasoning") : t("model.section.effort")}</div>
             {/* Codex applies a level to the whole thread and cannot take one back, so this says what the app sends, not where the engine ends up. */}
-            <div className="mt-0.5 text-[13px] text-ink-secondary">
+            <div className="mt-0.5 text-[12.5px] text-ink-secondary">
               {modelVariants ? (draft ? t("model.section.startingReasoning") : t("model.section.threads")) : t(bot.modelSelection.effort ? "model.section.effortHelp" : "model.section.effortHelpDefault")}
             </div>
             <ProposalStatus bot={bot} kind="chief" />
@@ -63,9 +64,9 @@ export function ModelSection({ bot }: { bot: Bot }) {
 function KeepWarmRow({ bot, workspaceOn, onChange }: { bot: Bot; workspaceOn: boolean; onChange: (value: boolean | null) => void }) {
   const value = bot.cacheKeepWarm === true ? "on" : bot.cacheKeepWarm === false ? "off" : "follow";
   return (
-    <div className="rounded-xl bg-card p-4">
-      <label htmlFor="bot-cache-keepwarm" className="text-[15px] font-medium text-ink">{t("bot.keepWarm.title")}</label>
-      <div className="mt-0.5 text-[13px] text-ink-secondary">{t("bot.keepWarm.help")}</div>
+    <div className={settingsCardCls}>
+      <label htmlFor="bot-cache-keepwarm" className={settingsSectionTitleCls}>{t("bot.keepWarm.title")}</label>
+      <div className="mt-0.5 text-[12.5px] text-ink-secondary">{t("bot.keepWarm.help")}</div>
       <Select className="mt-3 max-w-full" id="bot-cache-keepwarm" value={value}
         onChange={(event) => onChange(event.target.value === "on" ? true : event.target.value === "off" ? false : null)}>
         <option value="follow">{t("bot.keepWarm.follow", { state: t(workspaceOn ? "bot.keepWarm.on" : "bot.keepWarm.off") })}</option>
@@ -114,15 +115,15 @@ export function FallbackChain({ bot, onChange }: { bot: Bot; onChange: (fallback
   };
 
   return (
-    <div className="rounded-xl bg-card p-4">
-      <div className="text-[15px] font-medium text-ink">{t("model.fallback.title")}</div>
-      <div className="mt-0.5 text-[13px] text-ink-secondary">
+    <div className={settingsCardCls}>
+      <div className={settingsSectionTitleCls}>{t("model.fallback.title")}</div>
+      <div className="mt-0.5 text-[12.5px] text-ink-secondary">
         {t("model.fallback.uses")}
       </div>
       {chain.length > 0 && (
-        <ol className="mt-3 flex flex-col gap-1">
+        <ol className="mt-3 flex flex-col gap-1.5">
           {chain.map((entry, index) => (
-            <li key={index} className="flex items-center gap-2 rounded-lg bg-inset px-3 py-1.5 text-[13px]">
+            <li key={index} className={cn(settingsInsetCls, "flex items-center gap-2 px-3 py-1.5 text-[13px]")}>
               <span className="w-4 shrink-0 tabular-nums text-ink-secondary">{index + 1}.</span>
               <span className="min-w-0 flex-1 truncate text-ink">{nameOf(entry.instanceId)}</span>
               <Select size="sm" className="max-w-[45%] shrink-0" value={entry.model}

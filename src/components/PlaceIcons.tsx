@@ -9,6 +9,59 @@ export interface PlaceIconProps {
 
 export type PlaceIconComponent = ComponentType<PlaceIconProps>;
 
+export function ToolsMarkIcon({ size = 16, active = false, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <rect
+        x="3.5"
+        y="3.5"
+        width="7.2"
+        height="7.2"
+        rx="2.1"
+        fill="currentColor"
+        fillOpacity={active ? 0.18 : 0.11}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <rect
+        x="3.5"
+        y="13.3"
+        width="7.2"
+        height="7.2"
+        rx="2.1"
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <rect
+        x="13.3"
+        y="13.3"
+        width="7.2"
+        height="7.2"
+        rx="2.1"
+        fill="currentColor"
+        fillOpacity={active ? 0.18 : 0.11}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <path
+        d="M16.9 3.1 18.1 5.9 20.9 7.1 18.1 8.3 16.9 11.1 15.7 8.3 12.9 7.1 15.7 5.9Z"
+        fill="currentColor"
+        fillOpacity={active ? 0.28 : 0.18}
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function AutoPlaceIcon({ size = 18, active = false, className }: PlaceIconProps) {
   return (
     <svg

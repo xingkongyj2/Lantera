@@ -133,6 +133,7 @@ interface NativeChoice {
 }
 
 const NATIVE: readonly NativeChoice[] = [
+  { id: "claude", driver: "claudeAgent", label: "Claude Code — sign in with your account", cli: "claude", pkg: "@anthropic-ai/claude-code", login: ["auth", "login"] },
   { id: "codex", driver: "codex", label: "Codex — sign in with your account", cli: "codex", pkg: "@openai/codex", login: ["login"] },
   {
     id: "kimi", driver: "kimiAgent", label: "Kimi — sign in with your Kimi account", cli: "kimi", pkg: "@moonshot-ai/kimi-code",

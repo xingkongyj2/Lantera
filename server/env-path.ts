@@ -77,6 +77,55 @@ function windowsKnownDirs(): string[] {
 let cached: string | null = null;
 let probed = false;
 let loginShellPath: string | null = null;
+let loginShellClaudeEnv: Record<string, string> = {};
+let activeProbe: Promise<void> | null = null;
+
+/** Claude Code terminal env vars recovered from the user's login shell on GUI-launched macOS/Linux. */
+export const CLAUDE_TERMINAL_ENV_KEYS = [
+  "CLAUDE_CONFIG_DIR",
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_CUSTOM_HEADERS",
+  "ANTHROPIC_MODEL",
+  "ANTHROPIC_DEFAULT_OPUS_MODEL",
+  "ANTHROPIC_DEFAULT_SONNET_MODEL",
+  "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+  "ANTHROPIC_SMALL_FAST_MODEL",
+  "ANTHROPIC_CUSTOM_MODEL_OPTION",
+  "ANTHROPIC_CUSTOM_MODEL_OPTION_NAME",
+  "API_TIMEOUT_MS",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CLAUDE_CODE_USE_FOUNDRY",
+  "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+  "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
+  "MAX_THINKING_TOKENS",
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "ALL_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
+  "all_proxy",
+] as const;
+
+/** Codex terminal env vars recovered from the user's login shell on GUI-launched macOS/Linux. */
+export const CODEX_TERMINAL_ENV_KEYS = [
+  "CODEX_HOME",
+  "CODEX_API_KEY",
+  "OPENAI_BASE_URL",
+  "OPENAI_API_KEY",
+] as const;
+
+const TERMINAL_SHELL_ENV_KEYS: ReadonlyArray<string> = Array.from(new Set([
+  ...CLAUDE_TERMINAL_ENV_KEYS,
+  ...CODEX_TERMINAL_ENV_KEYS,
+]));
+
+const TERMINAL_SHELL_ENV_SET: ReadonlySet<string> = new Set(TERMINAL_SHELL_ENV_KEYS);
 
 // App-managed dirs (its own npm prefix) go first, so an engine installed there wins over an older copy.
 const registeredDirs: string[] = [];
@@ -145,9 +194,12 @@ const PROBE_MAX_OUTPUT_BYTES = 1024 * 1024;
 
 function probeLoginShellPath(): void {
   const shell = process.env.SHELL || "/bin/zsh";
-  // -l -i: nvm and friends live in .zshrc/.bashrc, which only interactive shells read; a marker isolates $PATH from rc noise.
+  const envSnippet = TERMINAL_SHELL_ENV_KEYS
+    .map((key) => `[ -n "$${key}" ] && printf "__OMB_ENV__${key}=%s__OMB_ENV_END__\\n" "$${key}"`)
+    .join("; ");
+  // -l -i: nvm and shell exports live in .zshrc/.bashrc, which only interactive shells read; markers isolate them from rc noise.
   // detached: an interactive shell makes its job the terminal's foreground, which stops `lantera setup` and its sign-in CLI (SIGTTOU).
-  const child = spawn(shell, ["-l", "-i", "-c", 'printf "__OMB_PATH__%s__OMB_END__" "$PATH"'], {
+  const child = spawn(shell, ["-l", "-i", "-c", `${envSnippet}; printf "__OMB_PATH__%s__OMB_END__" "$PATH"`], {
     detached: true,
     stdio: ["ignore", "pipe", "ignore"],
   });
@@ -155,10 +207,14 @@ function probeLoginShellPath(): void {
   let bytes = 0;
   let exitCode: number | null | undefined;
   let finished = false;
+  let resolveProbe: () => void = () => {};
+  const probe = new Promise<void>((resolve) => { resolveProbe = resolve; });
+  activeProbe = probe;
   const finish = (): void => {
     if (finished) return;
     finished = true;
     clearTimeout(deadline);
+    if (activeProbe === probe) activeProbe = null;
     // An interactive shell ignores SIGTERM, and something its rc started in the background can hold stdout open after it exits.
     // Killed before stdout closes: a closed pipe ends only the writer, and the shell would run its next command meanwhile.
     if (exitCode === undefined && child.pid) {
@@ -167,6 +223,7 @@ function probeLoginShellPath(): void {
       } catch {}
     }
     child.stdout?.destroy();
+    resolveProbe();
   };
   const deadline = setTimeout(finish, PROBE_TIMEOUT_MS);
   deadline.unref();
@@ -180,6 +237,16 @@ function probeLoginShellPath(): void {
       loginShellPath = m[1];
       cached = buildPath();
     }
+    const nextEnv: Record<string, string> = {};
+    const beforePath = stdout.slice(0, m.index);
+    for (const match of beforePath.matchAll(/__OMB_ENV__([A-Za-z0-9_]+)=([\s\S]*?)__OMB_ENV_END__/g)) {
+      const key = match[1];
+      const value = match[2];
+      if (key && TERMINAL_SHELL_ENV_SET.has(key) && value && !value.includes("\0")) {
+        nextEnv[key] = value;
+      }
+    }
+    loginShellClaudeEnv = nextEnv;
     finish();
   };
   // Listeners first: spawn can fail (EMFILE) without creating stdout and report it later through "error".
@@ -198,10 +265,29 @@ function probeLoginShellPath(): void {
   });
 }
 
+/** Allowlisted Claude Code env vars discovered from the user's login shell on GUI-launched macOS/Linux. */
+export function loginShellEnv(): Readonly<Record<string, string>> {
+  augmentedPath();
+  return { ...loginShellClaudeEnv };
+}
+
+/** Awaits any in-flight login-shell probe (bounded) so refresh/snapshot sees fresh shell exports. */
+export async function waitForLoginShellProbe(timeoutMs = 2500): Promise<void> {
+  augmentedPath();
+  const pending = activeProbe;
+  if (!pending) return;
+  await Promise.race([
+    pending,
+    new Promise<void>((resolve) => setTimeout(resolve, timeoutMs).unref()),
+  ]);
+}
+
 export function resetPathCacheForTests(): void {
   cached = null;
   probed = false;
   loginShellPath = null;
+  loginShellClaudeEnv = {};
+  activeProbe = null;
   registeredDirs.length = 0;
   fallbackDirs.length = 0;
 }

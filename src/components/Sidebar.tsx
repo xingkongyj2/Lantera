@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
 import { Archive, Check, ChevronRight, ClipboardCopy, Crown, FolderPlus, Loader2, MoreHorizontal, Pencil, Plus, Search, SquarePlus, TextQuote, Trash2, X } from "lucide-react";
 import { botPendingQueued, botRoutineRuns, sameBotRowProps, sidebarState } from "./sidebar-state"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
@@ -257,6 +257,27 @@ function RoomContextMenu({
   const [describing, setDescribing] = useState(false);
   const [draft, setDraft] = useState(group?.name ?? "");
   const [descriptionDraft, setDescriptionDraft] = useState(group?.description ?? "");
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const element = menuRef.current;
+    if (!element || !shown) return;
+    const place = () => {
+      const rect = element.getBoundingClientRect();
+      const width = element.offsetWidth || rect.width;
+      const height = element.offsetHeight || rect.height;
+      element.style.top = `${Math.max(8, Math.min(shown.y, window.innerHeight - height - 8))}px`;
+      element.style.left = `${Math.max(8, Math.min(shown.x, window.innerWidth - width - 8))}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    observer?.observe(element);
+    return () => {
+      window.removeEventListener("resize", place);
+      observer?.disconnect();
+    };
+  });
 
   useEffect(() => {
     if (!menu) return;
@@ -295,17 +316,18 @@ function RoomContextMenu({
     }
     onClose();
   };
-  const top = Math.min(shown.y, window.innerHeight - 204);
-  const left = Math.min(shown.x, window.innerWidth - 240);
+  const top = Math.max(8, Math.min(shown.y, window.innerHeight - 204));
+  const left = Math.max(8, Math.min(shown.x, window.innerWidth - 240));
   return createPortal(
     <div
+      ref={menuRef}
       data-room-menu
       data-sidebar
       role="menu"
       aria-label={t("sidebar.bot.actions", { name: group.name })}
       onKeyDown={navigateThreadMenu}
       style={{ top, left }}
-      className={cn("fixed z-40 w-[228px] overflow-hidden", MENU_SHEET, motion.className)} {...motion.exitProps}
+      className={cn("fixed z-[60] max-h-[calc(100dvh-16px)] w-[228px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain [scrollbar-width:thin]", MENU_SHEET, motion.className)} {...motion.exitProps}
     >
       {!remoteClient && describing ? (
         <div className="flex items-center gap-1 px-2 py-1">
@@ -964,6 +986,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
   const density = useSidebarDensity();
   const simple = !advanced && density !== "icons";
   const simpleDesk = simple && !phone;
+  const unifiedDesk = !phone && density !== "icons";
   const rail = !advanced && density === "icons";
   const sidePanelOpen = state.computerOpen || state.inspectorOpen || besidePanel;
   const sizing = useSidebarWidth({ simple: !advanced, sidePanelOpen, sidebarRef });
@@ -1319,7 +1342,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
             density={density}
             circles={pinnedCircles}
             row={botRow}
-            listItem={BotListItem}
+            listItem={unifiedDesk ? SidebarSimpleBotCard : BotListItem}
           />
         </div>
       )}
@@ -1360,7 +1383,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
             </div>
           ) : (
             <div data-sidebar-section-manager="" className="mb-1 flex flex-col gap-1 pt-1">
-              {simpleDesk ? <SidebarSimpleBotCard {...botRow(unsectionedChief)} manager /> : <BotListItem {...botRow(unsectionedChief)} hero />}
+              {unifiedDesk ? <SidebarSimpleBotCard {...botRow(unsectionedChief)} manager /> : <BotListItem {...botRow(unsectionedChief)} hero />}
             </div>
           ))}
           {sectionIds.map((id, index) => {
@@ -1435,12 +1458,12 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
                   <>
                     {id === BOTS_SECTION_ID && drops.slot}
                     {sectionChiefItems.map((bot) => (
-                      simpleDesk
+                      unifiedDesk
                         ? <SidebarSimpleBotCard key={bot.id} {...botRow(bot)} manager />
                         : <BotListItem key={bot.id} {...botRow(bot)} />
                     ))}
                     {sectionGroupItems.map((group) => roomDrag.wrap(group.id, (
-                      simpleDesk ? (
+                      unifiedDesk ? (
                         <SidebarSimpleGroupCard key={group.id} group={group} onMenu={setRoomMenu} />
                       ) : (
                         <GroupListItem
@@ -1458,10 +1481,10 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
                         density={density}
                         circles={pinnedCircles}
                         row={botRow}
-                        listItem={BotListItem}
+                        listItem={unifiedDesk ? SidebarSimpleBotCard : BotListItem}
                       />
                     ) : sectionBotItems.map((bot) => (
-                      simpleDesk
+                      unifiedDesk
                         ? <SidebarSimpleBotCard key={bot.id} {...botRow(bot)} />
                         : <BotListItem key={bot.id} {...botRow(bot)} />
                     ))}

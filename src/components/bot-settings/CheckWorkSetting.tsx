@@ -6,6 +6,7 @@ import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { Select } from "../Select";
 import { Switch } from "../SettingsPrimitives";
+import { settingsCardCls, settingsSectionTitleCls } from "./field";
 
 const OWN_THREAD = "";
 
@@ -32,11 +33,11 @@ export function CheckWorkSetting({ bot }: { bot: Bot }) {
     </label>
   );
   return (
-    <div className="rounded-xl bg-card p-4" data-check-work>
+    <div className={settingsCardCls} data-check-work>
       <div className="flex items-center justify-between gap-4">
         <div>
-          <div className="text-[15px] font-medium text-ink">{t("botSettings.checkWork.title")}</div>
-          <div className="mt-0.5 text-[13px] text-ink-secondary">{help}</div>
+          <div className={settingsSectionTitleCls}>{t("botSettings.checkWork.title")}</div>
+          <div className="mt-0.5 text-[12.5px] text-ink-secondary">{help}</div>
         </div>
         <Switch checked={on} aria-label={t("botSettings.checkWork.title")} onClick={toggle} />
       </div>

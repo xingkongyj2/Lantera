@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Check, Loader2, TriangleAlert } from "lucide-react";
+import { Check, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 
 import { api, type InstanceInfo } from "@/state/store";
 import { useShowInstances } from "@/state/use-show-instances";
@@ -8,12 +8,14 @@ import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { EngineSetup, EngineUpdateNotice, EngineWarningNotice } from "./EngineSetup";
+import { CommandRow, EngineSetup, EngineUpdateNotice, EngineWarningNotice } from "./EngineSetup";
 import { AntigravitySwitchCli } from "./AntigravitySwitchCli";
 import { AppCopyNotice } from "./EngineAppCopy";
 import { forgetAppCopySwitches } from "@/state/engine-install";
 import { AccountsCard, AddAccount, accountGroupOf, accountGroupTitle, accountsReady, type AccountGroup } from "./EngineAccounts";
 import { engineDisplayName } from "@/lib/engine-name";
+import { ClaudeEndpoints } from "./ClaudeEndpoints";
+import { ClaudeBedrockEndpoints } from "./ClaudeBedrock";
 import { DEVICE_SIGN_IN_COPY, deviceSignInProvider } from "./DeviceSignIn";
 import { AntigravityFreeSpace } from "./AntigravityFreeSpace";
 import { CacheKeepWarmSettings } from "./CacheKeepWarmSettings";
@@ -190,13 +192,15 @@ function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
   );
 }
 
-/** The executable behind an engine and a reset to the default. */
+/** The executable behind an engine: its path, Claude's self-update, and a reset to the default. */
 function EngineAdvanced({ instance, accountName }: { instance: InstanceInfo; accountName?: string }) {
   const { refreshInstances } = useStoreActions();
   const showInstances = useShowInstances();
   const [open, setOpen] = useState(false);
   const cliMotion = useMenuMotion(open);
   const [switching, setSwitching] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [updatedVersion, setUpdatedVersion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const wasOpenFor = useRef<string | null>(null);
 
@@ -208,7 +212,7 @@ function EngineAdvanced({ instance, accountName }: { instance: InstanceInfo; acc
   }, [instance.cli]);
 
   const reset = () => {
-    if (switching) return;
+    if (switching || updating) return;
     setSwitching(true);
     setError(null);
     api(`/api/instances/${encodeURIComponent(instance.instanceId)}`, {
@@ -222,13 +226,30 @@ function EngineAdvanced({ instance, accountName }: { instance: InstanceInfo; acc
 
   /** Out of every model list until Unhide; the CLI and its sign-in stay as they are. Refused while something uses it. */
   const hide = () => {
-    if (switching) return;
+    if (switching || updating) return;
     setSwitching(true);
     setError(null);
     api(`/api/instances/${encodeURIComponent(instance.instanceId)}`, { method: "PATCH", body: JSON.stringify({ hidden: true }) })
       .then((answer) => showInstances(answer).catch(() => {}))
       .catch((e) => setError(e.message))
       .finally(() => setSwitching(false));
+  };
+
+  const updateClaude = () => {
+    if (switching || updating) return;
+    setUpdating(true);
+    setUpdatedVersion(null);
+    setError(null);
+    api(`/api/instances/${encodeURIComponent(instance.instanceId)}/claude-update`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    })
+      .then(async ({ version }: { version: string }) => {
+        setUpdatedVersion(version);
+        await Promise.resolve(refreshInstances()).catch(() => {});
+      })
+      .catch((e) => setError(e.message))
+      .finally(() => setUpdating(false));
   };
 
   return (
@@ -251,10 +272,20 @@ function EngineAdvanced({ instance, accountName }: { instance: InstanceInfo; acc
             </span>
           )}
           <span className="flex-1" />
+          {instance.driverKind === "claudeAgent" && (
+            <button
+              onClick={updateClaude}
+              disabled={switching || updating}
+              className="flex shrink-0 items-center gap-1 text-[12px] text-ink-secondary hover:text-ink disabled:opacity-50"
+            >
+              {updating ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+              {updating ? t("engines.updating") : t("engines.updateClaude")}
+            </button>
+          )}
           {instance.cli && (
             <button
               onClick={reset}
-              disabled={switching}
+              disabled={switching || updating}
               className="shrink-0 text-[12px] text-ink-secondary hover:text-ink disabled:opacity-50"
             >
               {switching ? t("engines.resetting") : t("engines.reset")}
@@ -264,7 +295,7 @@ function EngineAdvanced({ instance, accountName }: { instance: InstanceInfo; acc
             type="button"
             data-hide-engine={instance.instanceId}
             onClick={hide}
-            disabled={switching}
+            disabled={switching || updating}
             title={t("engines.hideHint")}
             className="shrink-0 text-[12px] text-ink-secondary hover:text-ink disabled:opacity-50"
           >
@@ -272,15 +303,20 @@ function EngineAdvanced({ instance, accountName }: { instance: InstanceInfo; acc
           </button>
           <button
             onClick={() => setOpen((v) => !v)}
+            disabled={updating}
             aria-expanded={open}
             className={cn(
               "shrink-0 rounded-lg border border-hairline/40 px-3 py-1 text-[12px]",
               open ? "bg-accent/15 text-accent" : "text-ink-secondary hover:bg-raised/50 hover:text-ink",
+              "disabled:opacity-50",
             )}
           >
             {t("engines.setCli")}
           </button>
         </div>
+        {updatedVersion && (
+          <div role="status" className="mt-1 text-[12px] text-success">{t("engines.claudeUpdated", { version: updatedVersion })}</div>
+        )}
         {error && <div role="alert" className="mt-1 text-[12px] text-danger">{error}</div>}
         {cliMotion.shown && (
           <div className={cliMotion.className} {...cliMotion.exitProps}>
@@ -360,8 +396,70 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
       {instance.snapshot.update && <EngineUpdateNotice update={instance.snapshot.update} instance={instance} className="mt-3" quiet />}
       <AntigravitySwitchCli instance={instance} />
       {instance.snapshot.warning && <EngineWarningNotice warning={instance.snapshot.warning} className="mt-3" />}
-      {engineReady(instance) && instance.snapshot.authenticated === true && instance.authentication?.method === "device-code" && (
-        <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t(DEVICE_SIGN_IN_COPY[deviceSignInProvider(instance.driverKind)].connectedAccount)}</p>
+      {engineReady(instance) && instance.snapshot.authenticated === true && (
+        instance.authentication?.method === "device-code"
+          ? <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t(DEVICE_SIGN_IN_COPY[deviceSignInProvider(instance.driverKind)].connectedAccount)}</p>
+          : instance.authentication?.method === "paste-code" && (
+            <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t("engineSetup.claude.connectedAccount")}</p>
+          )
+      )}
+      {instance.driverKind === "claudeAgent" && !instance.claudeEndpoint && !instance.claudeBedrock && engineReady(instance) && (() => {
+        const version = instance.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0];
+        const detail = instance.snapshot.account?.email ?? (version ? `v${version}` : undefined);
+        return (
+          <div data-claude-manage="" className="space-y-2">
+            <p className="flex items-center gap-1.5 text-[12px] text-success">
+              <Check size={13} />
+              <span>
+                {t("engineSetup.claude.terminalConnected")}
+                {detail ? ` · ${detail}` : ""}
+                {instance.models.options.length > 0 ? ` · ${t("engineSetup.claude.modelsCount", { count: String(instance.models.options.length) })}` : ""}
+              </span>
+            </p>
+            <p className="text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.claude.terminalReconfigureHint")}</p>
+            <CommandRow command={instance.install?.signInCommand ?? "claude"} actionLabel={t("engineSetup.claude.openTerminal")} compact />
+            {instance.snapshot.authenticated === true && instance.snapshot.account?.method === "api-key" && (
+              <p className="text-[11px] leading-relaxed text-ink-tertiary">{t("engineSetup.claude.terminalEnvSourceHint")}</p>
+            )}
+          </div>
+        );
+      })()}
+      {instance.driverKind === "codex" && !instance.codexEndpoint && !instance.snapshot.chatgptPlan && engineReady(instance) && (() => {
+        const version = instance.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0];
+        const detail = instance.snapshot.account?.email ?? (version ? `v${version}` : undefined);
+        return (
+          <div data-codex-manage="" className="space-y-2">
+            <p className="flex items-center gap-1.5 text-[12px] text-success">
+              <Check size={13} />
+              <span>
+                {t("engineSetup.codex.terminalConnected")}
+                {detail ? ` · ${detail}` : ""}
+                {instance.models.options.length > 0 ? ` · ${t("engineSetup.codex.modelsCount", { count: String(instance.models.options.length) })}` : ""}
+              </span>
+            </p>
+            <p className="text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.codex.terminalReconfigureHint")}</p>
+            <CommandRow command={instance.install?.signInCommand ?? "codex"} actionLabel={t("engineSetup.codex.openTerminal")} compact />
+            {instance.snapshot.authenticated === true && instance.snapshot.account?.method === "api-key" && (
+              <p className="text-[11px] leading-relaxed text-ink-tertiary">{t("engineSetup.codex.terminalEnvSourceHint")}</p>
+            )}
+          </div>
+        );
+      })()}
+      {instance.driverKind === "qwenAgent" && engineReady(instance) && (
+        <div data-qwen-manage="" className="space-y-2">
+          <p className="flex items-center gap-1.5 text-[12px] text-success">
+            <Check size={13} />
+            <span>
+              {t("engineSetup.qwen.connected")}
+              {" · "}
+              {instance.models.options.length > 0
+                ? t("engineSetup.qwen.modelsCount", { count: String(instance.models.options.length) })
+                : t("engineSetup.qwen.noModels")}
+            </span>
+          </p>
+          <p className="text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.qwen.reconfigureHint")}</p>
+          <CommandRow command={instance.install?.signInCommand ?? "qwen"} actionLabel={t("engineSetup.qwen.openTerminal")} compact />
+        </div>
       )}
       {/* Not for an engine a provider key signs in: removing its own sign-in would leave it connected. */}
       {instance.driverKind !== "antigravityAgent" && engineReady(instance) && instance.snapshot.authenticated === true && instance.authentication?.signOut === true && instance.snapshot.account?.method !== "api-key" && (
@@ -376,6 +474,14 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
           {instance.instanceId.startsWith("antigravity-") && <EngineAccountAction instance={instance} action="remove" />}
         </div>
       )}
+      {instance.driverKind === "claudeAgent" && !instance.claudeEndpoint && !instance.claudeBedrock && (
+        <details className="mt-4 border-t border-hairline/40 pt-3">
+          <summary className="cursor-pointer rounded-md py-1 text-[12px] font-medium text-ink-secondary outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">
+            {t("engineSetup.claude.customEndpointsFold")}
+          </summary>
+          <ClaudeEndpoints />
+        </details>
+      )}
       <EngineAdvanced instance={instance} />
     </EngineCard>
   );
@@ -385,7 +491,11 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
 function simpleStatus(instance: InstanceInfo, ready: boolean): { tone: "success" | "warning" | null; text: string } {
   if (ready) {
     const email = instance.snapshot.authenticated === true ? instance.snapshot.account?.email : undefined;
-    return { tone: "success", text: email ? `${t("settings.ai.ready")} · ${email}` : t("settings.ai.ready") };
+    const version = !email && (instance.driverKind === "claudeAgent" || instance.driverKind === "codex")
+      ? instance.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0]
+      : undefined;
+    const detail = email ?? (version ? `v${version}` : undefined);
+    return { tone: "success", text: detail ? `${t("settings.ai.ready")} · ${detail}` : t("settings.ai.ready") };
   }
   if (instance.snapshot.state === "available" && instance.snapshot.authenticated === false) return { tone: "warning", text: t("settings.ai.attention") };
   // What it still needs, in a few plain words: an account sign-in or CLI setup.
@@ -402,7 +512,7 @@ function ProviderRow({ instance, ready, open, onToggle, compact, children }: {
     <div data-simple-engine={instance.instanceId} className={cn("flex items-center gap-3 px-4", compact && !ready && !status.tone ? "min-h-11 py-1.5" : "min-h-16 py-3")}>
       <SettingsMark><InstanceProviderMark instance={instance} size={18} subtle /></SettingsMark>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-[14px] leading-5 text-ink">{accountGroupOf(instance) === "antigravity" ? accountGroupTitle("antigravity") : instance.displayName}</span>
+        <span className="truncate text-[14px] leading-5 text-ink">{accountGroupOf(instance) ? accountGroupTitle(accountGroupOf(instance)!) : instance.displayName}</span>
         {!(compact && !ready && !status.tone) && <span className="truncate text-[13px] leading-[18px] text-ink-secondary"><StatusDot tone={status.tone} />{status.text}</span>}
       </span>
       <button type="button" aria-expanded={open} className="ui-button ml-3 shrink-0" onClick={onToggle}>
@@ -413,7 +523,7 @@ function ProviderRow({ instance, ready, open, onToggle, compact, children }: {
   </>;
 }
 
-const SUBSCRIPTION_DRIVERS = new Set(["kimiAgent", "codex", "qwenAgent", "antigravityAgent"]);
+const SUBSCRIPTION_DRIVERS = new Set(["claudeAgent", "kimiAgent", "codex", "qwenAgent", "antigravityAgent"]);
 const isSubscriptionInstance = (instance: InstanceInfo) =>
   SUBSCRIPTION_DRIVERS.has(instance.driverKind)
   && instance.instanceId !== "chatgpt"
@@ -460,6 +570,7 @@ function accountsAdvanced(group: AccountGroup, accounts: InstanceInfo[]): ReactN
   if (group === "antigravity") return accounts.map((account) => (
     <EngineAdvanced key={account.instanceId} instance={account} accountName={accounts.length > 1 ? engineDisplayName(account) : undefined} />
   ));
+  if (group === "claude") return <><ClaudeEndpoints /><ClaudeBedrockEndpoints /><EngineAdvanced instance={accounts[0]!} /></>;
   return null;
 }
 
@@ -496,8 +607,9 @@ export function AiSignInSettings() {
 export function EnginesSettings({ simple = false, more }: { simple?: boolean; more?: { id: string; open: boolean; onToggle: () => void } }) {
   const state = useStoreSelector((s) => ({ instances: s.instances }), sameFields);
   useEffect(() => forgetAppCopySwitches, []);
-  const listed = state.instances.filter(isSubscriptionInstance);
+  const listed = state.instances.filter((i) => isSubscriptionInstance(i) || i.claudeEndpoint !== undefined || i.claudeBedrock !== undefined);
   const { groups, groupOf, rows } = groupedAccounts(listed);
+  const hasBedrock = listed.some((instance) => instance.claudeBedrock !== undefined);
   const isReady = (instance: InstanceInfo) => { const group = groupOf(instance); return group ? accountsReady(groups.get(group)!) : engineReady(instance); };
   const renderEngine = (instance: InstanceInfo, bare = false) => {
     const group = groupOf(instance);
@@ -507,7 +619,10 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
       : <EngineRow instance={instance} bare={bare} />;
   };
 
-  if (simple && more) return <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} more={more} />;
+  if (simple && more) return <>
+    <SimpleEngines rows={rows} isReady={isReady} renderEngine={renderEngine} more={more} />
+    {hasBedrock && <div className="px-4"><ClaudeBedrockEndpoints /></div>}
+  </>;
 
   return (
     <div className="flex min-w-0 flex-col gap-6 pb-2">
@@ -518,6 +633,7 @@ export function EnginesSettings({ simple = false, more }: { simple?: boolean; mo
         <RefreshEngines />
       </div>
       <EngineSections instances={rows} isReady={isReady} renderEngine={renderEngine} />
+      {hasBedrock && <div className="px-4"><ClaudeBedrockEndpoints /></div>}
       <HiddenEngines />
       <CacheKeepWarmSettings />
     </div>

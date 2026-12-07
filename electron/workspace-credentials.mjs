@@ -1,6 +1,7 @@
 import fs from "node:fs";
 
 export const WORKSPACE_CREDENTIALS = [
+  { section: "anthropic", field: "key", name: "anthropicApiKey", env: "OMB_ANTHROPIC_API_KEY" },
   { section: "deepseek", field: "key", name: "deepseekApiKey", env: "OMB_DEEPSEEK_API_KEY" },
   { section: "qwenApi", field: "key", name: "qwenApiKey", env: "OMB_QWEN_API_KEY" },
   { section: "openaiCompat", field: "key", name: "openaiCompatApiKey", env: "OPENAI_COMPAT_API_KEY" },

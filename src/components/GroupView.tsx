@@ -434,7 +434,7 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
   useEffect(() => setFolderOpen(false), [group.id]);
   useEffect(() => setMembersOpen(false), [group.id]);
 
-  const isEmptyStage = simpleHeader && !bare && !inForkPanel && group.messages.length === 0 && !threadWorking;
+  const isEmptyStage = !remoteClient && !bare && !inForkPanel && group.messages.length === 0 && !threadWorking;
   const mentionBot = useCallback((member: Bot) => {
     appendComposerDraft(`group:${group.id}:${group.threadId}`, `@${member.name} `);
     requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('main[data-look="chat"] textarea')?.focus());
@@ -466,6 +466,7 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
         group={group}
         members={members}
         simple={simpleHeader}
+        topBar={topBar && !inForkPanel}
         remoteClient={remoteClient}
         findOpen={findOpen}
         onToggleFind={() => setFindOpen((open) => !open)}

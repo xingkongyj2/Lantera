@@ -2,7 +2,7 @@ import { useEffect, useState, type Dispatch } from "react";
 import { intlLocale, t } from "@/lib/i18n";
 import { roomThreadAttention, roomThreadWorking } from "@/lib/room-threads";
 import { api, currentTaskBot, visibleMessages, type Action, type AppState, type Bot, type Group, type GroupTask, type Message, type Task } from "@/state/store";
-import { isArchived, isWorking, stampClock, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
+import { isWorking, stampClock, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
 
 export type BotChatTask = Task & {
   queued?: boolean;
@@ -67,7 +67,7 @@ export function hasConversationContent(
   ) {
     return true;
   }
-  if (task.closedBy || isArchived(task) || task.pinned === true) return true;
+  if (task.closedBy || task.archivedAt !== undefined || task.pinned === true) return true;
   const hasCustomTitle = !ignoreTitle && !UNTITLED_TITLES.has(task.title.trim());
   if (hasCustomTitle) return true;
   if (loaded?.isCurrent) {
@@ -111,11 +111,8 @@ export function botChatGroups(
         hasSyntheticOnly,
       ),
     );
-  const activeId = bot.switchingTo ?? bot.threadId;
-  const keepInOpen = (task: BotChatTask) => task.threadId === activeId || !isArchived(task);
-  const open = sortChatsRecentFirst(tasks.filter(keepInOpen));
-  const archived = sortChatsRecentFirst(tasks.filter((task) => !keepInOpen(task)));
-  return { open, ended: [], archived, totalOpen: open.length };
+  const open = sortChatsRecentFirst(tasks);
+  return { open, ended: [], archived: [], totalOpen: open.length };
 }
 
 export function groupChatGroups(group: Group, bots: readonly Bot[]): GroupChatGroups {
@@ -140,10 +137,8 @@ export function groupChatGroups(group: Group, bots: readonly Bot[]): GroupChatGr
       !hasRealTasks,
     );
   });
-  const keepInOpen = (task: GroupTask) => task.threadId === group.threadId || !isArchived(task);
-  const open = sortChatsRecentFirst(visibleTasks.filter(keepInOpen));
-  const archived = sortChatsRecentFirst(visibleTasks.filter((task) => !keepInOpen(task)));
-  return { open, archived, totalOpen: open.length };
+  const open = sortChatsRecentFirst(visibleTasks);
+  return { open, archived: [], totalOpen: open.length };
 }
 
 export function selectBotDefaultChat(
@@ -184,7 +179,6 @@ export function openBotChatCount(
   }
   return raw.filter(
     (task) =>
-      !isArchived(task) &&
       hasConversationContent(task, {
         isCurrent: task.threadId === bot.threadId,
         loading: Boolean(bot.awaitingThreadSnapshot || bot.switchingTo),

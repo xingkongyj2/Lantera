@@ -4,6 +4,7 @@ import { type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { botUsage, costCaption, formatTokens, formatUsd, hasFiniteCost, headlineTokens, tokensColumnLabel, usageDetail } from "@/lib/usage";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { settingsCardCls, settingsSectionTitleCls } from "./field";
 
 export function UsageSection({ bot, bare = false }: { bot: Bot; bare?: boolean }) {
   const state = useStoreSelector((s) => ({ instances: s.instances }), sameFields), dispatch = useStoreDispatch();
@@ -12,16 +13,16 @@ export function UsageSection({ bot, bare = false }: { bot: Bot; bare?: boolean }
 
   if (usage.turns === 0) {
     return (
-      <div className={cn(bare ? "" : "rounded-xl bg-card p-4", "text-[13px] text-ink-secondary")}>
+      <div className={cn(bare ? "" : settingsCardCls, "text-[13px] text-ink-secondary")}>
         {t("usage.bot.empty")}
       </div>
     );
   }
 
   return (
-    <div className={bare ? undefined : "rounded-xl bg-card p-4"}>
+    <div className={bare ? undefined : settingsCardCls}>
       {!bare && <div className="flex items-baseline justify-between">
-        <div className="text-[15px] font-medium text-ink">{t("usage.title")}</div>
+        <div className={settingsSectionTitleCls}>{t("usage.title")}</div>
         <button
           onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "usage" })}
           className="text-[12px] text-ink-secondary hover:text-ink"

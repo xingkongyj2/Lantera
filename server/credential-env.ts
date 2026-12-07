@@ -1,5 +1,7 @@
 export const WORKSPACE_CREDENTIAL_ENV = [
   "OMB_DEEPSEEK_API_KEY",
+  "OMB_ANTHROPIC_API_KEY",
+  "OMB_ANTHROPIC_API_URL",
   "OMB_QWEN_API_KEY",
   "OMB_HOSTED_MODEL_TOKEN",
   "OMB_HOSTED_MODELS",
@@ -84,6 +86,7 @@ export function operatorEnvKey(name: string, env: NodeJS.ProcessEnv = process.en
 
 /** Provider and model API key names removed from CLI spawns so subscriptions cannot fall back to metered billing. */
 export const PROVIDER_CREDENTIAL_ENV = [
+  "ANTHROPIC_API_KEY",
   "OPENAI_API_KEY",
   "OPENAI_BASE_URL",
   "DEEPSEEK_API_KEY",

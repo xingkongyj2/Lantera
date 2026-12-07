@@ -12,12 +12,13 @@ export const AI_TEST_REASONS = [
 export type AiTestReason = (typeof AI_TEST_REASONS)[number];
 
 const TIERS: Readonly<Record<string, number>> = {
-  codex: 0,
-  antigravityAgent: 1,
-  kimiAgent: 2,
-  qwenAgent: 3,
+  claudeAgent: 0,
+  codex: 1,
+  antigravityAgent: 2,
+  kimiAgent: 3,
+  qwenAgent: 4,
 };
-const OTHER = 4;
+const OTHER = 5;
 
 export function freeFallback(_instance: RankableAi): boolean {
   return false;

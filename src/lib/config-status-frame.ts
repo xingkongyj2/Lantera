@@ -2,7 +2,7 @@ import type { ConfigStatus } from "@/state/config-status";
 
 export type ConfigStatusFrame = Pick<
   ConfigStatus,
-  "pausedByPerson" | "heldBots" | "deepseek" | "qwenApi" | "treg" | "openaiCompat" | "box" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "decider" | "helpers" | "imageGen" | "savedKeys" | "profile" | "everyBotRules" | "language" | "features" | "onboarding" | "browserEngine" | "browserProfiles" | "budgets" | "billing" | "workspaceBanner" | "toolGroups"
+  "pausedByPerson" | "heldBots" | "anthropic" | "deepseek" | "qwenApi" | "treg" | "openaiCompat" | "box" | "vps" | "rooms" | "mcp" | "threads" | "automaticRecovery" | "cacheKeepWarm" | "decider" | "helpers" | "imageGen" | "savedKeys" | "profile" | "everyBotRules" | "language" | "features" | "onboarding" | "browserEngine" | "browserProfiles" | "budgets" | "billing" | "workspaceBanner" | "toolGroups"
 >;
 
 const PLACE_FIELDS = ["computerName", "newBots", "decisions", "safetyFloor", "routinesUnreadable"];
@@ -16,6 +16,7 @@ function placeFields(frame: object, held: ConfigStatus | null | undefined): Part
 export function configStatusFromFrame(frame: ConfigStatusFrame, held?: ConfigStatus | null): ConfigStatus {
   return {
     ...placeFields(frame, held),
+    anthropic: frame.anthropic,
     deepseek: frame.deepseek,
     qwenApi: frame.qwenApi,
     treg: frame.treg,

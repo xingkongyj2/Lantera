@@ -3,17 +3,49 @@ import { useLayoutEffect, type RefObject } from "react";
 import { cn } from "@/lib/cn";
 
 export const BOT_PANEL_ID = "bot-panel";
+export const BOT_PANEL_WIDTH_KEY = "lantera:bot-panel-width";
+export const BOT_PANEL_DEFAULT_WIDTH = 320;
+export const BOT_PANEL_MIN_WIDTH = 280;
+export const BOT_PANEL_MAX_WIDTH = 640;
+
+export function clampBotPanelWidth(width: number, viewportWidth = 1280): number {
+  const safeViewport = Number.isFinite(viewportWidth) && viewportWidth > 0 ? viewportWidth : 1280;
+  const maxWidth = Math.min(BOT_PANEL_MAX_WIDTH, Math.max(BOT_PANEL_DEFAULT_WIDTH, Math.round(safeViewport - 360)));
+  return Math.round(Math.min(maxWidth, Math.max(BOT_PANEL_MIN_WIDTH, width)));
+}
+
+export function loadBotPanelWidth(): number | null {
+  try {
+    if (typeof localStorage === "undefined") return null;
+    const raw = localStorage.getItem(BOT_PANEL_WIDTH_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) && parsed >= BOT_PANEL_MIN_WIDTH ? Math.round(parsed) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBotPanelWidth(width: number | null): void {
+  try {
+    if (typeof localStorage === "undefined") return;
+    if (width === null) localStorage.removeItem(BOT_PANEL_WIDTH_KEY);
+    else localStorage.setItem(BOT_PANEL_WIDTH_KEY, String(Math.round(width)));
+  } catch {
+    // Ignore storage quota or restricted-context failures.
+  }
+}
 
 /** From md up the panel keeps its width while it slides in from the window's edge: `panel-beside-in` (styles.css)
  * grows the room it takes from nothing, so beside the chat the chat narrows with it instead of jumping, and nothing in
  * the panel rewraps on the way. */
-export const sidePanelCls = (overlay: boolean, simple = false) => cn(
+export const sidePanelCls = (overlay: boolean, _simple = false) => cn(
   "animate-sheet-in md:animate-panel-beside-in absolute inset-0 z-40 flex h-full min-w-0 flex-col outline-none focus-visible:outline-none! motion-reduce:animate-none",
-  simple ? "[--side-panel-w:320px]" : "[--side-panel-w:min(420px,42vw)]",
+  "[--side-panel-w:320px]",
   !overlay ? "border-l-[0.5px] border-ink/[0.06] bg-app" : "border-l-[0.5px] border-ink/[0.08] bg-app",
   overlay
     ? "md:inset-auto md:right-0 md:top-0 md:bottom-0 md:w-(--side-panel-w) md:shadow-2xl"
-    : "md:static md:z-auto md:w-(--side-panel-w) md:shrink-0",
+    : "md:relative md:z-auto md:w-(--side-panel-w) md:shrink-0",
 );
 
 const LEAVE_MS = 240;
@@ -31,7 +63,7 @@ export function leaveSidePanel(panel: HTMLElement): void {
   const parent = panel.parentElement, doc = panel.ownerDocument;
   if (!parent || typeof panel.animate !== "function" || reducedMotion(doc)) return;
   const position = doc.defaultView?.getComputedStyle(panel).position;
-  if (position && position !== "static") return;
+  if (position && position !== "static" && position !== "relative") return;
   const width = panel.getBoundingClientRect().width;
   if (width <= 0) return;
   const before = new Set(parent.querySelectorAll(":scope > aside"));

@@ -18,14 +18,15 @@ const root = fileURLToPath(new URL(".", import.meta.url));
 const workers = Number(process.env.OMB_VITEST_WORKERS) || 1;
 const page = (file: string) => fileURLToPath(new URL(file, import.meta.url));
 
-/** The window's rail of places loads /rail: rail.html, its own small page, in development as from the server. */
-function railPage(): Plugin {
+/** Secondary app pages: the desktop rail of places (/rail) and the transparent AI browser takeover overlay (/browser-overlay). */
+function secondaryPages(): Plugin {
   const rewrite: Connect.NextHandleFunction = (req, _res, next) => {
     if (req.url === "/rail" || req.url?.startsWith("/rail?")) req.url = `/rail.html${req.url.slice("/rail".length)}`;
+    else if (req.url === "/browser-overlay" || req.url?.startsWith("/browser-overlay?")) req.url = `/browser-overlay.html${req.url.slice("/browser-overlay".length)}`;
     next();
   };
   return {
-    name: "rail-page",
+    name: "secondary-pages",
     configureServer: (server) => void server.middlewares.use(rewrite),
     configurePreviewServer: (server) => void server.middlewares.use(rewrite),
   };
@@ -42,9 +43,9 @@ const include = [
 ];
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), railPage()],
+  plugins: [react(), tailwindcss(), secondaryPages()],
   build: {
-    rollupOptions: { input: { index: page("./index.html"), rail: page("./rail.html") } },
+    rollupOptions: { input: { index: page("./index.html"), rail: page("./rail.html"), browserOverlay: page("./browser-overlay.html") } },
   },
   define: {
     __APP_VERSION__: JSON.stringify(version),

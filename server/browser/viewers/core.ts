@@ -17,6 +17,7 @@ import type { Download } from "../cdp/downloads.ts";
 import { callOnNode } from "../cdp/evaluate.ts";
 import type { OpenFileChooser } from "../cdp/files.ts";
 import { editingCommands, keyDescription, US_KEYBOARD } from "../cdp/keyboard.ts";
+import { layoutZoom } from "../cdp/screencast.ts";
 import type { ProfileControl, TakeResult } from "../control.ts";
 import { personUrl } from "../dispatch.ts";
 import { extensionInput, type InstalledExtension } from "../extensions.ts";
@@ -29,11 +30,14 @@ import { fitsScreen, MIN_WINDOW_WIDTH, requestedSize, VIEWPORT_PRESETS, viewport
 
 /** Chromium keeps three frames unacknowledged, so acking 100 ms after arrival caps a viewer near 30 fps. */
 export const ACK_PACE_MS = { hi: 100, lo: 200 } as const;
-export const SETTLE_MS = 200;
-/** Only scrolling sends reduced frames; an animation stays sharp. */
+export const SETTLE_MS = 150;
+/** Only scrolling sends lightly reduced frames; an animation stays sharp. */
 const MOTION_FRAMES = 4;
 const MOTION_WINDOW_MS = 300;
-const MOTION_QUALITY = 50;
+const MOTION_QUALITY = 78;
+const MOTION_SCALE = 0.85;
+const DEFAULT_QUALITY = 92;
+const STILL_QUALITY = 95;
 /** The largest frame a viewer may ask for, in device pixels. */
 export const FRAME_CAP_LIMITS = { maxWidth: 7680, maxHeight: 4320 } as const;
 const AGENT_CURSOR_MOVE_MS = 160;
@@ -167,7 +171,7 @@ export class Viewer {
       canOperate: options.canOperate,
       maxWidth: Math.max(1, Math.round(options.maxWidth)),
       maxHeight: Math.max(1, Math.round(options.maxHeight)),
-      quality: Math.min(100, Math.max(1, Math.round(options.quality ?? 70))),
+      quality: Math.min(100, Math.max(1, Math.round(options.quality ?? DEFAULT_QUALITY))),
       pace: options.pace ?? "hi",
       authPrompts: options.authPrompts === true,
       pagePopups: options.pagePopups === true,
@@ -285,7 +289,7 @@ export class Viewer {
     while (this.#recent[0]! < arrivedAt - MOTION_WINDOW_MS) this.#recent.shift();
     if (!this.#motion && this.#recent.length >= MOTION_FRAMES && arrivedAt - this.scrolledAt < MOTION_WINDOW_MS) {
       this.#motion = true;
-      void this.#start(0.5);
+      void this.#start(MOTION_SCALE);
     } else if (this.#motion && arrivedAt - this.scrolledAt > SETTLE_MS) {
       // The page keeps animating after the scroll; its own frames are sharp again.
       this.#motion = false;
@@ -344,17 +348,19 @@ export class Viewer {
     const session = this.#session;
     if (!tab || !session || session.detached || this.#hidden || this.closed || !this.options.frames) return;
     try {
-      const metrics = await session.send<{ cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number; scale?: number } }>("Page.getLayoutMetrics");
+      const metrics = await session.send<{ cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number; scale?: number; zoom?: number } }>("Page.getLayoutMetrics");
       const view = metrics.cssVisualViewport;
+      const zoom = layoutZoom(view);
       const ratio = (await tab.page.devicePixelRatio()) * (tab.page.emulated?.zoom ?? 1);
       const scale = Math.min(1, this.options.maxWidth / Math.max(1, view.clientWidth * ratio), this.options.maxHeight / Math.max(1, view.clientHeight * ratio));
+      const clipped = scale < 1 || zoom !== 1;
       // A scaled capture on any session but the one that emulates a zoom resets the page's device scale factor (Chrome 155).
-      const capture = () => (scale < 1 ? tab.page.session : session).send<{ data: string }>("Page.captureScreenshot", {
+      const capture = () => (clipped ? tab.page.session : session).send<{ data: string }>("Page.captureScreenshot", {
         format: "jpeg",
-        quality: this.options.quality,
-        ...(scale < 1 ? { clip: { x: view.pageX, y: view.pageY, width: view.clientWidth, height: view.clientHeight, scale } } : {}),
+        quality: Math.min(100, Math.max(this.options.quality, STILL_QUALITY)),
+        ...(clipped ? { clip: { x: view.pageX * zoom, y: view.pageY * zoom, width: view.clientWidth * zoom, height: view.clientHeight * zoom, scale: scale / zoom } } : {}),
       });
-      const { data } = scale < 1 ? await this.#hub.paused(tab, capture) : await capture();
+      const { data } = clipped ? await this.#hub.paused(tab, capture) : await capture();
       if (this.closed || session !== this.#session) return;
       this.push({
         type: "frame",
@@ -562,9 +568,13 @@ export class ViewerHub {
       void this.#resizeForViewers().catch(() => undefined);
       viewer.push(this.controlFor(viewer));
       viewer.push({ type: "viewport", ...(this.#shown ?? { ...zoomedLayout(this.viewport(), this.zoom), zoom: this.zoom }), setting: this.setting });
+      const active = this.#activeFor(viewer);
+      if (active && viewer.options.canOperate && this.host.control.owner === null && this.host.control.agents === 0 && this.host.browser()?.activePage !== active.page) {
+        await this.host.showTab(active, viewer.options.threadId).catch(() => undefined);
+        if (viewer.closed) return viewer;
+      }
       this.pushTabs(viewer);
       viewer.push(this.statusFor());
-      const active = this.#activeFor(viewer);
       await viewer.bind(active);
       if (active) this.navChanged(active);
       return viewer;
@@ -745,11 +755,15 @@ export class ViewerHub {
   urlChanged(tab: Tab): void {
     let matched = false;
     for (const viewer of this.viewers) {
-      if (this.#activeFor(viewer) !== tab) continue;
-      matched = true;
+      const isActive = this.#activeFor(viewer) === tab;
+      if (isActive) matched = true;
       if (this.#hold.hides(viewer)) continue;
-      viewer.push({ type: "url", url: tab.page.url() });
-      viewer.push(this.tabsMessage(viewer.options.threadId));
+      if (isActive) {
+        viewer.push({ type: "url", url: tab.page.url() });
+        viewer.push(this.tabsMessage(viewer.options.threadId));
+      } else if (viewer.options.threadId === null || viewer.options.threadId === tab.threadId) {
+        viewer.push(this.tabsMessage(viewer.options.threadId));
+      }
     }
     if (matched) this.navChanged(tab);
   }
@@ -872,6 +886,13 @@ export class ViewerHub {
       case "frameCap":
         await viewer.setFrameCap(message.maxWidth, message.maxHeight);
         return;
+      case "tabSelect":
+        if (control.owner === null && control.agents === 0) {
+          const next = typeof message.tabId === "string" ? this.host.tab(message.tabId, viewer.options.threadId) : undefined;
+          if (next) await this.host.showTab(next, viewer.options.threadId);
+          return;
+        }
+        break;
     }
     const tab = this.#activeFor(viewer);
     if (!tab || !this.#hold.controls(viewer)) {

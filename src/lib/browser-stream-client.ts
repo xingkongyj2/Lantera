@@ -289,6 +289,7 @@ export interface PreviewStreamClient {
  * hands it back from any of their views; everything else needs control. */
 const allowed = (input: PreviewStreamInput, control: PreviewStreamControl): boolean =>
   input.type === "takeControl" || input.type === "resize" || input.type === "frameCap" || input.type === "restart" || input.type === "wake" || input.type === "covered"
+  || (input.type === "tabSelect" && control.controller === "unclaimed")
   || (input.type === "releaseControl" && control.owned === true) || control.controller === "you";
 
 const ACK_MESSAGE = JSON.stringify({ type: "ack" });
@@ -535,6 +536,8 @@ export function createPreviewFramePainter(
           canvas.width = bitmap.width;
           canvas.height = bitmap.height;
         }
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = "high";
         context.drawImage(bitmap, 0, 0);
         bitmap.close();
         onPainted?.();

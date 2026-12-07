@@ -28,6 +28,7 @@ export interface ConfigStatus {
   qwenApi?: ApiProviderStatus;
   toolGroups?: ToolGroup[];
   treg?: SavedKey;
+  anthropic?: SavedKey & { everyClaudeBot?: boolean };
   openaiCompat?: ApiProviderStatus;
   budgets?: { monthlyUsd?: number; warnAtPercent?: number };
   billing?: { currency?: string; prices?: Record<string, { inputPerMillion: number; outputPerMillion: number; cachedInputPerMillion?: number }> };

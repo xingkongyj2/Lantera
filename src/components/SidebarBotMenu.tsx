@@ -102,13 +102,22 @@ export function BotContextMenu({
     const element = menuRef.current;
     if (!element || !shown) return;
     const place = () => {
-      const { width, height } = element.getBoundingClientRect();
+      // offsetWidth/offsetHeight ignore pop-in's initial scale(0.96) transform, which otherwise under-measures tall
+      // menus and lets bottom items overflow once the animation settles at scale(1).
+      const rect = element.getBoundingClientRect();
+      const width = element.offsetWidth || rect.width;
+      const height = element.offsetHeight || rect.height;
       element.style.top = `${Math.max(8, Math.min(shown.y, window.innerHeight - height - 8))}px`;
       element.style.left = `${Math.max(8, Math.min(shown.x, window.innerWidth - width - 8))}px`;
     };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    observer?.observe(element);
+    return () => {
+      window.removeEventListener("resize", place);
+      observer?.disconnect();
+    };
   });
   useEffect(() => {
     if (!menu) return;
@@ -279,7 +288,7 @@ export function BotContextMenu({
         navigateThreadMenu(event);
       }}
       style={{ top: shown.y, left: shown.x }}
-      className={cn("fixed z-40 max-h-[calc(100dvh-16px)] w-max min-w-[180px] max-w-[calc(100vw-16px)] animate-pop-in overflow-y-auto overscroll-contain", MENU_SHEET)}
+      className={cn("fixed z-[61] max-h-[calc(100dvh-16px)] w-max min-w-[180px] max-w-[calc(100vw-16px)] animate-pop-in overflow-y-auto overscroll-contain [scrollbar-width:thin]", MENU_SHEET)}
     >
       {rows[flyout]}
     </div>,
@@ -354,7 +363,7 @@ export function BotContextMenu({
         onKeyDown={navigateThreadMenu}
         {...flyoutPointer}
         style={{ top: shown.y, left: shown.x }}
-        className={cn("fixed z-40 max-h-[calc(100dvh-16px)] w-max min-w-[198px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain", MENU_SHEET, motion.className)} {...motion.exitProps}
+        className={cn("fixed z-[60] max-h-[calc(100dvh-16px)] w-max min-w-[198px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain [scrollbar-width:thin]", MENU_SHEET, motion.className)} {...motion.exitProps}
       >
         {remoteClient ? [moveToSection, ...threads, ...(rename ? [divider("rename"), rename] : []), divider("copy"), publishRow, copyId, moreRow] : [
           item(
@@ -388,7 +397,7 @@ export function BotContextMenu({
       onKeyDown={navigateThreadMenu}
       {...flyoutPointer}
       style={{ top: shown.y, left: shown.x }}
-      className={cn("fixed z-40 max-h-[calc(100dvh-16px)] w-max min-w-[198px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain", MENU_SHEET, motion.className)} {...motion.exitProps}
+      className={cn("fixed z-[60] max-h-[calc(100dvh-16px)] w-max min-w-[198px] max-w-[calc(100vw-16px)] overflow-y-auto overscroll-contain [scrollbar-width:thin]", MENU_SHEET, motion.className)} {...motion.exitProps}
     >
       {showThreads && <>
         {item(<SquarePen size={16} className="text-ink-secondary" />, t("task.newShort"), () => dispatch({ type: "newTask", botId: bot.id }), { trailing: newThreadHint })}

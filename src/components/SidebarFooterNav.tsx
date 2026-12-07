@@ -1,4 +1,4 @@
-import { AppWindow, Globe, Rocket, UsersRound, Zap } from "lucide-react";
+import { AppWindow, ChevronsUpDown, Globe, Rocket, UsersRound, Zap } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
 import { automationsFrom, hasUnseenProblemRun } from "@/lib/automations";
@@ -9,6 +9,7 @@ import { useWebPanels } from "@/lib/web-panel-preferences";
 import { useSidebarToolsLayout, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { useStore } from "@/state/store";
 
+import { ToolsMarkIcon } from "./PlaceIcons";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 
 function NavRow({
@@ -142,10 +143,41 @@ export function SidebarFooterNav({
   if (iconsOnly) {
     return <nav data-tour="tools" aria-label={t("sidebar.tools")} className="flex flex-col items-center gap-1">{rows}</nav>;
   }
+  if (collapsed && onToggleCollapsed) {
+    return (
+      <div data-tour="tools" data-sidebar-tools-collapsed="">
+        <button
+          type="button"
+          onClick={onToggleCollapsed}
+          aria-expanded={false}
+          aria-label={t("sidebar.section.expand", { name: t("sidebar.tools") })}
+          title={t("sidebar.section.expand", { name: t("sidebar.tools") })}
+          className="group/tools flex h-9 w-full items-center gap-2 rounded-xl bg-composer/60 px-2.5 text-left ring-[0.5px] ring-ink/[0.06] transition-all duration-150 hover:bg-composer/90 hover:shadow-(--shadow-float) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+        >
+          <ToolsMarkIcon size={16} className="text-ink-secondary transition-colors group-hover/tools:text-ink" />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-5 text-ink">
+            {t("sidebar.tools")}
+          </span>
+          <span aria-hidden="true" className="flex shrink-0 items-center gap-1.5 text-ink-tertiary/75">
+            <Zap size={12} />
+            <UsersRound size={12} />
+            <Rocket size={12} />
+          </span>
+          {automationsNeedYou && (
+            <span data-testid="routines-attention" className="size-2 shrink-0 rounded-full bg-danger" />
+          )}
+          <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-ink/[0.05] text-ink-secondary transition-colors group-hover/tools:bg-ink/[0.09] group-hover/tools:text-ink">
+            <ChevronsUpDown size={13} aria-hidden="true" />
+          </span>
+        </button>
+      </div>
+    );
+  }
   return (
     <div data-tour="tools">
       <SidebarSectionHeader
         name={t("sidebar.tools")}
+        leadingIcon={<ToolsMarkIcon size={15} />}
         line
         collapsed={collapsed}
         alert={collapsed && automationsNeedYou}

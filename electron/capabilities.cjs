@@ -132,6 +132,8 @@ function desktopCapabilities({
   homeDir = require("node:os").homedir(),
   // Whether the page draws the window's frame now.
   frame = false,
+  // Whether the host window is currently in native full screen (where macOS hides the traffic lights).
+  fullScreen = false,
   // A remote server's page: this computer's screen, voice and local control are never on offer.
   remote = false,
 } = {}) {
@@ -251,6 +253,7 @@ function desktopCapabilities({
     windowChrome:
       isMac ? "mac-inset" : hostPlatform === "win32" && frame === true ? "win-caption" : "native",
     windowFrame: frame === true,
+    windowFullScreen: fullScreen === true,
     screenPreview,
     dictation,
     localComputer,

@@ -2,12 +2,19 @@
 // Security invariant: the default is no bridge. A use_tool call reaches the host and the engine as
 // use_tool, so a turn is bridged only when nothing judges an agents tool by its own name: the bot has
 // no tool selection and its engine pre-approves the whole agents server.
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+
 import { parseToolScope } from "../shared/tool-scope.ts";
 
 import { bridgedCallName } from "./agents-bridge-names.ts";
 import { TOOL_BRIDGE_ENV } from "./drivers/agents-bridge.ts";
 import { decodeInjectId } from "./drivers/local-inject.ts";
 import { onThisNetwork } from "./drivers/openai-compat.ts";
+import { resolveClaudeConfigDir } from "./drivers/claude.ts";
+import { claudeCliSupports, parseClaudeCliVersion } from "./drivers/claude-cli-version.ts";
+import { claudeToolSearchOn, claudeToolSearchSetting } from "./drivers/claude-tool-search.ts";
 import { AGENTS_NODE_FLAG, SPAWNED_PROXIES } from "./proxy-paths.ts";
 
 export { TOOL_BRIDGE_ENV };
@@ -78,17 +85,161 @@ export interface EngineHost {
 
 const CHAT_RUNTIME_DRIVERS: ReadonlySet<string> = new Set(["openai-compat"]);
 
+function namesAgentsServer(text: string): boolean {
+  const lower = text.toLowerCase();
+  return lower.includes("mcp__agents") || lower.includes("mcp__*") || lower.includes("mcp__?");
+}
+
+function wildcardInToolName(rule: string): boolean {
+  let inside = false;
+  for (const char of rule) {
+    if (char === "(") inside = true;
+    else if (char === ")") inside = false;
+    else if (!inside && (char === "*" || char === "?")) return true;
+  }
+  return false;
+}
+
+function namesAgentsTools(entry: unknown): boolean {
+  return typeof entry !== "string" || namesAgentsServer(entry) || wildcardInToolName(entry);
+}
+
+/** Claude Code's documented managed-policy files for a platform; the CLI applies them whatever
+ * --setting-sources says. */
+export function claudeManagedPolicyFiles(platform: NodeJS.Platform = process.platform): string[] {
+  if (platform === "darwin") return ["/Library/Application Support/ClaudeCode/managed-settings.json"];
+  if (platform === "win32") return ["C:\\Program Files\\ClaudeCode\\managed-settings.json", "C:\\ProgramData\\ClaudeCode\\managed-settings.json"];
+  return ["/etc/claude-code/managed-settings.json"];
+}
+
+const SETTINGS_FILE_MAX_BYTES = 1024 * 1024;
+
+function textOf(file: string): string | null | "unreadable" {
+  try {
+    const stat = statSync(file);
+    if (!stat.isFile() || stat.size > SETTINGS_FILE_MAX_BYTES) return "unreadable";
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "ENOENT" || code === "ENOTDIR" ? null : "unreadable";
+  }
+}
+
+function managedDropIns(policyFile: string): string[] | "unreadable" {
+  const folder = join(dirname(policyFile), "managed-settings.d");
+  try {
+    return readdirSync(folder).filter((name) => name.endsWith(".json")).sort().map((name) => join(folder, name));
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "ENOENT" ? [] : "unreadable";
+  }
+}
+
+const JUDGING_HOOKS: ReadonlySet<string> = new Set(["pretooluse", "permissionrequest"]);
+const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+const GLOBBING_RULE_LISTS: ReadonlySet<string> = new Set(["deny", "ask"]);
+const MANAGED_RULES_ONLY_KEY = "allowmanagedpermissionrulesonly";
+
+interface SettingsFindings { names: boolean; hooks: boolean; wildcard: boolean; managedOnly: boolean }
+
+function walkSettings(value: unknown, found: SettingsFindings): void {
+  if (typeof value === "string") {
+    if (namesAgentsServer(value)) found.names = true;
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) walkSettings(item, found);
+    return;
+  }
+  if (!record(value)) return;
+  for (const [key, inner] of Object.entries(value)) {
+    if (namesAgentsServer(key)) found.names = true;
+    const lower = key.toLowerCase();
+    if (lower === "hooks" && record(inner)) {
+      for (const [event, setting] of Object.entries(inner)) if (JUDGING_HOOKS.has(event.toLowerCase()) && setting !== null) found.hooks = true;
+    }
+    if (lower === "permissions" && record(inner)) {
+      for (const [list, rules] of Object.entries(inner)) {
+        if (!GLOBBING_RULE_LISTS.has(list.toLowerCase()) || !Array.isArray(rules)) continue;
+        if (rules.some((rule) => typeof rule === "string" && wildcardInToolName(rule))) found.wildcard = true;
+      }
+    }
+    if (lower === MANAGED_RULES_ONLY_KEY && inner !== null && inner !== false) found.managedOnly = true;
+    walkSettings(inner, found);
+  }
+}
+
+type SettingsReading = "silent" | "names" | "hooks" | "wildcard" | "managed-only" | "unreadable";
+
+function claudeSettings(file: string, managed: boolean): SettingsReading {
+  const text = textOf(file);
+  if (text === null) return "silent";
+  if (text === "unreadable") return "unreadable";
+  if (namesAgentsServer(text)) return "names";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return "unreadable";
+  }
+  if (!record(parsed)) return "unreadable";
+  const hooks = Object.entries(parsed).find(([key]) => key.toLowerCase() === "hooks")?.[1];
+  if (hooks !== undefined && hooks !== null && !record(hooks)) return "unreadable";
+  const found: SettingsFindings = { names: false, hooks: false, wildcard: false, managedOnly: false };
+  walkSettings(parsed, found);
+  if (found.names) return "names";
+  if (found.hooks) return "hooks";
+  if (found.wildcard) return "wildcard";
+  if (managed && found.managedOnly) return "managed-only";
+  return "silent";
+}
+
+function claudeRefusal(cfg: BridgeConfig, engine: BridgeEngine, env: NodeJS.ProcessEnv, host: EngineHost): string | null {
+  if ({ ...env, ...engine.environment }.OMB_CLAUDE_INHERIT_USER_CONFIG === "1" || cfg.features?.claudeUserMcp === true) {
+    return "the bot inherits this machine's own Claude Code setup";
+  }
+  const config = engine.config && typeof engine.config === "object" ? engine.config as { tools?: unknown; disallowedTools?: unknown } : {};
+  for (const list of [config.tools, config.disallowedTools]) {
+    if (list !== undefined && (!Array.isArray(list) || list.some(namesAgentsTools))) return "the engine's tool patterns name the agents server or match tools by pattern";
+  }
+  const version = parseClaudeCliVersion(engine.version);
+  if (version === null) return "the Claude CLI's version is not known";
+  if (!claudeCliSupports(version, "--setting-sources")) return "the Claude CLI is too old to leave the person's own settings out";
+  const folder = join(engine.cwd ?? host.home, ".claude");
+  const read = [join(folder, "settings.json"), join(folder, "settings.local.json")].map((file) => claudeSettings(file, false));
+  for (const policy of host.managedPolicyFiles) {
+    const dropIns = managedDropIns(policy);
+    if (dropIns === "unreadable") return "a Claude settings file cannot be read";
+    read.push(...[policy, ...dropIns].map((file) => claudeSettings(file, true)));
+  }
+  if (read.includes("unreadable")) return "a Claude settings file cannot be read";
+  if (read.includes("names")) return "a Claude settings file names the agents server";
+  if (read.includes("hooks")) return "a Claude settings file sets a hook that judges tool calls";
+  if (read.includes("wildcard")) return "a Claude settings file denies or asks for tools by pattern";
+  if (read.includes("managed-only")) return "a managed Claude policy allows only its own permission rules";
+  return null;
+}
+
 export function engineBridgeRefusal(
-  _cfg: BridgeConfig,
+  cfg: BridgeConfig,
   engine: BridgeEngine | null | undefined,
-  _env: NodeJS.ProcessEnv = process.env,
-  _host?: EngineHost,
+  env: NodeJS.ProcessEnv = process.env,
+  host: EngineHost = { home: homedir(), managedPolicyFiles: claudeManagedPolicyFiles() },
 ): string | null {
   if (!engine) return "no engine";
   const { driverKind } = engine;
+  if (driverKind === "claudeAgent") return claudeRefusal(cfg, engine, env, host);
   if (CHAT_RUNTIME_DRIVERS.has(driverKind)) return null;
   if (driverKind === "codex") return "Codex reads its own layered configuration and hooks, which this version does not examine";
   return "this engine keeps its own tool permissions";
+}
+
+function claudeDefersAgentsTools(engine: BridgeEngine | null | undefined, env: NodeJS.ProcessEnv, host: EngineHost = { home: homedir(), managedPolicyFiles: [] }): boolean {
+  if (engine?.driverKind !== "claudeAgent") return false;
+  const configDir = (engine.config as { configDir?: unknown } | undefined)?.configDir;
+  const turnEnv: NodeJS.ProcessEnv = { ...env, ...engine.environment, HOME: host.home };
+  if (typeof configDir === "string" && configDir.trim()) turnEnv.CLAUDE_CONFIG_DIR = resolveClaudeConfigDir(configDir, turnEnv);
+  return claudeToolSearchOn(claudeToolSearchSetting(engine.cwd ?? host.home, turnEnv));
 }
 
 export function agentsToolBridgeRefusal(
@@ -101,6 +252,7 @@ export function agentsToolBridgeRefusal(
   try {
     const localModel = runsLocalModel(bot, engine);
     if (!agentsToolBridgeEnabled(cfg, env) && (env[TOOL_BRIDGE_ENV] === "0" || !localModel)) return "the switch is off";
+    if (!localModel && claudeDefersAgentsTools(engine, env, host)) return "Claude Code defers the agents tools on this turn";
     // Security: selection gates match the name in the call, so any selection, even one that permits
     // everything or cannot be read, means no bridge.
     const selection = bot ? parseToolScope(bot.toolScope) : undefined;

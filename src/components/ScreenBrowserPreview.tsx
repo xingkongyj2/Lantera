@@ -8,6 +8,7 @@ import { usePageVisible } from "@/lib/page-visible";
 import { isRealBrowserPageUrl } from "@/lib/place";
 import { api } from "@/state/store";
 import { useStoreSelector } from "@/state/store-select";
+import { ParticleWave } from "./browser/ai-control-effect";
 
 type PageState = "unknown" | "real" | "blank";
 
@@ -17,6 +18,8 @@ const LIVE_TOOL_MAX_RETRIES = 6;
 export interface ScreenBrowserPreviewState {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   visible: boolean;
+  aiHasControl: boolean;
+  agentWorking: boolean;
 }
 
 /** Passively peeks at a bot's already-running built-in browser without cold-launching it or stealing control. */
@@ -48,6 +51,8 @@ export function useScreenBrowserPreview({
 
   const [hasFrame, setHasFrame] = useState(false);
   const [pageState, setPageState] = useState<PageState>("unknown");
+  const [aiHasControl, setAiHasControl] = useState(true);
+  const [agentWorking, setAgentWorking] = useState(false);
   const [peekNonce, setPeekNonce] = useState(0);
 
   const scopedThread = threadId?.trim() || undefined;
@@ -57,6 +62,8 @@ export function useScreenBrowserPreview({
     liveRetriesRef.current = 0;
     setHasFrame(false);
     setPageState("unknown");
+    setAiHasControl(true);
+    setAgentWorking(false);
   }, [botId, scopedThread]);
 
   useEffect(() => {
@@ -109,6 +116,12 @@ export function useScreenBrowserPreview({
       onConnectedChange: (connected: boolean) => {
         connectedRef.current = connected;
       },
+      onControl: (next: { controller: string; owned?: boolean } | null) => {
+        if (!next) return;
+        const userControlled = next.controller === "you" || next.controller === "another-viewer" || next.owned === true;
+        setAiHasControl(!userControlled);
+        setAgentWorking(next.controller === "agent");
+      },
       onUnauthorized: markUnavailable,
       onGone: markUnavailable,
       onMessage: (message: Readonly<Record<string, unknown>>) => {
@@ -135,9 +148,10 @@ export function useScreenBrowserPreview({
 
     const peekScope: Record<string, string> = { peek: "1", ...(scopedThread ? { threadId: scopedThread } : {}) };
     const actionQuery = scopedThread ? `?threadId=${encodeURIComponent(scopedThread)}` : "";
+    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
     const client = streams
       ? createPreviewStreamClient(
-          { access: browserStreamAccess(botId, window.location, peekScope), maxWidth: 1120, maxHeight: 700, interactive: false },
+          { access: browserStreamAccess(botId, window.location, peekScope), maxWidth: Math.round(1280 * dpr), maxHeight: Math.round(800 * dpr), interactive: false },
           events,
         )
       : createLiveStreamClient(
@@ -164,6 +178,8 @@ export function useScreenBrowserPreview({
   return {
     canvasRef,
     visible: shouldConnect && hasFrame && pageState !== "blank",
+    aiHasControl,
+    agentWorking,
   };
 }
 
@@ -171,11 +187,13 @@ export function ScreenBrowserPreview({
   canvasRef,
   visible,
   botName,
+  aiControlling = false,
   onOpen,
 }: {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   visible: boolean;
   botName: string;
+  aiControlling?: boolean;
   onOpen: () => void;
 }) {
   return (
@@ -196,7 +214,8 @@ export function ScreenBrowserPreview({
         aria-label={t("browser.panel.pageLabel", { name: botName })}
         className="block h-full w-full object-cover object-top transition group-hover:brightness-95 group-focus-visible:brightness-95"
       />
-      <span className="pointer-events-none absolute right-2 top-2 flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-[11px] font-medium text-white opacity-85 shadow-sm transition group-hover:opacity-100 group-focus-visible:opacity-100">
+      {aiControlling && visible ? <ParticleWave contained /> : null}
+      <span className="pointer-events-none absolute right-2 top-2 z-20 flex items-center gap-1 rounded-md bg-black/70 px-2 py-1 text-[11px] font-medium text-white opacity-85 shadow-sm transition group-hover:opacity-100 group-focus-visible:opacity-100">
         <Maximize2 size={12} aria-hidden="true" />
         {t("computer.openBrowserTab")}
       </span>

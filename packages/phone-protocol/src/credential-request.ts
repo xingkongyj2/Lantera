@@ -22,6 +22,12 @@ export const CREDENTIAL_TARGETS = {
     placeholder: "ops_…",
     helpUrl: "https://developer.1password.com/docs/service-accounts/get-started/",
   },
+  anthropicApiKey: {
+    label: "Anthropic API key",
+    description: "Runs Claude models with your own key. Bots signed in to Claude keep using their sign-in.",
+    placeholder: "sk-ant-…",
+    helpUrl: "https://console.anthropic.com/settings/keys",
+  },
   deepseekApiKey: {
     label: "DeepSeek API key",
     description: "Runs DeepSeek models with your own key.",
@@ -42,12 +48,13 @@ export type LoginCredentialTargetId = "onePasswordToken";
 export type ConfigCredentialTargetId = Exclude<CredentialTargetId, LoginCredentialTargetId>;
 /** AI provider keys: refused where Admin manages the models, and typed only in the computer's own app or a desktop paired to it, never on a phone. */
 export const PROVIDER_CREDENTIAL_TARGETS = [
-  "deepseekApiKey", "qwenApiKey",
+  "anthropicApiKey", "deepseekApiKey", "qwenApiKey",
 ] as const satisfies readonly ConfigCredentialTargetId[];
 export type DesktopCredentialSlot = ConfigCredentialTargetId;
 export type CredentialConfig = {
   box?: { token?: string };
   imageGen?: { key?: string };
+  anthropic?: { key?: string; everyClaudeBot?: boolean };
   deepseek?: { key?: string };
   qwenApi?: { key?: string };
   /** Not in the settings file: the server fills it from its login store. */
@@ -91,6 +98,8 @@ export function credentialConfigPatch(id: ConfigCredentialTargetId, value: strin
       return { box: { token: value } };
     case "openaiImageApiKey":
       return { imageGen: { key: value } };
+    case "anthropicApiKey":
+      return { anthropic: { key: value, everyClaudeBot: false } };
     case "deepseekApiKey":
       return { deepseek: { key: value } };
     case "qwenApiKey":
@@ -106,6 +115,8 @@ export function credentialIsConfigured(config: CredentialConfig, id: CredentialT
       return Boolean(config.imageGen?.key);
     case "onePasswordToken":
       return Boolean(config.onePassword?.connected);
+    case "anthropicApiKey":
+      return Boolean(config.anthropic?.key);
     case "deepseekApiKey":
       return Boolean(config.deepseek?.key);
     case "qwenApiKey":

@@ -1,6 +1,6 @@
 import { Check, KeyRound, Plus, Search } from "lucide-react";
 import type { InstanceInfo } from "@/state/store";
-import { engineDisplayName, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail, type SignInFamily } from "@/lib/engine-rail";
+import { engineDisplayName, isClaudeAccount, SIGN_IN_FAMILY_LABEL, signInFamily, splitEngineRail, type SignInFamily } from "@/lib/engine-rail";
 import { modelOptionLabel } from "@/lib/model-label";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -28,9 +28,10 @@ export function ModelRow({ option, current, defaultId, botModel = false, onPick 
   botModel?: boolean;
   onPick: () => void;
 }) {
-  const blocked = option.orgBlocked === true;
-  const reason = t("model.orgBlocked");
-  const meta = blocked ? reason : [option.provider, option.id === defaultId ? t("model.effort.default") : undefined].filter(Boolean).join(" · ");
+  const needsUpdate = option.needsCliUpdate !== undefined;
+  const blocked = option.orgBlocked === true || needsUpdate;
+  const reason = needsUpdate ? t("chat.claudeUpdate.offer") : t("model.orgBlocked");
+  const meta = needsUpdate ? t("engines.updateClaude") : blocked ? reason : [option.provider, option.id === defaultId ? t("model.effort.default") : undefined].filter(Boolean).join(" · ");
   return (
     <button
       type="button"
@@ -101,11 +102,13 @@ export type RailProvider = {
 };
 
 export function railProviders(instances: InstanceInfo[], selectedInstance: InstanceInfo | undefined,
-  openaiInstance: InstanceInfo | undefined) {
+  claudeInstance: InstanceInfo | undefined, openaiInstance: InstanceInfo | undefined) {
   const firstOf: Record<SignInFamily, InstanceInfo | undefined> = {
+    claude: instances.find((instance) => isClaudeAccount(instance) && instance.claudeAccount?.isDefault)
+      ?? instances.find(isClaudeAccount),
     openai: instances.find((instance) => signInFamily(instance) === "openai"),
   };
-  const opensOn: Record<SignInFamily, InstanceInfo | undefined> = { openai: openaiInstance };
+  const opensOn: Record<SignInFamily, InstanceInfo | undefined> = { claude: claudeInstance, openai: openaiInstance };
   const providers = instances.filter((instance) => {
     const family = signInFamily(instance);
     return !family || instance === firstOf[family];
@@ -125,14 +128,15 @@ export function railProviders(instances: InstanceInfo[], selectedInstance: Insta
 
 const RAIL_LABEL = "pb-0.5 text-center text-[11px] leading-[14px] text-ink-tertiary";
 
-export function ModelEngineRail({ instances, selectedInstance, openaiInstance, onSelect, onAddApiKeys }: {
+export function ModelEngineRail({ instances, selectedInstance, claudeInstance, openaiInstance, onSelect, onAddApiKeys }: {
   instances: InstanceInfo[];
   selectedInstance?: InstanceInfo;
+  claudeInstance?: InstanceInfo;
   openaiInstance?: InstanceInfo;
   onSelect: (instance: InstanceInfo) => void;
   onAddApiKeys?: () => void;
 }) {
-  const { subscription, api, custom: local } = railProviders(instances, selectedInstance, openaiInstance);
+  const { subscription, api, custom: local } = railProviders(instances, selectedInstance, claudeInstance, openaiInstance);
   const railButton = ({ instance, target, selected, label }: RailProvider) => {
     const attention = needsCli(target) || needsSignIn(target) || Boolean(target.snapshot.update);
     return (

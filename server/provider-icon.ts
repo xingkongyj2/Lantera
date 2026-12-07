@@ -23,6 +23,8 @@ export function withInstanceIcon(cfg: AppConfig, instanceId: string, icon: Provi
 /** Who runs a server, by its host. `*` is one DNS label, or the rest of one. */
 const SERVER_HOSTS: Record<string, ProviderIconPreset> = {
   "api.openai.com": "openai", "*.api.openai.com": "openai",
+  "api.anthropic.com": "anthropic",
+  "bedrock-runtime.*.amazonaws.com": "aws",
   "generativelanguage.googleapis.com": "google", "aiplatform.googleapis.com": "google", "*-aiplatform.googleapis.com": "google",
   "api.deepseek.com": "deepseek",
   "dashscope.aliyuncs.com": "qwen", "dashscope-*.aliyuncs.com": "qwen",

@@ -13,8 +13,8 @@ const MAX_BUFFER = 4 * 1024 * 1024;
 const HEARTBEAT_MS = 10_000;
 const VIEWERS_TOTAL = 8;
 const VIEWERS_PER_SESSION = 2;
-/** The v1 viewer's frames: at most 1280 pixels wide, as before, whatever the screen's scale. */
-const LO_TIER = { maxWidth: 1280, maxHeight: 1280, quality: 70 } as const;
+/** High-clarity Retina frames for the v1 live view. */
+const LO_TIER = { maxWidth: 2560, maxHeight: 1600, quality: 90 } as const;
 /** A start this slow (a first Chrome download) tells the viewer it waits, as a busy browser did. */
 const WAITING_AFTER_MS = 5_000;
 const RESTART_NEEDED = "A browser action was interrupted. Choose Restart browser… in the browser menu before continuing.";

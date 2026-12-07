@@ -47,6 +47,10 @@ export class PaneBackend implements Backend {
     this.#identity = identity;
   }
 
+  get configured(): boolean {
+    return this.#link.configured;
+  }
+
   get available(): boolean {
     return this.#link.available;
   }
@@ -98,6 +102,7 @@ export class PaneBackend implements Backend {
       onPersonInput: (listener) => opened.onPersonInput(listener),
       personControl: {
         hold: (targetId, held) => opened.endpoint.hold(targetId, held),
+        front: (targetId) => opened.endpoint.front(targetId),
         owner: (targetId) => opened.endpoint.owner(targetId),
         held: (targetId) => opened.endpoint.held(targetId),
         holding: () => opened.endpoint.holding(),

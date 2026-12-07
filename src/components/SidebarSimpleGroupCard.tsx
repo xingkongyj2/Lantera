@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ChevronRight, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react";
+import { Loader2, MoreHorizontal, Pencil, Pin, PinOff, Plus, Trash2 } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 
 import { cn } from "@/lib/cn";
@@ -12,7 +12,7 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
-import { isArchived, threadRecency, useRelativeNow } from "./SidebarThreadRow";
+import { threadRecency, useRelativeNow } from "./SidebarThreadRow";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
 import { groupChatGroups, selectGroupDefaultChat, shortChatTime } from "./sidebar-bot-chats";
 
@@ -33,7 +33,6 @@ function WorkspaceChatActions({
 }) {
   const dispatch = useStoreDispatch();
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const archived = isArchived(task);
   const title = localizedTaskTitle(task.title || t("task.newShort"));
 
   const items: SidebarMenuItem[] = [
@@ -48,13 +47,6 @@ function WorkspaceChatActions({
       label: task.pinned === true ? t("sidebar.bot.unpin") : t("sidebar.bot.pin"),
       icon: task.pinned === true ? <PinOff size={15} /> : <Pin size={15} />,
       onSelect: () => dispatch({ type: "pinGroupTask", groupId, threadId: task.threadId, pinned: task.pinned !== true, title: task.title }),
-    },
-    {
-      key: "archive",
-      label: archived ? t("task.unarchive") : t("task.archive"),
-      icon: archived ? <ArchiveRestore size={15} /> : <Archive size={15} />,
-      disabled: working,
-      onSelect: () => dispatch({ type: "archiveGroupTask", groupId, threadId: task.threadId, archivedAt: archived ? null : Date.now() }),
     },
     ...(canDelete
       ? [{
@@ -118,7 +110,6 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
   const bots = useStoreSelector((s) => s.bots);
   const now = useRelativeNow();
   const [collapsedManually, setCollapsedManually] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
   const [renamingThreadId, setRenamingThreadId] = useState<string | null>(null);
   const [threadDraft, setThreadDraft] = useState("");
   const finishingRename = useRef(false);
@@ -126,7 +117,6 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
   useEffect(() => {
     if (!selected) {
       setCollapsedManually(false);
-      setShowArchived(false);
       setRenamingThreadId(null);
     }
   }, [selected]);
@@ -137,7 +127,7 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
   );
 
   const sortedTasks = useMemo(() => groupChatGroups(group, bots), [group, bots]);
-  const hasSubRows = sortedTasks.open.length > 0 || sortedTasks.archived.length > 0;
+  const hasSubRows = sortedTasks.open.length > 0;
   const expanded = selected && !collapsedManually;
   const openCount = sortedTasks.open.length;
   const workingAny = Boolean(
@@ -264,14 +254,13 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
   };
 
   if (expanded) {
-    const isAnyListedCurrent = sortedTasks.open.some((task) => task.threadId === group.threadId)
-      || sortedTasks.archived.some((task) => task.threadId === group.threadId);
+    const isAnyListedCurrent = sortedTasks.open.some((task) => task.threadId === group.threadId);
     const headerSelfActive = hasSubRows && !isAnyListedCurrent;
 
     return (
       <div
         data-sidebar-focused-card={group.id}
-        className="relative my-1 rounded-[14px] bg-composer p-1.5 shadow-(--shadow-float) transition-shadow"
+        className="relative rounded-xl bg-composer p-1 shadow-(--shadow-float) transition-shadow"
       >
         <div
           data-sidebar-group-row={group.id}
@@ -282,7 +271,7 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
             onMenu({ groupId: group.id, x: event.clientX, y: event.clientY });
           }}
           className={cn(
-            "group flex h-9 w-full items-center gap-1 rounded-[10px] px-1.5 transition-colors",
+            "group flex h-[34px] w-full items-center gap-1 rounded-[10px] px-1.5 transition-colors",
             headerSelfActive ? "bg-ink/[0.06]" : "hover:bg-ink/[0.03]",
           )}
         >
@@ -336,22 +325,9 @@ export const SidebarSimpleGroupCard = memo(function SidebarSimpleGroupCard({
           <div
             role="list"
             aria-label={t("task.namedList", { name: group.name })}
-            className="mt-1 flex flex-col gap-0.5 ps-2 pe-0.5 pb-0.5"
+            className="mt-1 flex flex-col gap-0.5 ps-2 pe-1 pb-0.5"
           >
             {sortedTasks.open.map(renderChatRow)}
-            {sortedTasks.archived.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowArchived((prev) => !prev)}
-                  className="flex h-7 items-center gap-1 rounded-lg px-2.5 text-left text-[11.5px] text-ink-tertiary transition-colors hover:bg-ink/[0.04] hover:text-ink-secondary"
-                >
-                  <ChevronRight size={11} className={cn("transition-transform", showArchived && "rotate-90")} aria-hidden="true" />
-                  {t("task.archivedList", { count: sortedTasks.archived.length })}
-                </button>
-                {showArchived && sortedTasks.archived.map(renderChatRow)}
-              </>
-            )}
           </div>
         )}
       </div>

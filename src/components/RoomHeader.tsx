@@ -128,6 +128,7 @@ export function RoomHeader({
   group,
   members,
   simple,
+  topBar = false,
   remoteClient,
   findOpen,
   onToggleFind,
@@ -139,6 +140,7 @@ export function RoomHeader({
   group: Group;
   members: Bot[];
   simple: boolean;
+  topBar?: boolean;
   remoteClient: boolean;
   findOpen: boolean;
   onToggleFind: () => void;
@@ -212,10 +214,11 @@ export function RoomHeader({
   }
   return (
       <div
-        {...headerDragProps}
+        {...(topBar ? {} : headerDragProps)}
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
-          "@container/roomhead px-5 py-2.5",
+          "@container/roomhead px-5",
+          topBar ? "py-1.5" : "py-2.5",
           "max-md:pl-14",
         )}
       >
@@ -223,10 +226,10 @@ export function RoomHeader({
         <div data-roomhead-identity className="flex min-w-0 items-center gap-2 @max-3xl/roomhead:basis-full" style={headerNoDragStyle}>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="truncate text-[15px] font-semibold text-ink">{group.name}</span>
+              {!topBar && <span className="truncate text-[15px] font-semibold text-ink">{group.name}</span>}
               {!group.dm && !feed && <GroupTaskPicker group={group} />}
             </div>
-            {group.description && <p className="truncate text-[12px] leading-4 text-ink-secondary">{group.description}</p>}
+            {!topBar && group.description && <p className="truncate text-[12px] leading-4 text-ink-secondary">{group.description}</p>}
           </div>
         </div>
         <div

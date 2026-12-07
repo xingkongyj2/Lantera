@@ -242,6 +242,25 @@ export class PaneEndpoint implements CdpTransport {
     for (const tab of this.#tabs.values()) if (tab.target === targetId) this.#setHeld(tab, held);
   }
 
+  /** Brings the person's chosen tab to the front, moving any active hold onto it so tab switching/creation works while held. */
+  front(targetId: string): void {
+    let chosen: TabState | null = null;
+    for (const tab of this.#tabs.values()) {
+      if (tab.target === targetId) {
+        chosen = tab;
+        break;
+      }
+    }
+    if (!chosen) return;
+    if (this.#anyHeld()) {
+      for (const tab of this.#tabs.values()) {
+        if (tab !== chosen && tab.held) this.#setHeld(tab, false);
+      }
+      if (!chosen.held) this.#setHeld(chosen, true);
+    }
+    this.#channel.front(chosen.tab);
+  }
+
   /** `hold` by the app's own name for the tab; the tab's target, or null when it is not one of these panes. */
   holdTab(tab: string, held: boolean): string | null {
     const state = this.#tabs.get(tab);

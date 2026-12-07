@@ -176,7 +176,7 @@ export function aiChoices<Instance extends AiChoice>(instances: readonly Instanc
   return { recommended, others: instances.filter((instance) => instance !== recommended) };
 }
 
-export type FirstAiKind = "chatgpt" | "antigravity" | "kimi" | "qwen";
+export type FirstAiKind = "claude" | "chatgpt" | "antigravity" | "kimi" | "qwen";
 
 interface FirstAi extends AiChoice {
   authentication?: { method?: string };
@@ -184,6 +184,7 @@ interface FirstAi extends AiChoice {
 }
 
 const FIRST_AIS: ReadonlyArray<[FirstAiKind, string]> = [
+  ["claude", "claudeAgent"],
   ["chatgpt", "codex"],
   ["antigravity", "antigravityAgent"],
   ["kimi", "kimiAgent"],
@@ -232,7 +233,7 @@ export function aiWorks(found: { state: AiTestState } | null): boolean {
 
 interface SignInStep {
   snapshot: { state: string; authenticated?: boolean };
-  authentication?: unknown;
+  authentication?: { method?: string; signOut?: boolean };
   install?: { server?: unknown; managed?: unknown };
 }
 
@@ -240,7 +241,7 @@ interface SignInStep {
  * does by itself before one. A step finished in Terminal keeps the setup's own instructions. */
 export function plainSignIn(instance: SignInStep): boolean {
   return instance.snapshot.state === "available" && instance.snapshot.authenticated === false
-    ? Boolean(instance.authentication)
+    ? Boolean(instance.authentication?.method)
     : Boolean(instance.install?.server || instance.install?.managed);
 }
 

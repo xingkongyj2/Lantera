@@ -7,14 +7,15 @@ import { engineDisplayName } from "@/lib/engine-name";
 import { cn } from "@/lib/cn";
 import type { LocaleKey } from "@/locales";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ClaudeSignIn } from "./ClaudeSignIn";
 import { EngineCard, engineReady, providerName, type EngineCardSummary } from "./EngineLibrary";
-import { AntigravitySignIn, EngineSetup, EngineUpdateNotice, EngineWarningNotice } from "./EngineSetup";
+import { AntigravitySignIn, CommandRow, EngineSetup, EngineUpdateNotice, EngineWarningNotice } from "./EngineSetup";
 import { AntigravitySwitchCli } from "./AntigravitySwitchCli";
 import { AntigravityFreeSpace } from "./AntigravityFreeSpace";
 import { MENU_SHEET } from "./menu-recipe";
 
 /** Providers whose accounts are listed together on one card, each signed in on its own. */
-export type AccountGroup = "antigravity";
+export type AccountGroup = "claude" | "antigravity";
 
 export function accountGroupOf(instance: InstanceInfo): AccountGroup | null {
   if (instance.readOnly || instance.access === "custom" || instance.access === "api") return null;
@@ -29,6 +30,7 @@ function accountState(instance: InstanceInfo): AccountState {
 }
 
 const COPY: Record<AccountGroup, Record<"title" | "add" | "removeBody", LocaleKey>> = {
+  claude: { title: "accounts.claude", add: "accounts.addClaude", removeBody: "accounts.removeBodyClaude" },
   antigravity: { title: "accounts.antigravity", add: "engineSetup.antigravity.addAccount", removeBody: "accounts.removeBodyAntigravity" },
 };
 
@@ -38,7 +40,7 @@ export function accountGroupTitle(group: AccountGroup): string {
 
 /** What an account's menu offers. Only extra accounts added here can be removed. */
 export function accountActions(group: AccountGroup, instance: InstanceInfo): { signOut: boolean; remove: boolean; hide: boolean } {
-  const remove = instance.instanceId.startsWith(`${group}-`);
+  const remove = group === "claude" ? instance.instanceId !== "claude" && instance.claudeAccount?.isDefault !== true : instance.instanceId.startsWith(`${group}-`);
   return {
     signOut: accountState(instance) === "signedIn" && instance.authentication?.signOut === true && instance.snapshot.account?.method !== "api-key",
     remove,
@@ -210,15 +212,15 @@ function AccountRow({ group, instance, signingIn, onSignIn, onSignInDone }: {
   // This server cannot run the provider's sign-in (a remote browser for a local-only flow): say why, offer nothing.
   const blocked = instance.snapshot.authenticationUnavailableReason;
   const detail = blocked && state !== "signedIn" ? blocked : state === "signedIn"
-    ? account?.method === "api-key" ? t("accounts.apiKey") : [account?.email, account?.organization].filter(Boolean).join(" · ") || t("engineSetup.antigravity.signedInGoogle")
+    ? account?.method === "api-key" ? t("accounts.apiKey") : [account?.email, account?.organization].filter(Boolean).join(" · ") || t(group === "antigravity" ? "engineSetup.antigravity.signedInGoogle" : "accounts.signedIn")
     : state === "signedOut" ? t("accounts.notSignedIn")
     : state === "unknown" ? t("accounts.unknown")
     : instance.snapshot.reason ?? t("onboarding.engines.needsSetup");
-  const setsUp = state === "unavailable";
+  const setsUp = group === "antigravity" && state === "unavailable";
   const signedIn = state === "signedIn";
   useEffect(() => {
-    if (signingIn && signedIn) onSignInDone();
-  }, [signingIn, signedIn, onSignInDone]);
+    if (group === "antigravity" && signingIn && signedIn) onSignInDone();
+  }, [group, signingIn, signedIn, onSignInDone]);
   useEffect(() => {
     const opened = signingIn && !wasSigningIn.current, closed = !signingIn && wasSigningIn.current;
     wasSigningIn.current = signingIn;
@@ -252,13 +254,23 @@ function AccountRow({ group, instance, signingIn, onSignIn, onSignInDone }: {
       {setsUp && <div data-account-setup={instance.instanceId} className="pl-9"><EngineSetup instance={instance} unframed /></div>}
       {signingIn && !setsUp && (
         <div ref={panelRef} className="pl-9">
-          <div data-account-sign-in={instance.instanceId}><AntigravitySignIn instance={instance} onDone={onSignInDone} /></div>
+          {group === "claude"
+            ? <>
+              <ClaudeSignIn instanceId={instance.instanceId} autoStart onDone={onSignInDone} />
+              {instance.claudeAccount?.signInCommand && (
+                <details className="mt-2 text-[12px] text-ink-secondary">
+                  <summary className="cursor-pointer select-none hover:text-ink">{t("engineSetup.preferTerminal")}</summary>
+                  <CommandRow command={instance.claudeAccount.signInCommand} actionLabel={t("engineSetup.openSignIn")} compact />
+                </details>
+              )}
+            </>
+            : <div data-account-sign-in={instance.instanceId}><AntigravitySignIn instance={instance} onDone={onSignInDone} /></div>}
         </div>
       )}
-      <div className="pl-9">
+      {group === "antigravity" && <div className="pl-9">
         <AntigravitySwitchCli instance={instance} />
         {instance.freeUpSpace && <AntigravityFreeSpace instance={instance} />}
-      </div>
+      </div>}
     </li>
   );
 }
@@ -332,10 +344,10 @@ export function AddAccount({ label, endpoint, extra, folder: offerFolder = false
   );
 }
 
-/** One card for Google Gemini accounts: who is signed in, one button for whoever is not, and one way to add another. */
+/** One card for a provider's accounts: who is signed in, one button for whoever is not, and one way to add another. */
 export function AccountsCard({ group, accounts, advanced, bare = false }: { group: AccountGroup; accounts: InstanceInfo[]; advanced?: ReactNode; bare?: boolean }) {
   const [signingIn, setSigningIn] = useState<readonly string[]>([]);
-  const startSignIn = (instanceId: string) => setSigningIn((current) => [...current.filter((id) => id !== instanceId), instanceId]);
+  const startSignIn = (instanceId: string) => setSigningIn((current) => group === "antigravity" ? [...current.filter((id) => id !== instanceId), instanceId] : [instanceId]);
   const endSignIn = (instanceId: string) => setSigningIn((current) => current.includes(instanceId) ? current.filter((id) => id !== instanceId) : current);
   const shown = accounts.map((instance) => instance.instanceId);
   const wereShown = useRef(shown);
@@ -345,23 +357,26 @@ export function AccountsCard({ group, accounts, advanced, bare = false }: { grou
     if (gone.length) setSigningIn((current) => current.filter((id) => !gone.includes(id)));
   });
   const primary = accounts[0]!;
+  const listed = group === "antigravity" || accounts.some((instance) => instance.snapshot.state === "available");
   return (
     <EngineCard instance={primary} summary={summaryFor(group, accounts)} bare={bare}>
-      <div className="space-y-2">
-        <ul data-accounts={group} className="divide-y divide-hairline/40 rounded-xl border border-hairline/50 bg-panel/40">
-          {accounts.map((instance) => (
-            <AccountRow key={instance.instanceId} group={group} instance={instance}
-              signingIn={signingIn.includes(instance.instanceId)}
-              onSignIn={() => startSignIn(instance.instanceId)}
-              onSignInDone={() => endSignIn(instance.instanceId)} />
-          ))}
-        </ul>
-        {!primary.snapshot.authenticationUnavailableReason && (
-          <AddAccount label={t(COPY[group].add)} endpoint="/api/instances/antigravity-accounts"
-            extra={{ sourceInstanceId: (accounts.find((instance) => instance.snapshot.state === "available") ?? primary).instanceId }}
-            onAdded={startSignIn} />
-        )}
-      </div>
+      {!listed ? <EngineSetup instance={primary} unframed /> : (
+        <div className="space-y-2">
+          <ul data-accounts={group} className="divide-y divide-hairline/40 rounded-xl border border-hairline/50 bg-panel/40">
+            {accounts.map((instance) => (
+              <AccountRow key={instance.instanceId} group={group} instance={instance}
+                signingIn={signingIn.includes(instance.instanceId)}
+                onSignIn={() => startSignIn(instance.instanceId)}
+                onSignInDone={() => endSignIn(instance.instanceId)} />
+            ))}
+          </ul>
+          {!primary.snapshot.authenticationUnavailableReason && (
+            <AddAccount label={t(COPY[group].add)} endpoint={`/api/instances/${group}-accounts`} folder={group === "claude"}
+              extra={group === "antigravity" ? { sourceInstanceId: (accounts.find((instance) => instance.snapshot.state === "available") ?? primary).instanceId } : undefined}
+              onAdded={startSignIn} />
+          )}
+        </div>
+      )}
       {primary.snapshot.update && <EngineUpdateNotice update={primary.snapshot.update} instance={primary} className="mt-3" quiet />}
       {primary.snapshot.warning && <EngineWarningNotice warning={primary.snapshot.warning} className="mt-3" />}
       {advanced}

@@ -6,6 +6,7 @@ import {
 } from "../shared/api-providers.ts";
 import type { InstanceConfigMap } from "./contracts.ts";
 
+export const CLAUDE_API_INSTANCE = "claudeApi";
 export const DEEPSEEK_API_INSTANCE = "deepseek";
 export const QWEN_API_INSTANCE = "qwenApi";
 export const CUSTOM_API_INSTANCE = "openaiCompat";
@@ -59,6 +60,7 @@ export const API_KEY_FLEET: InstanceConfigMap = {
 };
 
 export const SUBSCRIPTION_FLEET: InstanceConfigMap = {
+  claude: { driver: "claudeAgent", displayName: "Claude", access: "subscription" },
   kimi: { driver: "kimiAgent", displayName: "Kimi", access: "subscription" },
   codex: { driver: "codex", displayName: "Codex", access: "subscription" },
   qwen: { driver: "qwenAgent", displayName: "Qwen", access: "subscription" },

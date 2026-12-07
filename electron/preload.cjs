@@ -323,6 +323,12 @@ const bridge = {
   browserPane: {
     show: (input) => ipcRenderer.invoke("browser-pane:show", input),
     hold: (input) => ipcRenderer.invoke("browser-pane:hold", input),
+    onOverlayStop: (cb) => {
+      if (typeof cb !== "function") return () => {};
+      const handler = () => cb();
+      ipcRenderer.on("browser-pane:overlay-stop", handler);
+      return () => ipcRenderer.removeListener("browser-pane:overlay-stop", handler);
+    },
   },
   browserCookies: {
     sources: () => ipcRenderer.invoke("browser-cookies:sources"),

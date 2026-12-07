@@ -2,7 +2,7 @@ import type { InstanceInfo } from "@/state/store";
 
 export type ProviderMarkTone = "brand" | "mono";
 
-const BRAND_DRIVERS: ReadonlySet<string> = new Set(["kimiAgent", "qwenAgent"]);
+const BRAND_DRIVERS: ReadonlySet<string> = new Set(["claudeAgent", "kimiAgent", "qwenAgent"]);
 const MONO_PRESETS: ReadonlySet<string> = new Set(["openai"]);
 
 export function providerMarkTone(instance: Pick<InstanceInfo, "driverKind" | "icon">): ProviderMarkTone {
