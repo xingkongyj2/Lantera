@@ -12,6 +12,7 @@ vi.mock("@/lib/use-feature", () => ({ useFeature: (name: string) => name === "th
 vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => dispatch, useStoreSelector: (select: (state: unknown) => unknown) => select(store.state) }));
 
 import { HeaderThreadTabs, useBotHasThreads, useThreadTabsShown } from "./HeaderThreadTabs";
+import { clearClosedThreadTabs, closedThreadTabsFor } from "./thread-tabs";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -32,8 +33,8 @@ const tab = (title: string) => tabs().find((element) => element.textContent?.inc
 const closeOf = (title: string) => tab(title).querySelector<HTMLButtonElement>("button")!;
 const sent = () => dispatch.mock.calls.map(([action]) => action as Action);
 
-beforeEach(() => { feature.on = true; dispatch.mockClear(); });
-afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ""; });
+beforeEach(() => { feature.on = true; dispatch.mockClear(); clearClosedThreadTabs(); });
+afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ""; clearClosedThreadTabs(); });
 
 describe("thread tab strip", () => {
   it("is not there while Thread tabs is off, even for a bot with many threads", () => {
@@ -71,21 +72,23 @@ describe("thread tab strip", () => {
     expect(closeOf("Weekly sales"), "no close on the main or a running thread").toBeNull();
   });
 
-  it("archives with ✕, never deletes, and gives Undo", () => {
+  it("closes a tab locally with ✕ without archiving or deleting, and gives Undo", () => {
     render(kiwi(FIVE, "launch"));
     act(() => closeOf("Berlin trip").click());
-    expect(sent()).toEqual([expect.objectContaining({ type: "updateTask", botId: "kiwi", threadId: "trip", patch: { archivedAt: expect.any(Number) } })]);
-    expect(sent().some((action) => action.type === "deleteTask" || action.type === "switchTask")).toBe(false);
+    expect(sent()).toEqual([]);
+    expect(closedThreadTabsFor("kiwi").has("trip")).toBe(true);
     const undo = [...document.querySelectorAll("button")].find((button) => button.textContent === "Undo")!;
     act(() => undo.click());
-    expect(sent().at(-1)).toMatchObject({ type: "updateTask", threadId: "trip", patch: { archivedAt: null } });
+    expect(closedThreadTabsFor("kiwi").has("trip")).toBe(false);
+    expect(sent()).toEqual([]);
   });
 
-  it("moves to the neighbouring tab when the open one is archived", () => {
+  it("moves to the neighbouring tab when the open one is closed without archiving it", () => {
     render(kiwi(FIVE, "invoice"));
     act(() => closeOf("Invoice for Acme").click());
-    expect(sent().map((action) => action.type)).toEqual(["switchTask", "updateTask"]);
+    expect(sent().map((action) => action.type)).toEqual(["switchTask"]);
     expect(sent()[0]).toMatchObject({ botId: "kiwi", threadId: "trip" });
+    expect(closedThreadTabsFor("kiwi").has("invoice")).toBe(true);
   });
 
   it("closes the blank New thread tab by going back to the thread open before it, archiving nothing", () => {
@@ -96,16 +99,17 @@ describe("thread tab strip", () => {
     expect(sent()).toEqual([{ type: "switchTask", botId: "kiwi", threadId: "launch" }]);
   });
 
-  it("archives on a middle click", () => {
+  it("closes a tab locally on a middle click without archiving it", () => {
     render(kiwi(FIVE, "launch"));
     act(() => { tab("Call notes").dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 1 })); });
-    expect(sent()).toEqual([expect.objectContaining({ type: "updateTask", threadId: "notes", patch: { archivedAt: expect.any(Number) } })]);
+    expect(sent()).toEqual([]);
+    expect(closedThreadTabsFor("kiwi").has("notes")).toBe(true);
   });
 
   it("leads with the bot's avatar and name, which open its panel", () => {
     render(kiwi(FIVE, "launch"));
     const chip = document.querySelector<HTMLButtonElement>("[data-thread-tabs-bot]")!;
-    expect(chip.textContent).toBe("Kiwi");
+    expect(chip.querySelector('span[dir="auto"]')?.textContent).toBe("Kiwi");
     act(() => chip.click());
     expect(sent()).toEqual([{ type: "toggleSettings", open: true }]);
   });

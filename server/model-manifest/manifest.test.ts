@@ -34,6 +34,7 @@ function manifest(updatedAt: string, ids = ["synthetic-current"], extra: Partial
     version: 1,
     updatedAt,
     engines: {
+      claude: { default: ids[0]!, models: ids.map((id) => ({ id, name: id, status: "current" as const })) },
       kimi: { default: ids[0]!, models: ids.map((id) => ({ id, name: id, status: "current" as const })) },
       antigravity: { default: "ag-default", models: [{ id: "ag-default", name: "ag-default", status: "current" as const }] },
     },

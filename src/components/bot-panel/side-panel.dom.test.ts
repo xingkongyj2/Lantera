@@ -1,8 +1,19 @@
 // @vitest-environment happy-dom
 // A side panel's way out: the real panel goes at once (focus and keys with it), and an inert copy slides out after it.
+import { act, createElement, useRef } from "react";
+import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { leaveSidePanel, sidePanelCls } from "./side-panel";
+import {
+  BOT_PANEL_DEFAULT_WIDTH,
+  BOT_PANEL_MAX_WIDTH,
+  BOT_PANEL_MIN_WIDTH,
+  BOT_PANEL_WIDTH_KEY,
+  clampBotPanelWidth,
+  leaveSidePanel,
+  sidePanelCls,
+} from "./side-panel";
+import { SidePanelResizeHandle, useBotPanelWidth } from "./SidePanelResizeHandle";
 
 let row: HTMLDivElement;
 let finish: () => void;
@@ -97,6 +108,65 @@ describe("the panel's way in", () => {
       expect(cls).toContain("[--side-panel-w:320px]");
       expect(cls).toContain("motion-reduce:animate-none");
     }
-    expect(sidePanelCls(false, false)).toContain("[--side-panel-w:min(420px,42vw)]");
+    expect(sidePanelCls(false, false)).toContain("[--side-panel-w:320px]");
+    expect(sidePanelCls(false, false)).toContain("md:relative");
+  });
+
+  it("clamps resizable panel width within bounds and viewport headroom", () => {
+    expect(clampBotPanelWidth(120, 1280)).toBe(BOT_PANEL_MIN_WIDTH);
+    expect(clampBotPanelWidth(900, 1440)).toBe(BOT_PANEL_MAX_WIDTH);
+    expect(clampBotPanelWidth(520, 800)).toBe(440);
+    expect(clampBotPanelWidth(BOT_PANEL_DEFAULT_WIDTH, 1280)).toBe(BOT_PANEL_DEFAULT_WIDTH);
+  });
+
+  it("drags, steps by keyboard, persists to localStorage, and resets on double-click", () => {
+    localStorage.clear();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root: Root = createRoot(host);
+    function Harness() {
+      const ref = useRef<HTMLElement>(null);
+      const sizing = useBotPanelWidth(ref);
+      return createElement(
+        "aside",
+        { ref, style: { "--side-panel-w": `${sizing.width}px` } },
+        createElement(SidePanelResizeHandle, { sizing, panelRef: ref }),
+      );
+    }
+    try {
+      act(() => { root.render(createElement(Harness)); });
+      const aside = host.querySelector("aside")!;
+      const handle = host.querySelector<HTMLElement>("[data-bot-panel-resize]")!;
+      expect(aside.style.getPropertyValue("--side-panel-w")).toBe("320px");
+
+      aside.getBoundingClientRect = () => ({ left: 880, right: 1200, width: 320 }) as DOMRect;
+      handle.setPointerCapture = vi.fn();
+      handle.hasPointerCapture = vi.fn(() => true);
+      handle.releasePointerCapture = vi.fn();
+
+      act(() => {
+        handle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerId: 1, clientX: 880 }));
+        handle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1, clientX: 740 }));
+        handle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, clientX: 740 }));
+      });
+      expect(aside.style.getPropertyValue("--side-panel-w")).toBe("460px");
+      expect(localStorage.getItem(BOT_PANEL_WIDTH_KEY)).toBe("460");
+
+      act(() => {
+        handle.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }));
+      });
+      expect(aside.style.getPropertyValue("--side-panel-w")).toBe("440px");
+      expect(localStorage.getItem(BOT_PANEL_WIDTH_KEY)).toBe("440");
+
+      act(() => {
+        handle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      });
+      expect(aside.style.getPropertyValue("--side-panel-w")).toBe("320px");
+      expect(localStorage.getItem(BOT_PANEL_WIDTH_KEY)).toBeNull();
+    } finally {
+      act(() => { root.unmount(); });
+      host.remove();
+      localStorage.clear();
+    }
   });
 });

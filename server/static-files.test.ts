@@ -9,6 +9,7 @@ import { serveStatic } from "./static-files.ts";
 const dir = mkdtempSync(join(tmpdir(), "omb-static-"));
 writeFileSync(join(dir, "index.html"), "app");
 writeFileSync(join(dir, "rail.html"), "rail");
+writeFileSync(join(dir, "browser-overlay.html"), "overlay");
 mkdirSync(join(dir, "assets"));
 writeFileSync(join(dir, "assets", "rail-1a2b.js"), "js");
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -23,10 +24,13 @@ function get(path: string, staticDir: string = dir) {
 }
 
 describe("serveStatic", () => {
-  it("answers the window's rail with its own small page, never cached", () => {
+  it("answers the window's rail and browser overlay with their own small pages, never cached", () => {
     const rail = get("/rail");
     expect(rail.body).toBe("rail");
     expect(rail.headers).toMatchObject({ "content-type": "text/html", "cache-control": "no-cache", "x-frame-options": "DENY" });
+    const overlay = get("/browser-overlay");
+    expect(overlay.body).toBe("overlay");
+    expect(overlay.headers).toMatchObject({ "content-type": "text/html", "cache-control": "no-cache", "x-frame-options": "DENY" });
   });
 
   it("answers the app's paths with the app, and keeps hashed assets for good", () => {

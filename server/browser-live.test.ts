@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { createServer, get, type ServerResponse } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserRuntime } from "./browser-runtime.ts";
+import { BrowserLastPages } from "./browser/last-pages.ts";
 import { HOLD_LIMITS } from "./browser/hold.ts";
 import { BrowserActionFailedError, BrowserLive, browserRestartRefusal, browserStreamPort, normalizeBrowserLiveMessage, parseBrowserLiveAction } from "./browser-live.ts";
 import type { Cdp, CdpListeners } from "./browser-sites.ts";
@@ -1491,5 +1492,59 @@ describe("opening a view while the bot holds the browser", () => {
     });
     expect(runtime.pageSizes.resize).toHaveBeenCalledWith("profile-a", null, false);
     passive.closeAll();
+  });
+
+  it("restores a conversation's saved last page on agent-browser reopen, and forgets it after explicit tab close", async () => {
+    const lastPages = new BrowserLastPages(null);
+    lastPages.save("profile-a", "thread-1", [{ url: "https://example.com/orders", active: true }]);
+    const laneRuntime = {
+      ...runtime,
+      runInSessionLane: vi.fn(async (_session: string, fn: () => Promise<unknown>) => fn()),
+    } as unknown as BrowserRuntime;
+    const persistent = new BrowserLive({ runtime: laneRuntime, lastPages, engine: { statusReadMs: () => 10_000 } });
+    const tabs: Array<{ tabId: string; title: string; url: string; active: boolean }> = [
+      { tabId: "t1", title: "", url: "about:blank", active: true },
+    ];
+    execute.mockImplementation(async (_cmd: string, args: string[]) => {
+      if (args[0] === "stream" && args[1] === "status") return output(ready);
+      if (args[0] === "tab" && args[1] === "list") return output({ tabs: tabs.map((tab) => ({ ...tab })) });
+      if (args[0] === "open" && typeof args[1] === "string") {
+        tabs[0]!.url = args[1];
+        return output({ url: args[1] });
+      }
+      if (args[0] === "tab" && args[1] === "new") {
+        const nextId = `t${tabs.length + 1}`;
+        for (const tab of tabs) tab.active = false;
+        tabs.push({ tabId: nextId, title: "", url: "about:blank", active: true });
+        return output({ tabId: nextId });
+      }
+      if (args[0] === "tab" && args[1] === "close" && typeof args[2] === "string") {
+        const idx = tabs.findIndex((tab) => tab.tabId === args[2]);
+        if (idx >= 0) tabs.splice(idx, 1);
+        return output({ ok: true });
+      }
+      if (args[0] === "tab" && typeof args[1] === "string") {
+        for (const tab of tabs) tab.active = tab.tabId === args[1];
+        return output({ ok: true });
+      }
+      return output(ready);
+    });
+
+    const res = new ResponseFixture();
+    await persistent.open({
+      botId: "bot-a",
+      session: "profile-a",
+      owner: "admin-a",
+      threadId: "thread-1",
+      isCurrent: () => true,
+      res: res as unknown as ServerResponse,
+      spec: { command: "/trusted/agent-browser", args: ["mcp", "--tools", "core"], env: { AGENT_BROWSER_SESSION: "profile-a", AGENT_BROWSER_SOCKET_DIR: "/isolated/socket" } },
+    });
+    expect(tabs[0]?.url).toBe("https://example.com/orders");
+
+    await persistent.action({ viewerId: res.id, botId: "bot-a", owner: "admin-a", body: { type: "take" } });
+    await persistent.action({ viewerId: res.id, botId: "bot-a", owner: "admin-a", body: { type: "tab-close", tabId: "t1" } });
+    expect(lastPages.get("profile-a", "thread-1")).toEqual([]);
+    persistent.closeAll();
   });
 });

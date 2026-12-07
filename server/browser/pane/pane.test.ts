@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 
-import { PANE_PARTITION } from "../../../electron/browser-pane-wire.mjs";
+import { PANE_MESSAGE, PANE_PARTITION } from "../../../electron/browser-pane-wire.mjs";
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { CdpConnection } from "../cdp/connection.ts";
 import { BrowserService } from "../service.ts";
@@ -258,6 +258,21 @@ describe("the bots' browser as desktop panes", () => {
     await expect(backend.open({ key: "bot:a", mode: "headless", fresh: false, viewport: { width: 1280, height: 720 }, downloadDir: dataDir })).rejects.toThrow(/does not show browser panes/);
     expect(new PaneLink(null).available).toBe(false);
   });
+
+  it("waits briefly for the initial hello handshake when readyWaitMs is configured", async () => {
+    let listener: ((event: { data?: unknown }) => void) | null = null;
+    const delayedPort = {
+      on: (_event: "message", fn: (event: { data?: unknown }) => void) => { listener = fn; },
+      postMessage: () => undefined,
+    };
+    const link = new PaneLink(delayedPort, { readyWaitMs: 500 });
+    expect(link.configured).toBe(true);
+    expect(link.available).toBe(false);
+    const waiting = link.whenReady();
+    setTimeout(() => listener?.({ data: { type: PANE_MESSAGE, op: "hello" } }), 10);
+    expect(await waiting).toBe(true);
+    expect(link.available).toBe(true);
+  });
 });
 
 describe("what a held pane lets the bot do", () => {
@@ -326,6 +341,43 @@ describe("what a held pane lets the bot do", () => {
     expect(main.toMain.filter((message) => message.op === "front").map((message) => (message as { tab: string }).tab).filter((tab) => tab !== "p1")).toEqual([]);
     run.opened.personControl!.hold(held, false);
     expect(text(await call("agent_browser_tabs", { action: "new" }))).toContain("It is in front");
+  });
+
+  it("brings the person's own new, selected, and remaining tabs to front while carrying their hold", async () => {
+    const { main, service, target, call } = setup({ quietMs: 0 });
+    await call("agent_browser_open", { url: "https://example.com/a" });
+    const run = service.profiles()[0]!.run!;
+    const control = run.opened.personControl!;
+    const first = run.browser.pages()[0]!;
+    const viewer = await service.attachViewer(target, {
+      owner: "local-owner", person: "person", canOperate: true, frames: false, quality: 80, maxWidth: 1280, maxHeight: 800, threadId: null, authPrompts: false,
+    }, () => {});
+    await viewer.input({ type: "takeControl" });
+    control.hold(first.targetId, true);
+    main.toMain.length = 0;
+
+    await viewer.input({ type: "tabNew" });
+    const second = run.browser.pages()[1]!;
+    expect(main.toMain.filter((message) => message.op === "front").map((message) => (message as { tab: string }).tab)).toEqual(["p2"]);
+    expect(control.held(first.targetId)).toBe(false);
+    expect(control.held(second.targetId)).toBe(true);
+    expect(run.browser.activePage).toBe(second);
+
+    await viewer.input({ type: "tabSelect", tabId: "t1" });
+    expect(main.toMain.filter((message) => message.op === "front").map((message) => (message as { tab: string }).tab).at(-1)).toBe("p1");
+    expect(control.held(first.targetId)).toBe(true);
+    expect(control.held(second.targetId)).toBe(false);
+
+    await viewer.input({ type: "tabSelect", tabId: "t2" });
+    expect(main.toMain.filter((message) => message.op === "front").map((message) => (message as { tab: string }).tab).at(-1)).toBe("p2");
+    expect(control.held(second.targetId)).toBe(true);
+    expect(control.held(first.targetId)).toBe(false);
+
+    await viewer.input({ type: "tabClose", tabId: "t2" });
+    expect(run.browser.pages()).toHaveLength(1);
+    expect(control.held(first.targetId)).toBe(true);
+    expect(main.toMain.filter((message) => message.op === "front").map((message) => (message as { tab: string }).tab).at(-1)).toBe("p1");
+    await viewer.close();
   });
 });
 

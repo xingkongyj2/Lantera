@@ -268,11 +268,11 @@ describe("the page fills the panel", () => {
 });
 
 describe("a viewer's screencast", () => {
-  it("is JPEG at quality 70, as large as the viewer can show, from its own session", async () => {
+  it("is JPEG at HD quality 92, as large as the viewer can show, from its own session", async () => {
     const { watch, chrome } = await setup();
     const { outputs } = await watch({ maxWidth: 3200, maxHeight: 2000 });
     const started = chrome().sent.filter((sent) => sent.method === "Page.startScreencast");
-    expect(started.at(-1)).toMatchObject({ params: { format: "jpeg", quality: 70, maxWidth: 3200, maxHeight: 2000 } });
+    expect(started.at(-1)).toMatchObject({ params: { format: "jpeg", quality: 92, maxWidth: 3200, maxHeight: 2000 } });
     expect(started.at(-1)!.sessionId).toMatch(/^V/);
     await sleep(20);
     expect(outputs.some((output) => output.type === "frame")).toBe(true);
@@ -294,7 +294,7 @@ describe("a viewer's screencast", () => {
     expect(page().screencasts.size).toBe(1);
   });
 
-  it("drops to half size at quality 50 while the person scrolls, then sends a sharp still once it settles", async () => {
+  it("scales gently to 85% at quality 78 while the person scrolls, then sends a sharp still once it settles", async () => {
     const { watch, chrome, page } = await setup();
     const { viewer, outputs } = await watch();
     await viewer.input({ type: "takeControl" });
@@ -305,9 +305,9 @@ describe("a viewer's screencast", () => {
       await sleep(15);
     }
     const restarts = chrome().sent.filter((sent) => sent.method === "Page.startScreencast").map((sent) => sent.params);
-    expect(restarts).toContainEqual(expect.objectContaining({ quality: 50, maxWidth: 1600, maxHeight: 1000 }));
+    expect(restarts).toContainEqual(expect.objectContaining({ quality: 78, maxWidth: 2720, maxHeight: 1700 }));
     await sleep(SETTLE_MS + 100);
-    expect(chrome().sent.filter((sent) => sent.method === "Page.startScreencast").at(-1)?.params).toMatchObject({ quality: 70, maxWidth: 3200 });
+    expect(chrome().sent.filter((sent) => sent.method === "Page.startScreencast").at(-1)?.params).toMatchObject({ quality: 92, maxWidth: 3200 });
     expect(outputs.filter((output) => output.type === "frame" && output.still).length).toBe(stillsBefore + 1);
   });
 
@@ -665,6 +665,45 @@ describe("what the panel shows besides the page", () => {
     await viewer.input({ type: "history", delta: -1 });
     await sleep(30);
     expect(outputs.filter((output) => output.type === "nav").at(-1)).toMatchObject({ url: "about:blank", canGoBack: false, canGoForward: true });
+  });
+
+  it("scales screenshot and viewer still clips cleanly when Electron pane zoom is active, even across DPR changes", async () => {
+    const { service, target, watch, chrome } = await setup();
+    const zoom = 340 / 1280;
+    chrome().dpr = 2;
+    chrome().pageZoom = zoom;
+    await service.agentRpc(target, "tools/call", { name: "agent_browser_screenshot", arguments: {} });
+    const firstShot = chrome().sent.filter((sent) => sent.method === "Page.captureScreenshot").at(-1);
+    expect(firstShot?.params.clip).toEqual({
+      x: 0,
+      y: 0,
+      width: 1280 * zoom,
+      height: 800 * zoom,
+      scale: 1 / (2 * zoom),
+    });
+
+    chrome().dpr = 1;
+    await service.agentRpc(target, "tools/call", { name: "agent_browser_screenshot", arguments: {} });
+    const secondShot = chrome().sent.filter((sent) => sent.method === "Page.captureScreenshot").at(-1);
+    expect(secondShot?.params.clip).toEqual({
+      x: 0,
+      y: 0,
+      width: 1280 * zoom,
+      height: 800 * zoom,
+      scale: 1 / zoom,
+    });
+
+    const { viewer } = await watch({ maxWidth: 800, maxHeight: 500, size: { width: 1280, height: 800 } });
+    await viewer.input({ type: "takeControl" });
+    await viewer.input({ type: "frameCap", maxWidth: 640, maxHeight: 400 });
+    const stillShot = chrome().sent.filter((sent) => sent.method === "Page.captureScreenshot" && sent.params.format === "jpeg").at(-1);
+    expect(stillShot?.params.clip).toEqual({
+      x: 0,
+      y: 0,
+      width: 1280 * zoom,
+      height: 800 * zoom,
+      scale: 0.5 / zoom,
+    });
   });
 });
 

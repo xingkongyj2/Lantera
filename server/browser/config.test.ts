@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { browserEngineConfigSchema, browserPaneWanted, cloudDisplayWanted } from "./config.ts";
+import { browserEngineConfigSchema, browserEngineKind, browserPaneWanted, cloudDisplayWanted } from "./config.ts";
 
 describe("browser engine proxy configuration", () => {
   it("accepts an unauthenticated SOCKS5 endpoint", () => {
@@ -26,6 +26,16 @@ describe("the desktop pane setting", () => {
     expect(browserEngineConfigSchema.parse({ paneIdentity: "cleaned" }).paneIdentity).toBe("cleaned");
     expect(browserEngineConfigSchema.parse({}).paneIdentity).toBeUndefined();
     expect(browserEngineConfigSchema.safeParse({ paneIdentity: "firefox" }).success).toBe(false);
+  });
+
+  it("always uses native Electron WebContentsView pane on desktop unless stream surface is explicitly requested", () => {
+    expect(browserEngineKind({}, { desktopPane: true })).toBe("chrome");
+    expect(browserEngineKind({ browserEngine: { engine: "agent-browser" } }, { desktopPane: true })).toBe("chrome");
+    expect(browserPaneWanted({}, { desktopPane: true })).toBe(true);
+    expect(browserPaneWanted({ browserEngine: { engine: "chrome" } }, { desktopPane: true })).toBe(true);
+    expect(browserPaneWanted({ browserEngine: { engine: "agent-browser" } }, { desktopPane: true })).toBe(true);
+    expect(browserPaneWanted({ browserEngine: { engine: "chrome", surface: "stream" } }, { desktopPane: true })).toBe(false);
+    expect(browserPaneWanted({ browserEngine: { surface: "stream" } }, { desktopPane: true })).toBe(false);
   });
 });
 

@@ -57,6 +57,7 @@ describe("every credential has one home on the keys page", () => {
       boxToken: "box",
       openaiImageApiKey: "imageOpenai",
       onePasswordToken: "onePassword",
+      anthropicApiKey: "anthropic",
       deepseekApiKey: "deepseek",
       qwenApiKey: "qwenApi",
     };
@@ -100,7 +101,8 @@ describe("searching the keys", () => {
 
 describe("a key pasted into the wrong row", () => {
   it("names the provider the key belongs to", () => {
-    expect(looksLikeOtherKey(keyEntry("deepseek"), "boat_abcdefghijkl")?.id).toBe("box");
+    expect(looksLikeOtherKey(keyEntry("deepseek"), "sk-ant-api03-abcdefghijkl")?.id).toBe("anthropic");
+    expect(looksLikeOtherKey(keyEntry("deepseek"), "e2b_abcdefghijkl")?.id).toBe("box");
   });
 
   it("stays quiet for the row's own key and for keys with no telling shape", () => {
@@ -113,9 +115,11 @@ describe("a key pasted into the wrong row", () => {
 
 describe("engines that run on a key", () => {
   it("find the row that holds their key", () => {
+    expect(keyForInstance("claudeApi")).toBe("anthropic");
     expect(keyForInstance("deepseek")).toBe("deepseek");
     expect(keyForInstance("qwenApi")).toBe("qwenApi");
     expect(keyForInstance("openaiCompat")).toBe("openaiCompat");
+    expect(keyForInstance("claude")).toBeUndefined();
     expect(keyForInstance("codex")).toBeUndefined();
     expect(keyForInstance(undefined)).toBeUndefined();
   });

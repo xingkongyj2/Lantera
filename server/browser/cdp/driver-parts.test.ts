@@ -7,7 +7,7 @@ import { humanChecksIn, reportableUrl } from "./health.ts";
 import { headedUserAgent, identityDifferences, identityFromProbe } from "./identity.ts";
 import { editingCommands, Keyboard, keyDescription, parseChord } from "./keyboard.ts";
 import { parseRef, RefCounter, RefTable } from "./refs.ts";
-import { pictureScale } from "./screencast.ts";
+import { captureScreenshot, layoutZoom, pictureScale } from "./screencast.ts";
 import { parseSelector } from "./selectors.ts";
 import { isSensitiveInput } from "./sensitive.ts";
 
@@ -213,5 +213,56 @@ describe("small rules", () => {
     expect(isSensitiveInput("text", [null, "cardNumber"])).toBe(true);
     expect(isSensitiveInput("text", ["", "", "", "Enter your PIN"])).toBe(true);
     expect(isSensitiveInput("email", ["email", "username"])).toBe(false);
+  });
+
+  it("scales screenshot clips into unzoomed DIPs when Chromium page zoom is active", async () => {
+    const zoom = 340 / 1280;
+    const sent: Array<{ method: string; params: Record<string, unknown> }> = [];
+    const session = {
+      send: async (method: string, params: Record<string, unknown> = {}) => {
+        sent.push({ method, params });
+        if (method === "Page.getLayoutMetrics") {
+          return {
+            cssVisualViewport: { pageX: 0, pageY: 400, clientWidth: 1280, clientHeight: 800, zoom },
+            cssContentSize: { width: 1280, height: 1600 },
+          };
+        }
+        return { data: Buffer.from("png").toString("base64") };
+      },
+    } as unknown as CdpSession;
+
+    expect(layoutZoom(undefined)).toBe(1);
+    expect(layoutZoom({ zoom })).toBe(zoom);
+
+    const vp = await captureScreenshot(session, 2);
+    expect(vp).toMatchObject({ width: 1280, height: 800, scale: 1, region: { width: 1280, height: 800 } });
+    expect(sent.at(-1)).toEqual({
+      method: "Page.captureScreenshot",
+      params: {
+        format: "png",
+        clip: { x: 0, y: 400 * zoom, width: 340, height: 800 * zoom, scale: 1 / (2 * zoom) },
+      },
+    });
+
+    const full = await captureScreenshot(session, 2, { fullPage: true });
+    expect(full).toMatchObject({ width: Math.round(1280 * full.scale), height: Math.round(1600 * full.scale) });
+    expect(sent.at(-1)).toEqual({
+      method: "Page.captureScreenshot",
+      params: {
+        format: "png",
+        clip: { x: 0, y: 0, width: 340, height: 1600 * zoom, scale: full.scale / (2 * zoom) },
+        captureBeyondViewport: true,
+      },
+    });
+
+    const box = await captureScreenshot(session, 1, { clip: { x: 200, y: 500, width: 300, height: 150 } });
+    expect(box).toMatchObject({ width: 300, height: 150, scale: 1 });
+    expect(sent.at(-1)).toEqual({
+      method: "Page.captureScreenshot",
+      params: {
+        format: "png",
+        clip: { x: 200 * zoom, y: 500 * zoom, width: 300 * zoom, height: 150 * zoom, scale: 1 / zoom },
+      },
+    });
   });
 });

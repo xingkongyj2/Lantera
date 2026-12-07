@@ -8,12 +8,14 @@ import {
   augmentedPath,
   findCliCandidates,
   harnessHome,
+  loginShellEnv,
   registerFallbackPathDir,
   registerPathDir,
   resetPathCache,
   resetPathCacheForTests,
   splitCliString,
   userHome,
+  waitForLoginShellProbe,
 } from "./env-path.ts";
 import { resolveCli } from "./procs.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -108,6 +110,47 @@ describe("augmentedPath", () => {
       else process.env.SHELL = previousShell;
       if (previousVitest === undefined) delete process.env.VITEST;
       else process.env.VITEST = previousVitest;
+      resetPathCacheForTests();
+    }
+  });
+
+  posixIt("captures allowlisted Claude terminal env vars from the login shell and ignores unrelated vars", async () => {
+    const shell = join(homedir(), "fake-claude-env-shell");
+    const rcOnlyBin = join(homedir(), "rc-claude-bin");
+    writeFileSync(
+      shell,
+      `#!/bin/sh
+printf '__OMB_ENV__ANTHROPIC_BASE_URL=https://relay.example.test/anthropic__OMB_ENV_END__\\n'
+printf '__OMB_ENV__ANTHROPIC_AUTH_TOKEN=fixture-relay-token__OMB_ENV_END__\\n'
+printf '__OMB_ENV__ANTHROPIC_MODEL=deepseek-chat__OMB_ENV_END__\\n'
+printf '__OMB_ENV__OPENAI_BASE_URL=https://codex-relay.example.test/v1__OMB_ENV_END__\\n'
+printf '__OMB_ENV__CODEX_API_KEY=fixture-codex-key__OMB_ENV_END__\\n'
+printf '__OMB_ENV__UNRELATED_SECRET=do-not-capture__OMB_ENV_END__\\n'
+printf '__OMB_PATH__%s__OMB_END__' '${rcOnlyBin}'
+`,
+    );
+    chmodSync(shell, 0o755);
+
+    const saved = { SHELL: process.env.SHELL, VITEST: process.env.VITEST };
+    try {
+      process.env.SHELL = shell;
+      delete process.env.VITEST;
+      resetPathCacheForTests();
+
+      await waitForLoginShellProbe(3000);
+      expect(loginShellEnv()).toEqual({
+        ANTHROPIC_BASE_URL: "https://relay.example.test/anthropic",
+        ANTHROPIC_AUTH_TOKEN: "fixture-relay-token",
+        ANTHROPIC_MODEL: "deepseek-chat",
+        OPENAI_BASE_URL: "https://codex-relay.example.test/v1",
+        CODEX_API_KEY: "fixture-codex-key",
+      });
+      expect(loginShellEnv()).not.toHaveProperty("UNRELATED_SECRET");
+    } finally {
+      if (saved.SHELL === undefined) delete process.env.SHELL;
+      else process.env.SHELL = saved.SHELL;
+      if (saved.VITEST === undefined) delete process.env.VITEST;
+      else process.env.VITEST = saved.VITEST;
       resetPathCacheForTests();
     }
   });

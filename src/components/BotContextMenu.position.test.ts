@@ -84,6 +84,22 @@ describe("bot actions menu viewport placement", () => {
     expect(listeners.has("resize")).toBe(false);
   });
 
+  it("uses untransformed offsetHeight so pop-in scale(0.96) never clips bottom items", () => {
+    fixture.advanced = true;
+    window.innerHeight = 740;
+    render(210, 140);
+    const element = {
+      style: { top: "", left: "" },
+      offsetWidth: 240,
+      offsetHeight: 620,
+      getBoundingClientRect: () => ({ width: 230.4, height: 595.2 }),
+    };
+    fixture.portal!.node.props.ref.current = element as unknown as HTMLDivElement;
+    layoutEffects();
+    expect(element.style.top).toBe("112px");
+    expect(element.style.left).toBe("210px");
+  });
+
   it("caps the menu and permits scrolling on short or narrow windows", () => {
     window.innerWidth = 220;
     window.innerHeight = 300;

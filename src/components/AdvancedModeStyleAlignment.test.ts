@@ -20,7 +20,9 @@ vi.mock("@/lib/use-feature", () => ({
 
 import { AppTopBar } from "./AppTopBar";
 import { ActivityRun } from "./ActivityRun";
+import { BotSettingsDialog } from "./BotSettingsDialog";
 import { ChatView } from "./ChatView";
+import { GroupView } from "./GroupView";
 import { chiefOfStaffBadge } from "./BotRole";
 import { buildCreateHubActions } from "./CreateHubModal";
 import { plainBotBubble } from "./chat-bubble";
@@ -139,8 +141,52 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
         })),
       );
       expect(chatHtml).not.toContain("data-thread-tabs=");
+      expect(chatHtml).not.toContain('data-look="chat-header"');
       expect(chatHtml).not.toContain("data-chathead-pill=");
-      expect(chatHtml).toContain('data-testid="chat-more"');
+      expect(chatHtml).not.toContain('data-testid="chat-more"');
+      expect(chatHtml).toContain('data-home-stage="tianshu"');
+      expect(chatHtml).toContain('data-tianshu-composer=""');
+
+      featureFixture.threadTabs = false;
+      const chatNoTabsHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(ChatView, {
+          bot: multiThreadBot,
+          topBar: true,
+        })),
+      );
+      expect(chatNoTabsHtml).not.toContain('data-look="chat-header"');
+      expect(chatNoTabsHtml).not.toContain("data-chathead-pill=");
+      expect(chatNoTabsHtml).toContain('data-home-stage="tianshu"');
+
+      const regularBotHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(ChatView, {
+          bot: makeBot({ id: "bot-regular", name: "月白风清", chiefOfStaff: false }),
+          topBar: true,
+        })),
+      );
+      expect(regularBotHtml).toContain('data-home-stage=""');
+      expect(regularBotHtml).toContain('data-home-avatar=""');
+      expect(regularBotHtml).toContain('data-tianshu-composer=""');
+
+      const groupEmptyHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(GroupView, {
+          group: makeGroup(),
+          topBar: true,
+        })),
+      );
+      expect(groupEmptyHtml).toContain('data-group-empty-stage=""');
+      expect(groupEmptyHtml).toContain("group-home-composer");
+
+      const panelHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(BotSettingsDialog, {
+          bot: multiThreadBot,
+        })),
+      );
+      expect(panelHtml).toContain('data-testid="chat-more"');
+      expect(panelHtml).toContain('data-bot-settings-activity=""');
+      expect(panelHtml).toContain('data-bot-settings-scroller=""');
+      expect(panelHtml).toContain("space-y-1.5 overflow-y-auto");
+      expect(panelHtml).not.toContain("flex-col gap-1 overflow-y-auto");
     } finally {
       featureFixture.threadTabs = false;
       vi.unstubAllGlobals();
@@ -234,6 +280,17 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
     expect(footerHtml).toContain("h-9");
     expect(footerHtml).toContain("rounded-xl");
     expect(footerHtml).toContain("text-[13.5px]");
+
+    const collapsedFooterHtml = renderToStaticMarkup(
+      createElement(StoreProvider, null, createElement(SidebarFooterNav, {
+        density: "comfortable",
+        collapsed: true,
+        onToggleCollapsed: () => {},
+      })),
+    );
+    expect(collapsedFooterHtml).toContain('data-sidebar-tools-collapsed=""');
+    expect(collapsedFooterHtml).toContain("rounded-xl");
+    expect(collapsedFooterHtml).toContain("bg-composer/60");
   });
 
   it("unifies bot bubbles, chief badge, code blocks, tables, helper intro, and tool pills", () => {
@@ -286,15 +343,44 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
     expect(toolHtml).toContain("shadow-(--shadow-float)");
   });
 
-  it("aligns side panels and bot-panel cards while preserving Advanced panel width", () => {
+  it("aligns side panels, default width, and bot-panel cards across modes", () => {
     const advPanel = sidePanelCls(false, false);
+    const simplePanel = sidePanelCls(false, true);
     expect(advPanel).toContain("bg-app");
     expect(advPanel).toContain("border-ink/[0.06]");
-    expect(advPanel).toContain("[--side-panel-w:min(420px,42vw)]");
+    expect(advPanel).toContain("[--side-panel-w:320px]");
+    expect(simplePanel).toContain("[--side-panel-w:320px]");
+    expect(advPanel).toContain("md:relative");
 
     const cardHtml = renderToStaticMarkup(createElement(Card, { label: "Model", children: createElement("div", null, "row") }));
     expect(cardHtml).toContain("bg-composer");
     expect(cardHtml).toContain("ring-ink/[0.06]");
+
+    const footerSrc = readFileSync(resolve(process.cwd(), "src/components/SidebarFooterNav.tsx"), "utf8");
+    expect(footerSrc).toContain("ToolsMarkIcon");
+    expect(footerSrc).not.toContain("LayoutGrid");
+
+    const pickerSrc = readFileSync(resolve(process.cwd(), "src/components/ModelPicker.tsx"), "utf8");
+    expect(pickerSrc).toContain("const simpleView = !fullView;");
+    expect(pickerSrc).not.toContain("useAdvancedMode");
+
+    const dialogSrc = readFileSync(resolve(process.cwd(), "src/components/BotSettingsDialog.tsx"), "utf8");
+    expect(dialogSrc).toContain("useBotPanelWidth");
+    expect(dialogSrc).toContain("SidePanelResizeHandle");
+    expect(dialogSrc).toContain("computer-surface-card");
+
+    const avatarCardSrc = readFileSync(resolve(process.cwd(), "src/components/BotProfileAvatarCard.tsx"), "utf8");
+    expect(avatarCardSrc).toContain("settingsCardCls");
+    expect(avatarCardSrc).toContain("computer-screen-frame");
+    expect(avatarCardSrc).toContain("settingsSegmentedTrackCls");
+    expect(avatarCardSrc).not.toContain("bg-card");
+    expect(avatarCardSrc).not.toContain("bg-control");
+
+    const newChatSrc = readFileSync(resolve(process.cwd(), "src/components/SidebarNewChatPanel.tsx"), "utf8");
+    expect(newChatSrc).toContain("data-new-chat-backdrop=");
+    expect(newChatSrc).toContain('aria-modal="true"');
+    expect(newChatSrc).toContain('data-look="dialog"');
+    expect(newChatSrc).not.toContain("fixed top-0 z-40");
   });
 
   it("includes SheetMate .ui-pill, [data-bot-settings-panel] switches, and unified [data-chat-bubble] rules in styles.css", () => {
@@ -493,8 +579,44 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
       expect(simpleHeroHtml).toContain("h-[52px]");
       expect(simpleHeroHtml).toContain("rounded-[14px]");
 
+      const archivedBot = makeBot({
+        tasks: [
+          { threadId: "t-1", title: "你能干什么", createdAt: 100, updatedAt: 300, busy: false, activity: "idle" },
+          { threadId: "t-2", title: "在干嘛", createdAt: 90, updatedAt: 200, busy: false, activity: "idle", archivedAt: 250 },
+        ],
+      });
+      featureFixture.threadTabs = false;
+      const flatCardHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(SidebarSimpleBotCard, {
+          bot: archivedBot,
+          selected: true,
+          deleting: false,
+          mascotMotion: null,
+          reveal: null,
+          pendingQueued: {},
+          instances: [],
+          density: "comfortable",
+          query: "",
+          locale: "zh",
+          dispatch: () => {},
+          onMenu: () => {},
+          renameRequest: 0,
+          manager: true,
+        })),
+      );
+      expect(flatCardHtml).toContain("你能干什么");
+      expect(flatCardHtml).toContain("在干嘛");
+      expect(flatCardHtml).toContain("p-1 ");
+      expect(flatCardHtml).toContain("h-[44px]");
+      expect(flatCardHtml).not.toContain("my-1 ");
+      expect(flatCardHtml).not.toContain("已归档");
+      expect(flatCardHtml).not.toContain("Archived (");
+
       const sidebarSrc = readFileSync(resolve(process.cwd(), "src/components/Sidebar.tsx"), "utf8");
       const naturalStart = sidebarSrc.indexOf("const naturalSectionIds");
+      expect(sidebarSrc).toContain("const unifiedDesk = !phone && density !== \"icons\";");
+      expect(sidebarSrc).toContain("unifiedDesk ? <SidebarSimpleBotCard");
+      expect(sidebarSrc).toContain("unifiedDesk ? (\n                        <SidebarSimpleGroupCard");
       expect(sidebarSrc).toContain('[BOTS_SECTION_ID]: "sidebar.section.myBots"');
       expect(sidebarSrc.indexOf("[BOTS_SECTION_ID]", naturalStart)).toBeLessThan(sidebarSrc.indexOf("[CHANNELS_SECTION_ID]", naturalStart));
       expect(sidebarSrc).toContain("line\n");

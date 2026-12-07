@@ -109,6 +109,7 @@ describe("the Devices row", () => {
     const open = vi.fn();
     const row = phoneDevicesItem({ kind: "paired", count: 1, connected: true }, "This computer", open);
     expect([row.key, row.label]).toEqual(["phone-devices", "Devices"]);
+    expect(row.subtitle).toBeUndefined();
     expect(row.trailing).toBeTruthy();
     expect(phoneDevicesItem({ kind: "none" }, "This computer", open).trailing).toBeUndefined();
     row.onSelect();

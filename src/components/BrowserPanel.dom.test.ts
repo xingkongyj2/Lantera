@@ -16,8 +16,20 @@ vi.mock("@/lib/browser-pip", () => ({
   supportsBrowserPictureInPicture: () => false,
   useBrowserPictureInPicture: () => "",
 }));
-const surface = vi.hoisted(() => ({ props: null as null | { onMessage?: (message: Record<string, unknown>) => void; onConnectedChange?: (connected: boolean) => void } }));
-vi.mock("./browser/StreamSurface", () => ({ StreamSurface: (props: { label: string; onMessage?: (message: Record<string, unknown>) => void; onConnectedChange?: (connected: boolean) => void }) => { surface.props = props; return createElement("div", { "data-stub-surface": props.label }); } }));
+const streamed = vi.hoisted(() => [] as unknown[]);
+const surface = vi.hoisted(() => ({ props: null as null | { onMessage?: (message: Record<string, unknown>) => void; onConnectedChange?: (connected: boolean) => void; onControl?: (control: Record<string, unknown> | null) => void } }));
+vi.mock("./browser/StreamSurface", async () => {
+  const { useEffect } = await import("react");
+  return {
+    StreamSurface: (props: { label: string; onClient?: (client: unknown) => void; onMessage?: (message: Record<string, unknown>) => void; onConnectedChange?: (connected: boolean) => void; onControl?: (control: Record<string, unknown> | null) => void }) => {
+      surface.props = props;
+      useEffect(() => {
+        props.onClient?.({ send: (message: unknown) => { streamed.push(message); return true; }, stop: () => {} });
+      }, []);
+      return createElement("div", { "data-stub-surface": props.label });
+    },
+  };
+});
 vi.mock("./browser/BrowserProfilesManager", () => ({ BrowserProfilesManager: () => null }));
 vi.mock("./browser/MoreMenu", () => ({ MoreMenu: () => null }));
 vi.mock("./browser/PasskeyNotice", () => ({ PasskeyNotice: () => null }));
@@ -82,13 +94,12 @@ describe("the browser panel's Maximize", () => {
     expect(dialogCloses).not.toHaveBeenCalled();
   });
 
-  it("does not look like Full screen: each has its own icon and says what it fills", () => {
-    const fullscreen = host.querySelector<HTMLButtonElement>('[aria-label="Full screen"]')!;
+  it("exposes a single app-window maximize control without a redundant display full-screen button", () => {
+    const fullscreen = host.querySelector<HTMLButtonElement>('[aria-label="Full screen"], [aria-label="Exit full screen"]');
     const icon = (button: HTMLButtonElement | null) => button?.querySelector("svg")?.getAttribute("class");
-    expect(icon(maximizeButton())).toBe("lucide lucide-app-window");
-    expect(icon(fullscreen)).toBe("lucide lucide-maximize");
+    expect(fullscreen).toBeNull();
+    expect(icon(maximizeButton())).toContain("lucide-maximize-2");
     expect(maximizeButton()?.title).toBe("Maximize (fill the app window)");
-    expect(fullscreen.title).toBe("Full screen (whole display)");
   });
 
   it("leaves Escape to the app while the panel is its usual size", () => {
@@ -110,33 +121,6 @@ describe("the browser panel's Maximize", () => {
 
   it("opts out of window dragging so toolbar clicks reach buttons instead of moving the window", () => {
     expect(panel().matches("[data-browser-transport]")).toBe(true);
-  });
-});
-
-describe("the browser panel's Full screen", () => {
-  it("toggles full screen and exits cleanly", async () => {
-    const fullscreenButton = () => host.querySelector<HTMLButtonElement>('[aria-label="Full screen"], [aria-label="Exit full screen"]');
-    expect(fullscreenButton()?.getAttribute("aria-label")).toBe("Full screen");
-
-    const p = panel();
-    p.requestFullscreen = vi.fn().mockImplementation(() => {
-      Object.defineProperty(document, "fullscreenElement", { value: p, configurable: true, writable: true });
-      document.dispatchEvent(new Event("fullscreenchange"));
-      return Promise.resolve();
-    });
-    document.exitFullscreen = vi.fn().mockImplementation(() => {
-      Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true, writable: true });
-      document.dispatchEvent(new Event("fullscreenchange"));
-      return Promise.resolve();
-    });
-
-    click(fullscreenButton());
-    await settle();
-    expect(fullscreenButton()?.getAttribute("aria-label")).toBe("Exit full screen");
-
-    click(fullscreenButton());
-    await settle();
-    expect(fullscreenButton()?.getAttribute("aria-label")).toBe("Full screen");
   });
 });
 
@@ -178,6 +162,58 @@ describe("standard browser panel aspect ratio", () => {
   });
 });
 
+describe("AI control visual effect", () => {
+  it("shows particles only during an active conversation while AI holds control on a real page, clears them once the turn ends, and floats Take/Hand back when expanded", async () => {
+    streamed.length = 0;
+    flushSync(() => root.render(createElement(LiveBrowser, { bot: { ...bot, busy: true } })));
+    flushSync(() => surface.props?.onConnectedChange?.(true));
+    flushSync(() => surface.props?.onControl?.({ canOperate: true, controller: "unclaimed", owned: false, dialog: null }));
+    flushSync(() => surface.props?.onMessage?.({
+      type: "tabs",
+      tabs: [{ tabId: "t1", title: "", url: "about:blank", active: true }],
+    }));
+    expect(host.querySelector('[data-ai-control-effect="active"]')).toBeNull();
+    expect(host.querySelector("[data-browser-control-bar]")).not.toBeNull();
+
+    flushSync(() => surface.props?.onMessage?.({
+      type: "tabs",
+      tabs: [{ tabId: "t1", title: "Docs", url: "https://example.com/docs", active: true }],
+    }));
+    expect(host.querySelector('[data-ai-control-effect="active"]')).not.toBeNull();
+    expect(host.querySelector("[data-ai-control-banner]")).toBeNull();
+
+    click(maximizeButton());
+    expect(host.querySelector("[data-browser-control-bar]")).toBeNull();
+    expect(host.querySelector("[data-viewer-pill-row]")).toBeNull();
+    const banner = host.querySelector<HTMLElement>("[data-ai-control-banner]");
+    expect(banner).not.toBeNull();
+    expect(banner?.dataset.controlOwner).toBe("ai");
+    expect(banner?.textContent).toContain("Scout in control");
+    expect(banner?.textContent).toContain("Take control");
+    click(host.querySelector("[data-ai-stop-control]"));
+    await settle();
+    expect(streamed).toContainEqual({ type: "takeControl" });
+
+    flushSync(() => surface.props?.onControl?.({ canOperate: true, controller: "you", owned: true, dialog: null }));
+    expect(host.querySelector('[data-ai-control-effect="active"]')).toBeNull();
+    const userBanner = host.querySelector<HTMLElement>("[data-ai-control-banner]");
+    expect(userBanner).not.toBeNull();
+    expect(userBanner?.dataset.controlOwner).toBe("user");
+    expect(userBanner?.textContent).toContain("You have control");
+    expect(userBanner?.textContent).toContain("Hand back");
+    click(host.querySelector("[data-ai-stop-control]"));
+    await settle();
+    expect(streamed.at(-1)).toEqual({ type: "releaseControl" });
+
+    // Once control returns to AI and the conversation finishes (busy=false), particles stay off.
+    flushSync(() => surface.props?.onControl?.({ canOperate: true, controller: "unclaimed", owned: false, dialog: null }));
+    expect(host.querySelector('[data-ai-control-effect="active"]')).not.toBeNull();
+    flushSync(() => root.render(createElement(LiveBrowser, { bot: { ...bot, busy: false } })));
+    expect(host.querySelector('[data-ai-control-effect="active"]')).toBeNull();
+    expect(host.querySelector("[data-ai-control-banner]")).not.toBeNull();
+  });
+});
+
 describe("per-conversation browser isolation", () => {
   it("clears previous conversation tabs and remounts the stream when bot.threadId changes", () => {
     flushSync(() => surface.props?.onConnectedChange?.(true));
@@ -199,14 +235,19 @@ describe("per-conversation browser isolation", () => {
       type: "tabs",
       tabs: [{ tabId: "t1", title: "", url: "about:blank", active: true }],
     }));
-    const empty = host.querySelector("[data-browser-empty]");
+    const empty = host.querySelector<HTMLElement>("[data-browser-empty]");
     expect(empty).not.toBeNull();
     expect(empty?.querySelector("svg")).not.toBeNull();
+    expect(empty?.className).toContain("rounded-none!");
+    expect(empty?.className).toContain("shadow-none!");
+    const surfaceWrap = host.querySelector("[data-stub-surface]")?.parentElement;
+    expect(surfaceWrap?.className).toContain("opacity-0");
 
     flushSync(() => surface.props?.onMessage?.({
       type: "tabs",
       tabs: [{ tabId: "t1", title: "Bing", url: "https://www.bing.com/", active: true }],
     }));
     expect(host.querySelector("[data-browser-empty]")).toBeNull();
+    expect(host.querySelector("[data-stub-surface]")?.parentElement?.className).not.toContain("opacity-0");
   });
 });

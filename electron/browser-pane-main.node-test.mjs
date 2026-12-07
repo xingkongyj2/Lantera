@@ -46,6 +46,9 @@ function fakeElectron(hints = null) {
       closeDevTools() { this.devtoolsClosed++; },
       agent: null,
       setUserAgent(agent) { this.agent = agent; },
+      zoomFactor: 1,
+      setZoomFactor(factor) { this.zoomFactor = factor; },
+      getZoomFactor() { return this.zoomFactor; },
       captured: 0,
       async capturePage() { this.captured++; return { isEmpty: () => false, getSize: () => ({ width: 2, height: 2 }), toPNG: () => Buffer.from("parked"), toJPEG: () => Buffer.from("parked") }; },
     });
@@ -865,4 +868,33 @@ test("a turn's preview tick under an open alert never holds the bot's navigate: 
   const methods = contents.debugger.sent.map((command) => command.method);
   assert.deepEqual(methods.slice(0, 2), ["Page.handleJavaScriptDialog", "Page.navigate"]);
   assert.ok(methods.includes("Page.startScreencast"));
+});
+
+test("keeps desktop fit zoom synced with view bounds across temporary hides, paintHold, and unmount", async () => {
+  const { send, panes, posted, electron } = setup();
+  send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+  await tick();
+  send({ op: "create", browser: "bot:a", req: 1, url: "about:blank" });
+  await tick();
+  const [view] = electron.views;
+  const showing = panes.show({ botId: "a", threadId: null, bounds: { x: 900, y: 200, width: 340, height: 212 }, visible: true });
+  send({ op: "resolved", req: posted.find((message) => message.op === "which").req, browser: "bot:a" });
+  await showing;
+  const expectedZoom = Math.min(1, 340 / 1280, 212 / 800);
+  assert.equal(view.webContents.zoomFactor, expectedZoom);
+
+  // Temporarily covering the panel (e.g. an open menu) keeps bounds and matching fit zoom so the page never reflows to mobile width.
+  await panes.show({ botId: "a", threadId: null, bounds: { x: 900, y: 200, width: 340, height: 212 }, visible: false });
+  assert.equal(view.visible, false);
+  assert.equal(view.webContents.zoomFactor, expectedZoom);
+
+  // Capturing while temporarily hidden keeps fit zoom during paintHold too.
+  send({ op: "cdp", browser: "bot:a", req: 2, tab: "p1", method: "Page.captureScreenshot", params: {} });
+  await tick();
+  assert.equal(view.webContents.zoomFactor, expectedZoom);
+
+  // Unmounting the panel restores 1280x800 bounds and 1:1 zoom.
+  await panes.show({ botId: "a", threadId: null, bounds: null, visible: false });
+  assert.deepEqual(view.bounds, { x: 0, y: 0, width: 1280, height: 800 });
+  assert.equal(view.webContents.zoomFactor, 1);
 });

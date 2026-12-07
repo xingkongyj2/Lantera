@@ -700,4 +700,47 @@ describe("browsers on one computer", () => {
     const { existsSync } = await import("node:fs");
     expect(existsSync(replacement.downloadDir)).toBe(true);
   });
+
+  it("remembers a conversation's last page across full service restart, and forgets it once the user explicitly closes that tab", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "lantera-last-page-service-"));
+    folders.push(dir);
+    const target = { session: "bot-persist", key: "bot:persist" };
+
+    const firstBackend = new FakeBackend(() => new FakeChrome({ documents }));
+    backends.push(firstBackend);
+    const firstService = new BrowserService({ dataDir: dir, backend: () => firstBackend, maxRunning: 4, idleMs: () => 0, takeoverMs: 200 });
+    await firstService.agentRpc(target, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/form" } }, undefined, "thread-1");
+    await firstService.closeAll();
+
+    const secondBackend = new FakeBackend(() => new FakeChrome({ documents }));
+    backends.push(secondBackend);
+    const secondService = new BrowserService({ dataDir: dir, backend: () => secondBackend, maxRunning: 4, idleMs: () => 0, takeoverMs: 200 });
+    const seenTabs: Array<Array<{ tabId: string; url: string; active: boolean }>> = [];
+    const viewer = await secondService.attachViewer(target, { owner: "local-owner", threadId: "thread-1", canOperate: true, maxWidth: 1280, maxHeight: 800 }, (output) => {
+      if (output.type === "tabs") seenTabs.push(output.tabs);
+      if (output.type === "frame") output.ack();
+    });
+    expect(seenTabs.at(-1)?.some((tab) => tab.url === "https://example.com/form")).toBe(true);
+
+    const status = await secondService.agentRpc(target, "tools/call", { name: "agent_browser_status", arguments: {} }, undefined, "thread-1") as { content: Array<{ type: string; text?: string }> };
+    expect(status.content[0]?.text ?? "").toContain("https://example.com/form");
+
+    const tabId = seenTabs.at(-1)!.find((tab) => tab.url === "https://example.com/form")!.tabId;
+    await viewer.input({ type: "takeControl" });
+    await viewer.input({ type: "tabClose", tabId });
+    await viewer.close();
+    await secondService.closeAll();
+
+    const thirdBackend = new FakeBackend(() => new FakeChrome({ documents }));
+    backends.push(thirdBackend);
+    const thirdService = new BrowserService({ dataDir: dir, backend: () => thirdBackend, maxRunning: 4, idleMs: () => 0, takeoverMs: 200 });
+    const afterCloseTabs: Array<Array<{ tabId: string; url: string; active: boolean }>> = [];
+    const viewer2 = await thirdService.attachViewer(target, { owner: "local-owner", threadId: "thread-1", canOperate: true, maxWidth: 1280, maxHeight: 800 }, (output) => {
+      if (output.type === "tabs") afterCloseTabs.push(output.tabs);
+      if (output.type === "frame") output.ack();
+    });
+    expect(afterCloseTabs.at(-1)?.every((tab) => tab.url === "about:blank")).toBe(true);
+    await viewer2.close();
+    await thirdService.closeAll();
+  });
 });

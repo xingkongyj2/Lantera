@@ -18,7 +18,7 @@ function fakeImage(width, height, label, calls) {
  * A pane whose page is 365x576 CSS px at the page's device pixel ratio `pageRatio`, in a window on a screen of scale
  * `screen`: capturePage gives screen pixels. The first capture holds the frame drawn before the bot's action.
  */
-function fakeContents({ pageRatio = 1, screen = 1, empty = false, unreadable = false } = {}) {
+function fakeContents({ pageRatio = 1, screen = 1, zoom = 1, empty = false, unreadable = false } = {}) {
   const calls = [];
   let captures = 0;
   return {
@@ -28,17 +28,20 @@ function fakeContents({ pageRatio = 1, screen = 1, empty = false, unreadable = f
         calls.push([method]);
         if (method === "Runtime.evaluate") {
           if (unreadable) throw new Error("A JavaScript dialog is open on the page");
-          return { result: { type: "number", value: pageRatio } };
+          return { result: { type: "number", value: pageRatio * zoom } };
         }
-        return { cssVisualViewport: { pageX: 0, pageY: 400, clientWidth: 365, clientHeight: 576 }, visualViewport: { clientWidth: 365 * pageRatio, clientHeight: 576 * pageRatio } };
+        return {
+          cssVisualViewport: { pageX: 0, pageY: 400, clientWidth: 365, clientHeight: 576, ...(zoom !== 1 ? { zoom } : {}) },
+          visualViewport: { clientWidth: 365 * pageRatio * zoom, clientHeight: 576 * pageRatio * zoom, ...(zoom !== 1 ? { zoom } : {}) },
+        };
       },
     },
     invalidate() { calls.push(["invalidate"]); },
     async capturePage(rect) {
       calls.push(["capturePage", rect]);
       captures++;
-      const width = rect ? rect.width : 365;
-      const height = rect ? rect.height : 576;
+      const width = rect ? rect.width : Math.round(365 * zoom);
+      const height = rect ? rect.height : Math.round(576 * zoom);
       return fakeImage(empty ? 0 : width * screen, height * screen, captures === 1 ? "before" : "fresh", calls);
     },
   };
@@ -73,6 +76,19 @@ test("falls back on the layout metrics for the page's ratio where the page canno
 test("refuses a whole-page capture and says when nothing was drawn", async () => {
   await assert.rejects(captureUndrawn(fakeContents(), { captureBeyondViewport: true }, now), /whole-page/);
   await assert.rejects(captureUndrawn(fakeContents({ empty: true }), {}, now), /did not draw/);
+});
+
+test("maps zoomed DIP clips and page ratios back to full CSS-pixel dimensions", async () => {
+  const zoom = 0.5;
+  for (const [pageRatio, screen] of [[1, 1], [2, 2], [2, 1]]) {
+    const contents = fakeContents({ pageRatio, screen, zoom });
+    const answer = await captureUndrawn(contents, {
+      format: "png",
+      clip: { x: 0, y: 400 * zoom, width: 365 * zoom, height: 576 * zoom, scale: 1 / (pageRatio * zoom) },
+    }, now);
+    assert.equal(text(answer), "png 365x576 fresh", `page ${pageRatio}, screen ${screen}`);
+    assert.deepEqual(contents.calls.find(([name]) => name === "capturePage"), ["capturePage", { x: 0, y: 0, width: 183, height: 288 }]);
+  }
 });
 
 test("knows a minimised or hidden window draws nothing", () => {

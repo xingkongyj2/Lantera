@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { QwenAgentDriver, readQwenModelCatalog, resolveQwenTurnModel } from "./qwen.ts";
+import { QwenAgentDriver, qwenAccountInfo, qwenSignOut, qwenSignedIn, readQwenModelCatalog, resolveQwenTurnModel } from "./qwen.ts";
 import { recordEvents } from "../../testing/events.ts";
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "../../testing/fake-acp-cli.ts");
 
@@ -247,5 +247,84 @@ describe("Qwen route selection", () => {
       expect(JSON.parse(readFileSync(dump, "utf8")).argv).toEqual(["--acp"]);
       expect(recorder.events.find((event) => event.type === "turn.completed")).toMatchObject({ ok: !rejectSwitch });
     } finally { await instance.dispose(); }
+  });
+});
+
+describe("Qwen auth and sign-out", () => {
+  it("reports signed-out for an empty home and signed-in for OAuth, settings, .env, or env keys", () => {
+    const empty = mkdtempSync(join(tmpdir(), "omb-qwen-empty-"));
+    scratchDirs.push(empty);
+    expect(qwenSignedIn(homeEnv(empty))).toBe(false);
+    expect(qwenAccountInfo(homeEnv(empty), false)).toBeUndefined();
+
+    const withSettings = scratchSettings({
+      security: { auth: { selectedType: "openai" } },
+      model: { name: "qwen3-coder-plus" },
+      modelProviders: { openai: [{ id: "qwen3-coder-plus", apiKey: "secret-key", baseUrl: "https://secret.example/v1" }] },
+    });
+    expect(qwenSignedIn(homeEnv(withSettings))).toBe(true);
+    const info = qwenAccountInfo(homeEnv(withSettings), true);
+    expect(info).toEqual({ method: "login", email: "openai · qwen3-coder-plus" });
+    expect(JSON.stringify(info)).not.toContain("secret-key");
+    expect(JSON.stringify(info)).not.toContain("secret.example");
+
+    const withOAuth = mkdtempSync(join(tmpdir(), "omb-qwen-oauth-"));
+    scratchDirs.push(withOAuth);
+    mkdirSync(join(withOAuth, ".qwen"), { recursive: true });
+    writeFileSync(join(withOAuth, ".qwen", "oauth_creds.json"), JSON.stringify({ access_token: "tok" }));
+    expect(qwenSignedIn(homeEnv(withOAuth))).toBe(true);
+    expect(qwenAccountInfo(homeEnv(withOAuth), true)).toEqual({ method: "login", email: "Qwen OAuth" });
+
+    const envOnly = { ...homeEnv(empty), DASHSCOPE_API_KEY: "sk-test" };
+    expect(qwenSignedIn(envOnly)).toBe(true);
+    expect(qwenAccountInfo(envOnly, true)).toEqual({ method: "api-key" });
+  });
+
+  it("clears local Qwen auth files and auth fields while preserving MCP and UI settings", async () => {
+    const home = scratchSettings({
+      security: { auth: { selectedType: "openai" }, folderTrust: { enabled: true } },
+      model: { name: "qwen3-coder-plus" },
+      modelProviders: { openai: [{ id: "qwen3-coder-plus" }] },
+      env: { OPENAI_API_KEY: "secret" },
+      mcpServers: { demo: { command: "node" } },
+      ui: { theme: "dark" },
+      $version: 3,
+    });
+    writeFileSync(join(home, ".qwen", "oauth_creds.json"), JSON.stringify({ access_token: "tok" }));
+    writeFileSync(join(home, ".qwen", ".env"), "OPENAI_API_KEY=secret\n");
+
+    await qwenSignOut(homeEnv(home));
+
+    expect(qwenSignedIn(homeEnv(home))).toBe(false);
+    const remaining = JSON.parse(readFileSync(join(home, ".qwen", "settings.json"), "utf8"));
+    expect(remaining).toEqual({
+      security: { folderTrust: { enabled: true } },
+      mcpServers: { demo: { command: "node" } },
+      ui: { theme: "dark" },
+      $version: 3,
+    });
+  });
+
+  it("exposes signOut on the Qwen driver instance and clears configured models", async () => {
+    const home = scratchSettings({
+      security: { auth: { selectedType: "openai" } },
+      modelProviders: { openai: [{ id: "configured-qwen" }] },
+    });
+    const instance = await QwenAgentDriver.create({
+      instanceId: "qwen-signout",
+      displayName: "Qwen",
+      environment: homeEnv(home),
+      enabled: true,
+      config: QwenAgentDriver.defaultConfig(),
+    });
+    try {
+      expect(instance.signOut).toEqual(expect.any(Function));
+      expect(instance.models.options).toHaveLength(1);
+      await instance.signOut!();
+      expect(qwenSignedIn(homeEnv(home))).toBe(false);
+      expect(instance.models.options).toEqual([]);
+    } finally {
+      await instance.dispose();
+    }
   });
 });

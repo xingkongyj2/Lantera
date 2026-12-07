@@ -4,9 +4,20 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppState, Bot, InstanceInfo } from "@/state/store";
+import { newChatThreadId } from "@/state/new-chat";
 import { setLocale, t } from "@/lib/i18n";
 
-const fixture = vi.hoisted(() => ({ advanced: true, android: false, browser: false, browserLive: false, surface: "cloud", page: undefined as unknown }));
+const fixture = vi.hoisted(() => ({
+  advanced: true,
+  android: false,
+  browser: false,
+  browserLive: false,
+  surface: "cloud",
+  page: undefined as unknown,
+  materialize: undefined as (() => void) | undefined,
+  apiPaths: [] as string[],
+  computerControl: {} as AppState["computerControl"],
+}));
 
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
@@ -26,7 +37,7 @@ vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => fixture.advanced
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
 vi.mock("./AndroidDevicePanel", () => ({ AndroidDevicePanel: () => null, useAndroidUsbDevices: () => ({ devices: fixture.android ? [{ serial: "p1" }] : [] }) }));
-vi.mock("./BrowserPanel", () => ({ BrowserPanel: ({ page }: { page?: unknown }) => { fixture.page = page; return null; } }));
+vi.mock("./BrowserPanel", () => ({ BrowserPanel: ({ page, onMaterializeNewChat }: { page?: unknown; onMaterializeNewChat?: () => void }) => { fixture.page = page; fixture.materialize = onMaterializeNewChat; return null; } }));
 vi.mock("./ScreenBrowserPreview", () => ({
   ScreenBrowserPreview: ({ visible }: { visible: boolean }) => createElement("div", { "data-screen-browser-preview": visible ? "live" : "idle" }),
   useScreenBrowserPreview: () => ({ canvasRef: { current: null }, visible: fixture.browserLive }),
@@ -37,6 +48,7 @@ vi.mock("./data/DataPanel", () => ({ DataPanel: () => createElement("div", { "da
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: async (path: string) => {
+    fixture.apiPaths.push(path);
     if (path.startsWith("/api/bots/scout/computer/control")) return { held: false, helpReason: null };
     if (path.startsWith("/api/bots/scout/computer?")) return { surface: fixture.surface, backend: "box", configured: true, box: { boxId: "bx_23456789", state: "ready" } };
     return {};
@@ -63,7 +75,7 @@ const makeBot = (patch: Partial<Bot> = {}): Bot => ({
 
 let root: Root | null = null;
 const value = (): Parameters<typeof BotEditorStore>[0]["value"] => ({
-  state: { ...initialState, instances: [engine("claude"), engine("codex")], config: { box: { configured: true },
+  state: { ...initialState, computerControl: fixture.computerControl, instances: [engine("claude"), engine("codex")], config: { box: { configured: true },
     ...(fixture.browser ? { features: { browser: true }, browserEngine: { kind: "engine" } } : {}) } as AppState["config"] } as AppState,
   dispatch: vi.fn(),
   flushBotPatches: async () => null,
@@ -110,6 +122,9 @@ beforeEach(() => {
   fixture.browser = false;
   fixture.surface = "cloud";
   fixture.page = undefined;
+  fixture.materialize = undefined;
+  fixture.apiPaths = [];
+  fixture.computerControl = {};
 });
 afterEach(() => {
   root?.unmount();
@@ -344,5 +359,52 @@ describe("Computer panel tab", () => {
     } as Partial<Bot>));
     expect(document.querySelector('[data-testid="computer-tab-live"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="browser-tab-live"]')).toBeNull();
+  });
+
+  it("keeps a blank new chat panel fresh without peeking another thread's browser or requesting a bogus task id", async () => {
+    fixture.browser = true;
+    fixture.browserLive = true;
+    fixture.surface = "browser";
+    fixture.computerControl = {
+      scout: {
+        held: false,
+        helpReason: "Sign in",
+        help: { botId: "scout", threadId: "thread", messageId: "m1", site: "mail.qq.com", place: "browser" },
+      },
+    };
+    try {
+      await open(makeBot({
+        computer: undefined,
+        messages: [{ id: "m1", role: "bot", kind: "activity", at: 1, tool: { name: "agent_browser_open", ok: true } }],
+      } as Partial<Bot>));
+      expect(document.querySelector('[data-screen-browser-preview="live"]')).not.toBeNull();
+
+      fixture.apiPaths = [];
+      await open(makeBot({
+        computer: undefined,
+        threadId: newChatThreadId("scout"),
+        messages: [],
+      }));
+      expect(document.querySelector('[data-screen-browser-preview="live"]')).toBeNull();
+      expect(fixture.apiPaths).toContain("/api/bots/scout/computer?draft=1");
+      expect(fixture.apiPaths.some((path) => path.includes("new-chat-scout"))).toBe(false);
+
+      flushSync(() => tab("Browser").click());
+      await settle();
+      expect(selected()).toBe("Browser");
+      expect(fixture.materialize).toBeTypeOf("function");
+
+      // Materializing the blank chat from BrowserPanel keeps the Browser tab selected.
+      fixture.materialize?.();
+      await open(makeBot({
+        computer: undefined,
+        threadId: "thread-fresh",
+        messages: [],
+        tasks: [{ threadId: "thread-fresh", title: "New", createdAt: 2, approvalMode: "ask" }],
+      } as Partial<Bot>));
+      expect(selected()).toBe("Browser");
+    } finally {
+      fixture.browserLive = false;
+    }
   });
 });

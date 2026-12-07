@@ -72,6 +72,17 @@ describe("New browser setting", () => {
     });
     expect(toggle().getAttribute("aria-checked")).toBe("true");
   });
+
+  it("hides the toggle on desktop where native Electron WebContentsView panes are always active", () => {
+    fixture.config = { browserEngine: { kind: "engine", engine: "chrome", pane: true } };
+    (window as unknown as { ogb?: unknown }).ogb = { browserPane: { show: vi.fn(), hold: vi.fn() } };
+    try {
+      render();
+      expect(host.querySelector('button[aria-label="Use the new browser"]')).toBeNull();
+    } finally {
+      delete (window as unknown as { ogb?: unknown }).ogb;
+    }
+  });
 });
 
 describe("Open sites on this server", () => {

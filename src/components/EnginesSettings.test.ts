@@ -311,4 +311,129 @@ describe("Settings → AI in Simple mode", () => {
     expect(html).not.toContain("More providers");
     expect(html).not.toContain("deepseek");
   });
+
+  it("treats installed Claude Code as immediately ready and offers one-click install when missing", () => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("navigator", { userAgent: "Darwin" });
+    fixture.bots = [];
+    fixture.instances = [{
+      instanceId: "claude",
+      driverKind: "claudeAgent",
+      displayName: "Claude",
+      cliDefault: "claude",
+      snapshot: { state: "unavailable", reason: "`claude` CLI not found" },
+      models: { default: "claude-sonnet-5", options: [{ id: "claude-sonnet-5", label: "Claude Sonnet 5" }] },
+      install: {
+        command: { darwin: "npm install -g @anthropic-ai/claude-code" },
+        server: { package: "@anthropic-ai/claude-code" },
+        signInCommand: "claude",
+      },
+      authentication: { signOut: true },
+    }];
+    const missing = renderToStaticMarkup(createElement(EnginesSettings));
+    expect(missing).toContain('data-engine-card="claude"');
+    expect(missing).toContain("Install Claude here");
+    expect(missing).not.toContain("data-claude-sign-in");
+
+    fixture.instances = [{
+      ...fixture.instances[0]!,
+      snapshot: { state: "available", version: "2.1.302 (Claude Code)" },
+    }];
+    const installedReady = renderToStaticMarkup(createElement(EnginesSettings));
+    expect(installedReady).toContain('data-claude-manage=""');
+    expect(installedReady).toContain("v2.1.302");
+    expect(installedReady).toContain("Ready");
+    expect(installedReady).not.toContain("Sign-in required");
+    expect(installedReady).not.toContain("data-claude-sign-in");
+
+    fixture.instances = [{
+      ...fixture.instances[0]!,
+      snapshot: {
+        state: "available",
+        authenticated: true,
+        version: "2.1.302 (Claude Code)",
+        account: { method: "api-key", email: "api.deepseek.test · deepseek-chat" },
+      },
+    }];
+    const terminalReady = renderToStaticMarkup(createElement(EnginesSettings));
+    expect(terminalReady).toContain('data-claude-manage=""');
+    expect(terminalReady).toContain("api.deepseek.test · deepseek-chat");
+    expect(terminalReady).not.toContain('data-engine-sign-out="claude"');
+
+    fixture.instances = [{
+      ...fixture.instances[0]!,
+      snapshot: {
+        state: "available",
+        authenticated: true,
+        version: "2.1.302 (Claude Code)",
+        account: { email: "person@example.test" },
+      },
+    }];
+    const oauthReady = renderToStaticMarkup(createElement(EnginesSettings));
+    expect(oauthReady).toContain('data-claude-manage=""');
+    expect(oauthReady).toContain("person@example.test");
+    expect(oauthReady).toContain('data-engine-sign-out="claude"');
+  });
+
+  it("treats installed Codex as immediately ready and offers one-click install when missing", () => {
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("navigator", { userAgent: "Darwin" });
+    fixture.bots = [];
+    fixture.instances = [{
+      instanceId: "codex",
+      driverKind: "codex",
+      displayName: "Codex",
+      cliDefault: "codex",
+      snapshot: { state: "unavailable", reason: "`codex` CLI not found" },
+      models: { default: "gpt-6.1-sol", options: [{ id: "gpt-6.1-sol", label: "GPT-6.1 Sol" }] },
+      install: {
+        command: { darwin: "npm install -g @openai/codex" },
+        server: { package: "@openai/codex" },
+        signInCommand: "codex",
+      },
+      authentication: { signOut: true },
+    }];
+    const missing = renderToStaticMarkup(createElement(EnginesSettings));
+    expect(missing).toContain('data-engine-card="codex"');
+    expect(missing).toContain("Install Codex here");
+    expect(missing).not.toContain('data-device-sign-in="codex"');
+
+    fixture.instances = [{
+      ...fixture.instances[0]!,
+      snapshot: { state: "available", version: "codex-cli 0.163.0" },
+    }];
+    const installedReady = renderToStaticMarkup(createElement(EnginesSettings));
+    expect(installedReady).toContain('data-codex-manage=""');
+    expect(installedReady).toContain("v0.163.0");
+    expect(installedReady).toContain("Ready");
+    expect(installedReady).not.toContain('data-device-sign-in="codex"');
+
+    fixture.instances = [{
+      ...fixture.instances[0]!,
+      snapshot: {
+        state: "available",
+        authenticated: true,
+        version: "codex-cli 0.163.0",
+        account: { method: "api-key", email: "SudoCode · gpt-6.1-sol" },
+      },
+    }];
+    const customConfigReady = renderToStaticMarkup(createElement(EnginesSettings));
+    expect(customConfigReady).toContain('data-codex-manage=""');
+    expect(customConfigReady).toContain("SudoCode · gpt-6.1-sol");
+    expect(customConfigReady).not.toContain('data-engine-sign-out="codex"');
+
+    fixture.instances = [{
+      ...fixture.instances[0]!,
+      snapshot: {
+        state: "available",
+        authenticated: true,
+        version: "codex-cli 0.163.0",
+        account: { email: "person@example.test" },
+      },
+    }];
+    const oauthReady = renderToStaticMarkup(createElement(EnginesSettings));
+    expect(oauthReady).toContain('data-codex-manage=""');
+    expect(oauthReady).toContain("person@example.test");
+    expect(oauthReady).toContain('data-engine-sign-out="codex"');
+  });
 });

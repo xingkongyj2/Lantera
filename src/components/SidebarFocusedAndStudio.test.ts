@@ -51,12 +51,12 @@ const sampleGroup = (): Group => ({
 });
 
 describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () => {
-  it("groups open and archived chats cleanly while omitting routine runs", () => {
+  it("lists all chats flat without an archived fold while omitting routine runs", () => {
     const groups = botChatGroups(sampleBot(), {});
-    expect(groups.open.map((task) => task.threadId)).toEqual(["t1", "t2"]);
-    expect(groups.archived.map((task) => task.threadId)).toEqual(["t3"]);
-    expect(groups.totalOpen).toBe(2);
-    expect(openBotChatCount(sampleBot())).toBe(2);
+    expect(groups.open.map((task) => task.threadId)).toEqual(["t1", "t2", "t3"]);
+    expect(groups.archived).toEqual([]);
+    expect(groups.totalOpen).toBe(3);
+    expect(openBotChatCount(sampleBot())).toBe(3);
   });
 
   it("includes ended (closedBy) threads in bot and group menus while hiding empty untitled conversations until content arrives", () => {

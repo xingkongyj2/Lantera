@@ -33,7 +33,7 @@ describe("MemoryGauge", () => {
     const markup = render(createElement(MemoryGauge, { index: index() }));
     expect(markup).toContain("Only the first 200 lines load each turn");
     expect(markup).toContain('aria-valuenow="20"');
-    expect(markup).toContain("bg-accent");
+    expect(markup).toContain("bg-ink");
     expect(markup).not.toContain("bg-danger");
   });
 

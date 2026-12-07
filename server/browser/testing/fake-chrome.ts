@@ -64,6 +64,8 @@ export class FakeChrome implements CdpTransport {
   readonly pages = new Map<string, FakePage>();
   readonly window = { width: 1280, height: 720 + CHROME_HEIGHT };
   dpr = 2;
+  /** Chromium page zoom factor (setZoomFactor), which scales window.devicePixelRatio and appears on cssVisualViewport.zoom. */
+  pageZoom = 1;
   /** Commands that never answer, to stand for a browser that hung. */
   hang: (method: string) => boolean = () => false;
   /** Milliseconds before a command answers, to stand for a slow page. */
@@ -253,7 +255,7 @@ export class FakeChrome implements CdpTransport {
       if (!lagging || page.emulated || lagging.measures-- <= 0) return [viewport.width, viewport.height];
       return [lagging.width, lagging.height];
     }
-    if (expression === "devicePixelRatio") return this.dpr;
+    if (expression === "devicePixelRatio") return this.dpr * this.pageZoom;
     if (expression === "document.readyState") return "complete";
     if (expression === "document.title") return page.title;
     if (expression.startsWith("({ url: location.href")) return { url: page.url, title: page.title, text: page.text };
@@ -310,7 +312,7 @@ export class FakeChrome implements CdpTransport {
         setTimeout(() => this.#load(page, page.history[page.index]!, false, false), 1);
         return {};
       case "Page.getLayoutMetrics": {
-        const view = { pageX: 0, pageY: 0, clientWidth: viewport.width, clientHeight: viewport.height, scale: 1 };
+        const view = { pageX: 0, pageY: 0, clientWidth: viewport.width, clientHeight: viewport.height, scale: 1, ...(this.pageZoom !== 1 ? { zoom: this.pageZoom } : {}) };
         return { cssLayoutViewport: view, cssVisualViewport: view, cssContentSize: { width: viewport.width, height: 3000 } };
       }
       case "Page.captureScreenshot":
