@@ -1,14 +1,16 @@
-// GET ?profile=<id> or ?bot=<id>; POST /api/browser-sites/sign-out {profile | bot, site?} signs out of one site, or every site without `site`.
+// GET ?profile=<id> or ?bot=<id>; POST /api/browser-sites/sign-out {profile | bot, site?} signs out of one site, or every site without `site`;
+// POST /api/browser-sites/export {profile | bot, site?} exports raw cookies for an admin user.
 // On a Team Cloud `threadId` names the conversation whose browser is meant (a member's, a group chat's); none is the team's.
-import type { BrowserSitesTarget, SignedInSites } from "../browser-sites.ts";
+import type { BrowserSitesTarget, CookieExportPayload, SignedInSites } from "../browser-sites.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export type BrowserSitesRef = { profile: string } | { bot: string };
 
-export interface BrowserSitesRouteDeps {
-  target(ref: BrowserSitesRef, threadId: string | null): Promise<BrowserSitesTarget | { status: number; error: string }> | BrowserSitesTarget | { status: number; error: string };
-  list(target: BrowserSitesTarget): Promise<SignedInSites>;
-  signOut(target: BrowserSitesTarget, site: string | null): Promise<SignedInSites>;
+export interface BrowserSitesRouteDeps<Target = BrowserSitesTarget> {
+  target(ref: BrowserSitesRef, threadId: string | null): Promise<Target | { status: number; error: string }> | Target | { status: number; error: string };
+  list(target: Target): Promise<SignedInSites>;
+  signOut(target: Target, site: string | null): Promise<SignedInSites>;
+  exportCookies?(target: Target, site: string | null): Promise<CookieExportPayload>;
 }
 
 const ID = /^[\w.-]{1,128}$/u;
@@ -25,19 +27,21 @@ function failure(error: unknown): string {
   return error instanceof Error && error.message ? error.message : "Could not read this browser's sign-ins.";
 }
 
-export function createBrowserSiteRoutes(deps: BrowserSitesRouteDeps): RouteHandler {
+export function createBrowserSiteRoutes<Target = BrowserSitesTarget>(deps: BrowserSitesRouteDeps<Target>): RouteHandler {
   return async ({ req, res, url, path, method, json, readBody }) => {
     if (path === "/api/browser-sites" && method === "GET") {
       const which = ref({ profile: url.searchParams.get("profile") ?? undefined, bot: url.searchParams.get("bot") ?? undefined });
       if (!which) return json(res, 400, { error: "Name one browser profile or one bot." });
       const target = await deps.target(which, threadOf(url.searchParams.get("threadId")));
-      if ("error" in target) return json(res, target.status, { error: target.error });
+      if (target && typeof target === "object" && "error" in target) return json(res, target.status, { error: target.error });
       res.setHeader("cache-control", "no-store");
       try { return json(res, 200, await deps.list(target)); }
       catch (error) { return json(res, 503, { error: failure(error) }); }
     }
-    if (path !== "/api/browser-sites/sign-out" || method !== "POST") return PASS;
-    // JSON only, so a form posted from another local page cannot sign anyone out.
+    const isSignOut = path === "/api/browser-sites/sign-out";
+    const isExport = path === "/api/browser-sites/export" && Boolean(deps.exportCookies);
+    if ((!isSignOut && !isExport) || method !== "POST") return PASS;
+    // JSON only, so a form posted from another local page cannot sign anyone out or export cookies.
     const mediaType = String(req.headers["content-type"] ?? "").split(";", 1)[0]!.trim().toLowerCase();
     if (mediaType !== "application/json") return json(res, 415, { error: "content-type must be application/json" });
     const body = await readBody(req, 4096);
@@ -45,8 +49,15 @@ export function createBrowserSiteRoutes(deps: BrowserSitesRouteDeps): RouteHandl
     if (!which) return json(res, 400, { error: "Name one browser profile or one bot." });
     if (body.site !== undefined && (typeof body.site !== "string" || !SITE.test(body.site))) return json(res, 400, { error: "site must be a listed site" });
     const target = await deps.target(which, threadOf(body.threadId));
-    if ("error" in target) return json(res, target.status, { error: target.error });
-    try { return json(res, 200, await deps.signOut(target, body.site ?? null)); }
-    catch (error) { return json(res, 503, { error: failure(error) }); }
+    if (target && typeof target === "object" && "error" in target) return json(res, target.status, { error: target.error });
+    res.setHeader("cache-control", "no-store");
+    try {
+      const answer = isExport
+        ? await deps.exportCookies!(target, body.site ?? null)
+        : await deps.signOut(target, body.site ?? null);
+      return json(res, 200, answer);
+    } catch (error) {
+      return json(res, 503, { error: failure(error) });
+    }
   };
 }

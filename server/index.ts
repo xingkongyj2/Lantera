@@ -377,7 +377,6 @@ import { ROUTINE_RESTARTED, RoutineManager, type Routine, type RoutineRun, type 
 import { CalendarCallManager, type CalendarCall } from "./calendar-calls.ts";
 import { BROWSER_UPLOAD_TOOL, browserRuntimeEnv } from "./browser-runtime.ts";
 import { BrowserUploadRefusal, uploadableFiles } from "./browser-upload.ts";
-import { listSignedInSites, signOutOfSites } from "./browser-sites.ts";
 import { HeldSecrets, TEAM_READER, VaultStore } from "./vault-store.ts";
 import { OnePasswordLogins, onePasswordUnavailable, sdkOnePasswordClient, type OnePasswordSdk } from "./onepassword.ts";
 import { nativeRequire } from "./data/engine.ts";
@@ -1761,7 +1760,7 @@ const devPaneBridge = !DESKTOP_MANAGED && LOOPBACK.localBrowsers
 const {
   browserRuntime, browserLive, usedBrowserSessions, browserSweep, temporaryBrowserSessions,
   currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, usesMyChrome, lentChromeSummary, browserSessionSpec, browserIntegration,
-  browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, closeBrowser, closeThreadBrowserTabs, browserEngineSwitched, disconnectDevPane, eraseDeletedBrowser, engineSummary, browserSessionsOf, signedInSitesTarget, uploadPaths, browserOwners, closeCapBrowsers,
+  browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, closeBrowser, closeThreadBrowserTabs, browserEngineSwitched, disconnectDevPane, eraseDeletedBrowser, engineSummary, browserSessionsOf, signedInSitesTarget, listBrowserSites, signOutBrowserSites, exportBrowserCookies, uploadPaths, browserOwners, closeCapBrowsers,
 } = createBrowserHost({ cfg, language: appLanguage, store: () => store, turnResources, activeInternalGenerationByThread, mintInternalCapability, DESKTOP_MANAGED, LOCAL_DEV: LOOPBACK.localBrowsers, devPane: devPaneBridge ? { port: devPaneBridge.port, connected: () => devPaneBridge.connected() } : null, CLOUD_HOME: null, HOSTED_WORKSPACE: false, PORT, engineMemory });
 onDevPaneConnectionChange = (connected) => {
   if (connected) browserEngineSwitched();
@@ -10779,8 +10778,9 @@ const share = createShareWiring({ dataDir: DATA_DIR, cfg: () => cfg, bots: () =>
   patchMessage: (threadId, messageId, patch) => void store.patchMessage(threadId, messageId, patch), importDeps: async () => packageImportDeps(await defaultSelection()), publicBot, publicGroup: publicGroupState, broadcast, personOf: (auth) => (auth.kind === "session" ? actorKey(auth) : null), who: (auth) => (auth.kind === "session" ? auth.session.email ?? undefined : undefined) }); ROUTES.push(share.routes);
 ROUTES.push(createBrowserSiteRoutes({
   target: (which) => signedInSitesTarget(which, "team"),
-  list: (target) => listSignedInSites(target),
-  signOut: (target, site) => signOutOfSites(target, site),
+  list: (target) => listBrowserSites(target),
+  signOut: (target, site) => signOutBrowserSites(target, site),
+  exportCookies: (target, site) => exportBrowserCookies(target, site),
 }));
 ROUTES.push(createBrowserEvidenceRoutes({ evidence: browserEvidence.attach({ onChange: (listener) => store.onChange(listener), threadExists: (id) => Boolean(threadOwner(id)) }), threadExists: (id) => Boolean(threadOwner(id)) }));
 const loginRoutes = botLogins.routes((id) => Boolean(store.bot(id))); ROUTES.push(createLoginRoutes(loginRoutes), createVaultRoutes({ logins: loginRoutes, secrets: logins, linked: () => botLogins.linkedSecrets(), keys: mcpKeys, reader: vaultReaders.viewer }));

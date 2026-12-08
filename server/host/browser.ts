@@ -32,7 +32,7 @@ import {
 } from "../browser-engine.ts";
 import { BrowserRoom, defaultBrowserRoomSize, spareForRoom } from "../browser-room.ts";
 import { BrowserSweep, browserIdleMs, type BrowserCleanupWireRequest } from "../browser-lifecycle-cleanup.ts";
-import type { BrowserSitesTarget } from "../browser-sites.ts";
+import { exportSiteCookies, listSignedInSites, signOutOfSites, type BrowserSitesTarget, type CookieExportPayload, type SignedInSites } from "../browser-sites.ts";
 import { namedUploadPaths } from "../browser-upload.ts";
 import { createBrowserDaemons } from "./browser-daemons.ts";
 import { browserSessionHolders, isBrowserSessionHeld } from "./browser-seats.ts";
@@ -51,6 +51,7 @@ import { boxMemory } from "../box-memory.ts";
 import { CHROME_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
 import { browserRoot } from "../browser/chrome/profile.ts";
 import { BrowserLastPages } from "../browser/last-pages.ts";
+import type { BrowserTarget } from "../browser/service.ts";
 import { PaneBackend } from "../browser/pane/backend.ts";
 import { desktopPaneLink, PaneLink, type PanePort } from "../browser/pane/link.ts";
 import { cookieRequests } from "../browser/cookies/requests.ts";
@@ -101,6 +102,10 @@ export function sandboxInUse(runtime: Pick<BrowserRuntime, "working">, session: 
   return runtime.working(session);
 }
 const BROWSER_IDLE_FLOOR_MS = 60_000;
+
+export type HostedBrowserSitesTarget =
+  | { kind: "agent"; target: BrowserSitesTarget }
+  | { kind: "chrome"; target: BrowserTarget };
 
 export function createBrowserHost(deps: BrowserHostDeps) {
   const { cfg, turnResources, activeInternalGenerationByThread, mintInternalCapability, DESKTOP_MANAGED, CLOUD_HOME, PORT } = deps;
@@ -468,10 +473,8 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   function browserSystemPrompt(profile: string | undefined): string {
     return onChrome(profile) ? CHROME_BROWSER_SYSTEM_PROMPT : BUILT_IN_BROWSER_SYSTEM_PROMPT;
   }
-  /** The signed-in sites list reads agent-browser's saved state, which My Chrome and the new browser do not keep. */
   function signedInSitesRefusal(profile: string | undefined): string | null {
-    if (usesMyChrome(profile)) return "This profile uses your own Chrome. Sign in and out of sites there.";
-    return onChrome(profile) ? "The new browser does not list signed-in sites yet. Sign out in the browser itself, or turn off New browser in Settings." : null;
+    return usesMyChrome(browserProfileIdOf(profile)) ? "This profile uses your own Chrome. Sign in and out of sites there." : null;
   }
   async function closeBrowser(session: string, spec: Spec): Promise<boolean> {
     if (!chromeTarget(session, spec)) return closeBrowserSession(spec.command, browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session }));
@@ -655,26 +658,53 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     return namedUploadPaths(files, folder, Date.now(), { everyFile: boxed || Boolean(chrome) });
   }
   /** The saved sign-ins of a bot's or a shared profile's browser, for one audience. */
-  async function signedInSitesTarget(which: BrowserSitesRef, audience: Audience = "team"): Promise<BrowserSitesTarget | { status: number; error: string }> {
-    const engine = browserEngineStatus();
-    if (engine.kind !== "ready") return { status: 409, error: engine.reason };
+  async function signedInSitesTarget(which: BrowserSitesRef, audience: Audience = "team"): Promise<HostedBrowserSitesTarget | { status: number; error: string }> {
     let session: string;
     let profile: string | undefined;
+    let chromeTargetKey: string | null = null;
     if ("profile" in which) {
       const target = browserProfilePartitionTarget(cfg, which.profile);
       if (!target) return { status: 404, error: "This browser profile was removed." };
-      session = browserSessionId("", target.partitionId + noted(audience));
+      const suffix = noted(audience);
+      session = browserSessionId("", target.partitionId + suffix);
       profile = target.profileId;
+      chromeTargetKey = profileKey("", session, { guest: false, partitionId: target.partitionId + suffix });
     } else {
       const bot = store.bot(which.bot);
       if (!bot) return { status: 404, error: "no such bot" };
       if (bot.browserProfile === "guest") return { status: 409, error: "A temporary browser saves no sign-ins." };
-      session = currentBrowserSession(bot.id, bot.browserProfile, audience);
       profile = bot.browserProfile;
+      if (onChrome(profile)) {
+        const spec = chromeSpec(bot.id, profile, audience);
+        session = spec.session;
+        chromeTargetKey = spec.spec.args[0] ?? null;
+      } else {
+        session = currentBrowserSession(bot.id, profile, audience);
+      }
     }
     const refusal = signedInSitesRefusal(profile);
     if (refusal) return { status: 409, error: refusal };
-    return { binaryPath: engine.binaryPath, session, env: browserSessionSpec(engine.binaryPath, session, profile, await browserEgress.open(session)).env, encryptionKey: browserEngineEncryptionKey() };
+    if (onChrome(profile) && chromeTargetKey) {
+      return { kind: "chrome", target: { session, key: chromeTargetKey } };
+    }
+    const engine = browserEngineStatus();
+    if (engine.kind !== "ready") return { status: 409, error: engine.reason };
+    return {
+      kind: "agent",
+      target: { binaryPath: engine.binaryPath, session, env: browserSessionSpec(engine.binaryPath, session, browserProfileIdOf(profile), await browserEgress.open(session)).env, encryptionKey: browserEngineEncryptionKey() },
+    };
+  }
+
+  function listBrowserSites(target: HostedBrowserSitesTarget): Promise<SignedInSites> {
+    return target.kind === "chrome" ? chromeEngine.listSites(target.target) : listSignedInSites(target.target);
+  }
+
+  function signOutBrowserSites(target: HostedBrowserSitesTarget, site: string | null): Promise<SignedInSites> {
+    return target.kind === "chrome" ? chromeEngine.signOut(target.target, site) : signOutOfSites(target.target, site);
+  }
+
+  function exportBrowserCookies(target: HostedBrowserSitesTarget, site: string | null): Promise<CookieExportPayload> {
+    return target.kind === "chrome" ? chromeEngine.exportCookies(target.target, site) : exportSiteCookies(target.target, site);
   }
   /** What Settings shows of the engine that runs bots' browsers here; My Chrome stays on agent-browser. */
   function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; pane?: true; cookieImport?: true; noChrome?: true; serverSites?: boolean; proxyConfigured?: boolean; proxySaved?: boolean } {
@@ -701,7 +731,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     browserRuntime, browserLive, browserRoom, usedBrowserSessions, browserSweep, temporaryBrowserSessions, browserIdleMs: idleMs,
     currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, lentChromeSummary, usesMyChrome, browserSessionSpec, browserIntegration,
     browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, closeThreadBrowserTabs, browserEngineSwitched, disconnectDevPane,
-    eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, uploadPaths,
+    eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, listBrowserSites, signOutBrowserSites, exportBrowserCookies, uploadPaths,
     eraseAudienceBrowsers, browserOwners, closeCapBrowsers,
     cloudBrowserBusy: (_owner: string) => false,
     cloudBrowserReport: () => null,

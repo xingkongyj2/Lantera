@@ -106,17 +106,34 @@ function fakeElectron(hints = null) {
           jar.set(key, record);
           cookies.emit("changed", {}, record, "inserted", false);
         },
+        async remove(url, cookieName) {
+          const host = new URL(url).hostname;
+          for (const [key, entry] of jar.entries()) {
+            if (entry.name === cookieName && entry.domain.replace(/^\.+/, "") === host) {
+              jar.delete(key);
+              cookies.emit("changed", {}, entry, "explicit", true);
+            }
+          }
+        },
         async flushStore() { this.flushed++; },
       });
       sessions.set(name, Object.assign(new EventEmitter(), {
         agent: "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Lantera/0.1.175 Chrome/146.0.7680.0 Electron/43.7.9 Safari/537.36",
         erased: 0,
+        clearedOrigins: [],
         storageFlushed: 0,
         getUserAgent() { return this.agent; },
         setUserAgent(agent) { this.agent = agent; },
         setPermissionRequestHandler(handler) { this.request = handler; },
         setPermissionCheckHandler(handler) { this.check = handler; },
-        async clearStorageData() { jar.clear(); this.erased++; },
+        async clearStorageData(options) {
+          if (options?.origin) {
+            this.clearedOrigins.push(options.origin);
+            return;
+          }
+          jar.clear();
+          this.erased++;
+        },
         async clearCache() {},
         flushStorageData() { this.storageFlushed++; },
         async setProxy(config) { this.proxy = config; },
@@ -1069,6 +1086,37 @@ test("restores session and persistent cookies across app restart/rebuild, flushe
     await tick();
     await tick();
     assert.deepEqual(await third.electron.sessions.get(PARTITION).cookies.get({}), []);
+  } finally {
+    fs.rmSync(cookieDir, { recursive: true, force: true });
+  }
+});
+
+test("answers get-cookies and clear-cookies requests for signed-in sites and CK export", async () => {
+  const cookieDir = fs.mkdtempSync(path.join(os.tmpdir(), "lantera-panes-site-export-"));
+  try {
+    const first = setup({ cookieDir });
+    first.send({ op: "set-cookies", req: 1, partition: PARTITION, cookies: [
+      { url: "https://mail.qq.com/", name: "qm_sid", value: "mail-cookie", domain: ".mail.qq.com", path: "/", secure: true, httpOnly: true, sameSite: "lax" },
+      { url: "https://github.com/", name: "logged_in", value: "yes", domain: ".github.com", path: "/", secure: true, httpOnly: false, sameSite: "lax", expirationDate: 2_000_000_000 },
+    ] });
+    await tick();
+    await tick();
+    assert.equal(first.last("cookies-set")?.written, 2);
+
+    first.send({ op: "get-cookies", req: 2, partition: PARTITION });
+    await tick();
+    await tick();
+    const got = first.last("cookies-got");
+    assert.equal(got?.req, 2);
+    assert.deepEqual(got?.cookies.map((c) => `${c.name}=${c.value}`).sort(), ["logged_in=yes", "qm_sid=mail-cookie"]);
+
+    first.send({ op: "clear-cookies", req: 3, partition: PARTITION, site: "qq.com" });
+    await tick();
+    await tick();
+    const cleared = first.last("cookies-cleared");
+    assert.equal(cleared?.req, 3);
+    assert.deepEqual(cleared?.cookies.map((c) => c.name), ["logged_in"]);
+    assert.ok(first.electron.sessions.get(PARTITION).clearedOrigins.includes("https://mail.qq.com"));
   } finally {
     fs.rmSync(cookieDir, { recursive: true, force: true });
   }

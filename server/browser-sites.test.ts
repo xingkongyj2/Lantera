@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 
 import { browserRestoreKey } from "./browser-engine.ts";
-import { connectCdp, decryptBrowserState, encryptBrowserState, listSignedInSites, signOutOfSites, signedInSites, type BrowserSitesTarget, type CdpEvent } from "./browser-sites.ts";
+import { connectCdp, decryptBrowserState, encryptBrowserState, exportSiteCookies, formatCookieExport, listSignedInSites, signOutOfSites, signedInSites, type BrowserSitesTarget, type CdpEvent } from "./browser-sites.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 const KEY = "a".repeat(64);
@@ -273,6 +273,34 @@ describe("signing a running browser out", () => {
       args[0] === "get" ? { cdpUrl: "ws://browser.example.net:9222/devtools/browser/x" } : chrome.engine(_target, args);
     await expect(signOutOfSites(target, null, { engine })).rejects.toThrow("DevTools address");
     expect(chrome.calls).toEqual([]);
+  });
+  it("distinguishes Electron no_restriction from first-party cookies and exports site CK in header, json, and netscape formats", async () => {
+    const sites = signedInSites([
+      { name: "qm_sid", value: "s1", domain: ".mail.qq.com", path: "/", sameSite: "lax", secure: true, httpOnly: true },
+      { name: "skey", value: "s2", domain: ".qq.com", path: "/", sameSite: "unspecified", secure: false, httpOnly: false },
+      { name: "ad_id", value: "t1", domain: ".doubleclick.net", path: "/", sameSite: "no_restriction", secure: true },
+    ], []);
+    expect(sites).toEqual([
+      { site: "doubleclick.net", cookies: 1, storage: 0, direct: false },
+      { site: "qq.com", cookies: 2, storage: 0, direct: true },
+    ]);
+
+    const payload = formatCookieExport([
+      { name: "skey", value: "@test", domain: ".qq.com", path: "/", hostOnly: false, secure: false, httpOnly: true, sameSite: "unspecified", session: true },
+      { name: "qm_sid", value: "mail1", domain: ".mail.qq.com", path: "/", expires: 2_000_000_000, secure: true, httpOnly: true, sameSite: "Lax" },
+      { name: "other", value: "x", domain: "github.com", path: "/" },
+    ], "qq.com");
+    expect(payload.count).toBe(2);
+    expect(payload.header).toBe("qm_sid=mail1; skey=@test");
+    expect(JSON.parse(payload.json).map((c: { name: string }) => c.name)).toEqual(["qm_sid", "skey"]);
+    expect(payload.netscape).toContain(".mail.qq.com\tTRUE\t/\tTRUE\t2000000000\tqm_sid\tmail1");
+
+    const { current, target } = profile();
+    writeFileSync(current, SAVED_BY_ENGINE);
+    const exported = await exportSiteCookies(target, "wikipedia.org", stopped);
+    expect(exported.site).toBe("wikipedia.org");
+    expect(exported.count).toBe(2);
+    expect(exported.header.length).toBeGreaterThan(0);
   });
 });
 

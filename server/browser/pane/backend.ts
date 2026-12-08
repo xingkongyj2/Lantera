@@ -3,7 +3,8 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { PANE_TABS_PER_BROWSER } from "../../../electron/browser-pane-wire.mjs";
+import { PANE_TABS_PER_BROWSER, type StoredPaneCookie } from "../../../electron/browser-pane-wire.mjs";
+import { clearPaneCookieVault, hasPaneCookieVault, readPaneCookieVault } from "../../../electron/browser-pane-cookie-store.mjs";
 import type { Backend, BackendCaps, OpenedBrowser, OpenRequest } from "../backends.ts";
 import { CdpBrowser } from "../cdp/browser.ts";
 import { browserRoot, profileHash, profileKind, workspaceId } from "../chrome/profile.ts";
@@ -16,6 +17,10 @@ const PANE_CAPS: BackendCaps = { persistentProfile: true, window: true, egressGa
 /** One empty file per profile whose panes ever opened in this data folder, so deleting a bot touches no partition it never had. */
 function marksDir(dataDir: string): string {
   return join(browserRoot(dataDir), "panes");
+}
+
+function cookieVaultDir(dataDir: string): string {
+  return join(browserRoot(dataDir), "pane-cookies");
 }
 
 /** Sign-ins are the profile's own and never shared between data folders; a temporary profile's die with the app. */
@@ -128,10 +133,35 @@ export class PaneBackend implements Backend {
     });
   }
 
+  /** Whether this profile has pane cookies saved in its encrypted vault even while panes are disconnected. */
+  hasSavedCookies(key: string): boolean {
+    if (profileKind(key) === "temp") return false;
+    return hasPaneCookieVault(cookieVaultDir(this.#dataDir), panePartition(this.#dataDir, key));
+  }
+
+  /** Reads cookies for a profile's pane partition, via live Electron when connected or the encrypted disk vault. */
+  async getCookies(key: string): Promise<StoredPaneCookie[]> {
+    if (profileKind(key) === "temp") return [];
+    const partition = panePartition(this.#dataDir, key);
+    if (this.#link.available) return this.#link.getCookies(partition);
+    return readPaneCookieVault(cookieVaultDir(this.#dataDir), partition);
+  }
+
+  /** Clears cookies (and storage) for one site or all sites in a pane partition, returning remaining cookies. */
+  async clearCookies(key: string, site: string | null): Promise<StoredPaneCookie[]> {
+    if (profileKind(key) === "temp") return [];
+    const partition = panePartition(this.#dataDir, key);
+    if (this.#link.available) return this.#link.clearCookies(partition, site);
+    if (site === null) rmSync(join(marksDir(this.#dataDir), profileHash(workspaceId(this.#dataDir), key)), { force: true });
+    return clearPaneCookieVault(cookieVaultDir(this.#dataDir), partition, site);
+  }
+
   /** A deleted bot's or profile's pane sign-ins, when its panes ever opened here. */
   erase(key: string): void {
+    const partition = panePartition(this.#dataDir, key);
+    clearPaneCookieVault(cookieVaultDir(this.#dataDir), partition, null);
     if (!this.used(key)) return;
-    this.#link.erase(panePartition(this.#dataDir, key));
+    this.#link.erase(partition);
     rmSync(join(marksDir(this.#dataDir), profileHash(workspaceId(this.#dataDir), key)), { force: true });
   }
 }

@@ -17,7 +17,7 @@ async function serve() {
   const asked: BrowserSitesRef[] = [];
   const threads: Array<string | null> = [];
   const signedOut: Array<{ session: string; site: string | null }> = [];
-  const routes = [createBrowserSiteRoutes({
+  const routes = [createBrowserSiteRoutes<BrowserSitesTarget>({
     target: (which, threadId) => {
       asked.push(which);
       threads.push(threadId);
@@ -26,6 +26,14 @@ async function serve() {
     },
     list: async () => ({ running: false, sites: [{ site: "example.com", cookies: 2, storage: 1, direct: true }] }),
     signOut: async (target, site) => { signedOut.push({ session: target.session, site }); return { running: true, sites: [] }; },
+    exportCookies: async (_target, site) => ({
+      site,
+      count: 1,
+      cookies: [{ name: "sid", value: "v", domain: ".example.com", path: "/" }],
+      header: "sid=v",
+      json: '[{"name":"sid","value":"v","domain":".example.com","path":"/"}]',
+      netscape: ".example.com\tTRUE\t/\tFALSE\t0\tsid\tv",
+    }),
   })];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -36,13 +44,26 @@ async function serve() {
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const post = (body: unknown, type = "application/json") => fetch(`${base}/api/browser-sites/sign-out`, { method: "POST", headers: { "content-type": type }, body: JSON.stringify(body) });
-  return { base, asked, threads, signedOut, post };
+  const postExport = (body: unknown, type = "application/json") => fetch(`${base}/api/browser-sites/export`, { method: "POST", headers: { "content-type": type }, body: JSON.stringify(body) });
+  return { base, asked, threads, signedOut, post, postExport };
 }
 
 describe("signed-in sites routes", () => {
   it("are for admins only, like the browser profiles", () => {
     expect(requiredScope("GET", "/api/browser-sites")).toBe("admin");
     expect(requiredScope("POST", "/api/browser-sites/sign-out")).toBe("admin");
+    expect(requiredScope("POST", "/api/browser-sites/export")).toBe("admin");
+  });
+
+  it("exports site cookies via JSON POST only with no-store cache headers", async () => {
+    const { postExport } = await serve();
+    const ok = await postExport({ bot: "pepper", site: "example.com" });
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("cache-control")).toBe("no-store");
+    expect(await ok.json()).toMatchObject({ site: "example.com", count: 1, header: "sid=v" });
+
+    expect((await postExport({ bot: "pepper" }, "text/plain")).status).toBe(415);
+    expect((await postExport({ bot: "pepper", site: "../../bad" })).status).toBe(400);
   });
 
   it("list one profile's or one bot's sites", async () => {

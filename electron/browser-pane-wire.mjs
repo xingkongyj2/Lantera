@@ -23,9 +23,11 @@ const SAME_SITE = new Set(["unspecified", "no_restriction", "lax", "strict"]);
 /** Chromium's own limit on a cookie's name and value together. */
 const COOKIE_BYTES = 4096;
 const MAX_COOKIES = 2000;
+const MAX_READ_COOKIES = 10_000;
+const SITE = /^[a-z0-9.:[\]-]{1,253}$/u;
 
-const TO_MAIN = new Set(["hello", "open", "create", "cdp", "front", "close-tab", "close", "erase", "resolved", "cancel-download", "set-cookies", "cookie-sources-result", "cookie-import-result", "cookie-offer-result", "hold-result"]);
-const TO_SERVER = new Set(["hello", "opened", "failed", "created", "answer", "event", "tab", "tab-gone", "closed", "input", "which", "download", "cookies-set", "cookie-sources", "cookie-import", "cookie-offer", "hold", "let-go"]);
+const TO_MAIN = new Set(["hello", "open", "create", "cdp", "front", "close-tab", "close", "erase", "resolved", "cancel-download", "set-cookies", "get-cookies", "clear-cookies", "cookie-sources-result", "cookie-import-result", "cookie-offer-result", "hold-result"]);
+const TO_SERVER = new Set(["hello", "opened", "failed", "created", "answer", "event", "tab", "tab-gone", "closed", "input", "which", "download", "cookies-set", "cookies-got", "cookies-cleared", "cookie-sources", "cookie-import", "cookie-offer", "hold", "let-go"]);
 
 const isObject = (value) => Object.prototype.toString.call(value) === "[object Object]";
 const text = (value, pattern) => typeof value === "string" && pattern.test(value);
@@ -34,7 +36,18 @@ const count = (value) => Number.isSafeInteger(value) && value > 0;
 const tally = (value) => Number.isSafeInteger(value) && value >= 0;
 const short = (value, limit) => typeof value === "string" && value.length <= limit && !value.includes("\0");
 
-/** Electron's cookies.set details, as an import writes them into a pane's partition. */
+/** Electron's cookies.get shape, read by admin signed-in sites and CK export routes. */
+function storedCookieValid(cookie) {
+  return isObject(cookie) && short(cookie.name, COOKIE_BYTES) && short(cookie.value, COOKIE_BYTES)
+    && short(cookie.domain, 253) && cookie.domain.length > 0 && short(cookie.path, 1024)
+    && (cookie.hostOnly === undefined || typeof cookie.hostOnly === "boolean")
+    && (cookie.secure === undefined || typeof cookie.secure === "boolean")
+    && (cookie.httpOnly === undefined || typeof cookie.httpOnly === "boolean")
+    && (cookie.sameSite === undefined || SAME_SITE.has(cookie.sameSite))
+    && (cookie.session === undefined || typeof cookie.session === "boolean")
+    && (cookie.expirationDate === undefined || Number.isFinite(cookie.expirationDate));
+}
+
 function cookieValid(cookie) {
   return isObject(cookie) && short(cookie.url, 4096) && /^https?:\/\//.test(cookie.url) && short(cookie.name, COOKIE_BYTES) && short(cookie.value, COOKIE_BYTES)
     && cookie.name.length + cookie.value.length <= COOKIE_BYTES && (cookie.domain === undefined || short(cookie.domain, 253)) && short(cookie.path, 1024)
@@ -76,6 +89,11 @@ function fieldsValid(message) {
     case "resolved": return count(message.req);
     case "set-cookies": return count(message.req) && Array.isArray(message.cookies) && message.cookies.length <= MAX_COOKIES && message.cookies.every(cookieValid);
     case "cookies-set": return count(message.req) && tally(message.written) && tally(message.refused);
+    case "get-cookies": return count(message.req) && text(message.partition, PANE_PARTITION);
+    case "clear-cookies": return count(message.req) && text(message.partition, PANE_PARTITION) && (message.site === undefined || message.site === null || text(message.site, SITE));
+    case "cookies-got":
+    case "cookies-cleared":
+      return count(message.req) && Array.isArray(message.cookies) && message.cookies.length <= MAX_READ_COOKIES && message.cookies.every(storedCookieValid);
     case "cookie-sources": return count(message.req);
     case "cookie-sources-result": return count(message.req) && sourcesValid(message.sources);
     case "cookie-import": case "cookie-offer":

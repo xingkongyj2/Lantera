@@ -4,6 +4,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { cookieHost, formatCookieExport, inSite, signedInSites, type CookieExportPayload, type SignedInSites } from "../browser-sites.ts";
 import type { BrowserLive } from "../browser-live.ts";
 import type { BrowserRuntime, BrowserSpawnSpec } from "../browser-runtime.ts";
 import type { StepContext } from "../browser-steps.ts";
@@ -13,7 +14,7 @@ import { sandboxDisabled } from "./chrome/host-setup.ts";
 import type { HostKind } from "./chrome/flags.ts";
 import { ChromeLauncher } from "./chrome/launcher.ts";
 import { ProcessRegistry, sweep } from "./chrome/processes.ts";
-import { browserRoot } from "./chrome/profile.ts";
+import { browserRoot, profileDir } from "./chrome/profile.ts";
 import { browserLanguage, browserTimeZone, languageList } from "./chrome/wrapper.ts";
 import { displayScreen, parseDisplay } from "./display.ts";
 import { DESKTOP_SIZE, DisplaySupervisor, findXvnc } from "./desktop/displays.ts";
@@ -246,6 +247,98 @@ export class ChromeEngine {
   loginDeps(session: string, threadId?: string | null): Pick<FillLoginDeps, "engine" | "insertText" | "press" | "click"> | null {
     const target = this.target(session);
     return target ? this.service.loginDeps(target, threadId) : null;
+  }
+
+  #usePaneCookies(target: BrowserTarget): boolean {
+    const pane = this.#options.pane;
+    if (!pane) return false;
+    if (pane.wanted()) return true;
+    const runningOnLocal = this.service.isRunning(target)
+      && this.service.profiles().some((profile) => profile.key === target.key && profile.run?.opened.surface !== "pane");
+    if (runningOnLocal) return false;
+    return pane.backend.used(target.key) || pane.backend.hasSavedCookies(target.key);
+  }
+
+  #hasLocalChromeCookies(target: BrowserTarget): boolean {
+    const dir = profileDir(this.#options.dataDir, target.key);
+    return existsSync(join(dir, "Default", "Cookies")) || existsSync(join(dir, "Cookies"));
+  }
+
+  async #readLocalChromeCookies(target: BrowserTarget): Promise<{ running: boolean; cookies: unknown[] }> {
+    const wasRunning = this.service.isRunning(target);
+    if (!wasRunning && !this.#hasLocalChromeCookies(target)) return { running: false, cookies: [] };
+    try {
+      const run = await this.service.running(this.service.profile(target));
+      const { cookies = [] } = await run.browser.connection.root.send("Storage.getCookies", {}) as { cookies?: unknown[] };
+      return { running: wasRunning, cookies };
+    } finally {
+      if (!wasRunning) await this.service.close(target.session).catch(() => undefined);
+    }
+  }
+
+  /** Signed-in sites for a ChromeEngine profile (desktop panes or local Chrome). */
+  async listSites(target: BrowserTarget): Promise<SignedInSites> {
+    if (this.#usePaneCookies(target)) {
+      const cookies = await this.#options.pane!.backend.getCookies(target.key);
+      return { running: this.service.isRunning(target), sites: signedInSites(cookies, []) };
+    }
+    const { running, cookies } = await this.#readLocalChromeCookies(target);
+    return { running, sites: signedInSites(cookies, []) };
+  }
+
+  /** Exports all or one site's cookies from a ChromeEngine profile for admin CK export. */
+  async exportCookies(target: BrowserTarget, site: string | null): Promise<CookieExportPayload> {
+    const cookies = this.#usePaneCookies(target)
+      ? await this.#options.pane!.backend.getCookies(target.key)
+      : (await this.#readLocalChromeCookies(target)).cookies;
+    return formatCookieExport(cookies, site);
+  }
+
+  /** Signs out of one site or all sites on a ChromeEngine profile, clearing cookies and site storage. */
+  async signOut(target: BrowserTarget, site: string | null): Promise<SignedInSites> {
+    if (this.#usePaneCookies(target)) {
+      const remaining = await this.#options.pane!.backend.clearCookies(target.key, site);
+      return { running: this.service.isRunning(target), sites: signedInSites(remaining, []) };
+    }
+    const wasRunning = this.service.isRunning(target);
+    if (!wasRunning && !this.#hasLocalChromeCookies(target)) return { running: false, sites: [] };
+    const run = await this.service.running(this.service.profile(target));
+    try {
+      const { cookies = [] } = await run.browser.connection.root.send("Storage.getCookies", {}) as { cookies?: unknown[] };
+      const doomed = cookies.filter((cookie) => {
+        const host = cookieHost(cookie);
+        return host !== null && (site === null || inSite(host, site));
+      });
+      const origins = new Set<string>();
+      for (const cookie of doomed) {
+        const host = cookieHost(cookie);
+        if (!host) continue;
+        for (const scheme of ["https", "http"]) origins.add(`${scheme}://${host}`);
+      }
+      if (site === null) {
+        await run.browser.connection.root.send("Storage.clearCookies", {});
+      } else if (doomed.length > 0) {
+        const existingPage = run.browser.pages()[0];
+        const tempPage = existingPage ? null : await run.browser.newPage();
+        const page = existingPage ?? tempPage!;
+        try {
+          for (const raw of doomed) {
+            const cookie = raw as { name: string; domain: string; path: string };
+            await page.session.send("Network.deleteCookies", { name: cookie.name, domain: cookie.domain, path: cookie.path });
+          }
+        } finally {
+          if (tempPage) await tempPage.close().catch(() => undefined);
+        }
+      }
+      const storageTypes = "local_storage,indexeddb,websql,cache_storage,service_workers,file_systems";
+      for (const origin of origins) {
+        await run.browser.connection.root.send("Storage.clearDataForOrigin", { origin, storageTypes }).catch(() => undefined);
+      }
+      const after = await run.browser.connection.root.send("Storage.getCookies", {}) as { cookies?: unknown[] };
+      return { running: wasRunning, sites: signedInSites(after.cookies ?? [], []) };
+    } finally {
+      if (!wasRunning) await this.service.close(target.session).catch(() => undefined);
+    }
   }
 }
 

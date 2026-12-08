@@ -4,8 +4,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ api: vi.fn() }));
+const fixture = vi.hoisted(() => ({
+  api: vi.fn(),
+  copyText: vi.fn(async (_content: string | Promise<string>): Promise<"copied" | "empty" | "failed"> => "copied"),
+}));
 vi.mock("@/state/store", async (importOriginal) => ({ ...await importOriginal<typeof import("@/state/store")>(), api: fixture.api }));
+vi.mock("@/lib/copy-text", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/copy-text")>(), copyText: fixture.copyText }));
 const { SignedInSites } = await import("./SignedInSites");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,6 +21,11 @@ const tracker = { site: "doubleclick.net", cookies: 2, storage: 0, direct: false
 
 beforeEach(() => {
   fixture.api.mockReset();
+  fixture.copyText.mockReset();
+  fixture.copyText.mockImplementation(async (content) => {
+    if (typeof content !== "string") await content;
+    return "copied";
+  });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -135,5 +144,38 @@ describe("signed-in sites", () => {
     await open();
     expect(button("Sign out of google.com").disabled).toBe(true);
     expect(button("Sign out of all").disabled).toBe(true);
+  });
+
+  it("copies site CK to clipboard and downloads site/all cookie JSON files", async () => {
+    const createObjectURL = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:cookies");
+    const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      fixture.api
+        .mockResolvedValueOnce({ running: true, sites: [{ site: "qq.com", cookies: 2, storage: 0, direct: true }] })
+        .mockResolvedValueOnce({ site: "qq.com", count: 2, header: "skey=abc; qm_sid=xyz", json: '[{"name":"skey"}]', netscape: "" })
+        .mockResolvedValueOnce({ site: "qq.com", count: 2, header: "skey=abc; qm_sid=xyz", json: '[{"name":"skey"}]', netscape: "" })
+        .mockResolvedValueOnce({ site: null, count: 2, header: "skey=abc; qm_sid=xyz", json: '[{"name":"skey"}]', netscape: "" });
+
+      await render({ bare: true, target: { bot: "pepper" }, sharedBy: ["Pepper"] });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+      await click("Copy cookies of qq.com");
+      expect(fixture.api).toHaveBeenLastCalledWith("/api/browser-sites/export", { method: "POST", body: JSON.stringify({ bot: "pepper", site: "qq.com" }) });
+      expect(fixture.copyText).toHaveBeenCalledTimes(1);
+      expect(host.textContent).toContain("Copied");
+
+      await click("Export cookies of qq.com as JSON");
+      expect(fixture.api).toHaveBeenLastCalledWith("/api/browser-sites/export", { method: "POST", body: JSON.stringify({ bot: "pepper", site: "qq.com" }) });
+
+      await click("Export all cookies");
+      expect(fixture.api).toHaveBeenLastCalledWith("/api/browser-sites/export", { method: "POST", body: JSON.stringify({ bot: "pepper" }) });
+      expect(createObjectURL).toHaveBeenCalledTimes(2);
+      expect(anchorClick).toHaveBeenCalledTimes(2);
+    } finally {
+      createObjectURL.mockRestore();
+      revokeObjectURL.mockRestore();
+      anchorClick.mockRestore();
+    }
   });
 });

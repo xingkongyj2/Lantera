@@ -95,6 +95,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
   /** Per partition: Electron's own UA, read before this module changed it, and the identity mode in force. */
   const identities = new Map();
   const cookieStore = cookieDir ? createBrowserPaneCookieStore({ dir: cookieDir, log }) : null;
+  const ephemeralCookieStore = createBrowserPaneCookieStore({ log });
   const sessions = new Map();
   const pings = new Map();
   const resolving = new Map();
@@ -702,6 +703,8 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         return;
       }
       case "set-cookies": return void setCookies(message);
+      case "get-cookies": return void getCookies(message);
+      case "clear-cookies": return void clearCookies(message);
       case "cookie-sources-result":
       case "cookie-import-result":
       case "cookie-offer-result":
@@ -731,6 +734,33 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     }
     if (written > 0) await flushPartition(message.partition);
     post({ op: "cookies-set", req: message.req, written, refused });
+  }
+
+  /** Reads cookies for a partition so admin routes can list signed-in sites and export CK. Security: never log cookie values. */
+  async function getCookies(message) {
+    try {
+      const session = fromPartition(message.partition);
+      sessions.set(message.partition, session);
+      const store = cookieStore ?? ephemeralCookieStore;
+      const cookies = await store.getCookies(message.partition, session);
+      post({ op: "cookies-got", req: message.req, cookies });
+    } catch {
+      post({ op: "cookies-got", req: message.req, cookies: [] });
+    }
+  }
+
+  /** Clears cookies and site storage for one site (or the whole partition when `site` is omitted). */
+  async function clearCookies(message) {
+    try {
+      const session = fromPartition(message.partition);
+      if (message.site) sessions.set(message.partition, session);
+      else sessions.delete(message.partition);
+      const store = cookieStore ?? ephemeralCookieStore;
+      const cookies = await store.clearSiteCookies(message.partition, session, message.site ?? null);
+      post({ op: "cookies-cleared", req: message.req, cookies });
+    } catch {
+      post({ op: "cookies-cleared", req: message.req, cookies: [] });
+    }
   }
 
   /** The person's import requests, to the server and back; `fallback` when it does not answer. */

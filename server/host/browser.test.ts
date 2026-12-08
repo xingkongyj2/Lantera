@@ -137,13 +137,28 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
     expect(listed.tools.map((tool) => tool.name)).toEqual(TOOL_LIST.map((tool) => tool.name));
   });
 
-  it("keeps a profile on the person's own Chrome on agent-browser: its prompt, and no sites list from either", () => {
+  it("keeps a profile on the person's own Chrome on agent-browser while supporting signed-in sites on the new browser", () => {
     const { host } = setup("chrome");
     expect(host.browserSystemPrompt(undefined)).toBe(CHROME_BROWSER_SYSTEM_PROMPT);
     expect(host.browserSystemPrompt("work")).toBe(CHROME_BROWSER_SYSTEM_PROMPT);
     expect(host.browserSystemPrompt("mine")).toBe(BUILT_IN_BROWSER_SYSTEM_PROMPT);
     expect(host.signedInSitesRefusal("mine")).toContain("your own Chrome");
-    expect(host.signedInSitesRefusal("work")).toContain("does not list signed-in sites yet");
+    expect(host.signedInSitesRefusal("work")).toBeNull();
+  });
+
+  it("lists, exports CK from, and signs out of signed-in sites in ChromeEngine pane cookie vaults without needing agent-browser", async () => {
+    const { cfg, host } = setup("chrome");
+    const target = await host.signedInSitesTarget({ bot: "scout" }, "team");
+    expect("error" in target).toBe(false);
+    if ("error" in target) throw new Error(target.error);
+    expect(target.kind).toBe("chrome");
+    expect(await host.listBrowserSites(target)).toEqual({ running: false, sites: [] });
+    const exported = await host.exportBrowserCookies(target, "qq.com");
+    expect(exported).toMatchObject({ site: "qq.com", count: 0, header: "" });
+    expect(await host.signOutBrowserSites(target, null)).toEqual({ running: false, sites: [] });
+    // Shared my-chrome alias stays refused.
+    cfg.browserProfiles = [{ id: "mine", name: "Mine", browser: "chrome", partitionId: "p-mine" }];
+    expect(await host.signedInSitesTarget({ profile: "mine" }, "team")).toMatchObject({ status: 409 });
   });
 
   it("reports saved and active proxy status for both built-in browser engines", () => {

@@ -29,6 +29,46 @@ function canonicalSameSite(sameSite) {
   return SAME_SITE_VALUES.has(sameSite) ? sameSite : "unspecified";
 }
 
+function cookieHost(cookie) {
+  return String(cookie?.domain ?? "").replace(/^\.+/u, "").toLowerCase();
+}
+
+function cookieMatchesSite(cookie, site) {
+  const host = cookieHost(cookie);
+  if (!host) return false;
+  if (!site) return true;
+  const target = site.toLowerCase();
+  return host === target || host.endsWith(`.${target}`);
+}
+
+function urlForCookie(cookie) {
+  const rawHost = String(cookie?.domain ?? "").replace(/^\.+/u, "");
+  if (!rawHost) return null;
+  const host = rawHost.includes(":") && !rawHost.startsWith("[") ? `[${rawHost}]` : rawHost;
+  const cookiePath = canonicalPath(cookie.path);
+  const name = String(cookie.name ?? "");
+  const sameSite = canonicalSameSite(cookie.sameSite);
+  const secure = Boolean(cookie.secure) || name.startsWith("__Host-") || name.startsWith("__Secure-") || sameSite === "no_restriction";
+  return `${secure ? "https" : "http"}://${host}${cookiePath}`;
+}
+
+export function exportableCookie(cookie) {
+  const hostOnly = isHostOnly(cookie);
+  const persistent = cookie.session === false && typeof cookie.expirationDate === "number" && Number.isFinite(cookie.expirationDate);
+  return {
+    name: String(cookie.name ?? ""),
+    value: String(cookie.value ?? ""),
+    domain: String(cookie.domain ?? ""),
+    path: canonicalPath(cookie.path),
+    hostOnly,
+    secure: Boolean(cookie.secure),
+    httpOnly: Boolean(cookie.httpOnly),
+    sameSite: canonicalSameSite(cookie.sameSite),
+    session: !persistent,
+    ...(persistent ? { expirationDate: cookie.expirationDate } : {}),
+  };
+}
+
 function cookieKey(cookie) {
   const hostOnly = isHostOnly(cookie) ? "1" : "0";
   const pk = cookie?.partitionKey === undefined ? "" : JSON.stringify(cookie.partitionKey);
@@ -95,15 +135,14 @@ function recordMatchesLive(record, live) {
  */
 export function toCookieSetDetails(record) {
   const rawHost = String(record?.domain ?? "").replace(/^\.+/, "");
-  if (!rawHost) return null;
-  const host = rawHost.includes(":") && !rawHost.startsWith("[") ? `[${rawHost}]` : rawHost;
+  const url = urlForCookie(record);
+  if (!rawHost || !url) return null;
   const cookiePath = canonicalPath(record.path);
   const name = String(record.name ?? "");
   const sameSite = canonicalSameSite(record.sameSite);
   const secure = Boolean(record.secure) || name.startsWith("__Host-") || name.startsWith("__Secure-") || sameSite === "no_restriction";
-  const scheme = secure ? "https" : "http";
   const details = {
-    url: `${scheme}://${host}${cookiePath}`,
+    url,
     name,
     value: String(record.value ?? ""),
     path: cookiePath,
@@ -133,14 +172,21 @@ function writeAtomic(file, content) {
   }
 }
 
-function readOrCreateVaultKey(dir) {
+function readExistingVaultKey(dir) {
   const keyPath = path.join(dir, KEY_FILE);
   try {
     const hex = fs.readFileSync(keyPath, "utf8").trim();
-    if (/^[0-9a-f]{64}$/u.test(hex)) return Buffer.from(hex, "hex");
+    return /^[0-9a-f]{64}$/u.test(hex) ? Buffer.from(hex, "hex") : null;
   } catch (error) {
-    if (error?.code !== "ENOENT") throw error;
+    if (error?.code === "ENOENT") return null;
+    throw error;
   }
+}
+
+function readOrCreateVaultKey(dir) {
+  const existingKey = readExistingVaultKey(dir);
+  if (existingKey) return existingKey;
+  const keyPath = path.join(dir, KEY_FILE);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const hex = randomBytes(32).toString("hex");
   try {
@@ -148,11 +194,93 @@ function readOrCreateVaultKey(dir) {
     return Buffer.from(hex, "hex");
   } catch (error) {
     if (error?.code === "EEXIST") {
-      const existing = fs.readFileSync(keyPath, "utf8").trim();
-      if (/^[0-9a-f]{64}$/u.test(existing)) return Buffer.from(existing, "hex");
+      const concurrent = readExistingVaultKey(dir);
+      if (concurrent) return concurrent;
     }
     throw error;
   }
+}
+
+function decryptVaultRecords(dir, id, key, nowSec, log) {
+  if (!dir || !id) return { exists: false, cookies: [] };
+  const file = path.join(dir, `${id}${VAULT_SUFFIX}`);
+  let raw;
+  try {
+    raw = fs.readFileSync(file, "utf8");
+  } catch (error) {
+    if (error?.code === "ENOENT") return { exists: false, cookies: [] };
+    log(`browser pane cookie store: could not read ${id}: ${error?.message ?? error}`);
+    return { exists: false, cookies: [] };
+  }
+  try {
+    const envelope = JSON.parse(raw);
+    if (!key || !envelope || envelope.v !== VAULT_VERSION) return { exists: true, cookies: [] };
+    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.iv, "base64"));
+    decipher.setAAD(Buffer.from(id, "utf8"));
+    decipher.setAuthTag(Buffer.from(envelope.tag, "base64"));
+    const plain = Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]).toString("utf8");
+    const parsed = JSON.parse(plain);
+    const list = Array.isArray(parsed?.cookies) ? parsed.cookies.filter((record) => recordActive(record, nowSec)) : [];
+    return { exists: true, cookies: list };
+  } catch (error) {
+    log(`browser pane cookie store: could not decrypt ${id}: ${error?.message ?? error}`);
+    return { exists: true, cookies: [] };
+  }
+}
+
+function writeVaultRecords(dir, id, key, records) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from(id, "utf8"));
+  const plain = JSON.stringify({ cookies: records });
+  const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const envelope = {
+    v: VAULT_VERSION,
+    iv: iv.toString("base64"),
+    tag: cipher.getAuthTag().toString("base64"),
+    data: encrypted.toString("base64"),
+  };
+  writeAtomic(path.join(dir, `${id}${VAULT_SUFFIX}`), JSON.stringify(envelope));
+}
+
+export function hasPaneCookieVault(dir, partition) {
+  const id = persistentPartitionId(partition);
+  if (!dir || !id) return false;
+  return fs.existsSync(path.join(dir, `${id}${VAULT_SUFFIX}`));
+}
+
+export function readPaneCookieVault(dir, partition, { now = Date.now, log = () => {} } = {}) {
+  const id = persistentPartitionId(partition);
+  if (!dir || !id) return [];
+  const key = readExistingVaultKey(dir);
+  if (!key) return [];
+  const { cookies } = decryptVaultRecords(dir, id, key, Math.floor(now() / 1000), log);
+  return cookies.map(exportableCookie);
+}
+
+export function clearPaneCookieVault(dir, partition, site = null, { now = Date.now, log = () => {} } = {}) {
+  const id = persistentPartitionId(partition);
+  if (!dir || !id) return [];
+  const file = path.join(dir, `${id}${VAULT_SUFFIX}`);
+  if (!site) {
+    try { fs.unlinkSync(file); } catch (error) {
+      if (error?.code !== "ENOENT") log(`browser pane cookie store: could not delete ${id}: ${error?.message ?? error}`);
+    }
+    return [];
+  }
+  const key = readExistingVaultKey(dir);
+  if (!key) return [];
+  const { exists, cookies } = decryptVaultRecords(dir, id, key, Math.floor(now() / 1000), log);
+  if (!exists) return [];
+  const remaining = cookies.filter((record) => !cookieMatchesSite(record, site));
+  if (remaining.length === 0) {
+    try { fs.unlinkSync(file); } catch {}
+    return [];
+  }
+  if (remaining.length !== cookies.length) {
+    writeVaultRecords(dir, id, key, remaining);
+  }
+  return remaining.map(exportableCookie);
 }
 
 /**
@@ -212,30 +340,11 @@ export function createBrowserPaneCookieStore(options = {}) {
 
   function readPartitionDisk(id) {
     if (!dir) return { exists: false, cookies: [] };
-    const file = vaultPath(id);
-    let raw;
     try {
-      raw = fs.readFileSync(file, "utf8");
+      return decryptVaultRecords(dir, id, vaultKey(), nowSec(), log);
     } catch (error) {
-      if (error?.code === "ENOENT") return { exists: false, cookies: [] };
       log(`browser pane cookie store: could not read ${id}: ${error?.message ?? error}`);
       return { exists: false, cookies: [] };
-    }
-    try {
-      const key = vaultKey();
-      const envelope = JSON.parse(raw);
-      if (!key || !envelope || envelope.v !== VAULT_VERSION) return { exists: true, cookies: [] };
-      const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.iv, "base64"));
-      decipher.setAAD(Buffer.from(id, "utf8"));
-      decipher.setAuthTag(Buffer.from(envelope.tag, "base64"));
-      const plain = Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]).toString("utf8");
-      const parsed = JSON.parse(plain);
-      const t = nowSec();
-      const list = Array.isArray(parsed?.cookies) ? parsed.cookies.filter((record) => recordActive(record, t)) : [];
-      return { exists: true, cookies: list };
-    } catch (error) {
-      log(`browser pane cookie store: could not decrypt ${id}: ${error?.message ?? error}`);
-      return { exists: true, cookies: [] };
     }
   }
 
@@ -252,19 +361,7 @@ export function createBrowserPaneCookieStore(options = {}) {
       else entry.cookies.delete(key);
     }
     try {
-      const key = vaultKey();
-      const iv = randomBytes(12);
-      const cipher = createCipheriv("aes-256-gcm", key, iv);
-      cipher.setAAD(Buffer.from(entry.id, "utf8"));
-      const plain = JSON.stringify({ cookies: active });
-      const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
-      const envelope = {
-        v: VAULT_VERSION,
-        iv: iv.toString("base64"),
-        tag: cipher.getAuthTag().toString("base64"),
-        data: encrypted.toString("base64"),
-      };
-      writeAtomic(vaultPath(entry.id), JSON.stringify(envelope));
+      writeVaultRecords(dir, entry.id, vaultKey(), active);
       entry.dirty = false;
     } catch (error) {
       log(`browser pane cookie store: could not save ${entry.id}: ${error?.message ?? error}`);
@@ -488,6 +585,72 @@ export function createBrowserPaneCookieStore(options = {}) {
       for (const item of sessions) {
         try { item?.session?.flushStorageData?.(); } catch {}
       }
+    },
+
+    async getCookies(partition, session) {
+      const entry = entryFor(partition);
+      if (entry) await this.ensureReady(partition, session);
+      const t = nowSec();
+      if (typeof session?.cookies?.get === "function") {
+        try {
+          const live = await session.cookies.get({});
+          return live
+            .filter((cookie) => cookie.session !== false || typeof cookie.expirationDate !== "number" || cookie.expirationDate > t)
+            .map(exportableCookie);
+        } catch {}
+      }
+      if (!entry) return [];
+      return [...entry.cookies.values()].filter((record) => recordActive(record, t)).map(exportableCookie);
+    },
+
+    async clearSiteCookies(partition, session, site = null) {
+      const entry = entryFor(partition);
+      if (!site) {
+        if (typeof session?.clearStorageData === "function") {
+          try { await session.clearStorageData(); } catch {}
+        }
+        if (typeof session?.clearCache === "function") {
+          try { await session.clearCache(); } catch {}
+        }
+        await this.erase(partition);
+        return [];
+      }
+      if (entry) await this.ensureReady(partition, session);
+      const hosts = new Set();
+      if (typeof session?.cookies?.get === "function") {
+        try {
+          const live = await session.cookies.get({});
+          for (const cookie of live) {
+            if (!cookieMatchesSite(cookie, site)) continue;
+            const host = cookieHost(cookie);
+            if (host) hosts.add(host);
+            const url = urlForCookie(cookie);
+            if (url && typeof session.cookies.remove === "function") {
+              try { await session.cookies.remove(url, cookie.name); } catch {}
+            }
+          }
+        } catch {}
+      }
+      if (entry) {
+        for (const [key, record] of entry.cookies) {
+          if (!cookieMatchesSite(record, site)) continue;
+          const host = cookieHost(record);
+          if (host) hosts.add(host);
+          entry.cookies.delete(key);
+          entry.dirty = true;
+        }
+      }
+      if (typeof session?.clearStorageData === "function" && hosts.size > 0) {
+        const storages = ["localstorage", "indexdb", "serviceworkers", "cachestorage", "websql", "filesystem"];
+        for (const host of hosts) {
+          const originHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+          for (const scheme of ["https", "http"]) {
+            try { await session.clearStorageData({ origin: `${scheme}://${originHost}`, storages }); } catch {}
+          }
+        }
+      }
+      if (entry) await this.flush(partition, session);
+      return this.getCookies(partition, session);
     },
 
     async erase(partition) {

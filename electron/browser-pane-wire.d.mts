@@ -17,6 +17,8 @@ export type PaneToMain = Base & (
   | { op: "resolved"; req: number; browser: string | null }
   /** A sign-in import's cookies, written into a pane's partition by the main process. */
   | { op: "set-cookies"; req: number; partition: string; cookies: PaneCookie[] }
+  | { op: "get-cookies"; req: number; partition: string }
+  | { op: "clear-cookies"; req: number; partition: string; site?: string | null }
   | { op: "cookie-sources-result"; req: number; sources: CookieSource[] }
   | { op: "cookie-import-result"; req: number; result: CookieImportResult }
   | { op: "cookie-offer-result"; req: number; offered: boolean; reason?: string }
@@ -33,6 +35,19 @@ export interface PaneCookie {
   secure: boolean;
   httpOnly: boolean;
   sameSite: "unspecified" | "no_restriction" | "lax" | "strict";
+  expirationDate?: number;
+}
+
+export interface StoredPaneCookie {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  hostOnly?: boolean;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: "unspecified" | "no_restriction" | "lax" | "strict";
+  session?: boolean;
   expirationDate?: number;
 }
 
@@ -63,6 +78,8 @@ export type PaneToServer = Base & (
   | { op: "input"; browser: string; tab?: string }
   | { op: "which"; req: number; botId: string; threadId: string | null }
   | { op: "cookies-set"; req: number; written: number; refused: number }
+  | { op: "cookies-got"; req: number; cookies: StoredPaneCookie[] }
+  | { op: "cookies-cleared"; req: number; cookies: StoredPaneCookie[] }
   /** The person, at the app's own window, asks: which browsers can be imported from, whether a site can, and to do it. */
   | { op: "cookie-sources"; req: number }
   | { op: "cookie-offer"; req: number; botId: string; threadId: string | null; site: string }

@@ -27,6 +27,28 @@ export interface SignedInSites {
   sites: SignedInSite[];
 }
 
+export interface ExportedCookie {
+  name: string;
+  value: string;
+  domain: string;
+  path: string;
+  hostOnly?: boolean;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: string;
+  session?: boolean;
+  expirationDate?: number;
+}
+
+export interface CookieExportPayload {
+  site: string | null;
+  count: number;
+  cookies: ExportedCookie[];
+  header: string;
+  json: string;
+  netscape: string;
+}
+
 export interface BrowserSitesTarget {
   binaryPath: string;
   session: string;
@@ -50,7 +72,20 @@ export interface BrowserSitesDeps {
   stop?: (target: BrowserSitesTarget) => Promise<boolean>;
 }
 
-interface Cookie { name: string; domain: string; path: string; partitionKey?: unknown; sameSite?: unknown }
+interface Cookie {
+  name: string;
+  value?: unknown;
+  domain: string;
+  path: string;
+  hostOnly?: unknown;
+  secure?: unknown;
+  httpOnly?: unknown;
+  partitionKey?: unknown;
+  sameSite?: unknown;
+  session?: unknown;
+  expirationDate?: unknown;
+  expires?: unknown;
+}
 interface SavedOrigin { origin: string; localStorage?: unknown; sessionStorage?: unknown }
 interface SavedState { cookies: unknown[]; origins: unknown[] }
 
@@ -91,9 +126,11 @@ function hostOfCookie(cookie: Cookie): string {
 }
 
 // Chrome refuses a SameSite=Lax or Strict cookie from a cross-site subresource, and treats a cookie
-// without the attribute as Lax: only SameSite=None can come from another site's page.
+// without the attribute as Lax: only SameSite=None (CDP "None" / Electron "no_restriction") comes from embeds.
 function firstParty(cookie: Cookie): boolean {
-  return typeof cookie.sameSite !== "string" || cookie.sameSite.toLowerCase() !== "none";
+  if (typeof cookie.sameSite !== "string") return true;
+  const lower = cookie.sameSite.toLowerCase();
+  return lower !== "none" && lower !== "no_restriction";
 }
 
 function hostOfOrigin(origin: string): string | null {
@@ -116,8 +153,73 @@ function siteOf(host: string, hosts: ReadonlySet<string>): string {
   return host;
 }
 
-function inSite(host: string, site: string): boolean {
-  return host === site || host.endsWith(`.${site}`);
+export function inSite(host: string, site: string): boolean {
+  const lower = host.toLowerCase();
+  const target = site.toLowerCase();
+  return lower === target || lower.endsWith(`.${target}`);
+}
+
+export function cookieHost(cookie: unknown): string | null {
+  return isCookie(cookie) ? (hostOfCookie(cookie) || null) : null;
+}
+
+function normalizeSameSite(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const lower = value.toLowerCase();
+  if (lower === "none" || lower === "no_restriction") return "no_restriction";
+  if (lower === "lax" || lower === "strict" || lower === "unspecified") return lower;
+  return undefined;
+}
+
+export function filterSiteCookies(cookies: readonly unknown[], site: string | null): ExportedCookie[] {
+  const out: ExportedCookie[] = [];
+  for (const raw of cookies) {
+    if (!isCookie(raw)) continue;
+    const host = hostOfCookie(raw);
+    if (!host) continue;
+    if (site !== null && !inSite(host, site)) continue;
+    const rawExpiry = typeof raw.expirationDate === "number" && Number.isFinite(raw.expirationDate)
+      ? raw.expirationDate
+      : typeof raw.expires === "number" && Number.isFinite(raw.expires) && raw.expires > 0
+        ? raw.expires
+        : undefined;
+    const session = typeof raw.session === "boolean" ? raw.session : rawExpiry === undefined;
+    const hostOnly = typeof raw.hostOnly === "boolean" ? raw.hostOnly : !raw.domain.startsWith(".");
+    const sameSite = normalizeSameSite(raw.sameSite);
+    out.push({
+      name: raw.name,
+      value: typeof raw.value === "string" ? raw.value : "",
+      domain: raw.domain,
+      path: raw.path || "/",
+      hostOnly,
+      ...(typeof raw.secure === "boolean" ? { secure: raw.secure } : {}),
+      ...(typeof raw.httpOnly === "boolean" ? { httpOnly: raw.httpOnly } : {}),
+      ...(sameSite ? { sameSite } : {}),
+      session,
+      ...(!session && rawExpiry !== undefined ? { expirationDate: rawExpiry } : {}),
+    });
+  }
+  return out.sort((a, b) => a.domain.localeCompare(b.domain) || a.path.localeCompare(b.path) || a.name.localeCompare(b.name));
+}
+
+export function formatCookieExport(rawCookies: readonly unknown[], site: string | null): CookieExportPayload {
+  const cookies = filterSiteCookies(rawCookies, site);
+  const header = cookies.filter((cookie) => cookie.name.length > 0).map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
+  const lines = ["# Netscape HTTP Cookie File"];
+  for (const cookie of cookies) {
+    const includeSubdomains = cookie.domain.startsWith(".") ? "TRUE" : "FALSE";
+    const secure = cookie.secure ? "TRUE" : "FALSE";
+    const expires = cookie.expirationDate !== undefined && Number.isFinite(cookie.expirationDate) ? String(Math.floor(cookie.expirationDate)) : "0";
+    lines.push([cookie.domain, includeSubdomains, cookie.path || "/", secure, expires, cookie.name, cookie.value].join("\t"));
+  }
+  return {
+    site,
+    count: cookies.length,
+    cookies,
+    header,
+    json: JSON.stringify(cookies, null, 2),
+    netscape: lines.join("\n"),
+  };
 }
 
 export function signedInSites(cookies: readonly unknown[], origins: readonly unknown[]): SignedInSite[] {
@@ -384,6 +486,14 @@ export function listSignedInSites(target: BrowserSitesTarget, deps: BrowserSites
 /** The running browser first, then the saved state, so the next launch restores neither. */
 export function signOutOfSites(target: BrowserSitesTarget, site: string | null, deps: BrowserSitesDeps = {}): Promise<SignedInSites> {
   return serially(target.session, () => visit(target, deps, site, true));
+}
+
+export function exportSiteCookies(target: BrowserSitesTarget, site: string | null, deps: BrowserSitesDeps = {}): Promise<CookieExportPayload> {
+  return serially(target.session, async () => {
+    const live = await runningState(target, deps);
+    const state = live ?? savedState(directoryOf(target), target.session, target.encryptionKey);
+    return formatCookieExport(state.cookies, site);
+  });
 }
 
 async function visit(target: BrowserSitesTarget, deps: BrowserSitesDeps, site: string | null, signOut: boolean): Promise<SignedInSites> {

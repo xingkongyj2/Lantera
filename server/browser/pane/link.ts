@@ -1,5 +1,5 @@
 // The server's end of the desktop app's pane messages: one PaneEndpoint per profile the main process shows natively.
-import { PANE_MESSAGE, paneMessageToServer, type CookieImportResult, type CookieSource, type PaneCookie, type PaneToMain, type PaneToServer } from "../../../electron/browser-pane-wire.mjs";
+import { PANE_MESSAGE, paneMessageToServer, type CookieImportResult, type CookieSource, type PaneCookie, type PaneToMain, type PaneToServer, type StoredPaneCookie } from "../../../electron/browser-pane-wire.mjs";
 import type { Params } from "../cdp/connection.ts";
 import { PaneEndpoint, type PaneChannel, type PaneEndpointOptions, type PaneTab } from "./endpoint.ts";
 
@@ -19,7 +19,7 @@ type Outgoing = PaneToMain extends infer M ? M extends unknown ? Omit<M, "type">
 
 interface Pending {
   browser: string | null;
-  resolve(value: Params | PaneTab): void;
+  resolve(value: unknown): void;
   reject(error: Error): void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -127,6 +127,16 @@ export class PaneLink {
     return this.#request(null, (req) => ({ op: "set-cookies", req, partition, cookies })) as Promise<{ written: number; refused: number }>;
   }
 
+  /** Reads cookies stored in a pane partition for admin signed-in sites and CK export routes. */
+  getCookies(partition: string): Promise<StoredPaneCookie[]> {
+    return this.#request(null, (req) => ({ op: "get-cookies", req, partition })) as Promise<StoredPaneCookie[]>;
+  }
+
+  /** Clears one site's (or all sites') cookies and storage in a pane partition, returning remaining cookies. */
+  clearCookies(partition: string, site: string | null): Promise<StoredPaneCookie[]> {
+    return this.#request(null, (req) => ({ op: "clear-cookies", req, partition, ...(site ? { site } : {}) })) as Promise<StoredPaneCookie[]>;
+  }
+
   async open(browser: string, partition: string, egress: number, downloads: string, identity: "native" | "cleaned" = "native"): Promise<OpenedPanes> {
     if (!this.available && !await this.whenReady()) throw new PaneUnavailable("The desktop app does not show browser panes here.");
     this.close(browser);
@@ -199,10 +209,10 @@ export class PaneLink {
     if (this.#port) this.#post({ op: "erase", partition });
   }
 
-  #request(browser: string | null, message: (req: number) => Outgoing): Promise<Params | PaneTab> {
+  #request(browser: string | null, message: (req: number) => Outgoing): Promise<unknown> {
     if (browser === null ? !this.available : !this.#browsers.has(browser)) return Promise.reject(new PaneProtocolError("Target closed"));
     const req = ++this.#next;
-    return new Promise((resolve, reject) => {
+    return new Promise<unknown>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#pending.delete(req);
         reject(new PaneProtocolError("The app did not answer the browser pane in time."));
@@ -281,6 +291,14 @@ export class PaneLink {
         if (!pending || pending.browser !== null) return;
         this.#pending.delete(message.req);
         pending.resolve({ written: message.written, refused: message.refused });
+        return;
+      }
+      case "cookies-got":
+      case "cookies-cleared": {
+        const pending = this.#pending.get(message.req);
+        if (!pending || pending.browser !== null) return;
+        this.#pending.delete(message.req);
+        pending.resolve(message.cookies);
         return;
       }
       case "cookie-sources":
