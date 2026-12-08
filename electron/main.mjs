@@ -2,7 +2,6 @@ import { launchRecord } from "./launch-record-main.mjs";
 import { app, BrowserWindow, Tray, WebContentsView, clipboard, desktopCapturer, dialog, ipcMain, Menu, nativeImage, Notification, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, utilityProcess, nativeTheme } from "electron";
 import { createBrowserPanes, fromAppWindow } from "./browser-pane-main.mjs";
 import { BROWSER_OVERLAY_PATH, createBrowserPaneOverlay } from "./browser-pane-overlay.mjs";
-import { createDevPaneBridgeClient } from "./dev-pane-bridge.mjs";
 import { createRequire } from "node:module";
 import { randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -2762,6 +2761,7 @@ app.whenReady().then(async () => {
     }
     if (!serverReady && !desktopShutdownStarted) serverSupervisor.startLater(startServerPackaged);
   } else {
+    const { createDevPaneBridgeClient } = await import("./dev-pane-bridge.mjs");
     devPaneBridge = createDevPaneBridgeClient({
       dataDir: desktopDataDir(),
       browserPanes,
