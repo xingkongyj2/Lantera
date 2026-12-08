@@ -9050,7 +9050,7 @@
   "botIdentity.useOrgIcon": "Use {name} icon",
   "botIdentity.uploadUnusable": "The uploaded image could not be used as an avatar",
   "app.openBotList": "Open bot list",
-  "about.tagline": "A local-first desktop home for your AI agents, open source under Apache 2.0.",
+  "about.tagline": "A local-first desktop home for your AI agents.",
   "about.docs": "Docs",
   "about.releases": "Releases",
   "about.license": "License",
@@ -12468,5 +12468,6 @@
   "keys.anthropic.link": "Anthropic console",
   "keys.anthropic.warning": "While this key is saved, every Claude bot uses it instead of a Claude login, billed per token to your Anthropic account.",
   "keys.purpose.anthropic": "Claude models, billed per token",
-  "planUsage.provider.claudeApiKey": "Claude (API key)"
+  "planUsage.provider.claudeApiKey": "Claude (API key)",
+  "helpCenter.underConstruction": "The help website is under construction. Stay tuned."
 }

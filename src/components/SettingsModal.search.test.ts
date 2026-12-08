@@ -92,9 +92,11 @@ describe("Settings search in Simple mode", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "bots" });
   });
 
-  it("says plainly when nothing matches, with the Help Center beside it", () => {
+  it("says plainly when nothing matches, without linking out to an external Help Center", () => {
     type("zzqx");
-    expect(document.querySelector("[data-settings-no-match]")!.textContent).toContain("Nothing matches “zzqx”");
+    const noMatch = document.querySelector("[data-settings-no-match]")!;
+    expect(noMatch.textContent).toContain("Nothing matches “zzqx”");
+    expect(noMatch.querySelector("a")).toBeNull();
     expect(document.querySelector("[data-settings-hit]")).toBeNull();
   });
 

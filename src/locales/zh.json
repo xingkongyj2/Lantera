@@ -9954,7 +9954,7 @@
   "botIdentity.useOrgIcon": "使用 {name} 图标",
   "botIdentity.uploadUnusable": "上传的图片无法用作头像",
   "app.openBotList": "打开机器人列表",
-  "about.tagline": "本地优先的桌面智能体工作台，遵循 Apache 2.0 开源协议。",
+  "about.tagline": "本地优先的桌面智能体工作台。",
   "about.docs": "文档",
   "about.releases": "发行版",
   "about.license": "许可证",
@@ -12167,5 +12167,6 @@
   "keys.anthropic.link": "Anthropic 管理后台",
   "keys.anthropic.warning": "保存此密钥期间，每个 Claude 机器人都会使用它，而不用 Claude 登录，费用按 token 计入你的 Anthropic 账户。",
   "keys.purpose.anthropic": "Claude 模型，按 token 计费",
-  "planUsage.provider.claudeApiKey": "Claude（API 密钥）"
+  "planUsage.provider.claudeApiKey": "Claude（API 密钥）",
+  "helpCenter.underConstruction": "帮助网站建设中，敬请期待。"
 }

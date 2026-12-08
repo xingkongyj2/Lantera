@@ -1,14 +1,6 @@
 import { useEffect, useRef } from "react";
 
-import {
-  APP_REPOSITORY,
-  DOCS_URL,
-  LICENSE_URL,
-  RELEASES_URL,
-  appVersion,
-  openExternalLink,
-  platformLabel,
-} from "@/lib/app-links";
+import { appVersion, platformLabel } from "@/lib/app-links";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
 import { useOtherServerName } from "@/lib/other-server";
@@ -102,12 +94,6 @@ function AboutDialogModal({ onClose }: { onClose: () => void }) {
         <p className="mt-3 text-balance text-[13px] leading-[20px] text-ink-secondary">
           {t("about.tagline", { app: productName() })}
         </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1.5 text-[13px] leading-[18px]">
-          <AboutLink href={APP_REPOSITORY} label="GitHub" />
-          <AboutLink href={DOCS_URL} label={t("about.docs")} />
-          <AboutLink href={RELEASES_URL} label={t("about.releases")} />
-          <AboutLink href={LICENSE_URL} label={t("about.license")} />
-        </div>
         <button
           ref={closeRef}
           type="button"
@@ -118,17 +104,5 @@ function AboutDialogModal({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </div>
-  );
-}
-
-function AboutLink({ href, label }: { href: string; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={() => void openExternalLink(href)}
-      className="cursor-pointer text-accent-text hover:underline focus-visible:rounded-xs"
-    >
-      {label}
-    </button>
   );
 }

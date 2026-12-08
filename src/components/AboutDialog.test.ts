@@ -47,10 +47,30 @@ describe("About", () => {
       "Version 0.1.127 · macOS",
       "Connected to Office Mac · version 0.1.116",
     ]);
-    setLocale("de");
+    setLocale("zh");
     expect(aboutVersionLines({ app, bundle: "0.1.116", platform: "macOS", server: "Office Mac" })).toEqual([
-      "Version 0.1.127 · macOS",
-      "Verbunden mit Office Mac · Version 0.1.116",
+      "版本 0.1.127 · macOS",
+      "已连接到 Office Mac · 版本 0.1.116",
     ]);
+  });
+
+  it("shows only the concise tagline without Apache 2.0 or external links", () => {
+    setLocale("zh");
+    const zhHtml = about({ ogb: { platform: "darwin", app: { version: "0.1.184", ownPage: true } }, location: { host: "127.0.0.1:8799" } });
+    expect(zhHtml).toContain("本地优先的桌面智能体工作台。");
+    expect(zhHtml).not.toContain("Apache 2.0");
+    expect(zhHtml).not.toContain("GitHub");
+    expect(zhHtml).not.toContain(">文档<");
+    expect(zhHtml).not.toContain(">发行版<");
+    expect(zhHtml).not.toContain(">许可证<");
+
+    setLocale("en");
+    const enHtml = about({ ogb: { platform: "darwin", app: { version: "0.1.184", ownPage: true } }, location: { host: "127.0.0.1:8799" } });
+    expect(enHtml).toContain("A local-first desktop home for your AI agents.");
+    expect(enHtml).not.toContain("Apache 2.0");
+    expect(enHtml).not.toContain("GitHub");
+    expect(enHtml).not.toContain(">Docs<");
+    expect(enHtml).not.toContain(">Releases<");
+    expect(enHtml).not.toContain(">License<");
   });
 });

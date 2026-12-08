@@ -61,3 +61,25 @@ it("on a server's own page, once lent, Choose what it can use opens This compute
   await act(async () => { (choose as HTMLButtonElement).click(); });
   expect(lendComputer.choose).toHaveBeenCalledWith(null);
 });
+
+it("Help Center opens the in-app under-construction notice instead of an external URL, and Send feedback is absent in Advanced mode", async () => {
+  setLocale("zh");
+  const openExternal = vi.fn();
+  Object.assign(window, { ogb: { environments: { state: vi.fn() }, openExternal } });
+  advanced = true;
+  await mount();
+
+  const helpButtons = [...host.querySelectorAll<HTMLButtonElement>('[data-settings-block="help"] button')];
+  expect(helpButtons.some((button) => button.textContent?.includes("发送反馈"))).toBe(false);
+
+  const helpRow = helpButtons.find((button) => button.textContent?.includes("帮助中心"));
+  expect(helpRow).toBeTruthy();
+  expect(helpRow!.querySelector("svg.lucide-arrow-up-right")).toBeNull();
+
+  await act(async () => { helpRow!.click(); });
+  expect(openExternal).not.toHaveBeenCalled();
+
+  const dialog = document.body.querySelector<HTMLElement>('[role="dialog"][aria-labelledby="help-center-dialog-title"]');
+  expect(dialog).not.toBeNull();
+  expect(dialog!.textContent).toContain("帮助网站建设中，敬请期待。");
+});

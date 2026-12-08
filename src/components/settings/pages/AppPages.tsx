@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
 import { productName } from "@/lib/brand";
-import { FEEDBACK_URL, HELP_CENTER_URL, openExternalLink } from "@/lib/app-links";
 import { t, tFromServer } from "@/lib/i18n";
 import { useStoreDispatch } from "@/state/store-select";
 import { AboutDialog } from "../../AboutDialog";
+import { HelpCenterDialog } from "../../HelpCenterDialog";
 import { ChatWidthRow, FontRow, SidebarToolsLayoutRow } from "../../AppearanceSelectRows";
 import {
   ColorUserBubblesRow, FollowUpRow, LanguageRow, PinnedCirclesRow, ReplayTourRow, SendKeyRow, ShowThreadsRow,
@@ -33,6 +33,7 @@ export function AppPage() {
   const { ctx } = useSettingsShell();
   const dispatch = useStoreDispatch();
   const [about, setAbout] = useState(false);
+  const [helpCenter, setHelpCenter] = useState(false);
   const desk = ctx.desktop && !ctx.client;
   return <>
     {!ctx.advanced && (
@@ -49,8 +50,7 @@ export function AppPage() {
     {ctx.desktop && ctx.advanced && <RemoteComputerSection hideWhenUnavailable legacyOnly />}
     <SettingsGroup label={t("sidebar.menu.helpShort")} block="help">
       <SettingsRows>
-        <SettingsLinkRow title={t("sidebar.menu.help")} external onClick={() => void openExternalLink(HELP_CENTER_URL)} />
-        {ctx.advanced && <SettingsLinkRow title={t("sidebar.menu.feedback")} external onClick={() => void openExternalLink(FEEDBACK_URL)} />}
+        <SettingsLinkRow title={t("sidebar.menu.help")} onClick={() => setHelpCenter(true)} />
         {ctx.advanced && <SettingsLinkRow title={t("sidebar.menu.shortcuts")} onClick={() => { dispatch({ type: "toggleAppSettings", open: false }); dispatch({ type: "toggleShortcuts", open: true }); }} />}
         {ctx.advanced && !ctx.client && <ReplayTourRow />}
         {desk && ctx.advanced && (window.ogb?.exportDiagnostics ? <DiagnosticsRow simple /> : <InertRow title={t("settings.app.diagnostics")}
@@ -60,6 +60,7 @@ export function AppPage() {
         </div>
       </SettingsRows>
     </SettingsGroup>
+    <HelpCenterDialog open={helpCenter} onClose={() => setHelpCenter(false)} />
     <AboutDialog open={about} onClose={() => setAbout(false)} />
   </>;
 }
