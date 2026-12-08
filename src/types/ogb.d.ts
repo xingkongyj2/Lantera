@@ -250,6 +250,7 @@ declare global {
       permRequestMic(): Promise<boolean>;
       permOpenSettings(pane: "mic" | "screen" | "speech" | "accessibility"): Promise<void>;
       relaunch?(): Promise<boolean>;
+      updater?: import("../../electron/auto-updater.mjs").AutoUpdaterBridge;
       openInstallTerminal?(command: string): Promise<boolean>;
       copyText?(text: string): Promise<boolean>;
       openExternal?(url: string): Promise<boolean>;

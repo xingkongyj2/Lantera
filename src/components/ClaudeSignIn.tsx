@@ -175,8 +175,7 @@ export function ClaudeSignIn({ instanceId, autoStart = false, onDone, onStart }:
           {emailedCode && <p id={`claude-code-hint-${instanceId}`} role="status" className="text-[12px] leading-relaxed text-warning">{t("accounts.claude.emailCode")}</p>}
         </div>
         {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[11px] leading-relaxed text-ink-secondary">{t("accounts.claude.security")}</p>
+        <div className="flex items-center justify-end gap-3">
           <button type="button" disabled={busy !== null} onClick={() => void cancel()} className="shrink-0 rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-50">
             {t("common.cancel")}
           </button>

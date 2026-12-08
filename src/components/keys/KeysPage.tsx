@@ -90,7 +90,6 @@ function KeySection({ id, rows, open, onToggle }: { id: KeySectionId; rows: KeyE
       >
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span id={headId} className="text-[14px] font-medium leading-5 text-ink">{t(section.titleKey)}</span>
-          <span className="text-[13px] leading-[18px] text-ink-secondary">{t(section.purposeKey)}</span>
         </span>
         {count > 0 && <span className="shrink-0 text-[12px] leading-4 text-ink-secondary">{t("keys.section.connected", { count })}</span>}
         <ChevronRight size={14} aria-hidden="true" className={cn("shrink-0 text-ink-secondary transition-transform motion-reduce:transition-none", open && "rotate-90")} />
@@ -161,7 +160,7 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
             const section = KEY_SECTIONS.find((candidate) => candidate.id === id)!;
             const count = sectionRows.filter((entry) => connected(entry, state.config)).length;
             return (
-              <SettingsFoldRow key={id} id={`keys-${id}`} title={t(section.titleKey)} subtitle={t(section.purposeKey)} leading={<span aria-hidden="true" />}
+              <SettingsFoldRow key={id} id={`keys-${id}`} title={t(section.titleKey)} leading={<span aria-hidden="true" />}
                 value={count > 0 ? t("keys.section.connected", { count }) : undefined} open={open.has(id)} onToggle={() => toggle(id)}>
                 <div data-keys-section={id} className="flex flex-col gap-0.5 py-1.5">
                   {sectionRows.map((entry) => <KeyCatalogRow key={entry.id} entry={entry} visible={open.has(id)} />)}
@@ -175,7 +174,6 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
   }
   return (
     <div ref={pageRef} data-keys-page className="flex flex-col gap-4">
-      <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.connections.subtitle")}</p>
       <div className="flex h-8 items-center gap-2 rounded-lg bg-ink/[0.05] px-[9px] focus-within:ring-2 focus-within:ring-focus/60">
         <Search size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />
         <input

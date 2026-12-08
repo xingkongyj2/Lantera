@@ -263,6 +263,23 @@ const bridge = {
   permRequestMic: () => ipcRenderer.invoke("perm:request-mic"),
   permOpenSettings: (pane) => ipcRenderer.invoke("perm:open-settings", pane),
   relaunch: () => ipcRenderer.invoke("desktop:relaunch"),
+  updater: {
+    state: () => ipcRenderer.invoke("updater:state"),
+    check: () => invokeWithPlainError("updater:check"),
+    install: () => invokeWithPlainError("updater:install"),
+    cancelRestart: () => ipcRenderer.invoke("updater:cancel-restart"),
+    configure: (patch) => invokeWithPlainError("updater:configure", patch && typeof patch === "object" ? {
+      ...(typeof patch.enabled === "boolean" ? { enabled: patch.enabled } : {}),
+      ...(typeof patch.autoDownload === "boolean" ? { autoDownload: patch.autoDownload } : {}),
+      ...(typeof patch.autoRestart === "boolean" ? { autoRestart: patch.autoRestart } : {}),
+      ...(Object.hasOwn(patch, "feedUrl") ? { feedUrl: patch.feedUrl === null ? null : String(patch.feedUrl ?? "") } : {}),
+    } : {}),
+    onState: (cb) => {
+      const handler = (_event, state) => cb(state);
+      ipcRenderer.on("updater:state", handler);
+      return () => ipcRenderer.removeListener("updater:state", handler);
+    },
+  },
 
   openInstallTerminal: (command) => ipcRenderer.invoke("engine:open-terminal", command),
   copyText: (text) => ipcRenderer.invoke("clipboard:write-text", text),

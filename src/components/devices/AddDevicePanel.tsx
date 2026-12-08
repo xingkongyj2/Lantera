@@ -56,9 +56,8 @@ function Steps({ children }: { children: ReactNode }) {
   return <ol className="flex flex-col gap-5">{children}</ol>;
 }
 
-/** Under the step's own why, the next step alone: what 节点小宝 is was said once already. */
-const stepLine = (network: PrivateNetwork) => (network.state === "unknown" ? t("devicesPage.network.line.setUpChecks")
-  : network.state === "not-installed" ? t("devicesPage.network.line.notInstalled") : networkLine(network));
+/** Under the step's own title, only show non-empty status/error lines. */
+const stepLine = (network: PrivateNetwork) => networkLine(network);
 
 /** The private network's state and its one button, as a step of adding a computer. */
 function NetworkStep({ network, action, waiting, onCheck, onSaveAddress, checking }: {
@@ -66,17 +65,18 @@ function NetworkStep({ network, action, waiting, onCheck, onSaveAddress, checkin
 }) {
   const [showManual, setShowManual] = useState(false);
   const autoManual = network.state === "needs-address" || network.state === "invalid-address";
+  const line = waiting ? t("devices.computers.waiting", { app: productName() }) : stepLine(network);
   return (
     <div data-add-network={waiting ? "waiting" : network.state} className="flex flex-col items-start gap-2">
       <span className="flex items-center gap-1.5 text-[13px] leading-[18px] text-ink"><StatusMark status={network.state === "ready" ? "online" : network.state === "unknown" ? "unknown" : "attention"} />{networkShort(network)}</span>
-      <span className={BODY}>{waiting ? t("devices.computers.waiting", { app: productName() }) : stepLine(network)}</span>
+      {line && <span className={BODY}>{line}</span>}
       <span className="flex flex-wrap items-center gap-2">
         {action && (action.href
           ? <a href={action.href} target="_blank" rel="noreferrer" className="ui-button ui-button-sm" data-network-action="">{action.label}</a>
           : <button type="button" className="ui-button ui-button-sm" data-network-action="" disabled={action.busy} onClick={action.run}>{action.label}</button>)}
         {action?.href && onCheck && <button type="button" className="settings-quiet cursor-pointer" disabled={checking} onClick={onCheck}>{checking ? t("common.checking") : t("remote.checkAgain")}</button>}
         {onSaveAddress && !autoManual && !showManual && (
-          <button type="button" className="ui-button ui-button-sm" onClick={() => setShowManual(true)}>{t("devicesPage.network.manualAddress")}</button>
+          <button type="button" className="settings-quiet cursor-pointer" onClick={() => setShowManual(true)}>{t("devicesPage.network.manualAddress")}</button>
         )}
       </span>
       {onSaveAddress && (autoManual || showManual) && (
@@ -84,7 +84,6 @@ function NetworkStep({ network, action, waiting, onCheck, onSaveAddress, checkin
           <NetworkAddressEditor
             network={network}
             config={{ busy: checking, onSave: onSaveAddress }}
-            showHint={false}
             autoFocus={showManual && !autoManual}
             onClose={autoManual ? undefined : () => setShowManual(false)}
           />
@@ -232,13 +231,9 @@ export function AddDevicePanel(props: AddDeviceProps) {
               ? <p className={BODY}>{t("devicesPage.addFlow.computerCloud", { app: productName() })}</p>
               : <Steps>
                 {here && network && <Step n={1} title={t("devicesPage.addFlow.networkFirst")} state={networkReady ? "done" : "now"}>
-                  {!networkReady && <>
-                    <p data-add-network-why="" className={BODY}>{t("devicesPage.addFlow.networkWhy", { app: productName() })}</p>
-                    <NetworkStep network={network} action={stepAction} waiting={Boolean(shared && !privateNetAddress)} onCheck={onCheck} onSaveAddress={onSaveAddress} checking={checking} />
-                  </>}
+                  {!networkReady && <NetworkStep network={network} action={stepAction} waiting={Boolean(shared && !privateNetAddress)} onCheck={onCheck} onSaveAddress={onSaveAddress} checking={checking} />}
                 </Step>}
                 <Step n={here && network ? 2 : 1} title={t(here && network ? "devicesPage.addFlow.installOther" : "devicesPage.addFlow.installStep", { app: productName() })} state={!here || networkReady ? "now" : "later"}>
-                  {here && network && <p data-add-install-why="" className={BODY}>{t("devicesPage.addFlow.installOtherLine")}</p>}
                   <span className="flex flex-wrap gap-2">
                     <a href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noreferrer" className="ui-button ui-button-sm w-fit">{t("computerAsk.action.getApp", { app: productName() })}</a>
                     {here && network && <a href={JDXB_GET} target="_blank" rel="noreferrer" className="ui-button ui-button-sm w-fit">{t("remote.jdxb.getIt")}</a>}
@@ -250,7 +245,6 @@ export function AddDevicePanel(props: AddDeviceProps) {
               </Steps>)}
             {kind === "server" && <Steps>
               <Step n={1} title={t("devicesPage.addFlow.serverRunTerminal")}>
-                <p data-add-server-why="" className={BODY}>{t("devicesPage.addFlow.serverCommandsLine", { app: productName() })}</p>
                 <CommandRow label={t("devicesPage.route.anywhere", { app: productName() })} command={SERVER_COMMANDS.anywhere} />
                 <CommandRow label={t("devicesPage.addFlow.serverPrivate")} command={SERVER_COMMANDS.jdxb} />
               </Step>

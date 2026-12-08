@@ -80,8 +80,9 @@ const whereItLives = (environment) => (environment.kind === "local" ? environmen
  * @param {(key: string, params?: Record<string, string | number>) => string} [input.t]
  * @param {{ checked: boolean, onToggle: (on: boolean) => void } | null} [input.openAtLogin] Open at Login, in the app
  *   menu on macOS and the File menu elsewhere; absent when this build cannot add a login item.
+ * @param {(() => void) | null} [input.onCheckForUpdates] Triggers a manual update check when provided.
  */
-export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFromClipboard, onConnect, onForget, onOpenSettings, sublabels = {}, openAtLogin = null, t = nativeText.englishText.t }) {
+export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFromClipboard, onConnect, onForget, onOpenSettings, sublabels = {}, openAtLogin = null, onCheckForUpdates = null, t = nativeText.englishText.t }) {
   const isMac = process.platform === "darwin";
   const active = environments.find((e) => e.id === activeId) ?? null;
   const server = {
@@ -105,12 +106,14 @@ export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFr
     ],
   };
   const atLogin = openAtLogin ? [{ id: "open-at-login", label: t("native.menu.openAtLogin"), type: "checkbox", checked: openAtLogin.checked, click: () => openAtLogin.onToggle(!openAtLogin.checked) }] : [];
+  const checkUpdates = typeof onCheckForUpdates === "function" ? [{ id: "check-for-updates", label: t("native.menu.checkForUpdates"), click: () => onCheckForUpdates() }] : [];
   const roles = roleMenus(t, isMac);
   const appName = t("native.appName");
   const appMenu = {
     label: appName || app.name,
     submenu: [
       role(t, "about", "native.role.about", { app: appName || app.name }),
+      ...checkUpdates,
       { label: t("native.menu.settings"), accelerator: "CmdOrCtrl+,", click: () => onOpenSettings() },
       ...atLogin,
       { type: "separator" },
@@ -121,9 +124,10 @@ export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFr
       role(t, "quit", "native.role.quitApp", { app: appName || app.name }),
     ],
   };
+  const nonMacFilePrefix = [...checkUpdates, ...atLogin];
   const template = [
     ...(isMac ? [appMenu] : []),
-    !isMac && openAtLogin ? { ...roles.file, submenu: [...atLogin, { type: "separator" }, role(t, "quit", "native.role.quit")] } : roles.file,
+    !isMac && nonMacFilePrefix.length ? { ...roles.file, submenu: [...nonMacFilePrefix, { type: "separator" }, role(t, "quit", "native.role.quit")] } : roles.file,
     roles.edit,
     server,
     roles.view,

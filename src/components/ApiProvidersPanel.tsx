@@ -4,7 +4,6 @@ import {
   API_PROVIDER_ORDER,
   API_PROVIDER_PRESETS,
   isThinkingSupported,
-  resolveThinkingProtocol,
   type ApiProviderId,
   type ThinkingProtocol,
 } from "../../shared/api-providers";
@@ -112,8 +111,7 @@ function rowStatus(
       : t("apiProviders.disabled");
     return { ready: false, tone: null, text };
   }
-  const setupHint = id === "openaiCompat" ? t("apiProviders.customSetupSubtitle") : t("settings.ai.needsKey");
-  return { ready: false, tone: null, text: `${t("settings.ai.notSetUp")} · ${setupHint}` };
+  return { ready: false, tone: null, text: t("settings.ai.notSetUp") };
 }
 
 function ApiProviderRow({
@@ -157,7 +155,6 @@ function ApiProviderRow({
     ? preset.defaultThinkingProtocol
     : current.thinkingProtocol;
   const thinkingSupported = isThinkingSupported(current.url, current.model, effectiveProtocol);
-  const resolvedProtocol = resolveThinkingProtocol(current.url, current.model, effectiveProtocol);
 
   const customModelOptions = (() => {
     if (preset.fixedModels) return [];
@@ -516,11 +513,9 @@ function ApiProviderRow({
           <div className="flex items-center justify-between gap-3 py-1">
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium leading-[18px] text-ink">{t("apiProviders.thinking")}</div>
-              <div className="text-[12px] leading-4 text-ink-secondary">
-                {thinkingSupported
-                  ? t("apiProviders.thinkingHint", { protocol: resolvedProtocol })
-                  : t("apiProviders.thinkingUnsupportedHint")}
-              </div>
+              {!thinkingSupported && (
+                <div className="text-[12px] leading-4 text-ink-secondary">{t("apiProviders.thinkingUnsupportedHint")}</div>
+              )}
             </div>
             <Switch
               data-api-thinking-switch={id}

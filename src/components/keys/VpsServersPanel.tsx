@@ -1,7 +1,6 @@
 import { useContext, useId, useState } from "react";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { sshServerAnchor } from "../devices/device-words";
@@ -19,18 +18,9 @@ export function VpsConnection() {
   const [notice, setNotice] = useState<string | null>(null);
   return (
     <div data-vps-connection className="flex flex-col gap-2">
-      <p className="text-[12px] leading-4 text-ink-secondary">
-        {t("keys.vps.introBefore", { app: productName() })}
-        <a href="https://github.com/milind-soni/Lantera/blob/main/docs/byo-vps.md" target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline">
-          {t("keys.vps.descLink")}
-        </a>
-        {t("keys.vps.introAfter")}
-      </p>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("keys.vps.jdxbToo")}</p>
       {defaultAlias ? <VpsServerEditor alias={defaultAlias} onRemoved={setNotice} hint={false} /> : <AddDefault onNotice={setNotice} />}
       {notice && <div role="status" className="text-[12px] leading-4 text-ink-secondary">{notice}</div>}
       <VpsServers />
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("keys.vps.limitsHint")}</p>
     </div>
   );
 }
@@ -118,7 +108,6 @@ function VpsServers() {
   return (
     <div data-vps-servers className="mt-2 flex flex-col gap-2">
       <div className="text-[13px] text-ink">{t("keys.vps.servers.title")}</div>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("keys.vps.servers.hintPlain")}</p>
       {servers.length > 0 && <ul data-vps-server-links="" className="flex flex-col">
         {servers.map((server) => <li key={server.sshAlias} className="[&+&]:shadow-[inset_0_0.5px_0_var(--settings-edge)]"><ServerLink server={server} /></li>)}
       </ul>}

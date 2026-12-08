@@ -461,7 +461,7 @@ describe("the private network", () => {
     expect(bridge.setJdxbComputers).toHaveBeenCalledWith(true);
     expect($("[data-network-state]")?.textContent).toBe("Not installed");
     expect($<HTMLAnchorElement>("a[data-network-action]")?.href).toBe("https://www.iepose.com/");
-    expect($("[data-network-line]")?.textContent).toContain("free app");
+    expect($("[data-network-line]")).toBeNull();
   });
 
   it("says when it is ready, by this computer's 节点小宝 address, with nothing left to press but the share switch", async () => {
@@ -471,8 +471,9 @@ describe("the private network", () => {
     };
     await render();
     expect($("[data-network-state]")?.textContent).toBe("On");
+    expect($("[data-network-address]")?.textContent).toBe("10.20.30.2");
     expect($("[data-device-row='phone:tab'] [data-device-route]")?.textContent).toBe("Private network");
-    expect($("[data-network-line]")?.textContent).toBe("Your other computers on 节点小宝 can connect here at 10.20.30.2.");
+    expect($("[data-network-line]")).toBeNull();
     expect($("[data-network-action]")).toBeNull();
     expect(bridge.setJdxbComputers).not.toHaveBeenCalled();
   });
@@ -931,16 +932,12 @@ describe("Your other computers, on the private network row", () => {
     const state = $("[data-network-state]")!;
     expect(state.textContent).toBe("On · your other computers can’t connect yet");
     expect(state.querySelector(".bg-success")).not.toBeNull();
-    expect(state.parentElement?.firstChild?.textContent).toBe("Private network (节点小宝)");
-    const line = row.querySelector("[data-network-line]")!;
-    expect(line.textContent).toBe("Phones can reach this computer through 节点小宝.");
+    expect(state.parentElement?.parentElement?.firstChild?.textContent).toBe("Private network (节点小宝)");
+    expect(row.querySelector("[data-network-line]")).toBeNull();
     expect(row.querySelector("label")?.textContent).toBe("Let my other computers connect");
     expect(row.textContent).not.toMatch(/tailnet|\.ts\.net|\bhost\b/);
     expect(row.textContent).not.toContain("Turn on Let my other computers connect");
     const off = row.querySelector<HTMLButtonElement>("[data-network-phones-off]")!;
-    expect(line.contains(off)).toBe(false);
-    expect(off.className).toContain("ui-button ui-button-sm");
-    expect(off.className).not.toContain("ui-button-primary");
     expect(off.textContent).toBe("Turn 节点小宝 off");
     expect(off.title).toBe("Phones stop reaching this computer through 节点小宝.");
     await click("[data-network-phones-off]");
@@ -954,7 +951,7 @@ describe("Your other computers, on the private network row", () => {
     await render();
     await click("[data-network-share]");
     expect($("[data-network-state]")?.textContent).toBe("Not running");
-    expect($("[data-network-line]")?.textContent).toContain("not running");
+    expect($("[data-network-line]")).toBeNull();
   });
 
   it("is the one place 节点小宝 is turned on or off: How your phone reaches it has no switch of its own", async () => {
@@ -1124,11 +1121,11 @@ describe("one way back for each kind of trouble", () => {
 });
 
 describe("Add a computer's words", () => {
-  it("says why the private network is needed before it is on", async () => {
+  it("omits redundant private network explainer copy before it is on", async () => {
     install("not-running");
     await render();
     await click("[data-add-group=computers]");
-    expect($("[data-add-network-why]")?.textContent).toContain("through 节点小宝");
+    expect($("[data-add-network-why]")).toBeNull();
   });
 
   it("gives one way, the link, says where it goes and how to send it, and folds the address and code under Type it in instead", async () => {
@@ -1159,7 +1156,7 @@ describe("Add a computer's words", () => {
     await click("[data-add-group=computers]");
     expect([...document.querySelectorAll("[data-step]")].map((step) => step.getAttribute("data-step-state"))).toEqual(["done", "now", "now"]);
     expect($("[data-step='2']")?.textContent).toContain("On the other computer, install Lantera and 节点小宝");
-    expect($("[data-add-install-why]")?.textContent).toContain("Sign in to 节点小宝");
+    expect($("[data-add-install-why]")).toBeNull();
     expect($("[data-add-network-why]")).toBeNull();
     expect($("[data-step='3'] [data-copy-link]")?.className).toContain("ui-button-primary");
     expect($("[data-step='2'] .ui-button-primary")).toBeNull();

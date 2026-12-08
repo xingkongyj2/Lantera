@@ -4,11 +4,10 @@ import { api, useStore } from "@/state/store";
 import { installCommandFor } from "@/state/engine-install";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { DEFAULT_ALIYUN_SANDBOX_REGION, normalizeCloudSandboxProvider } from "../../../shared/cloud-sandbox";
+import { DEFAULT_ALIYUN_SANDBOX_REGION, cloudSandboxConsoleUrl, normalizeCloudSandboxProvider } from "../../../shared/cloud-sandbox";
 import { InstanceProviderMark } from "../ProviderIcons";
 import { FIELD_EDGE, SettingsLook, SettingsMark } from "../SettingsPrimitives";
 import {
-  CloudSandboxGuide,
   CloudSandboxProviderBar,
   cloudSandboxKeyPlaceholder,
   cloudSandboxProviderMismatch,
@@ -77,7 +76,6 @@ export function RowHeading({ entry, status, titleId }: { entry: KeyEntry; status
       <span data-settings-slot="" className="flex size-8 shrink-0 items-center justify-center"><SettingsMark><KeyMarkIcon entry={entry} /></SettingsMark></span>
       <div className="min-w-0 flex-1">
         <div id={titleId} className="text-[14px] leading-5 text-ink">{t(entry.labelKey)}</div>
-        <div className="text-[13px] leading-[18px] text-ink-secondary">{t(entry.purposeKey)}</div>
       </div>
       <KeyStatusChip status={status} />
     </div>
@@ -243,7 +241,12 @@ export function KeyRow({
       focusAfter.current = "input";
       return;
     }
-    if (commitNow && !saved.configured) {
+    const metaChanged =
+      next.provider !== serverSandbox.provider
+      || next.region !== serverSandbox.region
+      || next.domain !== serverSandbox.domain
+      || next.template !== serverSandbox.template;
+    if (commitNow && (!saved.configured || metaChanged)) {
       void commitSandboxMeta(next);
     }
   };
@@ -411,23 +414,26 @@ export function KeyRow({
       className={KEY_FIELD}
     />
   );
-  const showCloudSandboxGuide = isCloudSandbox && fieldShown;
+  const targetHref = isCloudSandbox ? cloudSandboxConsoleUrl(sandboxDraft.provider, sandboxDraft.region) : target.href;
   const settingsField = (
-    <div className="flex flex-col gap-2">
-      {input}
-      {target.href && !showCloudSandboxGuide && (
-        <p className="text-[13px] leading-[18px] text-ink-secondary">
-          <a href={target.href} target="_blank" rel="noopener noreferrer" className="text-accent-text hover:underline focus-visible:underline">
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-[min(100%,12rem)] flex-1">{input}</div>
+        <span className="flex shrink-0 items-center gap-2">
+          {replacing && <button type="button" className="settings-quiet cursor-pointer" onClick={cancelReplace}>{t("common.cancel")}</button>}
+          <button type="button" data-key-save className="ui-button ui-button-md rounded-full" disabled={!draft.trim() || busy !== null} onClick={() => void save(draft)}>
+            {t("common.save")}
+          </button>
+        </span>
+      </div>
+      {targetHref && (
+        <p className="text-[12px] leading-4 text-ink-secondary">
+          <a href={targetHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-accent-text hover:underline focus-visible:underline">
             {t("keys.row.getKey")}
+            <ExternalLink size={11} aria-hidden="true" />
           </a>
         </p>
       )}
-      <span className="flex items-center justify-end gap-2">
-        {replacing && <button type="button" className="settings-quiet cursor-pointer" onClick={cancelReplace}>{t("common.cancel")}</button>}
-        <button type="button" data-key-save className="ui-button ui-button-md rounded-full" disabled={!draft.trim() || busy !== null} onClick={() => void save(draft)}>
-          {t("common.save")}
-        </button>
-      </span>
     </div>
   );
   const field = settings ? settingsField : (
@@ -463,7 +469,7 @@ export function KeyRow({
           aria-label={label}
           autoComplete="off"
           spellCheck={false}
-          className={cn(KEY_FIELD, "pr-9")}
+          className={cn(KEY_FIELD, "pr-8")}
         />
         <button
           type="button"
@@ -494,7 +500,7 @@ export function KeyRow({
     </div>
   );
 
-  const warning = target.warningKey && fieldShown && !showCloudSandboxGuide ? t(target.warningKey) : null;
+  const warning = target.warningKey && fieldShown ? t(target.warningKey) : null;
   const note = target.noteKey && fieldShown && !pointer ? t(target.noteKey) : null;
 
   return (
@@ -517,7 +523,7 @@ export function KeyRow({
           />
         )}
         {fieldShown ? field : masked}
-        {(notice || failure || other || sandboxMismatch || warning || installCommand || note || verdict || (fieldShown && target.href && !settings && !showCloudSandboxGuide) || (!fieldShown && saved.configured && target.test)) && (
+        {(notice || failure || other || sandboxMismatch || warning || installCommand || note || verdict || (fieldShown && targetHref && !settings) || (!fieldShown && saved.configured && target.test)) && (
           <div className="flex flex-col gap-1.5 text-[12px] leading-4">
             {notice && <p role="alert" className="text-danger">{notice}</p>}
             {failure && (
@@ -545,7 +551,7 @@ export function KeyRow({
                 <button
                   type="button"
                   onClick={() => handleSandboxDraftChange({ ...sandboxDraft, provider: sandboxMismatch }, !saved.configured)}
-                  className="cursor-pointer rounded-full bg-inset px-2.5 py-0.5 text-[11.5px] font-medium text-ink hover:bg-raised-hover"
+                  className="cursor-pointer rounded-full bg-inset px-2 py-0.5 text-[11.5px] font-medium text-ink hover:bg-raised-hover"
                 >
                   {sandboxMismatch === "ppio"
                     ? t("keys.sandbox.switchToPpio")
@@ -575,10 +581,10 @@ export function KeyRow({
             )}
             {note && <p className="text-ink-secondary">{note}</p>}
             {verdict && <p role="status" className="whitespace-pre-line text-ink-secondary">{verdict}</p>}
-            {(fieldShown && target.href && !settings && !showCloudSandboxGuide) || (!fieldShown && saved.configured && target.test) ? (
+            {(fieldShown && targetHref && !settings) || (!fieldShown && saved.configured && target.test) ? (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                {fieldShown && target.href && !settings && !showCloudSandboxGuide && (
-                  <a href={target.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline">
+                {fieldShown && targetHref && !settings && (
+                  <a href={targetHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-accent-text hover:underline">
                     {t("keys.row.getKey")}
                     <ExternalLink size={11} aria-hidden="true" />
                   </a>
@@ -592,7 +598,6 @@ export function KeyRow({
             ) : null}
           </div>
         )}
-        {showCloudSandboxGuide && <CloudSandboxGuide provider={sandboxDraft.provider} region={sandboxDraft.region} />}
         {children}
       </div>
     </div>

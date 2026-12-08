@@ -4,6 +4,7 @@ import { productName } from "@/lib/brand";
 import { t, tFromServer } from "@/lib/i18n";
 import { useStoreDispatch } from "@/state/store-select";
 import { AboutDialog } from "../../AboutDialog";
+import { AppUpdatesSection } from "../../AppUpdatesSection";
 import { HelpCenterDialog } from "../../HelpCenterDialog";
 import { ChatWidthRow, FontRow, SidebarToolsLayoutRow } from "../../AppearanceSelectRows";
 import {
@@ -48,6 +49,7 @@ export function AppPage() {
       ? <ConnectedWorkspacesSettings label={t("settings.app.computers")} description={t("settings.app.computersLine")} />
       : !ctx.client && <PlacesFromHere />)}
     {ctx.desktop && ctx.advanced && <RemoteComputerSection hideWhenUnavailable legacyOnly />}
+    {desk && Boolean(window.ogb?.updater) && <AppUpdatesSection />}
     <SettingsGroup label={t("sidebar.menu.helpShort")} block="help">
       <SettingsRows>
         <SettingsLinkRow title={t("sidebar.menu.help")} onClick={() => setHelpCenter(true)} />

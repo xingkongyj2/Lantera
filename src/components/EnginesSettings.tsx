@@ -255,7 +255,6 @@ function EngineAdvanced({ instance, accountName }: { instance: InstanceInfo; acc
   return (
       <details className="mt-4 border-t border-hairline/40 pt-3">
         <summary className="cursor-pointer rounded-md py-1 text-[12px] font-medium text-ink-secondary outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">{accountName ? `${t("engines.library.advanced")} · ${accountName}` : t("engines.library.advanced")}</summary>
-        <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("engines.footer")}</p>
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]">
           {instance.cli ? (
             <span className="w-full break-all font-mono text-[12px] text-ink-secondary" title={instance.cli}>
@@ -416,11 +415,7 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
                 {instance.models.options.length > 0 ? ` · ${t("engineSetup.claude.modelsCount", { count: String(instance.models.options.length) })}` : ""}
               </span>
             </p>
-            <p className="text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.claude.terminalReconfigureHint")}</p>
             <CommandRow command={instance.install?.signInCommand ?? "claude"} actionLabel={t("engineSetup.claude.openTerminal")} compact />
-            {instance.snapshot.authenticated === true && instance.snapshot.account?.method === "api-key" && (
-              <p className="text-[11px] leading-relaxed text-ink-tertiary">{t("engineSetup.claude.terminalEnvSourceHint")}</p>
-            )}
           </div>
         );
       })()}
@@ -437,11 +432,7 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
                 {instance.models.options.length > 0 ? ` · ${t("engineSetup.codex.modelsCount", { count: String(instance.models.options.length) })}` : ""}
               </span>
             </p>
-            <p className="text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.codex.terminalReconfigureHint")}</p>
             <CommandRow command={instance.install?.signInCommand ?? "codex"} actionLabel={t("engineSetup.codex.openTerminal")} compact />
-            {instance.snapshot.authenticated === true && instance.snapshot.account?.method === "api-key" && (
-              <p className="text-[11px] leading-relaxed text-ink-tertiary">{t("engineSetup.codex.terminalEnvSourceHint")}</p>
-            )}
           </div>
         );
       })()}
@@ -457,7 +448,6 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
                 : t("engineSetup.qwen.noModels")}
             </span>
           </p>
-          <p className="text-[12px] leading-relaxed text-ink-secondary">{t("engineSetup.qwen.reconfigureHint")}</p>
           <CommandRow command={instance.install?.signInCommand ?? "qwen"} actionLabel={t("engineSetup.qwen.openTerminal")} compact />
         </div>
       )}
@@ -498,8 +488,7 @@ function simpleStatus(instance: InstanceInfo, ready: boolean): { tone: "success"
     return { tone: "success", text: detail ? `${t("settings.ai.ready")} · ${detail}` : t("settings.ai.ready") };
   }
   if (instance.snapshot.state === "available" && instance.snapshot.authenticated === false) return { tone: "warning", text: t("settings.ai.attention") };
-  // What it still needs, in a few plain words: an account sign-in or CLI setup.
-  return { tone: null, text: `${t("settings.ai.notSetUp")} · ${t("settings.ai.needsAccountOrKey")}` };
+  return { tone: null, text: t("settings.ai.notSetUp") };
 }
 
 /** One provider: its mark in the 32 px slot, the status under the name, and one Set up / Manage that opens its fold

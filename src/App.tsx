@@ -33,6 +33,7 @@ import { closeRoomPanel, useRoomPanelShown } from "@/lib/room-panel";
 import { closeAppPreview, useAppPreview } from "@/lib/app-preview";
 import { closeFilePreview, useFilePreview } from "@/lib/file-preview";
 import { WorkspaceBackupRecovery } from "@/components/WorkspaceBackupRecovery";
+import { AutoUpdateBanner } from "@/components/AutoUpdateBanner";
 import { NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { CliLoginCard } from "@/components/CliLoginCard";
@@ -564,6 +565,7 @@ function Application() {
         <NewBotNameHost />
         <GuidedTour />
         <FirstConversationTour quiet={spotlightsQuiet(viewer)} />
+        <AutoUpdateBanner />
       </StoreProvider>
     </DesktopCapabilitiesProvider>
   );

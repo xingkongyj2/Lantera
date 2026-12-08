@@ -6,7 +6,7 @@ import type { Device, DeviceAction, DeviceGroup, PrivateNetwork } from "@/lib/de
 import { FIELD_EDGE, SettingsEmptyRow, SettingsGroup, SettingsMark, SettingsRows, Switch } from "../SettingsPrimitives";
 import { actionLabel, DeviceDetails, type DeviceExtra } from "./DeviceDetails";
 import { BotsOn, botsLabel, needOf, StatusLine, StatusMark, useBotsOn } from "./device-parts";
-import { KIND_ICON, groupLabel, networkShort, statusText } from "./device-words";
+import { KIND_ICON, groupLabel, networkShort, shortName, statusText } from "./device-words";
 
 export interface NetworkAction {
   label: string;
@@ -94,8 +94,8 @@ export interface NetworkAddressConfig {
   onSave: (address: string) => void;
 }
 
-export function NetworkAddressEditor({ network, config, onClose, showHint = true, autoFocus = false }: {
-  network: PrivateNetwork; config: NetworkAddressConfig; onClose?: () => void; showHint?: boolean; autoFocus?: boolean;
+export function NetworkAddressEditor({ network, config, onClose, autoFocus = false }: {
+  network: PrivateNetwork; config: NetworkAddressConfig; onClose?: () => void; autoFocus?: boolean;
 }) {
   const [draft, setDraft] = useState(network.address ?? "");
   const inputId = useId();
@@ -117,7 +117,7 @@ export function NetworkAddressEditor({ network, config, onClose, showHint = true
   const hasLan = network.lanCandidates.length > 0;
   const invalid = network.state === "invalid-address";
   return (
-    <div data-jdxb-editor="" className="flex w-full flex-col gap-2.5 rounded-lg bg-ink/[0.03] p-3 shadow-[inset_0_0_0_0.5px_var(--settings-edge)]">
+    <div data-jdxb-editor="" className="flex w-full flex-col gap-2 rounded-lg bg-ink/[0.03] p-3 shadow-[inset_0_0_0_0.5px_var(--settings-edge)]">
       <div className="flex flex-wrap items-center gap-2">
         <input
           ref={inputRef}
@@ -144,7 +144,7 @@ export function NetworkAddressEditor({ network, config, onClose, showHint = true
         />
         <div className="flex shrink-0 items-center gap-1.5">
           <button type="button" data-jdxb-address-save="" disabled={config.busy || !trimmed} onClick={submit} className="ui-button ui-button-primary shrink-0">
-            {t("devicesPage.network.saveAddress")}
+            {t("common.save")}
           </button>
           {onClose && (
             <button type="button" className="ui-button shrink-0" disabled={config.busy} onClick={onClose}>
@@ -155,7 +155,7 @@ export function NetworkAddressEditor({ network, config, onClose, showHint = true
       </div>
       {(hasVirtual || hasLan) && (
         <div className="flex flex-wrap items-center gap-1.5" data-jdxb-candidates="">
-          <span className="text-[12px] leading-4 text-ink-secondary">{t("devicesPage.network.detectedAddresses")}</span>
+          <span className="text-[12px] leading-4 text-ink-tertiary">{t("devicesPage.network.detectedAddresses")}</span>
           {network.candidates.map((ip) => {
             const active = trimmed === ip;
             return (
@@ -198,19 +198,19 @@ export function NetworkAddressEditor({ network, config, onClose, showHint = true
           })}
         </div>
       )}
-      {showHint && <p className="text-[12px] leading-[18px] text-ink-tertiary">{t("devicesPage.network.addressHint")}</p>}
     </div>
   );
 }
 
-/** The private network (节点小宝) on this computer: its state, next step, optional manual IP/tunnel editor, and share switch. */
+/** The private network (节点小宝) on this computer: its state, active address, inline editor, and share switch. */
 function NetworkRow({ network, line, action, secondary, share, addressConfig }: {
   network: PrivateNetwork; line: string | null; action: NetworkAction | null; secondary?: ReactNode; share?: NetworkShare | null; addressConfig?: NetworkAddressConfig | null;
 }) {
   const shareLabel = t("devicesPage.network.shareSwitch");
   const phonesOff = network.state === "ready" && !network.shared ? share?.onPhonesOff ?? null : null;
   const mark = phonesOff ? "online" : networkMark(network);
-  const shown = line ?? (phonesOff ? t("devicesPage.network.line.phonesThrough") : null);
+  const shown = line || null;
+  const addressLabel = network.state === "ready" && network.address ? shortName(network.address) : null;
   const autoOpenEditor = network.state === "needs-address" || network.state === "invalid-address";
   const [editing, setEditing] = useState(false);
   const showEditor = Boolean(addressConfig) && (autoOpenEditor || editing);
@@ -223,49 +223,57 @@ function NetworkRow({ network, line, action, secondary, share, addressConfig }: 
     <div data-settings-block="computers" className="contents">
       <div data-settings-block="network" data-private-network="" tabIndex={-1} className="flex scroll-mt-4 flex-col gap-y-2 px-4 py-3 outline-none">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="flex min-w-[min(100%,14rem)] flex-1 gap-3">
+          <div className="flex min-w-[min(100%,14rem)] flex-1 items-center gap-3">
             <span aria-hidden="true" className={SLOT}><SettingsMark><Waypoints /></SettingsMark></span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="flex flex-wrap items-center gap-x-2 text-[14px] leading-5 text-ink">
-                {t("devicesPage.network.title")}
-                <span data-network-state={network.state} aria-live="polite" className={cn("flex min-w-0 items-start gap-1.5 text-[13px] leading-[18px]", mark === "attention" ? "text-ink" : "text-ink-secondary")}>
+              <span className="text-[14px] leading-5 text-ink">{t("devicesPage.network.title")}</span>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px]">
+                <span data-network-state={network.state} aria-live="polite" className={cn("inline-flex min-w-0 items-center gap-x-1.5", mark === "attention" ? "text-ink" : "text-ink-secondary")}>
                   {mark !== "unknown" && <span className="flex h-[18px] shrink-0 items-center"><StatusMark status={mark} /></span>}
                   <span className="min-w-0">{phonesOff ? t("devicesPage.network.short.onPhonesOnly") : networkShort(network)}</span>
                 </span>
-              </span>
-              {shown && <span data-network-line={network.state} aria-live="polite" className="text-[13px] leading-[18px] text-ink-secondary">{shown}</span>}
-              <span className="flex flex-wrap items-center gap-3 pt-1 empty:hidden">
-                {phonesOff && share && (
-                  <button type="button" data-network-phones-off="" title={t("devicesPage.network.turnOffHint")} disabled={share.busy} onClick={phonesOff}
-                    className="ui-button ui-button-sm">{t("devicesPage.network.turnOff")}</button>
+                {addressLabel && (
+                  <>
+                    <span aria-hidden="true" className="text-ink-tertiary">·</span>
+                    <span data-network-address="" className="min-w-0 truncate font-mono text-[12px] text-ink-secondary">{addressLabel}</span>
+                  </>
                 )}
-                {addressConfig && !autoOpenEditor && !editing && (
-                  <button type="button" data-jdxb-edit-address="" className="ui-button ui-button-sm" onClick={() => setEditing(true)}>
-                    {network.state === "ready" ? t("devicesPage.network.changeAddress") : t("devicesPage.network.manualAddress")}
-                  </button>
-                )}
-              </span>
+              </div>
+              {shown && <span data-network-line={network.state} aria-live="polite" className="text-[12px] leading-4 text-danger">{shown}</span>}
             </div>
           </div>
-          {(action || secondary || share) && (
-            <span className="ms-auto flex shrink-0 items-center gap-2 ps-11 @min-[480px]/rows:ps-0">
-              {action && (action.href
-                ? <a href={action.href} target="_blank" rel="noreferrer" className="ui-button ui-button-sm" data-network-action="">{action.label}</a>
-                : <button type="button" className="ui-button ui-button-sm" data-network-action="" disabled={action.busy} onClick={action.run}>{action.label}</button>)}
-              {secondary}
-              {share && <label className="flex cursor-pointer items-center gap-2 text-[13px] leading-[18px] text-ink">
-                {shareLabel}
-                <Switch checked={share.on} aria-label={shareLabel} data-network-share={share.on ? "on" : "off"}
-                  disabled={share.busy || (share.blocked && !share.on)} onClick={share.onToggle} />
-              </label>}
-            </span>
-          )}
+          <span className="ms-auto flex shrink-0 flex-wrap items-center gap-2 ps-11 @min-[480px]/rows:ps-0">
+            {addressConfig && !autoOpenEditor && !editing && (
+              <button type="button" data-jdxb-edit-address="" className="settings-quiet cursor-pointer" onClick={() => setEditing(true)}>
+                {network.state === "ready" ? t("devicesPage.network.changeAddress") : t("devicesPage.network.manualAddress")}
+              </button>
+            )}
+            {phonesOff && share && (
+              <button type="button" data-network-phones-off="" title={t("devicesPage.network.turnOffHint")} disabled={share.busy} onClick={phonesOff}
+                className="ui-button ui-button-sm">{t("devicesPage.network.turnOff")}</button>
+            )}
+            {action && (action.href
+              ? <a href={action.href} target="_blank" rel="noreferrer" className="ui-button ui-button-sm" data-network-action="">{action.label}</a>
+              : <button type="button" className="ui-button ui-button-sm" data-network-action="" disabled={action.busy} onClick={action.run}>{action.label}</button>)}
+            {secondary}
+            {share && <label className="flex cursor-pointer items-center gap-2 text-[13px] leading-[18px] text-ink">
+              {shareLabel}
+              <Switch checked={share.on} aria-label={shareLabel} data-network-share={share.on ? "on" : "off"}
+                disabled={share.busy || (share.blocked && !share.on)} onClick={share.onToggle} />
+            </label>}
+          </span>
         </div>
         {showEditor && addressConfig && (
           <div className="mt-1 ps-0 @min-[480px]/rows:ps-11">
             <NetworkAddressEditor
               network={network}
-              config={addressConfig}
+              config={{
+                busy: addressConfig.busy,
+                onSave: (address) => {
+                  setEditing(false);
+                  addressConfig.onSave(address);
+                },
+              }}
               autoFocus={editing && !autoOpenEditor}
               onClose={autoOpenEditor ? undefined : () => setEditing(false)}
             />

@@ -93,7 +93,6 @@ function BedrockForm({ instance, onDone }: { instance?: InstanceInfo; onDone: ()
   return (
     <form data-claude-bedrock-form={instance?.instanceId ?? "new"} className="flex flex-col gap-2 rounded-xl border border-hairline/50 bg-inset p-3"
       onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("claudeBedrock.awsHint")}</p>
       <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
         {t("claudeBedrock.name")}
         <input {...field("name")} maxLength={80} autoFocus aria-label={t("claudeBedrock.name")} className={INPUT} />
@@ -110,7 +109,6 @@ function BedrockForm({ instance, onDone }: { instance?: InstanceInfo; onDone: ()
         {t("claudeBedrock.model")}
         <input {...field("model")} maxLength={160} placeholder="global.anthropic.claude-sonnet-5-5" aria-label={t("claudeBedrock.model")} className={cn(INPUT, "font-mono")} />
       </label>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("claudeBedrock.modelHint")}</p>
       <details className="rounded-lg border border-hairline/40 px-2.5 py-2">
         <summary className="cursor-pointer text-[12px] font-medium text-ink-secondary outline-none hover:text-ink">{t("claudeBedrock.tiers")}</summary>
         <div className="mt-2 flex flex-col gap-2">
@@ -188,7 +186,6 @@ export function ClaudeBedrockEndpoints() {
   return (
     <div data-claude-bedrock-endpoints="" className="mt-3 space-y-2">
       <div className="text-[13px] leading-[18px] text-ink">{t("claudeBedrock.title")}</div>
-      <p className="text-[12px] leading-4 text-ink-secondary">{t("claudeBedrock.hint")}</p>
       {instances.length === 0
         ? <p className="text-[12px] leading-4 text-ink-secondary">{t("claudeBedrock.empty")}</p>
         : <ul className="divide-y divide-hairline/40 rounded-xl border border-hairline/50 bg-panel/40">

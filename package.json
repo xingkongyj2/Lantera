@@ -14,6 +14,9 @@
     "email": "46266943+milind-soni@users.noreply.github.com"
   },
   "license": "Apache-2.0",
+  "lanteraUpdate": {
+    "feedUrl": "https://mayjfiles.s3.bitiful.net/lantera/releases"
+  },
   "desktopName": "com.lantera.app.desktop",
   "type": "module",
   "main": "electron/boot.mjs",
@@ -68,8 +71,8 @@
     "build:cua:linux": "node scripts/prepare-cua-linux.mjs",
     "build:cua:linux:offline": "node scripts/prepare-cua-linux.mjs --offline",
     "package:prepare": "pnpm build && pnpm build:server && pnpm build:companion && pnpm build:android-tools && pnpm build:cloudflared && pnpm build:browser && pnpm build:duckdb",
-    "package:mac": "pnpm package:prepare && pnpm build:cua && electron-builder --mac --publish never",
-    "package:win": "pnpm package:prepare && pnpm build:cua:win && electron-builder --win --publish never",
+    "package:mac": "pnpm package:prepare && pnpm build:cua && electron-builder --mac --publish never && node scripts/publish-bitiful.mjs --manifest-only",
+    "package:win": "pnpm package:prepare && pnpm build:cua:win && electron-builder --win --publish never && node scripts/publish-bitiful.mjs --manifest-only",
     "package:linux": "pnpm package:prepare && pnpm build:cua:linux && electron-builder --linux --x64 --publish never",
     "package:arch": "pnpm package:prepare && pnpm build:cua:linux && electron-builder --linux pacman --x64 --publish never",
     "package:linux:offline": "pnpm package:prepare && pnpm build:cua:linux:offline && electron-builder --linux --x64 --publish never",
@@ -78,6 +81,9 @@
     "smoke:cua-x11-input": "node scripts/smoke-cua-x11-input.mjs",
     "package:linux:dir": "pnpm package:prepare && pnpm build:cua:linux && electron-builder --linux dir --x64 --publish never",
     "package": "pnpm package:mac",
+    "release:manifest": "node scripts/publish-bitiful.mjs --manifest-only",
+    "publish:bitiful": "node scripts/publish-bitiful.mjs",
+    "publish:bitiful:dry": "node scripts/publish-bitiful.mjs --dry-run",
     "test:packaged-server": "pnpm build:server && node scripts/smoke-packaged-server.mjs"
   },
   "dependencies": {

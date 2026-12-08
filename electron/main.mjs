@@ -26,7 +26,8 @@ import {
 } from "./diagnostics.mjs";
 import { migrateWorkspaceConfigFile, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { evictStartupCacheOnce } from "./startup-cache-eviction.mjs";
-import { activateExistingWindow } from "./single-instance.mjs";
+import { activateExistingWindow, releaseSingleInstanceLock } from "./single-instance.mjs";
+import { createAutoUpdater, DEFAULT_UPDATE_FEED_URL } from "./auto-updater.mjs";
 import { bootFailureMessage, listeningSignal, pollServerIdentity, SERVER_BOOT_TIMEOUT_MS, SERVER_LISTENING_GRACE_MS } from "./server-boot-probe.mjs";
 import { createServerSupervisor } from "./server-supervisor.mjs";
 import { serverChildLaunch } from "./server-child-launch.mjs";
@@ -1046,6 +1047,53 @@ function askForScreen(connection) {
 const loginItem = createOpenAtLogin({ app, file: path.join(app.getPath("userData"), "open-at-login.json"), home: os.homedir() });
 installOpenAtLogin({ ipcMain, guard: localOnly, loginItem, changed: refreshApplicationMenu });
 
+function readDefaultUpdateFeedUrl() {
+  try {
+    const pkgPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "package.json");
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
+    const configured = typeof pkg?.lanteraUpdate?.feedUrl === "string" ? pkg.lanteraUpdate.feedUrl.trim() : "";
+    return configured || DEFAULT_UPDATE_FEED_URL;
+  } catch {
+    return DEFAULT_UPDATE_FEED_URL;
+  }
+}
+
+const autoUpdater = createAutoUpdater({
+  currentVersion: app.getVersion(),
+  packaged: app.isPackaged,
+  userDataDir: app.getPath("userData"),
+  execPath: process.execPath,
+  defaultFeedUrl: readDefaultUpdateFeedUrl(),
+  envFeedUrl: process.env.LANTERA_UPDATE_URL ?? "",
+  forceEnable: process.env.LANTERA_UPDATE_FORCE_ENABLE === "1",
+  ...(Number(process.env.LANTERA_UPDATE_CHECK_INTERVAL_MS) > 0
+    ? { checkIntervalMs: Number(process.env.LANTERA_UPDATE_CHECK_INTERVAL_MS) }
+    : {}),
+  fetchFn: (...args) => net.fetch(...args),
+  prepareForInstall: async () => {
+    await performDesktopShutdownCleanup();
+    desktopTray?.destroy();
+    linuxTray?.destroy();
+    try { await privateNetShare.stop(); } catch {}
+    releaseDesktopDataDirLease();
+    releaseSingleInstanceLock(app);
+  },
+  quitApp: () => {
+    app.quit();
+    const force = setTimeout(() => app.exit(0), 2_000);
+    force.unref?.();
+  },
+  onState: (state) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    try {
+      if (mainWindow.webContents.getURL().startsWith(rendererOrigin())) {
+        mainWindow.webContents.send("updater:state", state);
+      }
+    } catch {}
+  },
+  log: slog,
+});
+
 const alwaysOnHome = installAlwaysOnHome({
   ipcMain,
   guard: localOnly,
@@ -1054,7 +1102,7 @@ const alwaysOnHome = installAlwaysOnHome({
   file: path.join(app.getPath("userData"), "always-on-home.json"),
   blocker: powerSaveBlocker,
   isOnBattery: () => powerMonitor.isOnBatteryPower(),
-  updates: () => "none",
+  updates: () => autoUpdater.unattendedMode(),
   lending: () => computerSharing?.lendingSomewhere() === true,
   log: slog,
 });
@@ -1111,6 +1159,13 @@ function refreshApplicationMenu() {
       onConnect: () => void workspaceMenuAction(openWorkspaceSettings),
       onForget: (id) => void workspaceMenuAction(() => forgetEnvironment(id)),
       onOpenSettings: () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("app:open-settings"); },
+      onCheckForUpdates: () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          activateExistingWindow([mainWindow]);
+          mainWindow.webContents.send("app:open-settings", "app");
+        }
+        void autoUpdater.checkNow({ manual: true });
+      },
       openAtLogin: loginItem.available() ? { checked: loginItem.chosen(), onToggle: (on) => { loginItem.choose(on); refreshApplicationMenu(); } } : null,
       t: nativeT,
     }),
@@ -1971,6 +2026,28 @@ ipcMain.handle("desktop:relaunch", localOnly("desktop:relaunch", (event) => {
   return true;
 }));
 
+ipcMain.handle("updater:state", localOnly("updater:state", (event) => {
+  requireMainWindowSender(event);
+  return autoUpdater.state();
+}));
+ipcMain.handle("updater:check", localOnly("updater:check", (event) => {
+  requireMainWindowSender(event);
+  return autoUpdater.checkNow({ manual: true });
+}));
+ipcMain.handle("updater:install", localOnly("updater:install", (event) => {
+  requireMainWindowSender(event);
+  return autoUpdater.installNow();
+}));
+ipcMain.handle("updater:cancel-restart", localOnly("updater:cancel-restart", (event) => {
+  requireMainWindowSender(event);
+  return autoUpdater.cancelAutoRestart();
+}));
+ipcMain.handle("updater:configure", localOnly("updater:configure", (event, patch) => {
+  requireMainWindowSender(event);
+  const next = autoUpdater.configure(patch);
+  return next;
+}));
+
 ipcMain.handle("companion:state", localOnly("companion:state", () => desktopCompanionState()));
 ipcMain.handle("companion:start", localOnly("companion:start", (_event, routes) => startDesktopCompanion({ routes: Array.isArray(routes) ? routes : undefined })));
 ipcMain.handle("companion:stop", localOnly("companion:stop", () => stopDesktopCompanion()));
@@ -2717,6 +2794,7 @@ app.whenReady().then(async () => {
 
   if (!hiddenStart) createWindow();
   alwaysOnHome.start(powerMonitor);
+  autoUpdater.start();
   refreshApplicationMenu();
   openWindowForLink = () => {
     if (!mainWindow || mainWindow.isDestroyed()) createWindow();
@@ -2755,17 +2833,15 @@ const requestSignalQuit = () => {
 process.once("SIGINT", requestSignalQuit);
 process.once("SIGTERM", requestSignalQuit);
 
-app.on("before-quit", (e) => {
+let desktopCleanupPromise = null;
+function performDesktopShutdownCleanup() {
+  if (desktopCleanupPromise) return desktopCleanupPromise;
   devPaneBridge?.stop();
   desktopShutdownStarted = true;
+  autoUpdater.stop();
   startupScreen?.dispose();
   computerSharing?.close();
   lendingTray?.destroy();
-  if (cuaCleanedUp) {
-    browserPanes.closeAll();
-    return;
-  }
-  e.preventDefault();
   const flushingPanes = Promise.race([
     browserPanes.flushCookies().catch((error) => slog(`browser pane cookie flush failed: ${error?.message ?? error}`)),
     new Promise((resolve) => setTimeout(resolve, 1_500).unref()),
@@ -2785,15 +2861,25 @@ app.on("before-quit", (e) => {
     ]),
     new Promise((resolve) => setTimeout(resolve, CUA_STOP_TIMEOUT_MS).unref()),
   ]);
-  const cleanup = Promise.all([
+  desktopCleanupPromise = Promise.all([
     flushingPanes,
     ownedHelperCleanup,
     stoppingServer.then((stopped) => {
       if (!stopped) slog("server child did not stop before desktop exit; retaining the data-directory lease");
     }),
-  ]);
-  cleanup.then(() => {
+  ]).then(() => {
     cuaCleanedUp = true;
+  });
+  return desktopCleanupPromise;
+}
+
+app.on("before-quit", (e) => {
+  if (cuaCleanedUp) {
+    browserPanes.closeAll();
+    return;
+  }
+  e.preventDefault();
+  performDesktopShutdownCleanup().then(() => {
     app.quit();
   });
 });

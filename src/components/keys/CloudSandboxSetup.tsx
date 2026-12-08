@@ -1,17 +1,17 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, ExternalLink, ShieldCheck, Sparkles } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import {
   ALIYUN_SANDBOX_REGIONS,
   CLOUD_SANDBOX_PROVIDERS,
-  cloudSandboxConsoleUrl,
   DEFAULT_ALIYUN_DESKTOP_TEMPLATE,
   DEFAULT_CUSTOM_E2B_DOMAIN,
   DEFAULT_E2B_DESKTOP_TEMPLATE,
   type CloudSandboxProvider,
 } from "../../../shared/cloud-sandbox";
+import { Select } from "../Select";
 import { FIELD_EDGE } from "../SettingsPrimitives";
 
 export interface CloudSandboxDraft {
@@ -98,23 +98,20 @@ export function CloudSandboxProviderBar({
             <label htmlFor="cloud-sandbox-region" className="shrink-0 text-ink-secondary">
               {t("keys.sandbox.regionLabel")}
             </label>
-            <select
+            <Select
               id="cloud-sandbox-region"
-              data-sandbox-region
+              data-sandbox-region=""
               value={draft.region}
               disabled={disabled}
-              onChange={(event) => onChange({ ...draft, region: event.target.value }, !configured)}
-              className={cn(
-                "h-8 min-w-[11rem] flex-1 rounded-lg bg-app px-2 text-[12.5px] text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
-                FIELD_EDGE,
-              )}
+              onChange={(event) => onChange({ ...draft, region: event.target.value }, true)}
+              className="min-w-[11rem] flex-1"
             >
               {ALIYUN_SANDBOX_REGIONS.map((region) => (
                 <option key={region} value={region}>
                   {t(REGION_LABEL_KEYS[region])} ({region})
                 </option>
               ))}
-            </select>
+            </Select>
             <button
               type="button"
               onClick={() => setShowAdvanced((v) => !v)}
@@ -137,7 +134,7 @@ export function CloudSandboxProviderBar({
                 disabled={disabled}
                 placeholder={t("keys.sandbox.aliyunTemplatePlaceholder", { name: DEFAULT_ALIYUN_DESKTOP_TEMPLATE })}
                 onChange={(event) => onChange({ ...draft, template: event.target.value }, false)}
-                onBlur={() => { if (!configured) onChange(draft, true); }}
+                onBlur={() => onChange(draft, true)}
                 className={cn(
                   "h-8 min-w-[12rem] flex-1 rounded-lg bg-app px-2 text-[12.5px] text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
                   FIELD_EDGE,
@@ -145,13 +142,6 @@ export function CloudSandboxProviderBar({
               />
             </div>
           )}
-        </div>
-      )}
-
-      {draft.provider === "ppio" && (
-        <div className="flex items-center gap-1.5 rounded-lg bg-inset/60 px-2.5 py-1.5 text-[12px] text-ink-secondary">
-          <Sparkles size={13} aria-hidden="true" className="shrink-0 text-success" />
-          <span>{t("keys.sandbox.ppioReadyNote")}</span>
         </div>
       )}
 
@@ -166,7 +156,7 @@ export function CloudSandboxProviderBar({
               disabled={disabled}
               placeholder={DEFAULT_CUSTOM_E2B_DOMAIN}
               onChange={(event) => onChange({ ...draft, domain: event.target.value }, false)}
-              onBlur={() => { if (!configured) onChange(draft, true); }}
+              onBlur={() => onChange(draft, true)}
               className={cn(
                 "h-8 rounded-lg bg-app px-2 text-[12.5px] text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
                 FIELD_EDGE,
@@ -182,7 +172,7 @@ export function CloudSandboxProviderBar({
               disabled={disabled}
               placeholder={DEFAULT_E2B_DESKTOP_TEMPLATE}
               onChange={(event) => onChange({ ...draft, template: event.target.value }, false)}
-              onBlur={() => { if (!configured) onChange(draft, true); }}
+              onBlur={() => onChange(draft, true)}
               className={cn(
                 "h-8 rounded-lg bg-app px-2 text-[12.5px] text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
                 FIELD_EDGE,
@@ -191,85 +181,6 @@ export function CloudSandboxProviderBar({
           </label>
         </div>
       )}
-    </div>
-  );
-}
-
-export function CloudSandboxGuide({ provider, region }: { provider: CloudSandboxProvider; region?: string }) {
-  const href = cloudSandboxConsoleUrl(provider, region);
-  const steps: Array<{ title: string; body: string }> = provider === "aliyun"
-    ? [
-      { title: t("keys.sandbox.guide.aliyun.step1Title"), body: t("keys.sandbox.guide.aliyun.step1Body") },
-      { title: t("keys.sandbox.guide.aliyun.step2Title"), body: t("keys.sandbox.guide.aliyun.step2Body") },
-      { title: t("keys.sandbox.guide.aliyun.step3Title"), body: t("keys.sandbox.guide.aliyun.step3Body") },
-    ]
-    : provider === "ppio"
-      ? [
-        { title: t("keys.sandbox.guide.ppio.step1Title"), body: t("keys.sandbox.guide.ppio.step1Body") },
-        { title: t("keys.sandbox.guide.ppio.step2Title"), body: t("keys.sandbox.guide.ppio.step2Body") },
-        { title: t("keys.sandbox.guide.ppio.step3Title"), body: t("keys.sandbox.guide.ppio.step3Body") },
-      ]
-      : [
-        { title: t("keys.sandbox.guide.custom.step1Title"), body: t("keys.sandbox.guide.custom.step1Body") },
-        { title: t("keys.sandbox.guide.custom.step2Title"), body: t("keys.sandbox.guide.custom.step2Body") },
-      ];
-
-  const openLabel = provider === "aliyun"
-    ? t("keys.sandbox.guide.aliyun.openConsole")
-    : provider === "ppio"
-      ? t("keys.sandbox.guide.ppio.openConsole")
-      : t("keys.sandbox.guide.custom.openConsole");
-
-  const costNote = provider === "aliyun"
-    ? t("keys.sandbox.guide.aliyun.costNote")
-    : provider === "ppio"
-      ? t("keys.sandbox.guide.ppio.costNote")
-      : t("keys.sandbox.guide.custom.costNote");
-
-  return (
-    <div
-      data-cloud-sandbox-guide={provider}
-      className="mt-1 flex flex-col gap-3 rounded-xl bg-inset/75 p-3.5 text-[12px] leading-5 text-ink-secondary"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-[13px] font-medium text-ink">{t("keys.sandbox.guide.title")}</span>
-          <span className="rounded-full bg-card px-2 py-0.5 text-[11px] text-ink-secondary">
-            {provider === "custom" ? t("keys.sandbox.guide.badgeCustom") : t("keys.sandbox.guide.badge")}
-          </span>
-        </div>
-        <a
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1 text-[12px] font-medium text-app transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
-        >
-          {openLabel}
-          <ExternalLink size={12} aria-hidden="true" />
-        </a>
-      </div>
-
-      <ol className="flex flex-col gap-2">
-        {steps.map((step, index) => (
-          <li key={step.title} className="flex items-start gap-2.5">
-            <span
-              aria-hidden="true"
-              className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-card text-[11px] font-semibold text-ink shadow-xs"
-            >
-              {index + 1}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="font-medium text-ink">{step.title}</div>
-              <div className="text-ink-secondary">{step.body}</div>
-            </div>
-          </li>
-        ))}
-      </ol>
-
-      <div className="flex items-start gap-2 rounded-lg bg-card/80 px-2.5 py-2 text-[11.5px] leading-[18px] text-ink-secondary">
-        <ShieldCheck size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-success" />
-        <span>{costNote}</span>
-      </div>
     </div>
   );
 }

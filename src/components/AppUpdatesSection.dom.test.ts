@@ -1,0 +1,188 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setLocale } from "@/lib/i18n";
+import type { AutoUpdaterState } from "../../electron/auto-updater.mjs";
+import { AppUpdatesSection } from "./AppUpdatesSection";
+import { AutoUpdateBanner } from "./AutoUpdateBanner";
+import { SidebarUpdateButton } from "./SidebarUpdateButton";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+function baseState(overrides: Partial<AutoUpdaterState> = {}): AutoUpdaterState {
+  return {
+    supported: true,
+    packaged: true,
+    currentVersion: "0.1.0",
+    target: "darwin-arm64",
+    enabled: true,
+    autoDownload: true,
+    autoRestart: false,
+    feedUrl: "https://mayjfiles.s3.bitiful.net/lantera/releases",
+    defaultFeedUrl: "",
+    feedUrlOverridden: true,
+    status: "idle",
+    latestVersion: null,
+    notes: null,
+    releasedAt: null,
+    percent: null,
+    transferred: 0,
+    total: 0,
+    autoRestartAt: null,
+    autoRestartCancelled: false,
+    lastCheckedAt: null,
+    error: null,
+    ...overrides,
+  };
+}
+
+let host: HTMLDivElement;
+let root: Root | null = null;
+
+beforeEach(() => {
+  setLocale("zh");
+  host = document.createElement("div");
+  document.body.append(host);
+});
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  host.remove();
+  delete (window as { ogb?: unknown }).ogb;
+});
+
+describe("AppUpdatesSection and AutoUpdateBanner", () => {
+  it("renders countdown banner and wires immediate restart and later buttons", async () => {
+    const install = vi.fn(async () => ({ ok: true, state: baseState({ status: "installing" }) }));
+    const cancelRestart = vi.fn(async () => baseState({ status: "ready", autoRestartCancelled: true }));
+    const readyState = baseState({
+      status: "ready",
+      latestVersion: "0.2.0",
+      notes: "双端自动更新上线",
+      autoRestartAt: Date.now() + 4500,
+    });
+    Object.assign(window, {
+      ogb: {
+        updater: {
+          state: vi.fn(async () => readyState),
+          check: vi.fn(async () => readyState),
+          install,
+          cancelRestart,
+          configure: vi.fn(async () => readyState),
+          onState: vi.fn(() => () => {}),
+        },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => { root!.render(createElement(AutoUpdateBanner)); });
+    await act(async () => { await Promise.resolve(); });
+
+    const banner = host.querySelector("[data-auto-update-banner]");
+    expect(banner?.textContent).toContain("v0.2.0");
+    expect(banner?.textContent).toContain("双端自动更新上线");
+
+    const buttons = [...host.querySelectorAll<HTMLButtonElement>("button")];
+    const restartBtn = buttons.find((btn) => btn.textContent === "立即重启");
+    const laterBtn = buttons.find((btn) => btn.textContent === "稍后");
+    expect(restartBtn).toBeTruthy();
+    expect(laterBtn).toBeTruthy();
+
+    await act(async () => { laterBtn!.click(); });
+    expect(cancelRestart).toHaveBeenCalledOnce();
+
+    await act(async () => { restartBtn!.click(); });
+    expect(install).toHaveBeenCalledOnce();
+  });
+
+  it("allows toggling auto-update and saving a Bitiful feed URL in settings", async () => {
+    let listener: ((next: AutoUpdaterState) => void) | null = null;
+    const initial = baseState({ feedUrl: "" });
+    const configure = vi.fn(async (patch) => {
+      const next = baseState({ ...initial, ...patch, feedUrl: patch.feedUrl ?? initial.feedUrl });
+      listener?.(next);
+      return next;
+    });
+    const check = vi.fn(async () => baseState({ status: "checking" }));
+
+    Object.assign(window, {
+      ogb: {
+        updater: {
+          state: vi.fn(async () => initial),
+          check,
+          install: vi.fn(),
+          cancelRestart: vi.fn(),
+          configure,
+          onState: vi.fn((cb) => { listener = cb; return () => {}; }),
+        },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => { root!.render(createElement(AppUpdatesSection)); });
+    await act(async () => { await Promise.resolve(); });
+
+    const switches = [...host.querySelectorAll<HTMLButtonElement>('button[role="switch"]')];
+    expect(switches.length).toBe(2);
+    expect(switches[0]?.getAttribute("aria-checked")).toBe("true");
+    expect(switches[1]?.getAttribute("aria-checked")).toBe("false");
+    await act(async () => { switches[0]!.click(); });
+    expect(configure).toHaveBeenCalledWith({ enabled: false, autoDownload: false });
+
+    const input = host.querySelector<HTMLInputElement>('input[type="url"]');
+    expect(input).toBeTruthy();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(input!, "https://mayjfiles.s3.bitiful.net/lantera/releases");
+      input!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const saveBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find((btn) => btn.textContent === "保存");
+    expect(saveBtn?.disabled).toBe(false);
+    await act(async () => { saveBtn!.click(); });
+    expect(configure).toHaveBeenCalledWith({ feedUrl: "https://mayjfiles.s3.bitiful.net/lantera/releases" });
+  });
+
+  it("SidebarUpdateButton shows highlighted update button when ready and restarts only after confirmation", async () => {
+    const install = vi.fn(async () => ({ ok: true, state: baseState({ status: "installing" }) }));
+    const readyState = baseState({
+      status: "ready",
+      latestVersion: "0.0.2",
+      notes: "新增侧边栏更新入口",
+      autoRestart: false,
+      autoRestartAt: null,
+    });
+    Object.assign(window, {
+      ogb: {
+        updater: {
+          state: vi.fn(async () => readyState),
+          check: vi.fn(async () => readyState),
+          install,
+          cancelRestart: vi.fn(async () => readyState),
+          configure: vi.fn(async () => readyState),
+          onState: vi.fn(() => () => {}),
+        },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => { root!.render(createElement(SidebarUpdateButton, { variant: "simple" })); });
+    await act(async () => { await Promise.resolve(); });
+
+    const trigger = host.querySelector<HTMLButtonElement>('[data-sidebar-update="ready"]');
+    expect(trigger?.textContent).toContain("更新");
+    expect(install).not.toHaveBeenCalled();
+
+    await act(async () => { trigger!.click(); });
+    const popover = host.querySelector("[data-sidebar-update-popover]");
+    expect(popover?.textContent).toContain("v0.0.2");
+    expect(popover?.textContent).toContain("新增侧边栏更新入口");
+    expect(install).not.toHaveBeenCalled();
+
+    const confirmBtn = host.querySelector<HTMLButtonElement>("[data-confirm-update-restart]");
+    expect(confirmBtn?.textContent).toBe("确认重启并更新");
+    await act(async () => { confirmBtn!.click(); });
+    expect(install).toHaveBeenCalledOnce();
+  });
+});

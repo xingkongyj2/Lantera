@@ -13,6 +13,7 @@ import { useMotionBeat } from "./mascot-beat";
 import { openBotContextMenu, useVisibleMessages, type BotRowProps } from "./Sidebar";
 import { sidebarBotStatus } from "./SidebarBotActivity";
 import { SidebarPlaceStatus, SidebarSettingsButton, useSimplePlace } from "./SidebarFooter";
+import { SidebarUpdateButton } from "./SidebarUpdateButton";
 import { SidebarInboxRow } from "./SidebarInboxRow";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
 import { WorkspaceAvatar } from "./SidebarSimpleGroupCard";
@@ -147,6 +148,7 @@ export function SimpleRailFooter({ archived }: {
   return (
     <div data-sidebar-rail-footer="" className="relative flex flex-col items-center gap-2 px-1.5 pb-3 pt-2">
       <div data-sidebar-footer-dock="" className="flex flex-col items-center gap-1 rounded-2xl bg-card p-1 ring-[0.5px] ring-ink/[0.08]">
+        <SidebarUpdateButton variant="rail" />
         <SidebarSettingsButton variant="rail" />
         <SidebarProfileMenu iconOnly rail simple={account} />
       </div>

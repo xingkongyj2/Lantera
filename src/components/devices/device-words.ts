@@ -70,14 +70,10 @@ export const sshAliasOfAnchor = (anchor: string | null) => (anchor?.startsWith("
 /** Short human-readable label for a 节点小宝 address (`10.20.30.2` or `my-mac.iepose.cn`). */
 export const shortName = (address: string | null) => (privateNetDisplayName(address) ?? "").replace(/-/g, "\u2011");
 
-/** The whole next step for 节点小宝 private network setup. */
+/** Only surface an inline line when an invalid address needs fixing; status & address already live on the row. */
 export function networkLine(network: PrivateNetwork): string {
   switch (network.state) {
-    case "unknown": return t("devicesPage.network.line.unknownWhat");
-    case "not-installed": return t("devicesPage.network.line.notInstalledFree");
-    case "not-running": return t("remote.jdxb.notRunning");
-    case "needs-address": return t("devicesPage.network.line.needsAddress");
     case "invalid-address": return t("devicesPage.network.line.invalidAddress");
-    case "ready": return t(network.shared ? "devicesPage.network.line.readyAs" : "devicesPage.network.line.onFor", { name: shortName(network.address) });
+    default: return "";
   }
 }

@@ -90,7 +90,7 @@ export const KEY_CATALOG: readonly KeyEntry[] = [
     words: ["e2b", "agent sandbox", "sandbox", "aliyun", "alibaba", "ppio", "派欧", "阿里云", "智能体沙箱", "极速版", "云端桌面", "云电脑", "cloud desktop", "cloud computer", "box"], mark: { icon: Monitor }, kind: "key",
     target: { patch: (value) => ({ box: { token: value } }), slot: "boxToken", verifiedOnSave: true,
       saved: (config) => flag(config.box),
-      placeholder: "e2b_…", href: "https://console.aliyun.com/sandbox", shape: /^(?:e2b_|sk_)/, warningKey: "keys.boat.warning" } },
+      placeholder: "e2b_…", href: "https://console.aliyun.com/sandbox", shape: /^(?:e2b_|sk_)/ } },
   { id: "vps", section: "computers", labelKey: "keys.vps.ownServer", purposeKey: "keys.purpose.vps", name: "VPS", env: [],
     words: ["vps", "ssh", "server", "self-hosted", "computer", "docker"], mark: { icon: Server }, kind: "panel",
     status: (config) => ({ configured: config.vps?.configured === true }) },

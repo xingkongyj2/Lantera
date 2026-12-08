@@ -9,6 +9,7 @@ import { useWorkspacePlace, type WorkspacePlace } from "./DesktopWorkspaceSwitch
 import { SidebarFooterNav } from "./SidebarFooterNav";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
+import { SidebarUpdateButton } from "./SidebarUpdateButton";
 
 export function useSimplePlace(): WorkspacePlace {
   return useWorkspacePlace();
@@ -64,6 +65,7 @@ function SimpleSidebarFooter({ archived }: { archived?: ArchivedBots }) {
         <div className="min-w-0 flex-1">
           <SidebarProfileMenu simple={account} />
         </div>
+        <SidebarUpdateButton variant="simple" />
         <SidebarSettingsButton variant="simple" />
       </div>
     </div>
@@ -86,6 +88,7 @@ export function SidebarFooter({ density, simple = false, archived, toolsCollapse
         <>
           <SidebarPhoneButton density={density} onOpen={() => dispatch(phoneSettingsAction())} />
           <div data-sidebar-footer-dock="" className="flex flex-col items-center gap-1 rounded-2xl bg-card p-1 ring-[0.5px] ring-ink/[0.08]">
+            <SidebarUpdateButton variant="rail" />
             <SidebarSettingsButton variant="rail" />
             <SidebarProfileMenu iconOnly rail />
           </div>
@@ -98,6 +101,7 @@ export function SidebarFooter({ density, simple = false, archived, toolsCollapse
           <div className="min-w-0 flex-1">
             <SidebarProfileMenu />
           </div>
+          <SidebarUpdateButton variant="simple" />
           <SidebarSettingsButton variant="simple" />
         </div>
       )}

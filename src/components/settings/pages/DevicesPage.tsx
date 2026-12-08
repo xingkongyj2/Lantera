@@ -307,7 +307,7 @@ export function DevicesPage() {
     <DevicesAttention needing={needing} network={network} now={now} onOpen={openRow} onNetwork={openNetwork} />
     {mapShown && <DeviceMap devices={devices} mark={mark} network={network} loaded={loaded} onOpen={openRow} now={now} />}
     <HereSection device={here} mark={mark} opened={opened} onAction={onAction} now={now} titled={!mapShown}
-      network={network && { network, line: network.state === "ready" && !network.shared ? null : networkLine(network), action: network.state === "ready" ? null : networkAction, secondary, share, addressConfig }} pending={ctx.here}
+      network={network && { network, line: networkLine(network) || null, action: network.state === "ready" ? null : networkAction, secondary, share, addressConfig }} pending={ctx.here}
       more={!ctx.here && ctx.advanced && access.pairingCodes === true && canPairDevices(access.session) ? <ComputerNameMore /> : null} />
     {groups.map((entry) => {
       const phones = entry.group === "phones";
