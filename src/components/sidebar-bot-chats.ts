@@ -57,7 +57,6 @@ export function hasConversationContent(
   loaded?: { isCurrent: boolean; messagesLength: number; loading?: boolean },
   ignoreTitle = false,
 ): boolean {
-  if (task.lastThreadOrderAt !== undefined) return true;
   if (
     isWorking(task) ||
     task.activity === "waiting-on-you" ||
@@ -72,10 +71,10 @@ export function hasConversationContent(
   if (hasCustomTitle) return true;
   if (loaded?.isCurrent) {
     return loaded.loading
-      ? loaded.messagesLength > 0 || (task.updatedAt !== undefined && task.updatedAt > task.createdAt)
+      ? loaded.messagesLength > 0 || task.lastThreadOrderAt !== undefined || (task.updatedAt !== undefined && task.updatedAt > task.createdAt)
       : loaded.messagesLength > 0;
   }
-  return false;
+  return task.lastThreadOrderAt !== undefined;
 }
 
 export function botChatGroups(
@@ -148,9 +147,13 @@ export function selectBotDefaultChat(
   drafting = false,
 ): void {
   const firstChat = botChatGroups(bot, pendingQueued).open[0];
+  if (!firstChat) {
+    dispatch({ type: "newTask", botId: bot.id });
+    return;
+  }
   dispatch({ type: "select", id: bot.id });
   const activeId = !drafting ? (bot.switchingTo ?? bot.threadId) : "";
-  if (firstChat && firstChat.threadId !== activeId) {
+  if (firstChat.threadId !== activeId) {
     dispatch({ type: "switchTask", botId: bot.id, threadId: firstChat.threadId });
   }
 }

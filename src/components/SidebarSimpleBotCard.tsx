@@ -359,11 +359,6 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
                 <span className={cn("block truncate font-semibold leading-5 text-ink", manager ? "text-[14px]" : "text-[13.5px]")}>
                   {bot.name}
                 </span>
-                {manager && (
-                  <p className="truncate text-[11.5px] leading-4 text-ink-tertiary">
-                    {t("sidebar.section.manager")}
-                  </p>
-                )}
               </div>
             </button>
           )}
@@ -466,15 +461,11 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
                 </span>
                 {(unread || waiting) && <RowDot waiting={waiting} />}
               </div>
-              {(working || waiting || deleting) ? (
+              {(working || waiting || deleting) && (
                 <p className={cn("truncate text-[11.5px] leading-4", waiting ? "text-warning" : "text-ink-tertiary")}>
                   {deleting ? t("sidebar.bot.deletingRow") : waiting ? t("sidebar.preview.waiting") : t("sidebar.preview.working")}
                 </p>
-              ) : manager ? (
-                <p className="truncate text-[11.5px] leading-4 text-ink-tertiary">
-                  {t("sidebar.section.manager")}
-                </p>
-              ) : null}
+              )}
             </div>
           </button>
         )}

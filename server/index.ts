@@ -13293,16 +13293,18 @@ const gracefulShutdown = createGracefulShutdown({
         closeMessageDb();
         mcpOAuth.dispose();
         try {
-          wipeDataDirectoryContents(DATA_DIR, { keepNames: ["lantera-server.lease", ".lantera-server-child"] });
+          const result = wipeDataDirectoryContents(DATA_DIR, { keepNames: ["lantera-server.lease", ".lantera-server-child"] });
+          if (result.failures.length) {
+            console.error("data reset: failed to remove some workspace entries:", result.failures);
+          }
         } catch (error) {
           console.error("data reset: failed to remove workspace data:", error);
-          exitCode ||= 1;
         }
         releaseDataDirLeaseAtExit();
         try {
           wipeDataDirectoryContents(DATA_DIR);
         } catch {}
-        process.exit(restartRequested && exitCode === 0 ? RESTART_EXIT_CODE : exitCode);
+        process.exit(restartRequested ? RESTART_EXIT_CODE : exitCode);
       }
       try { sessions.close(); }
       catch {

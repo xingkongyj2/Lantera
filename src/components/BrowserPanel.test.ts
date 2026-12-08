@@ -580,7 +580,46 @@ describe("the browser panel before the browser is installed", () => {
 });
 
 describe("the browser panel in external browser mode", () => {
-  it("stays disconnected from built-in live streams and shows external browser status instead", async () => {
+  it("stays disconnected from built-in live streams, keeps the 16/10 browser window size, and places status and actions below it", async () => {
+    fixture.state = {
+      config: { browserProfiles: [], browserEngine: { kind: "engine", engine: "chrome", mode: "external" } },
+      computerControl: {},
+    };
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/api/auth/session") return { scopes: ["admin"] };
+      if (path === "/api/browser-engine/external-check") {
+        return {
+          available: false,
+          canAutoLaunch: true,
+          dedicatedProfile: true,
+          launchableBrowser: "Google Chrome",
+          importedFrom: { sourceBrowser: "Google Chrome", profiles: ["Default"], importedAt: 1 },
+        };
+      }
+      return { ok: true };
+    });
+    await act(async () => root.render(createElement(BrowserPanel, { bot })));
+    await flush();
+    const panel = host.querySelector<HTMLElement>('[data-testid="external-browser-panel"]');
+    const windowBox = host.querySelector<HTMLElement>('[data-testid="external-browser-window"]');
+    const detailsBox = host.querySelector<HTMLElement>('[data-testid="external-browser-details"]');
+    expect(panel).not.toBeNull();
+    expect(windowBox).not.toBeNull();
+    expect(detailsBox).not.toBeNull();
+    expect(windowBox!.className).toContain("aspect-[16/10]");
+    expect(windowBox!.className).not.toContain("flex-1");
+    expect(windowBox!.contains(detailsBox)).toBe(false);
+    expect(windowBox!.textContent).toContain(t("browser.panel.externalModeTitle"));
+    expect(detailsBox!.textContent).toContain("Google Chrome");
+    expect(button(t("settings.browser.externalLaunchNow", { browser: "Google Chrome" }))).toBeTruthy();
+    expect(button(t("settings.browser.externalReimportButton"))).toBeTruthy();
+    expect(button(t("settings.browser.externalRecheck"))).toBeTruthy();
+    expect(button(t("settings.browser.externalSwitchBack"))).toBeTruthy();
+    expect(FixtureEventSource.instances).toHaveLength(0);
+    expect(FakeSocket.instances).toHaveLength(0);
+  });
+
+  it("shows connected endpoint details below the window when an external browser is already running", async () => {
     fixture.state = {
       config: { browserProfiles: [], browserEngine: { kind: "engine", engine: "chrome", mode: "external" } },
       computerControl: {},
@@ -594,9 +633,9 @@ describe("the browser panel in external browser mode", () => {
     });
     await act(async () => root.render(createElement(BrowserPanel, { bot })));
     await flush();
-    expect(host.querySelector('[data-testid="external-browser-panel"]')).not.toBeNull();
-    expect(host.textContent).toContain(t("browser.panel.externalModeTitle"));
-    expect(host.textContent).toContain("Google Chrome");
+    const detailsBox = host.querySelector<HTMLElement>('[data-testid="external-browser-details"]');
+    expect(detailsBox?.textContent).toContain("Google Chrome · 127.0.0.1:9222");
+    expect(host.querySelector('[data-testid="external-browser-window"]')?.contains(detailsBox ?? null)).toBe(false);
     expect(FixtureEventSource.instances).toHaveLength(0);
     expect(FakeSocket.instances).toHaveLength(0);
   });

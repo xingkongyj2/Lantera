@@ -607,6 +607,17 @@ export class Store {
       return changed;
     };
     for (const task of botTasks) if (repair(task)) botsDirty = true;
+    for (const bot of this.bots) {
+      if (!bot.defaultBot) continue;
+      for (const task of bot.tasks ?? []) {
+        if (task.lastThreadOrderAt === undefined || (task.title && task.title !== UNTITLED_THREAD)) continue;
+        const msgs = this.messagesFor(task.threadId);
+        if (msgs.length > 0 && msgs.every((m) => Boolean(m.helperIntro || m.helperFollowup))) {
+          task.lastThreadOrderAt = undefined;
+          botsDirty = true;
+        }
+      }
+    }
     for (const task of groupTasks) if (repair(task)) groupsDirty = true;
     if (botsDirty) this.saveBots();
     if (groupsDirty) this.saveGroups();

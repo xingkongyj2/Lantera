@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import type { Bot, Group } from "@/state/store";
+import type { Action, Bot, Group } from "@/state/store";
 import { StoreProvider } from "@/state/store";
 import zh from "@/locales/zh.json";
 import { loadLocale, setLocale } from "@/lib/i18n";
@@ -12,7 +12,7 @@ import { GroupEmptyStage } from "./GroupEmptyStage";
 import { SidebarModeIcon } from "./SidePanelIcon";
 import { SidebarStudioRail } from "./SidebarSimpleRail";
 import { LanteraMark, SidebarBrandHeader, SidebarSimpleNavTop } from "./SidebarSimpleTop";
-import { botChatGroups, groupChatGroups, openBotChatCount } from "./sidebar-bot-chats";
+import { botChatGroups, groupChatGroups, openBotChatCount, selectBotDefaultChat } from "./sidebar-bot-chats";
 
 const sampleBot = (patch: Partial<Bot> = {}): Bot => ({
   id: "yunqi",
@@ -389,11 +389,15 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
       id: "tianshu",
       name: "天枢",
       threadId: "t-intro",
-      tasks: [{ threadId: "t-intro", title: "New thread", createdAt: 1000, updatedAt: 1025, busy: false, activity: "idle" }],
+      tasks: [{ threadId: "t-intro", title: "New thread", createdAt: 1000, updatedAt: 1025, lastThreadOrderAt: 1030, busy: false, activity: "idle" }],
       messages: introMessages,
     });
     expect(openBotChatCount(starter)).toBe(0);
     expect(botChatGroups(starter, {}).open).toEqual([]);
+
+    const dispatched: Action[] = [];
+    selectBotDefaultChat((action) => dispatched.push(action), starter, {});
+    expect(dispatched).toEqual([{ type: "newTask", botId: "tianshu" }]);
 
     const switchedAfterSend = sampleBot({
       id: "tianshu",

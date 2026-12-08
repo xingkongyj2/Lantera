@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { createPortal } from "react-dom";
-import { BookOpen, Crown, Pencil, Sparkles, Wand2 } from "lucide-react";
+import { BookOpen, Crown, Pencil, Sparkles, Wand2, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { DEFAULT_BOT_NAME, myDefaultBot, setWelcomingBot, useViewerEmail } from "@/lib/default-bot";
-import { landInSidebar } from "@/lib/lantera-landing";
+import { DEFAULT_BOT_NAME, myDefaultBot, useViewerEmail } from "@/lib/default-bot";
 import { launchDialogShown, markLaunchDialog } from "@/lib/launch-dialogs";
 import { welcomeDue, welcomeFinishedThisLaunch, type WelcomeViewer } from "@/lib/onboarding";
 import { profileOnboardingDue } from "@/lib/profile-onboarding";
@@ -28,9 +27,8 @@ export function draftOf(bot: Bot): WelcomeDraft {
     avatarCrop: bot.avatarCrop ?? "mascot", avatarZoom: bot.avatarZoom, avatarFocusX: bot.avatarFocusX, avatarFocusY: bot.avatarFocusY };
 }
 
-/** What either choice saves, as the bot's own edit screen would: what the person changed, and that they chose. Add puts
- * MausBot at the top of the sidebar; Not now turns "Show MausBot in the sidebar" off. */
-export function welcomePatch(bot: Bot, draft: WelcomeDraft, add: boolean): Partial<Bot> {
+/** Saves any look/name edits and keeps the default helper pinned and visible in the sidebar. */
+export function welcomePatch(bot: Bot, draft: WelcomeDraft, add = true): Partial<Bot> {
   const was = draftOf(bot);
   const now: WelcomeDraft = { ...draft, name: welcomeName(draft.name) };
   const changed = Object.fromEntries(LOOK.filter((key) => now[key] !== was[key]).map((key) => [key, now[key]]));
@@ -74,11 +72,6 @@ export function LanteraWelcome({ viewer }: { viewer: WelcomeViewer | null }) {
     markLaunchDialog("mausbot");
     setShownFor(bot.id);
   }, [due, bot]);
-  useEffect(() => {
-    if (!shownFor || closed) return;
-    setWelcomingBot(shownFor);
-    return () => setWelcomingBot(null);
-  }, [shownFor, closed]);
   const shown = shownFor && !closed ? state.bots.find((candidate) => candidate.id === shownFor) : undefined;
   if (!shown) return null;
   return createPortal(<LanteraWelcomeCard bot={shown} onClose={() => setClosed(true)} />, document.body);
@@ -113,23 +106,11 @@ export function LanteraWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
     if (fade) { fade.onfinish = onClose; fade.oncancel = onClose; } else onClose();
   };
 
-  const choose = (add: boolean) => {
+  const closeIntro = () => {
     if (leaving) return;
     setLeaving(true);
-    const patch = welcomePatch(bot, draft, add);
-    const commit = () => { setWelcomingBot(null); dispatch({ type: "updateBot", botId: bot.id, patch }); };
-    if (add) landInSidebar({ from: avatarRef.current, botId: bot.id, reduced, commit });
-    else commit();
+    dispatch({ type: "updateBot", botId: bot.id, patch: welcomePatch(bot, draft, true) });
     recede();
-  };
-
-  // Escape decides nothing about the sidebar, but the card has been seen: it is shown once per person and place.
-  const dismiss = () => {
-    if (leaving) return;
-    setLeaving(true);
-    setWelcomingBot(null);
-    dispatch({ type: "updateBot", botId: bot.id, patch: { welcomed: true } });
-    onClose();
   };
 
   const drop = (event: DragEvent) => {
@@ -141,7 +122,14 @@ export function LanteraWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
   };
 
   return (
-    <div ref={overlayRef} className={cn("ui-scrim fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-6 pb-6 pt-[min(6vh,48px)]", leaving && "pointer-events-none")} data-mausbot-welcome="">
+    <div
+      ref={overlayRef}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) closeIntro();
+      }}
+      className={cn("ui-scrim fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-6", leaving && "pointer-events-none")}
+      data-mausbot-welcome=""
+    >
       <div
         ref={dialogRef}
         role="dialog"
@@ -152,10 +140,20 @@ export function LanteraWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
           event.preventDefault();
-          if (editing && panelRef.current?.contains(event.target as Node)) { setEditing(false); pictureRef.current?.focus(); } else dismiss();
+          if (editing && panelRef.current?.contains(event.target as Node)) { setEditing(false); pictureRef.current?.focus(); } else closeIntro();
         }}
-        className="ui-modal animate-pop-in w-full max-w-[460px] rounded-2xl border-0 px-6 pb-5 pt-5"
+        className="ui-modal animate-pop-in relative my-auto w-full max-w-[460px] rounded-2xl border-0 px-6 pb-6 pt-6"
       >
+        <button
+          type="button"
+          data-mausbot-welcome-close=""
+          onClick={closeIntro}
+          aria-label={t("common.close")}
+          title={t("common.close")}
+          className="ui-icon-button absolute right-3 top-3 size-8 shrink-0 cursor-pointer rounded-full text-ink-secondary hover:bg-menu-hover hover:text-ink"
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
         <div className="flex flex-col items-center text-center">
           <button
             ref={pictureRef}
@@ -199,17 +197,6 @@ export function LanteraWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
               <LanteraCustomize preview={preview} name={draft.name} nameRef={nameRef} image={image} onName={(next) => edit({ name: next })} onPatch={edit} />
             </div>
           </div>
-        </div>
-
-        <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-end">
-          <button type="button" data-mausbot-welcome-later="" onClick={() => choose(false)} title={t("mausbotWelcome.notNowHint", { name })}
-            className="ui-button ui-button-pill">
-            {t("mausbotWelcome.notNow")}
-          </button>
-          <button type="button" data-mausbot-welcome-add="" onClick={() => choose(true)}
-            className="ui-button ui-button-pill ui-button-primary">
-            {t("mausbotWelcome.add", { name })}
-          </button>
         </div>
       </div>
     </div>

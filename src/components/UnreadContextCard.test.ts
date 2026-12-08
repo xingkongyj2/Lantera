@@ -98,6 +98,11 @@ describe("UnreadContextCard", () => {
 
     const rendered = card();
     expect(rendered).not.toBeNull();
+    expect(rendered!.className).toContain("pt-3.5");
+    expect(rendered!.className).toContain("justify-center");
+    const sheet = rendered!.firstElementChild as HTMLElement;
+    expect(sheet.className).toContain("max-w-[480px]");
+    expect(sheet.className).toContain("chat-find-pill");
     const header = rendered!.querySelector<HTMLElement>("[data-unread-context-header]");
     expect(header).not.toBeNull();
     expect(header!.querySelectorAll("button")).toHaveLength(0);
@@ -109,10 +114,9 @@ describe("UnreadContextCard", () => {
     const buttons = [...actions!.querySelectorAll("button")];
     expect(buttons).toHaveLength(2);
     expect(buttons[0]!.textContent).toBe(t("chat.citation.goToSource"));
-    expect(buttons[0]!.className).toContain("rounded-lg");
-    expect(buttons[0]!.className).toContain("border");
+    expect(buttons[0]!.className).toContain("ui-button-sm");
     expect(buttons[1]!.textContent).toBe(t("common.close"));
-    expect(buttons[1]!.className).toContain("bg-accent");
+    expect(buttons[1]!.className).toContain("ui-button-primary");
 
     act(() => buttons[0]!.click());
     act(() => buttons[1]!.click());

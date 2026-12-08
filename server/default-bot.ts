@@ -84,18 +84,10 @@ export function seededMausBot(bots: readonly BotRecord[]): BotRecord | undefined
   return oldest.name === DEFAULT_BOT_NAME || oldest.name === LEGACY_DEFAULT_BOT_NAME || oldest.color === STARTER_COLOR ? oldest : undefined;
 }
 
-/** Puts the intro where its person sees it next: in its open conversation while nobody has written there, else at the
- * top of a new one, so no earlier message moves. */
-function introduce(store: DefaultBotStore, bot: BotRecord, team?: string | null): void {
-  const untouched = !store.messagesFor(bot.threadId).some((message) => message.role === "user");
-  const threadId = untouched ? bot.threadId : store.createTask(bot.id, `What ${bot.name} can do`)?.threadId;
-  if (threadId) store.appendMessage(threadId, helperIntroMessage(bot, team));
-}
-
 /** The first message a new MausBot says instead of its intro. */
 export type DefaultBotIntro = (bot: BotRecord) => Omit<Message, "id" | "at">;
 
-/** A new MausBot, with its intro as its first message. On a Team Cloud it is its member's alone. */
+/** A new MausBot, starting with a clean conversation unless an explicit intro is supplied. */
 export function createDefaultBot(store: DefaultBotStore, options: { person?: string; team?: string | null; chief?: (id: string) => void; intro?: DefaultBotIntro; opened?: (bot: BotRecord) => void } = {}): BotRecord {
   const person = options.person?.trim().toLowerCase() ?? "";
   const taken = new Set(person ? [] : store.bots.map((bot) => bot.name.trim().toLowerCase()));
@@ -105,7 +97,7 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
   }, { seedMessages: false, beforeShown: (made) => options.opened?.({ ...made, defaultBot: person ? { person } : {} }) });
   options.chief?.(created.id);
   const bot = store.patchBot(created.id, { defaultBot: person ? { person } : {} }) ?? created;
-  store.appendMessage(bot.threadId, options.intro?.(bot) ?? helperIntroMessage(bot, options.team));
+  if (options.intro) store.appendMessage(bot.threadId, options.intro(bot));
   return bot;
 }
 
@@ -146,7 +138,6 @@ export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: str
       ...(renameLegacy ? { name: DEFAULT_BOT_NAME } : {}),
     }) ?? adoptable;
     chief?.(bot.id);
-    introduce(store, bot, options.team);
   } else {
     bot = createDefaultBot(store, { person, team: options.team, chief, opened: options.opened });
   }

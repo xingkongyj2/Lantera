@@ -1952,7 +1952,12 @@ ipcMain.handle("desktop:reset-all-data", localOnly("desktop:reset-all-data", asy
         try { railChanged(); } catch {}
       },
       reloadWindow: async () => {
-        await navigateMainWindow(rendererOrigin());
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        const target = `${rendererOrigin()}/`;
+        let current = "";
+        try { current = mainWindow.webContents.getURL(); } catch {}
+        if (current === target) mainWindow.webContents.reloadIgnoringCache();
+        else await navigateMainWindow(target);
       },
     });
   } finally {

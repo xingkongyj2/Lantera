@@ -840,8 +840,6 @@ export const BotListItem = memo(function BotListItem({ hero = false, ...props }:
               </span>
             )}
           </div>
-        ) : heroCard && !expanded ? (
-          <p className="truncate text-[11.5px] leading-4 text-ink-tertiary">{t("sidebar.section.manager")}</p>
         ) : null}
         <RowStatusText working={working} failed={failed} unread={unread} />
       </div>

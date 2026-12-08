@@ -55,7 +55,7 @@ function renderHub(overrides: Partial<Parameters<typeof SidebarCreateHub>[0]> = 
 }
 
 describe("CreateHubModal", () => {
-  it("renders concise Chinese labels and unified custom icons without redundant hint text", async () => {
+  it("renders concise Chinese labels and unified Lucide icons without redundant hint text", async () => {
     await loadLocale("zh");
     renderHub();
 
@@ -72,17 +72,26 @@ describe("CreateHubModal", () => {
       "import",
     ]);
     expect(items.map((el) => el.textContent?.trim())).toEqual([
-      "与 天枢 新建对话",
+      "与天枢对话",
       "新建助手",
       "新建工作空间",
       "添加部门",
       "导入助手…",
     ]);
 
-    for (const item of items) {
-      expect(item.querySelector("svg")).not.toBeNull();
+    const expectedIcons = [
+      "lucide-message-square-plus",
+      "lucide-bot",
+      "lucide-users",
+      "lucide-folder-plus",
+      "lucide-import",
+    ];
+    items.forEach((item, index) => {
+      const svg = item.querySelector("svg.lucide");
+      expect(svg).not.toBeNull();
+      expect(svg?.getAttribute("class")).toContain(expectedIcons[index]!);
       expect(item.querySelector("kbd")).toBeNull();
-    }
+    });
 
     expect(dialog.textContent).not.toContain("选择你想创建的内容");
     expect(dialog.textContent).not.toContain("按数字键");

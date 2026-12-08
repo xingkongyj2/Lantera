@@ -17,7 +17,7 @@ import { LanteraMark, LanteraWordmark } from "@/components/SidebarSimpleTop";
 import { cn } from "@/lib/cn";
 import { imageAttachmentFromFile } from "@/lib/composer-attachments";
 import { t } from "@/lib/i18n";
-import { firstRunPatch, markWelcomeFinished, showWelcome } from "@/lib/onboarding";
+import { firstRunPatch, showWelcome } from "@/lib/onboarding";
 import {
   createTimestampOrbAvatar,
   cropPhotoToAvatarFile,
@@ -210,7 +210,6 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
         body: JSON.stringify({ profile: nextProfile, ...onboardingPatch }),
         timeoutMs: 15_000,
       });
-      if (onboardingPatch) markWelcomeFinished();
       dispatch({ type: "configStatus", config: updated });
       dispatch({ type: "profileSaved", profile: updated.profile ?? nextProfile });
       setLeaving(true);

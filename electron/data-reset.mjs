@@ -28,15 +28,49 @@ export function assertWipeableDirectory(dir, { path = nodePath, home = os.homedi
   return resolved;
 }
 
-export function clearDirectoryContents(dir, { fs = nodeFs, path = nodePath, home = os.homedir(), keepNames = [] } = {}) {
+function makeWritableTree(targetPath, { fs = nodeFs, path = nodePath } = {}) {
+  let stat;
+  try {
+    stat = fs.lstatSync(targetPath);
+  } catch {
+    return;
+  }
+  if (stat.isSymbolicLink()) return;
+  if (stat.isDirectory()) {
+    try { fs.chmodSync(targetPath, 0o700); } catch {}
+    let children = [];
+    try { children = fs.readdirSync(targetPath); } catch {}
+    for (const child of children) {
+      makeWritableTree(path.join(targetPath, child), { fs, path });
+    }
+    return;
+  }
+  try { fs.chmodSync(targetPath, 0o600); } catch {}
+}
+
+export function forceRemovePath(targetPath, { fs = nodeFs, path = nodePath } = {}) {
+  try {
+    fs.rmSync(targetPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+  } catch {
+    makeWritableTree(targetPath, { fs, path });
+    fs.rmSync(targetPath, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+}
+
+export function clearDirectoryContents(dir, { fs = nodeFs, path = nodePath, home = os.homedir(), keepNames = [], log = () => {} } = {}) {
   const root = assertWipeableDirectory(dir, { path, home });
   if (!fs.existsSync(root)) return 0;
+  try { fs.chmodSync(root, 0o700); } catch {}
   const keep = new Set(keepNames);
   let removed = 0;
   for (const entry of fs.readdirSync(root)) {
     if (keep.has(entry)) continue;
-    fs.rmSync(path.join(root, entry), { recursive: true, force: true });
-    removed += 1;
+    try {
+      forceRemovePath(path.join(root, entry), { fs, path });
+      removed += 1;
+    } catch (error) {
+      log(`data reset: failed removing ${entry}: ${error?.message ?? error}`);
+    }
   }
   return removed;
 }
@@ -109,7 +143,7 @@ export function removeUserDataResetArtifacts(userDataDir, { fs = nodeFs, path = 
     const matchesFile = exact.has(entry) || USER_DATA_PREFIXES.some((prefix) => entry.startsWith(prefix));
     if (!matchesFile && !dirs.has(entry)) continue;
     try {
-      fs.rmSync(path.join(userDataDir, entry), { recursive: true, force: true });
+      forceRemovePath(path.join(userDataDir, entry), { fs, path });
       removed += 1;
     } catch (error) {
       log(`data reset: failed removing userData entry ${entry}: ${error?.message ?? error}`);
@@ -117,7 +151,7 @@ export function removeUserDataResetArtifacts(userDataDir, { fs = nodeFs, path = 
   }
   for (const partition of matchingPartitionNames(userDataDir, { fs, path })) {
     try {
-      fs.rmSync(path.join(userDataDir, "Partitions", partition), { recursive: true, force: true });
+      forceRemovePath(path.join(userDataDir, "Partitions", partition), { fs, path });
       removed += 1;
     } catch (error) {
       log(`data reset: failed removing partition ${partition}: ${error?.message ?? error}`);
@@ -131,8 +165,10 @@ export async function waitForResetServerReady({
   fetchImpl = fetch,
   timeoutMs = 30_000,
   intervalMs = 150,
+  initialDelayMs = 150,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 } = {}) {
+  if (initialDelayMs > 0) await sleep(initialDelayMs);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -165,7 +201,7 @@ export async function resetAllDesktopData(deps) {
     clearSessions,
     resetInMemoryState,
     ensureDir,
-    removeDir = (dir) => nodeFs.rmSync(dir, { recursive: true, force: true }),
+    removeDir = (dir) => forceRemovePath(dir),
     wipeDirContents = (dir) => clearDirectoryContents(dir),
     removeUserData = () => removeUserDataResetArtifacts(userDataDir),
     reloadWindow,

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, Download, Hand, Loader2, LockKeyhole, Moon, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, Download, Hand, Loader2, LockKeyhole, Moon, RefreshCw, X } from "lucide-react";
 import { BrowserWindowIcon } from "./PlaceIcons";
 import { browserUnavailableReason } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
@@ -849,98 +849,112 @@ function ExternalBrowserModePanel() {
     }
   };
 
+  const browserName = probe?.browser ?? probe?.launchableBrowser ?? "Chrome";
+
   return (
-    <div
-      data-testid="external-browser-panel"
-      className="computer-screen-frame flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-xl px-6 py-8 text-center"
-    >
-      <TuanziEmptyScene kind="browser" size="sm" />
-      <div className="text-[14px] font-semibold text-ink">{t("browser.panel.externalModeTitle")}</div>
-      <p className="max-w-[280px] text-[12px] leading-5 text-ink-secondary">
-        {probe?.dedicatedProfile ? t("browser.panel.externalModeDedicatedBody") : t("browser.panel.externalModeBody")}
-      </p>
-      {launching ? (
-        <div className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
-          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-          <span>
-            {probe?.dedicatedProfile
-              ? t("settings.browser.externalLaunchingDedicated", { browser: probe?.launchableBrowser ?? "Chrome" })
-              : t("settings.browser.externalLaunching", { browser: probe?.launchableBrowser ?? "Chrome" })}
-          </span>
-        </div>
-      ) : checking ? (
-        <div className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
-          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-          <span>{t("settings.browser.externalChecking")}</span>
-        </div>
-      ) : probe?.available ? (
-        <div className="inline-flex max-w-[300px] items-center gap-1.5 rounded-xl bg-emerald-500/[0.08] px-3 py-1.5 text-[12px] text-emerald-700 dark:text-emerald-300">
-          <CheckCircle2 size={13} className="shrink-0" aria-hidden="true" />
-          <span className="truncate">
-            {probe.dedicatedProfile ? `${t("settings.browser.externalProfileDedicated")} · ` : ""}{probe.browser ?? "Chrome"} · {probe.endpoint ?? ""}
-          </span>
-        </div>
-      ) : probe?.canAutoLaunch ? (
-        <div className="inline-flex max-w-[300px] items-center gap-1.5 rounded-xl bg-emerald-500/[0.08] px-3 py-1.5 text-[12px] text-emerald-700 dark:text-emerald-300">
-          <CheckCircle2 size={13} className="shrink-0" aria-hidden="true" />
-          <span>
-            {probe.dedicatedProfile
-              ? t("settings.browser.externalReadyDedicatedAutoLaunch", { browser: probe.launchableBrowser ?? "Chrome" })
-              : t("settings.browser.externalReadyAutoLaunch", { browser: probe.launchableBrowser ?? "Chrome" })}
-          </span>
-        </div>
-      ) : probe ? (
-        <div role="alert" className="inline-flex max-w-[300px] items-center gap-1.5 rounded-xl bg-amber-500/[0.09] px-3 py-1.5 text-[12px] text-amber-800 dark:text-amber-300">
-          <AlertTriangle size={13} className="shrink-0" aria-hidden="true" />
-          <span>{probe.reasonCode === "no_browser_found" ? t("settings.browser.externalUnavailableNone") : t("settings.browser.externalUnavailableOff")}</span>
-        </div>
-      ) : null}
-      <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-        {!probe?.available && probe?.canAutoLaunch ? (
-          <button
-            type="button"
-            disabled={launching || checking || switching || importing}
-            onClick={() => void launchNow()}
-            className="computer-action-primary cursor-pointer rounded-full px-3.5 py-1.5 text-[12px] font-medium disabled:opacity-50"
-          >
-            {t("settings.browser.externalLaunchNow", { browser: probe.launchableBrowser ?? "Chrome" })}
-          </button>
-        ) : null}
-        {probe?.dedicatedProfile ? (
-          <button
-            type="button"
-            disabled={importing || launching || checking || switching}
-            onClick={() => void importNow()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover disabled:opacity-50"
-          >
-            {importing ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <Download size={11} aria-hidden="true" />}
-            {probe.importedFrom ? t("settings.browser.externalReimportButton") : t("settings.browser.externalImportButton")}
-          </button>
-        ) : null}
-        <button
-          type="button"
-          disabled={checking || launching || switching || importing}
-          onClick={() => void refresh()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover disabled:opacity-50"
-        >
-          <RefreshCw size={11} aria-hidden="true" />
-          {t("settings.browser.externalRecheck")}
-        </button>
-        <button
-          type="button"
-          disabled={switching || launching || importing}
-          onClick={() => void switchToBuiltIn()}
-          className="cursor-pointer rounded-full bg-control px-3 py-1.5 text-[12px] text-ink-secondary hover:bg-raised-hover disabled:opacity-50"
-        >
-          {t("settings.browser.externalSwitchBack")}
-        </button>
+    <div data-testid="external-browser-panel" className="flex shrink-0 flex-col gap-3 text-ink">
+      <div
+        data-testid="external-browser-window"
+        data-browser-empty
+        data-screen-empty="true"
+        className="computer-screen-frame relative flex aspect-[16/10] w-full shrink-0 flex-col items-center justify-center gap-2 overflow-hidden rounded-xl px-6 text-center"
+      >
+        <TuanziEmptyScene kind="browser" size="sm" />
+        <div className="text-[12.5px] font-medium text-ink-secondary">{t("browser.panel.externalModeTitle")}</div>
       </div>
-      {importFeedback ? (
-        <p role={importFeedback.ok ? undefined : "alert"} className={`max-w-[300px] text-[12px] leading-5 ${importFeedback.ok ? "text-emerald-700 dark:text-emerald-300" : "text-amber-800 dark:text-amber-300"}`}>
-          {importFeedback.text}
+
+      <div data-testid="external-browser-details" className="computer-surface-card flex flex-col gap-2.5 rounded-xl px-3.5 py-3">
+        {launching ? (
+          <div className="flex items-center gap-2 text-[12.5px] font-medium text-ink">
+            <Loader2 size={13} className="shrink-0 animate-spin text-ink-secondary" aria-hidden="true" />
+            <span className="min-w-0 truncate">
+              {t(probe?.dedicatedProfile ? "browser.panel.externalLaunchingShortDedicated" : "browser.panel.externalLaunchingShort", { browser: browserName })}
+            </span>
+          </div>
+        ) : checking ? (
+          <div className="flex items-center gap-2 text-[12.5px] text-ink-secondary">
+            <Loader2 size={13} className="shrink-0 animate-spin" aria-hidden="true" />
+            <span className="min-w-0 truncate">{t("settings.browser.externalChecking")}</span>
+          </div>
+        ) : probe?.available ? (
+          <div className="flex items-center gap-2 text-[12.5px] font-medium text-ink">
+            <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden="true" />
+            <span className="min-w-0 truncate">
+              {probe.dedicatedProfile
+                ? t("browser.panel.externalConnectedDedicated", { browser: probe.browser ?? "Chrome", endpoint: probe.endpoint ?? "" })
+                : `${probe.browser ?? "Chrome"} · ${probe.endpoint ?? ""}`}
+            </span>
+          </div>
+        ) : probe?.canAutoLaunch ? (
+          <div className="flex items-center gap-2 text-[12.5px] font-medium text-ink">
+            <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden="true" />
+            <span className="min-w-0">
+              {t(probe.dedicatedProfile ? "browser.panel.externalReadyShortDedicated" : "browser.panel.externalReadyShort", { browser: browserName })}
+            </span>
+          </div>
+        ) : probe ? (
+          <div role="alert" className="flex items-center gap-2 text-[12.5px] font-medium text-warning">
+            <AlertTriangle size={14} className="shrink-0" aria-hidden="true" />
+            <span className="min-w-0">
+              {probe.reasonCode === "no_browser_found" ? t("settings.browser.externalUnavailableNone") : t("settings.browser.externalUnavailableOff")}
+            </span>
+          </div>
+        ) : null}
+
+        <p className="text-[12px] leading-5 text-ink-secondary">
+          {probe?.dedicatedProfile
+            ? t("browser.panel.externalModeDedicatedSummary", { browser: browserName })
+            : t("browser.panel.externalModeSummary")}
         </p>
-      ) : null}
-      {error ? <p role="alert" className="text-[12px] text-danger">{error}</p> : null}
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!probe?.available && probe?.canAutoLaunch ? (
+            <button
+              type="button"
+              disabled={launching || checking || switching || importing}
+              onClick={() => void launchNow()}
+              className="computer-action-primary inline-flex h-7 cursor-pointer items-center rounded-full px-3 text-[12px] font-medium disabled:opacity-50"
+            >
+              {t("settings.browser.externalLaunchNow", { browser: browserName })}
+            </button>
+          ) : null}
+          {probe?.dedicatedProfile ? (
+            <button
+              type="button"
+              disabled={importing || launching || checking || switching}
+              onClick={() => void importNow()}
+              className="computer-screen-cta inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium disabled:opacity-50"
+            >
+              {importing ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <Download size={11} aria-hidden="true" />}
+              {probe.importedFrom ? t("settings.browser.externalReimportButton") : t("settings.browser.externalImportButton")}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            disabled={checking || launching || switching || importing}
+            onClick={() => void refresh()}
+            className="computer-screen-cta inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium disabled:opacity-50"
+          >
+            <RefreshCw size={11} aria-hidden="true" />
+            {t("settings.browser.externalRecheck")}
+          </button>
+          <button
+            type="button"
+            disabled={switching || launching || importing}
+            onClick={() => void switchToBuiltIn()}
+            className="computer-screen-cta inline-flex h-7 cursor-pointer items-center rounded-full px-2.5 text-[12px] font-medium text-ink-secondary disabled:opacity-50"
+          >
+            {t("settings.browser.externalSwitchBack")}
+          </button>
+        </div>
+
+        {importFeedback ? (
+          <p role={importFeedback.ok ? undefined : "alert"} className={`text-[12px] leading-5 ${importFeedback.ok ? "text-success" : "text-warning"}`}>
+            {importFeedback.text}
+          </p>
+        ) : null}
+        {error ? <p role="alert" className="text-[12px] leading-5 text-danger">{error}</p> : null}
+      </div>
     </div>
   );
 }

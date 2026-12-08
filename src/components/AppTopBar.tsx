@@ -63,7 +63,7 @@ function botConversationTitle(bot: Bot): string {
   if (isNewChatThread(bot.threadId)) return t("task.newShort");
   const title = bot.tasks?.find((task) => task.threadId === bot.threadId)?.title?.trim();
   if (title && !UNTITLED_TASKS.has(title)) return localizedTaskTitle(title);
-  return visibleMessages(bot).length === 0 ? t("task.newShort") : t("task.untitledChat");
+  return visibleMessages(bot).some((m) => !m.helperIntro && !m.helperFollowup) ? t("task.untitledChat") : t("task.newShort");
 }
 
 function groupConversationTitle(group: Group): string | null {

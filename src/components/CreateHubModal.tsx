@@ -132,7 +132,7 @@ export function CreateHubModal({
       >
         <span
           className={cn(
-            "flex size-7 shrink-0 items-center justify-center transition-colors",
+            "flex size-5 shrink-0 items-center justify-center transition-colors",
             active ? "text-ink" : "text-ink-secondary group-hover:text-ink",
           )}
         >
@@ -220,7 +220,7 @@ export function buildCreateHubActions({
       ? [{
           key: "new-chat",
           title: t("sidebar.newChat.title"),
-          icon: <CreateConversationIcon size={22} />,
+          icon: <CreateConversationIcon size={18} />,
           onSelect: onNewChat,
         }]
       : []),
@@ -228,7 +228,7 @@ export function buildCreateHubActions({
       ? [{
           key: "new-conversation",
           title: newConversation.title,
-          icon: <CreateConversationIcon size={22} />,
+          icon: <CreateConversationIcon size={18} />,
           disabled: newConversation.disabled,
           onSelect: newConversation.onSelect,
         }]
@@ -236,20 +236,20 @@ export function buildCreateHubActions({
     {
       key: "new-bot",
       title: t("createHub.newBotTitle"),
-      icon: <CreateBotIcon size={22} />,
+      icon: <CreateBotIcon size={18} />,
       onSelect: onNewBot,
     },
     {
       key: "new-space",
       title: t("sidebar.newChannel.title"),
-      icon: <CreateWorkspaceIcon size={22} />,
+      icon: <CreateWorkspaceIcon size={18} />,
       onSelect: onNewRoom,
     },
     ...(onNewTeam
       ? [{
           key: "new-department",
           title: t("sidebar.addDepartment"),
-          icon: <CreateDepartmentIcon size={22} />,
+          icon: <CreateDepartmentIcon size={18} />,
           onSelect: onNewTeam,
         }]
       : []),
@@ -260,7 +260,7 @@ export function buildCreateHubActions({
       ? [{
           key: "import",
           title: t("sidebar.import"),
-          icon: <ImportBotIcon size={22} />,
+          icon: <ImportBotIcon size={18} />,
           onSelect: onImport,
         }]
       : []),
@@ -268,7 +268,7 @@ export function buildCreateHubActions({
       ? [{
           key: "archived",
           title: t("sidebar.archived.title"),
-          icon: <Archive size={18} strokeWidth={1.9} />,
+          icon: <Archive size={18} aria-hidden="true" />,
           badge: String(archived.count),
           onSelect: archived.open,
         }]

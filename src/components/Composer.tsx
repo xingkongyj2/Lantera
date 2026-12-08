@@ -524,7 +524,7 @@ export function Composer({
   const hasContent = Boolean(effectiveText.trim()) || attachments.length > 0;
   const isBlankThread = Boolean(home)
     || isNewChatThread(threadId)
-    || (group ? group.messages.length === 0 : bot ? visibleMessages(bot).length === 0 : false);
+    || (group ? group.messages.length === 0 : bot ? visibleMessages(bot).filter((m) => !m.helperIntro && !m.helperFollowup).length === 0 : false);
   const homeHero = Boolean(home && simpleDock);
   const suggestion = useSuggestedReply({ botId: group ? undefined : bot?.id, threadId, messages: !group && bot ? visibleMessages(bot) : [], working: busy || Boolean(bot?.waitingForTeammates), held: locked || blocking || pendingCount > 0 || Boolean(replyTo), draft: text, attached: attachments.length > 0, inputRef, fill: (value) => { editText(value); setCaret(value.length); } });
   const stoppable = busy || Boolean(!group && bot?.waitingForTeammates);
@@ -929,6 +929,18 @@ export function Composer({
           ) : (
             <>
               <div data-composer-actions className={cn("flex items-center", simpleDock ? "gap-2" : "gap-1")}>
+              {!locked && (!isBlankThread || Boolean(bot)) && (
+                <ComposerContextMenu
+                  bot={bot}
+                  group={group}
+                  members={members}
+                  className={cn(
+                    singleRow
+                      ? "size-8 text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink"
+                      : cn(SIMPLE_CONTROL, homeHero ? "size-8" : simpleDock ? "size-7" : "size-8"),
+                  )}
+                />
+              )}
               {(simpleDock ? stoppable : busy) && !locked && (
               <button
                 onClick={interruptTurn}
@@ -945,9 +957,6 @@ export function Composer({
               >
                 <Square size={simpleDock ? 10 : 14} className="fill-current" />
               </button>
-            )}
-            {!locked && (!isBlankThread || Boolean(bot)) && (
-              <ComposerContextMenu bot={bot} group={group} members={members} className={cn(simpleDock ? "size-7" : "size-8", singleRow ? "text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink" : SIMPLE_CONTROL)} />
             )}
             {!locked && !stopInSlot && (
               <ComposerSendButton

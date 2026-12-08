@@ -563,8 +563,12 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   queueId?: string;
 }
 
-export const movesThreadToTop = (message: Pick<WireMessage, "role" | "kind" | "peerAsk" | "turnId" | "turnTerminal">): boolean =>
-  message.role === "user" ? !message.peerAsk : message.kind === "text" && (message.turnTerminal === true || !message.turnId);
+export const movesThreadToTop = (
+  message: Pick<WireMessage, "role" | "kind" | "peerAsk" | "turnId" | "turnTerminal" | "helperIntro" | "helperFollowup">,
+): boolean =>
+  !message.helperIntro
+  && !message.helperFollowup
+  && (message.role === "user" ? !message.peerAsk : message.kind === "text" && (message.turnTerminal === true || !message.turnId));
 
 export function orderedThreadList<T extends { pinned?: boolean; lastThreadOrderAt?: number; createdAt?: number }>(tasks: readonly T[]): T[] {
   return tasks

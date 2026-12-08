@@ -23,26 +23,31 @@ export function UnreadContextCard({
   if (!hasUnreadContextContent(content)) return null;
   const { shown: citations, hidden: hiddenCitations } = unreadContextCitations(content.citations);
   return (
-    <div className="w-full px-5" data-unread-context-card data-testid="unread-context-card">
-      <div className="mb-2 rounded-2xl bg-menu px-3.5 py-2.5 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
-        <div data-unread-context-header className="flex min-w-0 items-center gap-2">
+    <div
+      className="pointer-events-none flex w-full justify-center px-4 pb-2 pt-3.5"
+      data-unread-context-card
+      data-testid="unread-context-card"
+    >
+      <div className="chat-find-pill pointer-events-auto w-full max-w-[480px] rounded-2xl bg-composer px-4 py-3">
+        <div data-unread-context-header className="flex min-w-0 items-center gap-1.5">
           <span className="shrink-0 text-[12px] font-medium text-ink-secondary">{t("chat.unreadContext.title")}</span>
-          <span className="shrink-0 text-[11px] text-ink-tertiary">{localizedRelativeTime(message.at, activeLocale())}</span>
+          <span aria-hidden="true" className="text-[11px] text-ink-tertiary/60">·</span>
+          <span className="shrink-0 text-[11px] tabular-nums text-ink-tertiary">{localizedRelativeTime(message.at, activeLocale())}</span>
         </div>
         {/* Each part carries its own line limit, so the card grows to fit them instead of cutting a citation in half. */}
-        <div className="mt-1" data-unread-context-body>
+        <div className="mt-1.5" data-unread-context-body>
           {content.text && (
-            <div dir="auto" data-unread-context-text className="line-clamp-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-[13px] leading-relaxed text-ink">
+            <div dir="auto" data-unread-context-text className="line-clamp-2 whitespace-pre-wrap [overflow-wrap:anywhere] text-[13.5px] leading-[1.55] text-ink">
               {content.text}
             </div>
           )}
           {citations.map((citation) => (
-            <div key={citation.id} className="mt-1.5 rounded-md border border-accent/20 bg-accent/[0.05] px-2.5 py-1.5" data-unread-context-citation>
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-ink-secondary">{t("chat.citation.quoted")}</div>
+            <div key={citation.id} className="mt-1.5 rounded-lg border-s-2 border-ink/20 bg-ink/[0.035] px-2.5 py-1.5" data-unread-context-citation>
+              <div className="text-[10px] font-medium tracking-wide text-ink-tertiary">{t("chat.citation.quoted")}</div>
               <div dir="auto" data-unread-context-quote className="mt-0.5 line-clamp-2 whitespace-pre-wrap break-words text-[12px] leading-relaxed text-ink">{citation.quote}</div>
               {citation.comment && (
                 <div data-unread-context-comment className="mt-1 line-clamp-2 text-[12px] text-ink-secondary">
-                  <span className="font-semibold">{t("chat.citation.comment")}</span> {citation.comment}
+                  <span className="font-medium text-ink">{t("chat.citation.comment")}</span> {citation.comment}
                 </div>
               )}
             </div>
@@ -52,9 +57,9 @@ export function UnreadContextCard({
           )}
         </div>
         {hiddenCitations > 0 && (
-          <div className="mt-1 text-[11px] text-ink-tertiary">{t("chat.unreadContext.moreCitations", { count: hiddenCitations })}</div>
+          <div className="mt-1.5 text-[11px] text-ink-tertiary">{t("chat.unreadContext.moreCitations", { count: hiddenCitations })}</div>
         )}
-        <div data-unread-context-actions className="mt-2 flex items-center justify-end gap-2">
+        <div data-unread-context-actions className="mt-2.5 flex items-center justify-end gap-1.5">
           <button
             type="button"
             onClick={onJump}

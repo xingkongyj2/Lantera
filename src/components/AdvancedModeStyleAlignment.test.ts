@@ -628,4 +628,55 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("unifies intro-only TianShu threads into TianshuHomeStage and keeps Context stats before Send/Stop in Composer", () => {
+    vi.stubGlobal("window", { ogb: undefined, location: { protocol: "http:", search: "" }, innerWidth: 1280 });
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    try {
+      const introOnlyBot = makeBot({
+        defaultBot: {},
+        threadId: "t-intro",
+        tasks: [{ threadId: "t-intro", title: "New thread", createdAt: 100, updatedAt: 120, busy: false, activity: "idle" }],
+        messages: [
+          { id: "m-intro", role: "bot", kind: "options", at: 100, text: "intro", helperIntro: true },
+          { id: "m-follow", role: "bot", kind: "text", at: 120, text: "follow", helperFollowup: { ai: "none", apps: [], bots: 0, routines: 0 } },
+        ],
+      });
+      const homeHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(ChatView, { bot: introOnlyBot, topBar: true })),
+      );
+      expect(homeHtml).toContain('data-home-stage="tianshu"');
+      expect(homeHtml).not.toContain("data-helper-followup");
+
+      const topBarHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(AppTopBar, { bot: introOnlyBot, activeView: "chat", roomPanelOpen: false })),
+      );
+      expect(topBarHtml).not.toContain("未命名对话");
+
+      const realBot = makeBot({
+        messages: [{ id: "u-1", role: "user", kind: "text", at: 100, text: "hi" }],
+      });
+      const idleHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(ChatView, { bot: realBot, topBar: true })),
+      );
+      const idleActions = idleHtml.slice(idleHtml.indexOf("data-composer-actions"));
+      expect(idleActions.indexOf("data-composer-context")).toBeGreaterThan(-1);
+      expect(idleActions.indexOf("data-composer-context")).toBeLessThan(idleActions.indexOf('aria-label="Send message"'));
+
+      const busyBot = makeBot({
+        busy: true,
+        tasks: [{ threadId: "t-1", title: "日常协调", createdAt: 100, updatedAt: 200, busy: true, activity: "working" }],
+        messages: [{ id: "u-1", role: "user", kind: "text", at: 100, text: "hi" }],
+      });
+      const busyHtml = renderToStaticMarkup(
+        createElement(StoreProvider, null, createElement(ChatView, { bot: busyBot, topBar: true })),
+      );
+      const busyActions = busyHtml.slice(busyHtml.indexOf("data-composer-actions"));
+      expect(busyActions.indexOf("data-composer-context")).toBeGreaterThan(-1);
+      expect(busyActions.indexOf("data-composer-stop=\"slot\"")).toBeGreaterThan(-1);
+      expect(busyActions.indexOf("data-composer-context")).toBeLessThan(busyActions.indexOf('data-composer-stop="slot"'));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
