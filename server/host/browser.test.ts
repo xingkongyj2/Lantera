@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BUILT_IN_BROWSER_SYSTEM_PROMPT, browserEngineStatus, clearBrowserSessionState, closeBrowserSession, runningBrowserSessionNames } from "../browser-engine.ts";
-import { CHROME_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
+import { browserEngineStatus, clearBrowserSessionState, closeBrowserSession, runningBrowserSessionNames } from "../browser-engine.ts";
+import { CHROME_BROWSER_SYSTEM_PROMPT, UNIFIED_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
 import { LocalBackend } from "../browser/backends.ts";
 import { FakeBackend } from "../browser/testing/fake-chrome.ts";
 import { TOOL_LIST } from "../browser/tools.ts";
@@ -137,11 +137,11 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
     expect(listed.tools.map((tool) => tool.name)).toEqual(TOOL_LIST.map((tool) => tool.name));
   });
 
-  it("keeps a profile on the person's own Chrome on agent-browser while supporting signed-in sites on the new browser", () => {
+  it("uses one unified browser framework prompt across chrome, agent-browser, and My Chrome profiles", () => {
     const { host } = setup("chrome");
-    expect(host.browserSystemPrompt(undefined)).toBe(CHROME_BROWSER_SYSTEM_PROMPT);
+    expect(host.browserSystemPrompt(undefined)).toBe(UNIFIED_BROWSER_SYSTEM_PROMPT);
     expect(host.browserSystemPrompt("work")).toBe(CHROME_BROWSER_SYSTEM_PROMPT);
-    expect(host.browserSystemPrompt("mine")).toBe(BUILT_IN_BROWSER_SYSTEM_PROMPT);
+    expect(host.browserSystemPrompt("mine")).toBe(UNIFIED_BROWSER_SYSTEM_PROMPT);
     expect(host.signedInSitesRefusal("mine")).toContain("your own Chrome");
     expect(host.signedInSitesRefusal("work")).toBeNull();
   });
@@ -201,13 +201,13 @@ describe("the bots' browser host with browserEngine.engine set to chrome", () =>
     expect(browserEgress.rules().localNetwork).toBe(true);
   });
 
-  it("forgets the new engine's sessions when the engine is switched back", async () => {
+  it("forgets the new engine's sessions when the engine is switched back while keeping the unified prompt", async () => {
     const { cfg, host } = setup("chrome");
     const browser = await host.browserIntegration("scout", undefined, turn);
     cfg.browserEngine = { engine: "agent-browser" };
     host.browserEngineSwitched();
     expect(host.usedBrowserSessions.has(browser!.session)).toBe(false);
-    expect(host.browserSystemPrompt(undefined)).toBe(BUILT_IN_BROWSER_SYSTEM_PROMPT);
+    expect(host.browserSystemPrompt(undefined)).toBe(UNIFIED_BROWSER_SYSTEM_PROMPT);
   });
 });
 
@@ -255,9 +255,9 @@ describe("how long an unused browser stays open", () => {
 });
 
 describe("the bots' browser host by default", () => {
-  it("keeps agent-browser's prompt and status", () => {
+  it("uses the unified framework prompt and reports the active engine status", () => {
     const { host } = setup(undefined);
-    expect(host.browserSystemPrompt(undefined)).toBe(BUILT_IN_BROWSER_SYSTEM_PROMPT);
+    expect(host.browserSystemPrompt(undefined)).toBe(UNIFIED_BROWSER_SYSTEM_PROMPT);
     expect(host.signedInSitesRefusal("work")).toBeNull();
     expect(host.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true })).toEqual({ kind: "engine", version: "0.37.0", myChrome: true, engine: "agent-browser" });
   });
@@ -504,5 +504,33 @@ describe("boxed browsers and the files a turn uploads", () => {
     const plain = setup(undefined, { cloudHome: true }).host;
     expect(await plain.uploadPaths([{ file, name: null }], session, { command: "agent-browser", env: {} }), "unboxed, the file is given as it is").toEqual([file]);
     rmSync(work, { recursive: true, force: true });
+  });
+});
+
+describe("global external browser control mode", () => {
+  it("routes sessions through native CDP mychrome: keys regardless of built-in engine, updates prompt and summary, and switches back cleanly", async () => {
+    const { cfg, host } = setup("agent-browser");
+    cfg.browserEngine = { engine: "agent-browser", mode: "external", attachCdpUrl: "9222" };
+    await host.browserEngineSwitched();
+
+    const browser = await host.browserIntegration("scout", undefined, turn);
+    expect(browser?.spec).toEqual({ command: "omb-cdp", args: ["mychrome:bot:scout"], env: {} });
+    expect(host.browserSystemPrompt(undefined)).toContain("EXTERNAL desktop browser");
+    expect(host.browserSystemPrompt(undefined)).not.toContain("You have your own built-in web browser");
+    expect(host.signedInSitesRefusal(undefined)).toContain("your own Chrome");
+    expect(await host.signedInSitesTarget({ bot: "scout" }, "team")).toMatchObject({ status: 409 });
+    expect(host.engineSummary({ kind: "unavailable", reason: "no agent-browser", myChrome: true })).toMatchObject({
+      kind: "engine",
+      engine: "agent-browser",
+      mode: "external",
+      attachCdpUrl: "9222",
+    });
+
+    cfg.browserEngine = { engine: "chrome", mode: "built-in" };
+    await host.browserEngineSwitched();
+    const builtIn = await host.browserIntegration("scout", undefined, turn);
+    expect(builtIn?.spec).toEqual({ command: "omb-cdp", args: ["bot:scout"], env: {} });
+    expect(host.browserSystemPrompt(undefined)).toBe(UNIFIED_BROWSER_SYSTEM_PROMPT);
+    expect(host.engineSummary({ kind: "engine", version: "0.37.0", myChrome: true }).mode).toBeUndefined();
   });
 });

@@ -12,6 +12,8 @@ const fixture = vi.hoisted(() => ({
   android: false,
   browser: false,
   browserLive: false,
+  aiHasControl: true,
+  controlHolder: "ai" as "ai" | "you" | "elsewhere",
   surface: "cloud",
   page: undefined as unknown,
   materialize: undefined as (() => void) | undefined,
@@ -38,9 +40,10 @@ vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("./CloudScreenPreview", () => ({ CloudScreenPreview: () => null }));
 vi.mock("./AndroidDevicePanel", () => ({ AndroidDevicePanel: () => null, useAndroidUsbDevices: () => ({ devices: fixture.android ? [{ serial: "p1" }] : [] }) }));
 vi.mock("./BrowserPanel", () => ({ BrowserPanel: ({ page, onMaterializeNewChat }: { page?: unknown; onMaterializeNewChat?: () => void }) => { fixture.page = page; fixture.materialize = onMaterializeNewChat; return null; } }));
-vi.mock("./ScreenBrowserPreview", () => ({
+vi.mock("./ScreenBrowserPreview", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./ScreenBrowserPreview")>()),
   ScreenBrowserPreview: ({ visible }: { visible: boolean }) => createElement("div", { "data-screen-browser-preview": visible ? "live" : "idle" }),
-  useScreenBrowserPreview: () => ({ canvasRef: { current: null }, visible: fixture.browserLive }),
+  useScreenBrowserPreview: () => ({ canvasRef: { current: null }, visible: fixture.browserLive, aiHasControl: fixture.aiHasControl, agentWorking: false, controlHolder: fixture.controlHolder }),
 }));
 vi.mock("./CloudBackendPicker", () => ({ CloudBackendPicker: () => null }));
 vi.mock("./bot-settings/RoutinesSection", () => ({ RoutinesSection: () => null }));
@@ -425,6 +428,37 @@ describe("Computer panel tab", () => {
       expect(selected()).toBe("Browser");
     } finally {
       fixture.browserLive = false;
+    }
+  });
+
+  it("shows a prominent control badge and Hand back action on the Screen tab when the user still holds browser control", async () => {
+    fixture.browser = true;
+    fixture.browserLive = true;
+    fixture.aiHasControl = false;
+    fixture.controlHolder = "you";
+    try {
+      setLocale("zh");
+      await open(makeBot({
+        computer: undefined,
+        messages: [{ id: "m1", role: "bot", kind: "activity", at: 1, tool: { name: "agent_browser_status", ok: true } }],
+      } as Partial<Bot>));
+      flushSync(() => tabs()[0]!.click());
+      await settle();
+      const badge = document.querySelector<HTMLElement>('[data-screen-active-badge="browser"]');
+      expect(badge?.textContent).toContain("由你控制中");
+      const banner = document.querySelector<HTMLElement>('[data-screen-browser-held="you"]');
+      expect(banner?.textContent).toContain("你当前正占用浏览器控制权");
+      const handBackBtn = document.querySelector<HTMLButtonElement>('[data-screen-browser-handback="you"]');
+      expect(handBackBtn?.textContent).toContain("交还控制");
+      fixture.apiPaths = [];
+      flushSync(() => handBackBtn!.click());
+      await settle();
+      expect(fixture.apiPaths).toContain("/api/bots/scout/browser/hand-back?threadId=thread");
+    } finally {
+      setLocale("en");
+      fixture.browserLive = false;
+      fixture.aiHasControl = true;
+      fixture.controlHolder = "ai";
     }
   });
 });

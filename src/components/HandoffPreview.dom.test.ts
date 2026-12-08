@@ -92,3 +92,10 @@ it("renders Chinese handoff preview and action copy under zh locale", async () =
   expect(t("handoff.skip")).toBe("跳过");
   expect(t("handoff.addNote")).toBe("添加备注");
 });
+
+it("never opens preview streams when external browser mode is active", async () => {
+  await show({ config: { browserEngine: { kind: "engine", engine: "chrome", mode: "external" } } as AppState["config"] });
+  expect(streams.started).toBe(0);
+  expect(streams.v1Started).toBe(0);
+  expect(container.querySelector("canvas")).toBeNull();
+});

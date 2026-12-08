@@ -76,12 +76,14 @@ afterEach(async () => {
   for (const folder of folders.splice(0)) await removeTempDir(folder);
 });
 
-async function serve({ attach, current = () => true, download, audience = () => "team", action = async () => ({ ok: true }), inputLog, desktopView = true, hold = () => null, authorize = async () => null, isRunningForThread = () => false, hasSavedPages = () => false }: {
+async function serve({ attach, current = () => true, download, audience = () => "team", action = async () => ({ ok: true }), inputLog, desktopView = true, hold = () => null, handBack, heldBy, authorize = async () => null, isRunningForThread = () => false, hasSavedPages = () => false }: {
   desktopView?: boolean;
   attach?: (options: ViewerOptions, push: (output: ViewerOutput) => void) => Promise<Viewer>;
   current?: () => boolean;
   download?: (id: string) => Download | undefined;
   hold?: (tab: string, held: boolean) => string | null;
+  handBack?: (session: string) => void | Promise<void>;
+  heldBy?: (session: string) => string | null;
   authorize?: BrowserViewerRouteDeps["authorize"];
   audience?: (threadId: string | null) => "team" | null;
   action?: (body: unknown) => Promise<unknown>;
@@ -140,7 +142,9 @@ async function serve({ attach, current = () => true, download, audience = () => 
       },
       download: (_browser, id) => download?.(id),
       hold: (_browser, tab, held) => hold(tab, held),
+      ...(handBack ? { handBack } : {}),
     },
+    ...(heldBy ? { heldBy } : {}),
     audience: (_auth, threadId) => audience(threadId),
     browser: async (botId, opened) => {
       fixture.opened.push(opened);
@@ -632,5 +636,25 @@ describe("the person's hold on a desktop pane tab", () => {
     const refused = await post(fixture, { held: true, tab: "t1" });
     expect(refused.status).toBe(409);
     expect((await refused.json() as { error: string }).error).toContain("desktop app");
+  });
+});
+
+describe("handing browser control back over HTTP", () => {
+  it("hands control back for the holder, and refuses when another person holds it", async () => {
+    const handedBack: string[] = [];
+    let holder: string | null = "local-owner";
+    const fixture = await serve({
+      handBack: async (session) => { handedBack.push(session); holder = null; },
+      heldBy: () => holder,
+    });
+    const ok = await fetch(`http://${fixture.origin}/api/bots/pepper/browser/hand-back?threadId=t-1`, { method: "POST", body: "{}" });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toEqual({ ok: true });
+    expect(handedBack).toEqual(["bot-pepper"]);
+    expect(holder).toBeNull();
+
+    holder = "someone-else";
+    const denied = await fetch(`http://${fixture.origin}/api/bots/pepper/browser/hand-back`, { method: "POST", body: "{}" });
+    expect(denied.status).toBe(409);
   });
 });

@@ -5,9 +5,10 @@ import { MAX_SNAPSHOT_BYTES, snapshotText } from "./shape.ts";
 import { parseToolCall, targetOf, TOOL_LIST } from "./tools.ts";
 
 describe("the tool list", () => {
-  it("is the 21 browser tools and restart_browser, every schema closed and free of JSON Schema features some engines reject", () => {
+  it("is the 25 browser tools and restart_browser, every schema closed and free of JSON Schema features some engines reject", () => {
     expect(TOOL_LIST.map((tool) => tool.name)).toEqual([
-      "agent_browser_status", "agent_browser_open", "agent_browser_navigate", "agent_browser_snapshot", "agent_browser_read",
+      "agent_browser_status", "agent_browser_open", "agent_browser_navigate", "agent_browser_snapshot",
+      "agent_browser_run", "agent_browser_extract", "agent_browser_act", "agent_browser_delegate", "agent_browser_read",
       "agent_browser_screenshot", "agent_browser_click", "agent_browser_fill", "agent_browser_type", "agent_browser_press",
       "agent_browser_select", "agent_browser_check", "agent_browser_hover", "agent_browser_drag", "agent_browser_scroll",
       "agent_browser_upload", "agent_browser_wait", "agent_browser_eval", "agent_browser_dialog", "agent_browser_tabs",
@@ -20,7 +21,7 @@ describe("the tool list", () => {
       expect(schema).not.toMatch(/"\$schema"|"anyOf"|"oneOf"|"allOf"|"\$ref"/);
       expect(tool.description.length).toBeGreaterThan(20);
     }
-    expect(JSON.stringify(TOOL_LIST).length).toBeLessThan(24_000);
+    expect(JSON.stringify(TOOL_LIST).length).toBeLessThan(29_000);
   });
 });
 

@@ -161,7 +161,6 @@
             "enum": [
               "auto",
               "cloud",
-              "vm",
               "local",
               "browser"
             ]
@@ -475,48 +474,6 @@
       }
     },
     {
-      "name": "publish_page",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "page_id": {
-            "type": "string",
-            "pattern": "^[a-z0-9]{20,63}$"
-          },
-          "live": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "path",
-          "title"
-        ]
-      }
-    },
-    {
-      "name": "unpublish_page",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "page_id": {
-            "type": "string",
-            "pattern": "^[a-z0-9]{20,63}$"
-          },
-          "path": {
-            "type": "string"
-          }
-        }
-      }
-    },
-    {
       "name": "post_to_room",
       "inputSchema": {
         "type": "object",
@@ -527,9 +484,6 @@
           },
           "message": {
             "type": "string"
-          },
-          "attach_voice_note": {
-            "type": "boolean"
           },
           "mention_ids": {
             "type": "array",
@@ -811,30 +765,13 @@
           "credential_id": {
             "type": "string",
             "enum": [
-              "xaiApiKey",
               "boxToken",
-              "opencodeGoApiKey",
-              "ttsKey",
-              "geminiTtsKey",
-              "fishAudioKey",
               "openaiImageApiKey",
               "onePasswordToken",
-              "composioApiKey",
-              "openaiApiKey",
               "anthropicApiKey",
-              "openrouterApiKey",
-              "mistralApiKey",
-              "cerebrasApiKey",
-              "groqApiKey",
-              "greenferenceApiKey",
-              "modelgoApiKey",
-              "metaApiKey",
               "deepseekApiKey",
-              "email"
+              "qwenApiKey"
             ]
-          },
-          "address": {
-            "type": "string"
           },
           "label": {
             "type": "string"
@@ -980,45 +917,6 @@
             "type": "integer"
           }
         }
-      }
-    },
-    {
-      "name": "message_person",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "to": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
-        ]
-      }
-    },
-    {
-      "name": "report_bug",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "went_wrong": {
-            "type": "string"
-          },
-          "you_saw": {
-            "type": "string"
-          },
-          "steps": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "went_wrong"
-        ]
       }
     },
     {
@@ -1547,9 +1445,6 @@
           "notifications": {
             "type": "boolean"
           },
-          "speakReplies": {
-            "type": "boolean"
-          },
           "browserProfile": {
             "type": "string",
             "maxLength": 100
@@ -1860,6 +1755,34 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "compact",
+              "interactive",
+              "diff",
+              "full"
+            ]
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "overlay",
+              "viewport",
+              "full"
+            ]
+          },
+          "selector": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
           "includeImage": {
             "type": "boolean"
           },
@@ -1871,6 +1794,369 @@
             "pattern": "^t[1-9]\\d{0,8}$"
           }
         },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "agent_browser_run",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "click",
+                    "fill",
+                    "type",
+                    "fill_and_pick",
+                    "press",
+                    "select",
+                    "check",
+                    "hover",
+                    "scroll",
+                    "wait",
+                    "open",
+                    "navigate"
+                  ]
+                },
+                "ref": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "selector": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2048
+                },
+                "role": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 100000
+                },
+                "placeholder": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 50
+                },
+                "x": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 16384
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 16384
+                },
+                "pick": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "values": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "checked": {
+                  "type": "boolean"
+                },
+                "submit": {
+                  "type": "boolean"
+                },
+                "clear": {
+                  "type": "boolean"
+                },
+                "ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15000
+                },
+                "dx": {
+                  "type": "number",
+                  "minimum": -100000,
+                  "maximum": 100000
+                },
+                "dy": {
+                  "type": "number",
+                  "minimum": -100000,
+                  "maximum": 100000
+                },
+                "url": {
+                  "type": "string",
+                  "maxLength": 8192
+                },
+                "navAction": {
+                  "type": "string",
+                  "enum": [
+                    "back",
+                    "forward",
+                    "reload"
+                  ]
+                },
+                "timeoutMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15000
+                },
+                "expectText": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "expectUrl": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "expectValue": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "action"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "snapshotAtEnd": {
+            "type": "string",
+            "enum": [
+              "none",
+              "compact",
+              "interactive",
+              "diff",
+              "full"
+            ]
+          },
+          "stopOnOverlay": {
+            "type": "boolean"
+          },
+          "confirmConsequential": {
+            "type": "boolean"
+          },
+          "tab": {
+            "type": "string",
+            "pattern": "^t[1-9]\\d{0,8}$"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "agent_browser_extract",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "tables",
+              "lists",
+              "links",
+              "forms"
+            ]
+          },
+          "urls": {
+            "minItems": 1,
+            "maxItems": 4,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 8192
+            }
+          },
+          "selector": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "filter": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "maxItems": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "json"
+            ]
+          },
+          "tab": {
+            "type": "string",
+            "pattern": "^t[1-9]\\d{0,8}$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "agent_browser_act",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "minItems": 1,
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "intent": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "click",
+                    "fill",
+                    "type",
+                    "fill_and_pick",
+                    "select",
+                    "check",
+                    "hover"
+                  ]
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "pick": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "values": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "checked": {
+                  "type": "boolean"
+                },
+                "submit": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "intent"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "snapshotAtEnd": {
+            "type": "string",
+            "enum": [
+              "none",
+              "compact",
+              "interactive",
+              "diff",
+              "full"
+            ]
+          },
+          "confirmConsequential": {
+            "type": "boolean"
+          },
+          "tab": {
+            "type": "string",
+            "pattern": "^t[1-9]\\d{0,8}$"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "agent_browser_delegate",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "goal": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "startUrl": {
+            "type": "string",
+            "maxLength": 8192
+          },
+          "inputs": {
+            "type": "string",
+            "maxLength": 4000
+          },
+          "outputFormat": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "maxSteps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 25
+          },
+          "maxSeconds": {
+            "type": "integer",
+            "minimum": 10,
+            "maximum": 240
+          },
+          "tab": {
+            "type": "string",
+            "pattern": "^t[1-9]\\d{0,8}$"
+          }
+        },
+        "required": [
+          "goal"
+        ],
         "additionalProperties": false
       }
     },
@@ -1916,6 +2202,9 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "annotate": {
+            "type": "boolean"
+          },
           "fullPage": {
             "type": "boolean"
           },
@@ -1974,6 +2263,9 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 3
+          },
+          "confirmConsequential": {
+            "type": "boolean"
           },
           "tab": {
             "type": "string",

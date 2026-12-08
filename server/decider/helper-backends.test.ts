@@ -94,12 +94,12 @@ describe("the order: own Jev, own Workers AI, Cloud's included relay, OpenRouter
     expect(deciderAccount({ decider: { enabled: true, workersAiToken: CF_TOKEN, workersAiAccountId: "not-an-account" } })).toBeNull();
     expect(deciderSavePatch({ workersAiToken: CF_TOKEN }, {})).toEqual({ ok: false, error: "Add your Cloudflare account ID with the token.", errorKey: "serverError.decider.accountRequired" });
     expect(deciderSavePatch({ workersAiToken: ` ${CF_TOKEN} `, workersAiAccountId: ` ${ACCOUNT} ` }, {}))
-      .toEqual({ ok: true, patch: { workersAiToken: CF_TOKEN, workersAiAccountId: ACCOUNT, enabled: true, jobs: { roomRouting: true } } });
+      .toEqual({ ok: true, patch: { workersAiToken: CF_TOKEN, workersAiAccountId: ACCOUNT, enabled: true, jobs: { roomRouting: true, browserSelect: true } } });
   });
 
   it("Settings is told which provider is in use, never a key", () => {
     const status = describeDecider(without("key"));
-    expect(status).toEqual({ provider: "workersai", configured: true, enabled: true, jobs: { roomRouting: true } });
+    expect(status).toEqual({ provider: "workersai", configured: true, enabled: true, jobs: { roomRouting: true, browserSelect: true } });
     expect(JSON.stringify(status)).not.toContain(CF_TOKEN);
   });
 });

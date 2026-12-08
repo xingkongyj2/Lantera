@@ -705,5 +705,18 @@ describe("what the panel shows besides the page", () => {
       scale: 0.5 / zoom,
     });
   });
+
+  it("ends the hold when the interactive viewer closes cleanly even if a passive peek viewer of the same person stays open", async () => {
+    const { service, target, watch } = await setup();
+    const peek = await service.attachViewer(target, { owner: "local-owner", canOperate: false, maxWidth: 1280, maxHeight: 800 }, () => {});
+    const interactive = await watch();
+    await interactive.viewer.input({ type: "takeControl" });
+    expect(service.heldBy(target.session)).toBe("local-owner");
+
+    await interactive.viewer.close();
+    await until(() => service.heldBy(target.session), (owner) => owner === null);
+    expect(service.heldBy(target.session)).toBeNull();
+    await peek.close();
+  });
 });
 

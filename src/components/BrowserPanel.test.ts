@@ -578,3 +578,26 @@ describe("the browser panel before the browser is installed", () => {
     expect(button(t("browser.panel.installEngine")).disabled).toBe(true);
   });
 });
+
+describe("the browser panel in external browser mode", () => {
+  it("stays disconnected from built-in live streams and shows external browser status instead", async () => {
+    fixture.state = {
+      config: { browserProfiles: [], browserEngine: { kind: "engine", engine: "chrome", mode: "external" } },
+      computerControl: {},
+    };
+    fixture.api.mockImplementation(async (path: string) => {
+      if (path === "/api/auth/session") return { scopes: ["admin"] };
+      if (path === "/api/browser-engine/external-check") {
+        return { available: true, browser: "Google Chrome", endpoint: "127.0.0.1:9222", needsApproval: true };
+      }
+      return { ok: true };
+    });
+    await act(async () => root.render(createElement(BrowserPanel, { bot })));
+    await flush();
+    expect(host.querySelector('[data-testid="external-browser-panel"]')).not.toBeNull();
+    expect(host.textContent).toContain(t("browser.panel.externalModeTitle"));
+    expect(host.textContent).toContain("Google Chrome");
+    expect(FixtureEventSource.instances).toHaveLength(0);
+    expect(FakeSocket.instances).toHaveLength(0);
+  });
+});

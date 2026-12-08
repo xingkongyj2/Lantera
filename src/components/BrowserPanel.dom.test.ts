@@ -250,4 +250,22 @@ describe("per-conversation browser isolation", () => {
     expect(host.querySelector("[data-browser-empty]")).toBeNull();
     expect(host.querySelector("[data-stub-surface]")?.parentElement?.className).not.toContain("opacity-0");
   });
+
+  it("synchronously releases control before StreamSurface closes when BrowserPanel unmounts", async () => {
+    streamed.length = 0;
+    flushSync(() => surface.props?.onConnectedChange?.(true));
+    flushSync(() => surface.props?.onControl?.({ canOperate: true, controller: "unclaimed", owned: false, dialog: null }));
+    flushSync(() => surface.props?.onMessage?.({
+      type: "tabs",
+      tabs: [{ tabId: "t1", title: "Mail", url: "https://mail.qq.com/", active: true }],
+    }));
+    click(host.querySelector("[data-browser-control-bar] [data-pill]"));
+    await settle();
+    flushSync(() => surface.props?.onControl?.({ canOperate: true, controller: "you", owned: true, dialog: null }));
+
+    streamed.length = 0;
+    flushSync(() => root.unmount());
+    expect(streamed).toContainEqual({ type: "releaseControl" });
+    root = createRoot(host);
+  });
 });

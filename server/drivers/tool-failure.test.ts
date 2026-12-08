@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { classifyContinuable } from "../turn-continuation.ts";
-import { toolFailureMessage } from "./tool-failure.ts";
+import { toolFailureMessage, toolFailureNotice } from "./tool-failure.ts";
 
 const AFTER_FAILURE = "The bot's reply isn't proof the work was done; the failed step shows the error.";
 
@@ -25,5 +25,24 @@ describe("why a chat turn stopped on a tool call", () => {
 
   it("is never read as a spent turn budget, which would continue the run by itself", () => {
     expect(classifyContinuable("tool_error", toolFailureMessage(["stopped after 3 steps"], []))).toBeNull();
+  });
+
+  it("emits structured chat.notice.* codes, and highlights when the user holds browser control", () => {
+    expect(toolFailureNotice(["browser_agent_browser_status"], [], { browserHeld: true })).toEqual({
+      message: "Paused because you still control the browser (browser_agent_browser_status couldn't run). Hand control back so the bot can continue.",
+      text: { key: "chat.notice.browserHeldPaused", params: { call: "browser_agent_browser_status" } },
+    });
+    expect(toolFailureNotice(["browser_agent_browser_status"], [])).toEqual({
+      message: `Stopped because the tool call “browser_agent_browser_status” failed. ${AFTER_FAILURE}`,
+      text: { key: "chat.notice.toolCallFailedOne", params: { calls: "“browser_agent_browser_status”" } },
+    });
+    expect(toolFailureNotice(["gmail_send"], ["gmail_send"]).text).toEqual({
+      key: "chat.notice.toolCallDeniedOne",
+      params: { calls: "“gmail_send”" },
+    });
+    expect(toolFailureNotice(["gmail_send", "notion_search"], ["gmail_send"]).text).toEqual({
+      key: "chat.notice.toolCallFailedAndDeniedOne",
+      params: { failed: "the tool call “notion_search”", denied: "“gmail_send”" },
+    });
   });
 });

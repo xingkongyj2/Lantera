@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { browserEngineConfigSchema, browserEngineKind, browserPaneWanted, cloudDisplayWanted } from "./config.ts";
+import { browserControlMode, browserEngineConfigSchema, browserEngineKind, browserPaneWanted, cloudDisplayWanted, externalBrowserProfileMode } from "./config.ts";
 
 describe("browser engine proxy configuration", () => {
   it("accepts an unauthenticated SOCKS5 endpoint", () => {
@@ -28,12 +28,13 @@ describe("the desktop pane setting", () => {
     expect(browserEngineConfigSchema.safeParse({ paneIdentity: "firefox" }).success).toBe(false);
   });
 
-  it("always uses native Electron WebContentsView pane on desktop unless stream surface is explicitly requested", () => {
+  it("defaults to native Electron WebContentsView pane on desktop, while respecting explicit engine or surface choices", () => {
     expect(browserEngineKind({}, { desktopPane: true })).toBe("chrome");
-    expect(browserEngineKind({ browserEngine: { engine: "agent-browser" } }, { desktopPane: true })).toBe("chrome");
+    expect(browserEngineKind({ browserEngine: { engine: "chrome" } }, { desktopPane: true })).toBe("chrome");
+    expect(browserEngineKind({ browserEngine: { engine: "agent-browser" } }, { desktopPane: true })).toBe("agent-browser");
     expect(browserPaneWanted({}, { desktopPane: true })).toBe(true);
     expect(browserPaneWanted({ browserEngine: { engine: "chrome" } }, { desktopPane: true })).toBe(true);
-    expect(browserPaneWanted({ browserEngine: { engine: "agent-browser" } }, { desktopPane: true })).toBe(true);
+    expect(browserPaneWanted({ browserEngine: { engine: "agent-browser" } }, { desktopPane: true })).toBe(false);
     expect(browserPaneWanted({ browserEngine: { engine: "chrome", surface: "stream" } }, { desktopPane: true })).toBe(false);
     expect(browserPaneWanted({ browserEngine: { surface: "stream" } }, { desktopPane: true })).toBe(false);
   });
@@ -58,5 +59,23 @@ describe("cloud display setting", () => {
 
   it("accepts only a boolean", () => {
     expect(browserEngineConfigSchema.safeParse({ cloudDisplay: "yes" }).success).toBe(false);
+  });
+});
+
+describe("browser control mode setting", () => {
+  it("defaults to built-in and disables desktop panes and cloud display in external mode", () => {
+    expect(browserControlMode({})).toBe("built-in");
+    expect(browserControlMode({ browserEngine: { mode: "built-in" } })).toBe("built-in");
+    expect(browserControlMode({ browserEngine: { mode: "external" } })).toBe("external");
+    expect(browserEngineConfigSchema.safeParse({ mode: "external" }).success).toBe(true);
+    expect(browserEngineConfigSchema.safeParse({ mode: "other" }).success).toBe(false);
+    expect(browserPaneWanted({ browserEngine: { engine: "chrome", mode: "external" } }, { desktopPane: true })).toBe(false);
+    expect(cloudDisplayWanted({ browserEngine: { engine: "chrome", cloudDisplay: true, mode: "external" } }, "container", "linux")).toBe(false);
+    expect(externalBrowserProfileMode({})).toBe("dedicated");
+    expect(externalBrowserProfileMode({ browserEngine: { externalProfile: "dedicated" } })).toBe("dedicated");
+    expect(externalBrowserProfileMode({ browserEngine: { externalProfile: "existing" } })).toBe("existing");
+    expect(browserEngineConfigSchema.safeParse({ externalProfile: "dedicated" }).success).toBe(true);
+    expect(browserEngineConfigSchema.safeParse({ externalProfile: "existing" }).success).toBe(true);
+    expect(browserEngineConfigSchema.safeParse({ externalProfile: "unknown" }).success).toBe(false);
   });
 });

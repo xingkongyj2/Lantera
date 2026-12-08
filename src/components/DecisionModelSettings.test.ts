@@ -146,7 +146,8 @@ describe("DecisionModelSettings", () => {
   it("lists only the jobs that work: no coming-soon rows", () => {
     const view = render();
     for (const label of ["Browser clicks", "Tool selection", "Where work runs", "Coming soon"]) expect(view.html).not.toContain(label);
-    expect(view.switches).toHaveLength(2);
+    expect(view.html).toContain("Fast browser element selection");
+    expect(view.switches).toHaveLength(3);
   });
 
   it("every button shows a pointer cursor", () => {

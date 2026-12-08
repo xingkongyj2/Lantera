@@ -694,4 +694,14 @@ describe("a thread's own computer", () => {
     expect(plan).toMatchObject({ computer: "off", browser: false, pinned: "browser" });
     expect(plan.note).toMatch(/No computer is mounted instead/);
   });
+
+  it("tells bots they are driving the user's external desktop browser instead of the built-in Browser tab when externalBrowser is true", () => {
+    const browserOnly = surfacePrompt({ computer: null, browser: true }, { externalBrowser: true });
+    expect(browserOnly).toContain("EXTERNAL desktop browser");
+    expect(browserOnly).not.toContain("in the built-in browser tab");
+
+    const besideLocal = surfacePrompt({ computer: "local", browser: true }, { externalBrowser: true });
+    expect(besideLocal).toContain("user's external desktop browser");
+    expect(besideLocal).not.toContain("Web tasks → the built-in browser");
+  });
 });

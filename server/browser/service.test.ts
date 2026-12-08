@@ -397,6 +397,16 @@ describe("browsers on one computer", () => {
     expect(backend.chromes).toHaveLength(2);
   });
 
+  it("keeps attached external browsers (ownsAllTabs: false) connected across closeIdle sweeps and skips background previewFrame captures", async () => {
+    const { service, call, target, backend } = setup();
+    Object.assign(backend.caps, { ownsAllTabs: false });
+    await call("agent_browser_open", { url: "https://example.com/form" });
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(await service.closeIdle(1)).toEqual([]);
+    expect(backend.chromes).toHaveLength(1);
+    await expect(service.previewFrame(target.session)).rejects.toThrow(/external browser mode/i);
+  });
+
   it("closes a running browser at once when nothing uses it, and never one a person holds", async () => {
     const { service, call, text, target, backend } = setup();
     expect(service.runs(target.session)).toBe(false);
