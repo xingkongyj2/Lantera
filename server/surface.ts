@@ -297,6 +297,8 @@ export function computerSelectionPrompt(opts: { cloudHome?: boolean } = {}): str
 export function surfacePrompt(
   mounted: MountedSurfaces,
   opts: { pinned?: Surface | null; note?: string; canSelect?: boolean; selectionRules?: boolean; cloudHome?: boolean; botOpened?: boolean;
+    /** Global external browser control mode is active: tools drive the person's own desktop browser, not the built-in Browser tab. */
+    externalBrowser?: boolean;
     ownComputer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
     lentToServer?: ReadonlyArray<{ name: string; platform: LentPlatform | null }>;
     /** The bot's Works on is Auto: no place of its own was chosen (Off refuses the lent screen, and a chosen place is the person's). */
@@ -307,22 +309,27 @@ export function surfacePrompt(
 ): string {
   const reportBack = opts.botOpened && !opts.canSelect;
   const computer = mounted.computer ? surfaceLabel(mounted.computer) : null;
+  const ext = opts.externalBrowser === true;
   let text = "";
   if (mounted.computer === "local" && !opts.cloudHome) {
     text = mounted.browser
-      ? ` Two surfaces are mounted this turn: the built-in browser (the browser server's agent_browser_open, agent_browser_navigate, agent_browser_snapshot, agent_browser_click, agent_browser_fill and friends) and this computer (the computer server's tools). Web tasks → the built-in browser. Desktop apps, files and shell → this computer tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — the Browser tab or this computer.${YOUR_COMPUTER_BESIDE_BROWSER}`
+      ? ext
+        ? ` Two surfaces are mounted this turn: the user's external desktop browser (via agent_browser_open, agent_browser_navigate, agent_browser_snapshot, agent_browser_click, agent_browser_fill and friends — NOT the built-in Browser tab) and this computer (the computer server's tools). Web tasks → the external browser. Desktop apps, files and shell → this computer tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, ask them to complete it directly in their external browser window (Chrome/Edge) or on this computer.${YOUR_COMPUTER_BESIDE_BROWSER}`
+        : ` Two surfaces are mounted this turn: the built-in browser (the browser server's agent_browser_open, agent_browser_navigate, agent_browser_snapshot, agent_browser_click, agent_browser_fill and friends) and this computer (the computer server's tools). Web tasks → the built-in browser. Desktop apps, files and shell → this computer tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — the Browser tab or this computer.${YOUR_COMPUTER_BESIDE_BROWSER}`
       : YOUR_COMPUTER_ALONE;
   } else if (computer && mounted.browser) {
     // The two browsers usually share no cookies: "Web tasks → the built-in browser" alone sent a bot whose site was
     // signed in on the computer to a signed-out tab, where it asked the person to sign in again.
-    text =
-      ` Two surfaces are mounted this turn: the built-in browser (the browser server's agent_browser_open, agent_browser_navigate, agent_browser_snapshot, agent_browser_click, agent_browser_fill and friends) and ${computer} (the computer server's tools). Web tasks → the built-in browser. Desktop apps, files and shell → ${computer} tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — the Browser tab or ${computer}. The built-in browser and ${computer} may not share sign-ins. When you pick the surface for a new task and the user did not name a place, if you already saw its site signed in on ${computer} with the account it needs, pick ${computer} instead of the Browser tab, unless the task needs something already in the Browser tab, such as a cart; if the site turns out signed out on ${computer}, use the Browser tab when it is signed in there.`;
+    text = ext
+      ? ` Two surfaces are mounted this turn: the user's external desktop browser (via agent_browser_open, agent_browser_navigate, agent_browser_snapshot, agent_browser_click, agent_browser_fill and friends — NOT the built-in Browser tab) and ${computer} (the computer server's tools). Web tasks → the external browser (which carries the user's real sign-ins). Desktop apps, files and shell → ${computer} tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, ask them to do so directly in their external browser window or on ${computer}.`
+      : ` Two surfaces are mounted this turn: the built-in browser (the browser server's agent_browser_open, agent_browser_navigate, agent_browser_snapshot, agent_browser_click, agent_browser_fill and friends) and ${computer} (the computer server's tools). Web tasks → the built-in browser. Desktop apps, files and shell → ${computer} tools. ${BOTH_IN_ONE_TASK} If you need the user to sign in, say which surface — the Browser tab or ${computer}. The built-in browser and ${computer} may not share sign-ins. When you pick the surface for a new task and the user did not name a place, if you already saw its site signed in on ${computer} with the account it needs, pick ${computer} instead of the Browser tab, unless the task needs something already in the Browser tab, such as a cart; if the site turns out signed out on ${computer}, use the Browser tab when it is signed in there.`;
   } else if (computer) {
     text =
       ` Everything you do on screen happens on ${computer}, web pages included, through its own browser; there is no separate built-in browser this turn. If you need the user to sign in, tell them it is on ${computer}.`;
   } else if (mounted.browser) {
-    text =
-      " Everything you do on screen happens in the built-in browser tab; there is no desktop computer this turn, but your own shell and file tools still work for ordinary code and file tasks, if you have them. If you need the user to sign in, tell them it is in the Browser tab of the Screen panel.";
+    text = ext
+      ? " Everything you do on the web happens directly in the user's own EXTERNAL desktop browser (e.g. Chrome/Edge, carrying their existing logins and cookies) — NOT the built-in Browser tab of the Screen panel. There is no separate desktop computer this turn, though shell and file tools still work for ordinary code/file tasks. Never tell the user to open the built-in Browser tab in the Screen panel; if a sign-in or approval prompt is needed, ask them to complete it directly in their external browser window."
+      : " Everything you do on screen happens in the built-in browser tab; there is no desktop computer this turn, but your own shell and file tools still work for ordinary code and file tasks, if you have them. If you need the user to sign in, tell them it is in the Browser tab of the Screen panel.";
   }
   if (text) text += RESTATE_SENTENCE + (opts.canSelect
     ? SURFACE_AUTHORITY.replace(ASK_TO_SWITCH, "inspect connected choices with select_computer and select the requested available place; on a pending result end this turn so Lantera can reconnect the correct tools and continue the original request")

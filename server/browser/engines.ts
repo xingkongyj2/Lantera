@@ -9,12 +9,12 @@ import type { BrowserLive } from "../browser-live.ts";
 import type { BrowserRuntime, BrowserSpawnSpec } from "../browser-runtime.ts";
 import type { StepContext } from "../browser-steps.ts";
 import type { FillLoginDeps } from "../login-fill.ts";
-import { LocalBackend, type Backend } from "./backends.ts";
+import { ConnectedBackend, LocalBackend, type Backend } from "./backends.ts";
 import { sandboxDisabled } from "./chrome/host-setup.ts";
 import type { HostKind } from "./chrome/flags.ts";
 import { ChromeLauncher } from "./chrome/launcher.ts";
 import { ProcessRegistry, sweep } from "./chrome/processes.ts";
-import { browserRoot, profileDir } from "./chrome/profile.ts";
+import { browserRoot, profileDir, profileKind } from "./chrome/profile.ts";
 import { browserLanguage, browserTimeZone, languageList } from "./chrome/wrapper.ts";
 import { displayScreen, parseDisplay } from "./display.ts";
 import { DESKTOP_SIZE, DisplaySupervisor, findXvnc } from "./desktop/displays.ts";
@@ -23,10 +23,14 @@ import { DesktopViews, type DesktopRequest } from "./desktop/views.ts";
 import { botReason, browserInputLog, pageAction, type BotReason, type BrowserInputLog } from "./input-log.ts";
 import type { PaneBackend } from "./pane/backend.ts";
 import type { CookieSink } from "./cookies/importer.ts";
+import type { WritableCookie } from "./cookies/policy.ts";
 import { cdpSink } from "./cookies/sinks.ts";
 import type { Download } from "./cdp/downloads.ts";
 import type { BrowserLastPages } from "./last-pages.ts";
 import { BrowserService, type BrowserTarget } from "./service.ts";
+import { AgentBrowserAdapter } from "./adapters/agent-browser.ts";
+import { ChromeCdpAdapter } from "./adapters/chrome-cdp.ts";
+import { BrowserFramework } from "./framework/framework.ts";
 import { LiveV1 } from "./viewers/live-v1.ts";
 import { StreamV2, type StreamRequest } from "./viewers/stream-v2.ts";
 
@@ -61,6 +65,8 @@ export interface ChromeEngineOptions {
   language?(): string | undefined;
   /** The desktop app's panes, used for a browser that starts while they are wanted and the app shows them. */
   pane?: { backend: PaneBackend; wanted(): boolean };
+  /** External user browser over CDP, used for `mychrome:` / `cdp:` keys (external control mode). */
+  external?: { resolveWsUrl(): Promise<string>; active?(): boolean };
   /** browserEngine.cloudDisplay is on here: a browser that starts gets a window on a private display. */
   cloudDisplay?(): boolean;
   /** Finds a usable bubblewrap; tests pass their own. */
@@ -131,10 +137,17 @@ export class ChromeEngine {
       ...(options.log ? { log: options.log } : {}),
     });
     options.pane?.backend.fallBackTo(backend);
+    const externalBackend = options.external ? new ConnectedBackend("my-chrome", () => options.external!.resolveWsUrl()) : null;
     const maxRunning = Number(env.OMB_BROWSER_MAX_RUNNING) || MAX_RUNNING[options.host];
     this.service = new BrowserService({
       dataDir: options.dataDir,
-      backend: () => backendFor(backend, options.pane),
+      backend: (key) => {
+        if (externalBackend) {
+          const kind = profileKind(key);
+          if (kind === "mychrome" || kind === "cdp") return externalBackend;
+        }
+        return backendFor(backend, options.pane);
+      },
       maxRunning,
       idleMs: options.idleMs,
       held: options.held,
@@ -187,7 +200,8 @@ export class ChromeEngine {
     if (!inUse && !this.#cleared && this.#everUsed()) this.#tick();
     this.#cleared = true;
     const paneOnly = Boolean(this.#options.pane?.wanted() && (this.#options.pane.backend.available || this.#options.pane.backend.configured === true));
-    if (inUse && prepare && !paneOnly && this.launcher.plan().kind !== "legacy") void this.launcher.prepare();
+    const externalOnly = this.#options.external?.active?.() === true;
+    if (inUse && prepare && !paneOnly && !externalOnly && this.launcher.plan().kind !== "legacy") void this.launcher.prepare();
     if (starting) this.#tick();
     this.#timer ??= setInterval(() => { if (this.#inUse || this.#running()) this.#tick(); }, SWEEP_MS);
     this.#timer.unref?.();
@@ -235,6 +249,9 @@ export class ChromeEngine {
 
   /** For the browser status: what the new engine will run here. */
   summary(): { kind: "engine"; version: string; chrome: string; desktopView?: true } | { kind: "unavailable"; reason: string } {
+    if (this.#options.external?.active?.() === true) {
+      return { kind: "engine", version: "omb-cdp", chrome: "External browser" };
+    }
     if (this.#options.pane?.wanted() && this.#options.pane.backend.available) {
       return { kind: "engine", version: "omb-cdp", chrome: "Electron" };
     }
@@ -292,6 +309,28 @@ export class ChromeEngine {
       ? await this.#options.pane!.backend.getCookies(target.key)
       : (await this.#readLocalChromeCookies(target)).cookies;
     return formatCookieExport(cookies, site);
+  }
+
+  /**
+   * Imports migrated cookies (e.g. from `agent-browser`) into a ChromeEngine profile.
+   * Uses the desktop pane session/encrypted vault when panes are configured (without launching Chrome),
+   * or writes via CDP into the local Chrome profile otherwise.
+   */
+  async importCookies(target: BrowserTarget, cookies: readonly WritableCookie[]): Promise<{ written: number; refused: number }> {
+    if (!cookies.length) return { written: 0, refused: 0 };
+    const pane = this.#options.pane;
+    if (pane && (pane.wanted() || pane.backend.available || pane.backend.configured)) {
+      return pane.backend.importCookies(target.key, cookies);
+    }
+    const wasRunning = this.service.isRunning(target);
+    try {
+      const sink = cdpSink(async (method, params) =>
+        (await this.service.running(this.service.profile(target))).browser.connection.root.send(method, params),
+      );
+      return await sink.write([...cookies]);
+    } finally {
+      if (!wasRunning) await this.service.close(target.session).catch(() => undefined);
+    }
   }
 
   /** Signs out of one site or all sites on a ChromeEngine profile, clearing cookies and site storage. */
@@ -355,11 +394,13 @@ export interface RuntimeRouterOptions {
   /** A tool call's answer as the bot gets it, from either engine. */
   annotate?(spec: BrowserSpawnSpec, result: unknown): unknown;
   /** The annotated answer, last, for what only the session's host knows about it. */
-  afterCall?(session: string, spec: BrowserSpawnSpec, result: unknown): unknown;
+  afterCall?(session: string, spec: BrowserSpawnSpec, result: unknown): unknown | Promise<unknown>;
   /** Where a page action that failed is counted; the server's own log when unset. */
   inputLog?: BrowserInputLog;
   /** A tool call that failed or threw, awaited before its answer: the session's host may check where its browser runs. */
   failedCall?(session: string, spec: BrowserSpawnSpec): Promise<void>;
+  /** Engine-agnostic framework layer sitting over BrowserEnginePort adapters for both Chrome CDP and agent-browser. */
+  framework?: BrowserFramework;
 }
 
 const resultText = (result: unknown): string => {
@@ -381,6 +422,7 @@ export class RuntimeRouter {
   readonly #afterCall: RuntimeRouterOptions["afterCall"];
   readonly #log: BrowserInputLog;
   readonly #failedCall: RuntimeRouterOptions["failedCall"];
+  readonly #framework?: BrowserFramework;
 
   constructor(old: BrowserRuntime, chrome: ChromeEngine, options: RuntimeRouterOptions = {}) {
     this.#failedCall = options.failedCall;
@@ -392,6 +434,7 @@ export class RuntimeRouter {
     this.#afterClaim = options.afterClaim;
     this.#annotate = options.annotate;
     this.#afterCall = options.afterCall;
+    this.#framework = options.framework;
   }
 
   async agentRpc(session: string, spec: BrowserSpawnSpec, method: "tools/list" | "tools/call", params: unknown, beforeDispatch?: () => void, ctx?: StepContext): Promise<unknown> {
@@ -416,11 +459,35 @@ export class RuntimeRouter {
     } : beforeDispatch;
     let result: unknown;
     try {
-      result = await (target
-        ? (ctx?.threadId
-          ? this.#chrome.service.agentRpc(target, method, params, dispatch, ctx.threadId)
-          : this.#chrome.service.agentRpc(target, method, params, dispatch))
-        : this.#old.agentRpc(session, spec, method, params, dispatch, ctx));
+      if (this.#framework) {
+        if (method === "tools/list") {
+          result = this.#framework.toolsList();
+        } else {
+          const port = target
+            ? new ChromeCdpAdapter({
+                service: this.#chrome.service,
+                target,
+                beforeDispatch: dispatch,
+                threadId: ctx?.threadId,
+                nativeDesktopPane: this.#chrome.onPane(spec),
+              })
+            : new AgentBrowserAdapter({
+                runtime: this.#old,
+                session,
+                spec,
+                beforeDispatch: dispatch,
+                ctx,
+              });
+          const callParams = params as { name?: unknown; arguments?: unknown } | null;
+          result = await this.#framework.executeCall(port, callParams?.name, callParams?.arguments);
+        }
+      } else {
+        result = await (target
+          ? (ctx?.threadId
+            ? this.#chrome.service.agentRpc(target, method, params, dispatch, ctx.threadId)
+            : this.#chrome.service.agentRpc(target, method, params, dispatch))
+          : this.#old.agentRpc(session, spec, method, params, dispatch, ctx));
+      }
     } catch (error) {
       if (error instanceof ClaimRefused) return refuse(error.message);
       const reason = botReason(error instanceof Error ? error.message : "");
@@ -434,7 +501,7 @@ export class RuntimeRouter {
       await this.#failedCall?.(session, spec).catch(() => undefined);
     }
     const annotated = this.#annotate ? this.#annotate(spec, result) : result;
-    return this.#afterCall ? this.#afterCall(session, spec, annotated) : annotated;
+    return this.#afterCall ? await this.#afterCall(session, spec, annotated) : annotated;
   }
 
   previewFrame<T>(session: string, capture: () => Promise<T>, spec: { command: string; args?: readonly string[] }, threadId?: string | null): Promise<T | { png: string; format: "jpeg" }> {
@@ -489,6 +556,7 @@ export class RuntimeRouter {
   }
 
   async close(session: string): Promise<void> {
+    this.#framework?.clearSession(session);
     await Promise.all([this.#chrome.service.close(session), this.#old.close(session)]);
   }
 
@@ -558,7 +626,7 @@ export class LiveRouter {
     return chromeTarget(session, spec) ? this.#chrome.service.download(session, id) : undefined;
   }
 
-  handBack(session: string): void { this.#chrome.live.handBack(session); this.#old.handBack(session); }
+  async handBack(session: string): Promise<void> { await this.#chrome.live.handBack(session); await this.#old.handBack(session); }
   closeForSession(session: string): void { this.#chrome.live.closeForSession(session); this.#chrome.stream.closeForSession(session); this.#chrome.desktop.closeForSession(session); this.#old.closeForSession(session); }
   closeForOwner(owner: string): void { this.#chrome.live.closeForOwner(owner); this.#chrome.stream.closeForOwner(owner); this.#chrome.desktop.closeForOwner(owner); this.#old.closeForOwner(owner); }
   closeForBot(botId: string): void { this.#chrome.live.closeForBot(botId); this.#chrome.stream.closeForBot(botId); this.#chrome.desktop.closeForBot(botId); this.#old.closeForBot(botId); }

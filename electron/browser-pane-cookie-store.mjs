@@ -284,6 +284,33 @@ export function clearPaneCookieVault(dir, partition, site = null, { now = Date.n
 }
 
 /**
+ * Merges incoming cookies into the encrypted disk vault for a persistent pane partition
+ * (used for cross-engine cookie migration when no Electron pane window is currently open).
+ */
+export function mergePaneCookieVault(dir, partition, incoming, { now = Date.now, sessionTtlSec = DEFAULT_SESSION_TTL_SEC, log = () => {} } = {}) {
+  const id = persistentPartitionId(partition);
+  if (!dir || !id || !Array.isArray(incoming) || incoming.length === 0) return { written: 0, total: 0 };
+  const key = readOrCreateVaultKey(dir);
+  const nowSec = Math.floor(now() / 1000);
+  const { cookies: existing } = decryptVaultRecords(dir, id, key, nowSec, log);
+  const byKey = new Map();
+  for (const record of existing) {
+    byKey.set(cookieKey(record), record);
+  }
+  let written = 0;
+  for (const cookie of incoming) {
+    const record = toStoredRecord(cookie, nowSec, sessionTtlSec);
+    if (!record) continue;
+    byKey.set(cookieKey(record), record);
+    written++;
+  }
+  if (written > 0) {
+    writeVaultRecords(dir, id, key, [...byKey.values()]);
+  }
+  return { written, total: byKey.size };
+}
+
+/**
  * Mirrors persistent pane partition cookies on disk (encrypted at rest under the shared data dir)
  * so logins survive macOS Keychain mismatches across dev/packaged rebuilds, ad-hoc CDHash changes,
  * and Electron discarding session-only cookies (`cookie.session`) on app restart.
@@ -473,9 +500,20 @@ export function createBrowserPaneCookieStore(options = {}) {
         liveByKey.set(cookieKey(cookie), cookie);
       }
 
+      const t = nowSec();
       for (const [key, record] of entry.cookies) {
         const live = liveByKey.get(key);
-        if (recordMatchesLive(record, live)) continue;
+        if (live) {
+          // Never overwrite a newer live Chromium cookie with a potentially stale disk-vault copy.
+          if (!recordMatchesLive(record, live)) {
+            const refreshed = toStoredRecord(live, t, sessionTtlSec);
+            if (refreshed) {
+              entry.cookies.set(key, refreshed);
+              migrated++;
+            }
+          }
+          continue;
+        }
         const details = toCookieSetDetails(record);
         if (!details) continue;
         try {
@@ -485,7 +523,6 @@ export function createBrowserPaneCookieStore(options = {}) {
         if (entry.gen !== gen) return { restored, migrated };
       }
 
-      const t = nowSec();
       for (const cookie of liveCookies) {
         const key = cookieKey(cookie);
         if (entry.cookies.has(key)) continue;

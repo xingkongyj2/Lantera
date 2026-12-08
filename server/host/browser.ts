@@ -18,13 +18,13 @@ import { browserEgress, type EgressSetup } from "../browser/egress/registry.ts";
 import { releaseEndedGates } from "../browser/egress/release-ended.ts";
 import {
   agentBrowserIntegration,
-  BUILT_IN_BROWSER_SYSTEM_PROMPT,
   browserDaemonFile,
   browserEngineEncryptionKey,
   prepareBrowserSessionState,
   clearBrowserSessionState,
   closeBrowserSession,
   browserEngineStatus,
+  browserSessionsDirectory,
   inRunningBrowser,
   browserSessionId, isTemporaryBrowserSession, browserProfileDirectory,
   noteBrowserEngineUnavailable,
@@ -32,7 +32,8 @@ import {
 } from "../browser-engine.ts";
 import { BrowserRoom, defaultBrowserRoomSize, spareForRoom } from "../browser-room.ts";
 import { BrowserSweep, browserIdleMs, type BrowserCleanupWireRequest } from "../browser-lifecycle-cleanup.ts";
-import { exportSiteCookies, listSignedInSites, signOutOfSites, type BrowserSitesTarget, type CookieExportPayload, type SignedInSites } from "../browser-sites.ts";
+import { exportSiteCookies, listSignedInSites, mergeCookiesIntoAgentBrowserState, signOutOfSites, type BrowserSitesTarget, type CookieExportPayload, type SignedInSites } from "../browser-sites.ts";
+import { exportedToWritableCookies } from "../browser/cookie-sync.ts";
 import { namedUploadPaths } from "../browser-upload.ts";
 import { createBrowserDaemons } from "./browser-daemons.ts";
 import { browserSessionHolders, isBrowserSessionHeld } from "./browser-seats.ts";
@@ -40,15 +41,19 @@ import type { BrowserSitesRef } from "../routes/browser-sites.ts";
 import { chromeLauncher } from "../browser/chrome/launcher.ts";
 import { LAUNCHER_SECCOMP_FD, browserLanguage, type LauncherBox } from "../browser/chrome/wrapper.ts";
 import type { HostKind } from "../browser/chrome/flags.ts";
-import { browserEngineKind, browserPaneWanted, cloudDisplayWanted, type BrowserEngineKind } from "../browser/config.ts";
+import { browserControlMode, browserEngineKind, browserPaneWanted, cloudDisplayWanted, externalBrowserProfileMode, type BrowserControlMode, type BrowserEngineConfig, type BrowserEngineKind, type ExternalBrowserProfileMode } from "../browser/config.ts";
+import { dedicatedExternalBrowserDir, externalBrowserUnavailableMessage, launchAndWaitExternalBrowser, probeExternalBrowser, resolveExternalBrowserWsUrl, toPublicExternalBrowserProbe, type PublicExternalBrowserProbe } from "../browser/external-cdp.ts";
+import { importDefaultBrowserProfile, type ExternalProfileImportResult } from "../browser/external-profile-import.ts";
 import { parseSocks5Proxy } from "../browser/egress/policy.ts";
+import type { Decider } from "../decider/index.ts";
 import { ChromeEngine, chromeTarget, LiveRouter, profileKey, RuntimeRouter } from "../browser/engines.ts";
+import { BrowserFramework } from "../browser/framework/framework.ts";
 import { ceilingLines, createBrowserCeiling, killChrome, startCeilingLoop, statmBytes } from "../browser/memory-ceiling.ts";
 import { BROWSER_CGROUP_ENV, browserCgroupDir, containInGroup, groupOomKills } from "../browser/memory-cgroup.ts";
 import { browserProcessTree } from "../browser-processes.ts";
 import { pssBytes } from "../bot-memory-cap.ts";
 import { boxMemory } from "../box-memory.ts";
-import { CHROME_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
+import { EXTERNAL_BROWSER_SYSTEM_PROMPT, UNIFIED_BROWSER_SYSTEM_PROMPT } from "../browser/prompt.ts";
 import { browserRoot } from "../browser/chrome/profile.ts";
 import { BrowserLastPages } from "../browser/last-pages.ts";
 import type { BrowserTarget } from "../browser/service.ts";
@@ -94,6 +99,8 @@ export interface BrowserHostDeps {
   audienceOf?(threadId: string): Audience;
   browserBox?(seccompFd: number, ro: readonly string[]): LauncherBox | null;
   browsersAtOnce?(): number;
+  /** Optional System-1 Decider powering sub-second `agent_browser_act` element selection. */
+  decider?: Pick<Decider, "choose">;
 }
 
 type Spec = { command: string; args?: readonly string[]; env: Record<string, string> };
@@ -171,10 +178,28 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const configured = browserIdleMs(cfg, { cloudHome: Boolean(CLOUD_HOME) });
     return idleAfter(configured, Math.min(configured, BROWSER_IDLE_FLOOR_MS), deps.engineMemory?.roomFactor?.() ?? 1);
   };
+  const isExternalBrowserMode = (): boolean => browserControlMode(cfg) === "external";
+  const externalProbeOptions = (cdpUrl?: string, externalProfile?: ExternalBrowserProfileMode) => {
+    const target = cdpUrl !== undefined ? cdpUrl.trim() : (browserEngineAttachCdpUrl(cfg) ?? "");
+    return {
+      attachCdpUrl: target || null,
+      externalProfile: externalProfile ?? externalBrowserProfileMode(cfg),
+      dedicatedUserDataDir: dedicatedExternalBrowserDir(DATA_DIR),
+    };
+  };
+  const isAttachedSpec = (session: string, spec: { command: string; args?: readonly string[]; env: NodeJS.ProcessEnv }): boolean => {
+    if (attachesToChrome(spec.env)) return true;
+    const key = chromeTarget(session, spec)?.key;
+    return key !== undefined && (key.startsWith("mychrome:") || key.startsWith("cdp:"));
+  };
   const chromeEngine = new ChromeEngine({
     dataDir: DATA_DIR,
     host,
     ...(paneLink ? { pane: { backend: new PaneBackend(paneLink, DATA_DIR, (key) => browserEgress.open(key), { identity: () => cfg.browserEngine?.paneIdentity ?? "native" }), wanted: () => browserPaneWanted(cfg, { desktopPane: desktopPaneActive() }) } } : {}),
+    external: {
+      resolveWsUrl: () => resolveExternalBrowserWsUrl(externalProbeOptions()),
+      active: () => isExternalBrowserMode(),
+    },
     egressPort: (key) => browserEgress.open(key),
     egressNotice: (key) => browserEgress.takeNotice(key),
     idleMs,
@@ -184,12 +209,29 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     lastPages: browserLastPages,
     log: (line) => console.warn(line),
   });
+  const browserFramework = new BrowserFramework({
+    decider: deps.decider,
+    config: () => cfg,
+    dataDir: DATA_DIR,
+  });
+  const EXTERNAL_CONNECT_ERR = /No running Chrome instance|remote-debugging|Failed to connect to Chrome|ECONNREFUSED|auto-connect|DevToolsActivePort/i;
+  const enrichExternalError = async (session: string, spec: { command: string; args?: readonly string[]; env: NodeJS.ProcessEnv }, answer: unknown): Promise<unknown> => {
+    if (!isExternalBrowserMode() || !isAttachedSpec(session, spec) || chromeTarget(session, spec)) return answer;
+    const record = answer as { isError?: unknown; content?: Array<{ type?: string; text?: string }> } | null;
+    if (!record || record.isError !== true || !Array.isArray(record.content)) return answer;
+    const combined = record.content.map((part) => (part.type === "text" && typeof part.text === "string" ? part.text : "")).join("\n");
+    if (!EXTERNAL_CONNECT_ERR.test(combined)) return answer;
+    const probe = await probeExternalBrowser(externalProbeOptions()).catch(() => null);
+    if (!probe || probe.available) return answer;
+    return { ...record, content: [{ type: "text", text: externalBrowserUnavailableMessage(probe) }] };
+  };
   const browserRuntime = new RuntimeRouter(agentBrowserRuntime, chromeEngine, {
-    refusal: (_session, spec, params) => (attachesToChrome(spec.env) ? null : browserEgress.callRefusal(params)),
-    room: (session, spec, params) => (!processRoom || attachesToChrome(spec.env) || (params as { name?: unknown } | null)?.name === "agent_browser_close"
+    refusal: (session, spec, params) => (isAttachedSpec(session, spec) ? null : browserEgress.callRefusal(params)),
+    room: (session, spec, params) => (!processRoom || isAttachedSpec(session, spec) || (params as { name?: unknown } | null)?.name === "agent_browser_close"
       ? Promise.resolve(null) : processRoom.enter(session)),
     annotate: (spec, result) => passkeyAnnotation(chromeEngine.onPane(spec) ? "pane" : DESKTOP_MANAGED ? "desktop" : "server")(spec, result),
-    afterCall: (session, _spec, answer) => withCeilingNote(session, answer),
+    afterCall: (session, spec, answer) => enrichExternalError(session, spec, withCeilingNote(session, answer)),
+    framework: browserFramework,
   });
   const browserLive = new LiveRouter(agentBrowserLive, chromeEngine);
   const usedBrowserSessions = new Map<string, Spec>();
@@ -229,7 +271,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       gateTimer.unref?.();
       if (browserCeiling) ceilingLoop = startCeilingLoop(() => browserCeiling.tick());
       agentBrowserSweep.start();
-      chromeEngine.start({ inUse: browserEngineKind(cfg, { desktopPane: desktopPaneActive() }) === "chrome", prepare: builtInBrowserEnabled(cfg) });
+      chromeEngine.start({ inUse: browserEngineKind(cfg, { desktopPane: desktopPaneActive() }) === "chrome" || isExternalBrowserMode(), prepare: builtInBrowserEnabled(cfg) });
       return browserSweep;
     },
     closeAll: () => {
@@ -352,14 +394,32 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     else console.warn(`temporary browser ${session}: could not close its session; run agent-browser --session ${session} close on this server`);
   }
   function myChromeAvailable(): boolean {
-    return DESKTOP_MANAGED || browserEngineAttachCdpUrl(cfg) !== null;
+    return DESKTOP_MANAGED || Boolean(deps.LOCAL_DEV) || browserEngineAttachCdpUrl(cfg) !== null;
   }
   function lentChromeSummary(): Record<string, never> {
     return {};
   }
   function usesMyChrome(profileId: string | undefined): boolean {
+    if (isExternalBrowserMode()) return true;
     return Boolean(profileId) && myChromeAvailable()
       && cfg.browserProfiles?.some((profile) => profile.id === profileId && profile.browser === "chrome") === true;
+  }
+  /** Probes whether an external browser is currently reachable via CDP (dedicated profile, explicit URL, or existing browser discovery). */
+  async function checkExternalBrowser(cdpUrl?: string, externalProfile?: ExternalBrowserProfileMode): Promise<PublicExternalBrowserProbe> {
+    return toPublicExternalBrowserProbe(await probeExternalBrowser(externalProbeOptions(cdpUrl, externalProfile)));
+  }
+  /** Launches the external browser (dedicated zero-popup Chrome or existing browser) and waits for its CDP port to become ready. */
+  async function launchExternalBrowser(cdpUrl?: string, externalProfile?: ExternalBrowserProfileMode): Promise<PublicExternalBrowserProbe> {
+    return toPublicExternalBrowserProbe(await launchAndWaitExternalBrowser(externalProbeOptions(cdpUrl, externalProfile)));
+  }
+  /** Copies the user's complete default browser profile data into Lantera's dedicated zero-popup external browser directory. */
+  async function importExternalBrowserProfile(): Promise<ExternalProfileImportResult> {
+    for (const profile of chromeEngine.service.profiles()) {
+      if (profile.key.startsWith("mychrome:") || profile.key.startsWith("cdp:")) {
+        await chromeEngine.service.close(profile.session).catch(() => undefined);
+      }
+    }
+    return importDefaultBrowserProfile({ targetDir: dedicatedExternalBrowserDir(DATA_DIR) });
   }
   /** `cloudUrl`: the session's browser runs on the bot's cloud computer, reached through this address. */
   function browserSessionSpec(binaryPath: string, session: string, profile: string | undefined, egressPort?: number, cdpUrl?: string, cloudUrl?: string) {
@@ -376,15 +436,23 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const target = profile && profile !== "guest" ? browserProfilePartitionTarget(cfg, profile) : null;
     return target?.profileId ?? profile;
   }
-  /** The new engine runs a bot's browser when the flag is on (or by default on desktop native pane), except in the person's own Chrome. */
+  /**
+   * Global external browser mode ALWAYS runs over Lantera's native CDP ConnectedBackend (supports Chrome 144-158
+   * WebSocket-only `chrome://inspect/#remote-debugging`, auto-launches closed Chrome, and requires no agent-browser).
+   * In built-in mode, follows the selected engine (`chrome` or `agent-browser`).
+   */
   function onChrome(profile: string | undefined): boolean {
-    return browserEngineKind(cfg, { desktopPane: desktopPaneActive() }) === "chrome" && !usesMyChrome(browserProfileIdOf(profile));
+    if (isExternalBrowserMode()) return true;
+    if (browserEngineKind(cfg, { desktopPane: desktopPaneActive() }) !== "chrome") return false;
+    return !usesMyChrome(browserProfileIdOf(profile));
   }
   function chromeSpec(botId: string, profile: string | undefined, audience: Audience): { session: string; spec: ReturnType<ChromeEngine["spec"]> } {
     const suffix = noted(audience);
     const session = sessionFor(botId, profile, suffix);
     const target = profile && profile !== "guest" ? browserProfilePartitionTarget(cfg, profile) : null;
-    return { session, spec: chromeEngine.spec(session, profileKey(botId + suffix, session, { guest: profile === "guest", partitionId: target ? target.partitionId + suffix : null })) };
+    const baseKey = profileKey(botId + suffix, session, { guest: profile === "guest", partitionId: target ? target.partitionId + suffix : null });
+    const key = isExternalBrowserMode() ? `mychrome:${baseKey}` : baseKey;
+    return { session, spec: chromeEngine.spec(session, key) };
   }
   /** The profile a bot's panel shows as desktop panes, or null when its browser is not one. */
   paneLink?.resolveWith((botId, threadId) => {
@@ -404,7 +472,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     scratch: cookieScratch,
     destination: (botId, threadId) => {
       const bot = store.bot(botId);
-      if (!bot || bot.browser === false || bot.browserProfile === "guest" || !onChrome(bot.browserProfile)) return null;
+      if (!bot || bot.browser === false || bot.browserProfile === "guest" || isExternalBrowserMode() || !onChrome(bot.browserProfile)) return null;
       const { session, spec } = chromeSpec(botId, bot.browserProfile, browserAudience(threadId ?? undefined));
       const target = chromeTarget(session, spec);
       return target ? chromeEngine.cookieSink(target) : null;
@@ -440,7 +508,24 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       return null;
     }
     const session = currentBrowserSession(botId, profile, audience);
-    const spec = browserSessionSpec(status.binaryPath, session, browserProfileId, usesMyChrome(browserProfileId) ? undefined : await browserEgress.open(session));
+    let resolvedExternalCdp: string | undefined;
+    if (usesMyChrome(browserProfileId) && !browserEngineAttachCdpUrl(cfg)) {
+      const probed = await probeExternalBrowser().catch(() => null);
+      if (probed?.available) {
+        if ((probed.source === "port-9222" || probed.source === "port-9229") && probed.endpoint) {
+          resolvedExternalCdp = `http://${probed.endpoint}`;
+        } else if (probed.source === "devtools-active-port" && probed.wsUrl && probed.browser !== "Google Chrome") {
+          resolvedExternalCdp = probed.wsUrl;
+        }
+      }
+    }
+    const spec = browserSessionSpec(
+      status.binaryPath,
+      session,
+      browserProfileId,
+      usesMyChrome(browserProfileId) ? undefined : await browserEgress.open(session),
+      resolvedExternalCdp,
+    );
     usedBrowserSessions.set(session, spec);
     await prepareBrowserSessionState(status.binaryPath, session, { env: spec.env, persistent: profile !== "guest" && !attachesToChrome(spec.env), isCurrent: () => {
       const current = store.bot(botId);
@@ -470,8 +555,8 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     }
     return { engine: (args) => inRunningBrowser(spec.command, env, args), ...relayInput(spec, session) };
   }
-  function browserSystemPrompt(profile: string | undefined): string {
-    return onChrome(profile) ? CHROME_BROWSER_SYSTEM_PROMPT : BUILT_IN_BROWSER_SYSTEM_PROMPT;
+  function browserSystemPrompt(_profile: string | undefined): string {
+    return isExternalBrowserMode() ? EXTERNAL_BROWSER_SYSTEM_PROMPT : UNIFIED_BROWSER_SYSTEM_PROMPT;
   }
   function signedInSitesRefusal(profile: string | undefined): string | null {
     return usesMyChrome(browserProfileIdOf(profile)) ? "This profile uses your own Chrome. Sign in and out of sites there." : null;
@@ -490,23 +575,111 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     const runtimeSpec = spec ? { command: spec.command, args: [...(spec.args ?? [])], env: spec.env } : undefined;
     void browserRuntime.closeThreadTabs(session, runtimeSpec, threadId).catch(() => undefined);
   }
-  /** After browserEngine.engine changed: viewers reconnect and each bot's next call starts its browser on the engine now chosen. */
-  function browserEngineSwitched(): void {
-    browserLive.closeAll();
-    for (const [session, spec] of usedBrowserSessions) {
-      if (attachesToChrome(spec.env)) continue;
-      usedBrowserSessions.delete(session);
-      void closeBrowser(session, spec).then((closed) => {
-        if (!closed) console.warn(`browser ${session}: could not close it after the browser engine changed`);
-      });
+  let activeEngineKind: BrowserEngineKind = browserEngineKind(cfg, { desktopPane: desktopPaneActive() });
+  let activeControlMode: BrowserControlMode = browserControlMode(cfg);
+  let activeAttachCdpUrl: string | null = browserEngineAttachCdpUrl(cfg);
+  /** Migrates saved/live cookies between `chrome` and `agent-browser` for all persistent bots & profiles before switching engines. */
+  async function syncCookiesOnEngineSwitch(
+    from: BrowserEngineKind,
+    to: BrowserEngineKind,
+    previousSessions: ReadonlyMap<string, Spec>,
+  ): Promise<void> {
+    if (from === to) return;
+    const targets = new Map<string, { session: string; chromeKey: string; profileId: string | undefined }>();
+    for (const bot of store.bots) {
+      if (bot.browser === false || bot.browserProfile === "guest" || usesMyChrome(bot.browserProfile)) continue;
+      const { session, spec } = chromeSpec(bot.id, bot.browserProfile, "team");
+      const key = chromeTarget(session, spec)?.key;
+      if (key && !targets.has(session)) {
+        targets.set(session, { session, chromeKey: key, profileId: browserProfileIdOf(bot.browserProfile) });
+      }
     }
-    void chromeEngine.service.closeAll().catch(() => undefined);
-    chromeEngine.start({ inUse: browserEngineKind(cfg, { desktopPane: desktopPaneActive() }) === "chrome", prepare: builtInBrowserEnabled(cfg) });
+    for (const profile of cfg.browserProfiles ?? []) {
+      if (usesMyChrome(profile.id)) continue;
+      const partitionId = browserProfilePartitionId(profile);
+      const session = browserSessionId("", partitionId);
+      const key = `shared:${partitionId}`;
+      if (!targets.has(session)) {
+        targets.set(session, { session, chromeKey: key, profileId: profile.id });
+      }
+    }
+    if (!targets.size) return;
+    const encryptionKey = browserEngineEncryptionKey();
+    const agentStatus = browserEngineStatus();
+    await Promise.allSettled([...targets.values()].map(async ({ session, chromeKey, profileId }) => {
+      try {
+        if (from === "agent-browser" && to === "chrome") {
+          const existing = previousSessions.get(session);
+          const env = existing && !chromeTarget(session, existing)
+            ? existing.env
+            : agentStatus.kind === "ready"
+              ? browserSessionSpec(agentStatus.binaryPath, session, profileId).env
+              : browserRuntimeEnv({ AGENT_BROWSER_SESSION: session, AGENT_BROWSER_ENCRYPTION_KEY: encryptionKey });
+          const binaryPath = existing && !chromeTarget(session, existing)
+            ? existing.command
+            : agentStatus.kind === "ready"
+              ? agentStatus.binaryPath
+              : "";
+          const exported = await exportSiteCookies(
+            { binaryPath, session, env, encryptionKey },
+            null,
+            binaryPath ? {} : { engine: async () => null },
+          );
+          const writable = exportedToWritableCookies(exported.cookies);
+          if (writable.length > 0) {
+            await chromeEngine.importCookies({ session, key: chromeKey }, writable);
+          }
+        } else if (from === "chrome" && to === "agent-browser") {
+          const exported = await chromeEngine.exportCookies({ session, key: chromeKey }, null);
+          if (exported.cookies.length > 0) {
+            const sessionsDir = browserSessionsDirectory(browserRuntimeEnv({ AGENT_BROWSER_SESSION: session }));
+            mergeCookiesIntoAgentBrowserState(sessionsDir, session, encryptionKey, exported.cookies);
+          }
+        }
+      } catch (error) {
+        console.warn(`browser cookie sync (${from} → ${to}) failed for ${session}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }));
+  }
+  /** After browserEngine.engine / mode / surface / attachCdpUrl changed: migrates built-in cookies when switching engines, then closes old sessions and activates the new config. */
+  async function browserEngineSwitched(): Promise<void> {
+    const previous = activeEngineKind;
+    const previousMode = activeControlMode;
+    const previousAttach = activeAttachCdpUrl;
+    const next = browserEngineKind(cfg, { desktopPane: desktopPaneActive() });
+    const nextMode = browserControlMode(cfg);
+    const nextAttach = browserEngineAttachCdpUrl(cfg);
+    activeEngineKind = next;
+    activeControlMode = nextMode;
+    activeAttachCdpUrl = nextAttach;
+    const modeOrAttachChanged = nextMode !== previousMode || nextAttach !== previousAttach;
+    browserLive.closeAll();
+    const previousSessions = new Map<string, Spec>();
+    for (const [session, spec] of usedBrowserSessions) {
+      if (!modeOrAttachChanged && attachesToChrome(spec.env)) continue;
+      previousSessions.set(session, spec);
+      usedBrowserSessions.delete(session);
+    }
+    if (previousMode !== "external" && nextMode !== "external") {
+      await Promise.race([
+        syncCookiesOnEngineSwitch(previous, next, previousSessions),
+        sleep(8_000),
+      ]).catch(() => undefined);
+    }
+    const closing: Array<Promise<unknown>> = [];
+    for (const [session, spec] of previousSessions) {
+      closing.push(closeBrowser(session, spec).then((closed) => {
+        if (!closed) console.warn(`browser ${session}: could not close it after the browser engine changed`);
+      }).catch(() => undefined));
+    }
+    closing.push(chromeEngine.service.closeAll().catch(() => undefined));
+    await Promise.race([Promise.all(closing), sleep(8_000)]);
+    chromeEngine.start({ inUse: next === "chrome" || nextMode === "external", prepare: builtInBrowserEnabled(cfg) });
   }
   /** Tears down dev-bridged panes when an external Electron dev window closes. */
   function disconnectDevPane(): void {
     paneLink?.disconnect();
-    browserEngineSwitched();
+    void browserEngineSwitched();
   }
   function browserRunning(session: string, spec: Spec | undefined): boolean {
     if (chromeTarget(session, spec)) return chromeEngine.service.runs(session);
@@ -706,30 +879,36 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   function exportBrowserCookies(target: HostedBrowserSitesTarget, site: string | null): Promise<CookieExportPayload> {
     return target.kind === "chrome" ? chromeEngine.exportCookies(target.target, site) : exportSiteCookies(target.target, site);
   }
-  /** What Settings shows of the engine that runs bots' browsers here; My Chrome stays on agent-browser. */
-  function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; pane?: true; cookieImport?: true; noChrome?: true; serverSites?: boolean; proxyConfigured?: boolean; proxySaved?: boolean } {
+  /** What Settings shows of the engine that runs bots' browsers here. */
+  function engineSummary<T extends { kind: "engine" | "unavailable"; myChrome: boolean }>(agentBrowser: T): (T | (ReturnType<ChromeEngine["summary"]> & { myChrome: boolean })) & { engine: BrowserEngineKind; mode?: BrowserControlMode; externalProfile?: ExternalBrowserProfileMode; attachCdpUrl?: string; pane?: true; cookieImport?: true; noChrome?: true; serverSites?: boolean; proxyConfigured?: boolean; proxySaved?: boolean; worker?: BrowserEngineConfig["worker"] } {
     const serverSites = sitesSwitch ? { serverSites: cfg.browserEngine?.egress?.localNetwork === true } : {};
     const desktopPane = desktopPaneActive();
     const engine = browserEngineKind(cfg, { desktopPane });
+    const mode = browserControlMode(cfg);
+    const externalProfile = externalBrowserProfileMode(cfg);
+    const attachCdpUrl = browserEngineAttachCdpUrl(cfg);
     const proxyValue = cfg.browserEngine?.egress?.proxy;
     const proxySaved = typeof proxyValue === "string" && proxyValue.trim().length > 0;
     const proxyConfigured = builtInBrowserEnabled(cfg) && !hostedServer && parseSocks5Proxy(proxyValue) !== null;
     const paneEnabled = desktopPane && browserPaneWanted(cfg, { desktopPane });
     const chromeSummary = paneEnabled ? { kind: "engine" as const, version: "omb-cdp", chrome: "Electron" } : chromeEngine.summary();
     return {
-      ...(engine === "chrome" ? { ...chromeSummary, myChrome: agentBrowser.myChrome, ...lentChromeSummary(), engine } : { ...agentBrowser, engine }),
+      ...(engine === "chrome" || mode === "external" ? { ...chromeSummary, myChrome: agentBrowser.myChrome, ...lentChromeSummary(), engine } : { ...agentBrowser, engine }),
+      ...(mode === "external" ? { mode, externalProfile } : {}),
+      ...(attachCdpUrl ? { attachCdpUrl } : {}),
       ...(paneEnabled ? { pane: true as const } : {}),
-      ...(desktopPane && engine === "chrome" ? { cookieImport: true as const } : {}),
-      ...(engine !== "chrome" && agentBrowser.kind === "engine" && chromeLauncher.runsShellForWantOfChrome() ? { noChrome: true as const } : {}),
+      ...(desktopPane && engine === "chrome" && mode !== "external" ? { cookieImport: true as const } : {}),
+      ...(engine !== "chrome" && mode !== "external" && agentBrowser.kind === "engine" && chromeLauncher.runsShellForWantOfChrome() ? { noChrome: true as const } : {}),
       ...serverSites,
       ...(proxyConfigured ? { proxyConfigured: true } : {}),
       ...(proxySaved ? { proxySaved: true } : {}),
+      ...(cfg.browserEngine?.worker ? { worker: cfg.browserEngine.worker } : {}),
     };
   }
 
   return {
     browserRuntime, browserLive, browserRoom, usedBrowserSessions, browserSweep, temporaryBrowserSessions, browserIdleMs: idleMs,
-    currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, lentChromeSummary, usesMyChrome, browserSessionSpec, browserIntegration,
+    currentBrowserSession, forgetTemporaryBrowser, myChromeAvailable, lentChromeSummary, usesMyChrome, checkExternalBrowser, launchExternalBrowser, importExternalBrowserProfile, browserSessionSpec, browserIntegration,
     browserReady, currentBrowserSpec, loginInput, browserSystemPrompt, signedInSitesRefusal, closeBrowser, closeThreadBrowserTabs, browserEngineSwitched, disconnectDevPane,
     eraseDeletedBrowser, engineSummary, engineBrowsers, browserAudience, browserSessionsOf, signedInSitesTarget, listBrowserSites, signOutBrowserSites, exportBrowserCookies, uploadPaths,
     eraseAudienceBrowsers, browserOwners, closeCapBrowsers,

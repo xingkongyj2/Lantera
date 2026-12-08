@@ -85,6 +85,7 @@ export interface BrowserServiceOptions {
 interface Running {
   readonly opened: OpenedBrowser;
   readonly browser: CdpBrowser;
+  readonly ownsAllTabs: boolean;
   readonly offs: Array<() => void>;
   closing: boolean;
   /** The person resized the browser's display away from its usual size. */
@@ -258,8 +259,10 @@ export class BrowserService {
     profile.fresh = false;
     rmSync(profile.downloadDir, { recursive: true, force: true });
     mkdirSync(profile.downloadDir, { recursive: true, mode: 0o700 });
-    const opened = await this.#options.backend(profile.key).open({ key: profile.key, mode: "headless", fresh, viewport: profile.hub.viewport(), downloadDir: profile.downloadDir });
-    const run: Running = { opened, browser: opened.browser, offs: [], closing: false };
+    const backend = this.#options.backend(profile.key);
+    const opened = await backend.open({ key: profile.key, mode: "headless", fresh, viewport: profile.hub.viewport(), downloadDir: profile.downloadDir });
+    const ownsAllTabs = backend.caps.ownsAllTabs;
+    const run: Running = { opened, browser: opened.browser, ownsAllTabs, offs: [], closing: false };
     const browser = opened.browser;
     const adopt = (page: CdpPage, origin: Tab["origin"]) => {
       if (page.closed || run.closing) return;
@@ -272,8 +275,8 @@ export class BrowserService {
       page.auth.answerable = () => profile.hub.answersAuth();
       run.offs.push(page.auth.onChange(() => profile.hub.offerAuthPrompt()));
       run.offs.push(page.dialogs.onOpen(() => profile.hub.broadcastControl()), page.dialogs.onClose(() => profile.hub.broadcastControl()));
-      run.offs.push(page.frames.onChange((change) => { if (change.frameId === page.frames.mainFrameId) { profile.hub.urlChanged(tab); recordProfilePages(this.#lastPages, profile, tab.threadId); } }));
-      run.offs.push(page.session.on("Page.navigatedWithinDocument", (params) => { if (params.frameId === page.frames.mainFrameId) { profile.hub.urlChanged(tab); recordProfilePages(this.#lastPages, profile, tab.threadId); } }));
+      run.offs.push(page.frames.onChange((change) => { if (change.frameId === page.frames.mainFrameId) { profile.hub.urlChanged(tab); if (run.ownsAllTabs) recordProfilePages(this.#lastPages, profile, tab.threadId); } }));
+      run.offs.push(page.session.on("Page.navigatedWithinDocument", (params) => { if (params.frameId === page.frames.mainFrameId) { profile.hub.urlChanged(tab); if (run.ownsAllTabs) recordProfilePages(this.#lastPages, profile, tab.threadId); } }));
       run.offs.push(page.session.on("Page.loadEventFired", () => {
         if (profile.hub.size) void browser.refreshTargets().then(() => profile.hub.titlesChanged(), () => undefined);
       }));
@@ -315,13 +318,15 @@ export class BrowserService {
       died.catch(() => undefined);
       await Promise.race([firstTab, died]);
       for (const page of browser.pages()) await page.ready.then(() => adopt(page, "restored"), () => undefined);
-      if (fresh) {
-        await this.#onlyBlankTab(profile, browser);
-      } else {
-        reclaimRestoredProfileTabs(this.#lastPages, profile);
-        const firstBlank = profile.tabs.list().length === 1 && profile.tabs.list()[0]?.threadId === null ? profile.tabs.list()[0] : null;
-        if (firstBlank && firstBlank.page.url() === "about:blank") {
-          await restoreSavedProfileTabs(this.#lastPages, profile, null, firstBlank, () => this.#openTab(profile, "restored", null));
+      if (ownsAllTabs) {
+        if (fresh) {
+          await this.#onlyBlankTab(profile, browser);
+        } else {
+          reclaimRestoredProfileTabs(this.#lastPages, profile);
+          const firstBlank = profile.tabs.list().length === 1 && profile.tabs.list()[0]?.threadId === null ? profile.tabs.list()[0] : null;
+          if (firstBlank && firstBlank.page.url() === "about:blank") {
+            await restoreSavedProfileTabs(this.#lastPages, profile, null, firstBlank, () => this.#openTab(profile, "restored", null));
+          }
         }
       }
       // Chrome gives a new window's keyboard to its address bar, and the bot's DevTools Protocol work never moves it: on a
@@ -386,7 +391,7 @@ export class BrowserService {
       profile.control.changed();
       try {
         if (run) {
-          if (!erase && !profile.fresh && reopened?.kind !== "restart") recordProfilePages(this.#lastPages, profile, undefined, { flush: true });
+          if (run.ownsAllTabs && !erase && !profile.fresh && reopened?.kind !== "restart") recordProfilePages(this.#lastPages, profile, undefined, { flush: true });
           run.closing = true;
           for (const off of run.offs) off();
           profile.hub.stopped(reopened?.kind === "idle" ? "asleep" : "closed");
@@ -470,6 +475,8 @@ export class BrowserService {
   async closeIdle(idleMs = this.#options.idleMs()): Promise<string[]> {
     const closed: string[] = [];
     for (const profile of this.profiles()) {
+      // External attached browsers are owned by the user: dropping the CDP socket frees no browser memory and forgets tracked tabs.
+      if (profile.run && !profile.run.ownsAllTabs) continue;
       if (!(idleMs > 0) || !this.#unused(profile, idleMs)) continue;
       await this.#stop(profile, { kind: "idle", pages: [] });
       closed.push(profile.key);
@@ -570,7 +577,7 @@ export class BrowserService {
     }
     beforeDispatch?.();
     if (control.owner !== null && !readsDuringHold(parsed.call)) throw new Error(BROWSER_CONTROL_REFUSAL);
-    if (threadId && !profile.active(threadId) && parsed.call.name !== "agent_browser_open" && parsed.call.name !== "agent_browser_close" && this.#lastPages.get(profile.session, threadId).length > 0) {
+    if (run.ownsAllTabs && threadId && !profile.active(threadId) && parsed.call.name !== "agent_browser_open" && parsed.call.name !== "agent_browser_close" && this.#lastPages.get(profile.session, threadId).length > 0) {
       await this.#ensureThreadTab(profile, threadId, "restored").catch(() => undefined);
     }
     // A pane tab the person holds takes the same reads; the pane's endpoint refuses any other command to it as well.
@@ -704,7 +711,7 @@ export class BrowserService {
       }
     }
     tab ??= await this.#openTab(profile, origin, threadId);
-    if (origin === "person" || origin === "restored") {
+    if ((origin === "person" || origin === "restored") && profile.run?.ownsAllTabs !== false) {
       return restoreSavedProfileTabs(this.#lastPages, profile, threadId, tab, () => this.#openTab(profile, "restored", threadId));
     }
     return tab;
@@ -804,6 +811,8 @@ export class BrowserService {
     const profile = this.#bySession(session);
     const tab = profile?.run ? profile.active(threadId) : null;
     if (!profile || !tab) throw new Error("the browser has no open page to picture");
+    // External desktop browsers are viewed directly on the user's screen; clipped preview captures trigger compositor flashes on macOS Retina.
+    if (profile.run && !profile.run.ownsAllTabs) throw new Error("external browser mode renders directly in the desktop browser window");
     if (profile.control.agents > 0 || this.#lanes.held(profile.key)) throw new Error("The browser is busy with an agent action.");
     if (profile.control.owner !== null) throw new Error("a person holds the browser");
     // A page under a dialog answers no screencast pause or capture, and the bot's next call would wait behind this one.
@@ -944,7 +953,15 @@ export class BrowserService {
 
   /** Done on a sign-in card, from any window or device: whoever holds this browser hands it back. */
   async handBack(session: string): Promise<void> {
-    await this.#bySession(session)?.hub.handBack();
+    const profile = this.#bySession(session);
+    if (!profile) return;
+    const personControl = profile.run?.opened.personControl;
+    if (personControl?.holding()) {
+      for (const tab of profile.tabs.list()) {
+        if (personControl.held(tab.page.targetId)) personControl.hold(tab.page.targetId, false);
+      }
+    }
+    await profile.hub.handBack();
   }
 
   /** A person's restart: every tab closes and the browser comes back on one blank tab. */

@@ -33,10 +33,17 @@ export function refusesReddit(host: EgressHost, name: string): boolean {
   return inCloud(host) && isRedditHost(name);
 }
 
-/** Whether a browser tool call on `host` would open Reddit: every tool that opens an address, on either engine, takes it as `url`. */
+/** Whether a browser tool call on `host` would open Reddit: every tool that opens an address, on either engine, takes it as `url` (or `urls[]` / `startUrl` / `steps[].url`). */
 export function opensReddit(host: EgressHost, params: unknown): boolean {
   if (!inCloud(host) || !params || typeof params !== "object") return false;
   const args = (params as { arguments?: unknown }).arguments;
-  const url = args && typeof args === "object" ? (args as { url?: unknown }).url : undefined;
-  return typeof url === "string" && isRedditAddress(url);
+  if (!args || typeof args !== "object") return false;
+  const record = args as { url?: unknown; urls?: unknown; startUrl?: unknown; steps?: unknown };
+  if (typeof record.url === "string" && isRedditAddress(record.url)) return true;
+  if (Array.isArray(record.urls) && record.urls.some((u) => typeof u === "string" && isRedditAddress(u))) return true;
+  if (typeof record.startUrl === "string" && isRedditAddress(record.startUrl)) return true;
+  if (Array.isArray(record.steps)) {
+    return record.steps.some((step) => step && typeof step === "object" && typeof (step as { url?: unknown }).url === "string" && isRedditAddress((step as { url: string }).url));
+  }
+  return false;
 }

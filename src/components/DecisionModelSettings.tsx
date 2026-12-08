@@ -164,6 +164,7 @@ export function DecisionModelSettings() {
   const ownKey = configured && !usingShared && !borrowedGemini;
   const enabled = decider?.enabled ?? false;
   const roomRouting = decider?.jobs.roomRouting ?? true;
+  const browserSelect = decider?.jobs.browserSelect ?? true;
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -425,6 +426,16 @@ export function DecisionModelSettings() {
               checked={enabled && roomRouting}
               disabled={!enabled || switching}
               onClick={() => void patch({ jobs: { roomRouting: !roomRouting } })}
+              className="cursor-pointer"
+            />
+          </SettingRow>
+          <SettingRow title={t("decider.jobs.browserSelect")} subtitle={t("decider.jobs.browserSelectDetail")}>
+            <Switch
+              data-testid="decider-job-browserSelect"
+              aria-label={t("decider.jobs.browserSelect")}
+              checked={enabled && browserSelect}
+              disabled={!enabled || switching}
+              onClick={() => void patch({ jobs: { browserSelect: !browserSelect } })}
               className="cursor-pointer"
             />
           </SettingRow>

@@ -496,6 +496,14 @@ export async function executeTool(context: ToolContext, call: ToolCall): Promise
       }
       return context.control.agent(null, async () => { await context.closeBrowser(); return textResult("Closed the browser. Saved sign-ins are kept; agent_browser_open starts it again."); });
     }
+    case "agent_browser_run":
+      return errorResult("agent_browser_run is handled by the browser framework.");
+    case "agent_browser_extract":
+      return errorResult("agent_browser_extract is handled by the browser framework.");
+    case "agent_browser_act":
+      return errorResult("agent_browser_act is handled by the browser framework.");
+    case "agent_browser_delegate":
+      return errorResult("agent_browser_delegate is handled by the browser framework.");
     case "restart_browser":
       return errorResult("restart_browser is handled before a call reaches its tab.");
   }

@@ -1,6 +1,7 @@
 import * as boat from "../boat.ts";
 import { boatCreateRecoverySnapshot, retireDeletedBoatCreate } from "../boat-create-idempotency.ts";
 import { boatDeletionSnapshot } from "../boat-delete-journal.ts";
+import { externalBrowserProfileMode } from "../browser/config.ts";
 import { browserEngineStatus, browserSessionId } from "../browser-engine.ts";
 import type { BrowserCleanupCoordinator, BrowserCleanupRequest } from "../browser-lifecycle-cleanup.ts";
 import { finalizeBrowserCleanupMutation, requireBrowserCleanupAcknowledged } from "../browser-lifecycle-cleanup.ts";
@@ -60,8 +61,8 @@ export interface ConfigRouteDeps {
   browserRuntime: Pick<BrowserRuntime, "heldBy">;
   usedBrowserSessions: Pick<Map<string, { command: string; env: Record<string, string> }>, "get" | "delete">;
   closeBrowser(session: string, spec: { command: string; env: Record<string, string> }): Promise<boolean>;
-  /** After browserEngine.engine changed: closes the viewers and the browsers the other engine ran. */
-  browserEngineSwitched(): void;
+  /** After browserEngine.engine changed: migrates cookies and closes the viewers and browsers the other engine ran. */
+  browserEngineSwitched(): void | Promise<void>;
   decider: Pick<Decider, "testKey">;
   sharedComputers: Pick<SharedComputers, "close">;
   sharedComputerControl: Pick<SharedComputerControl, "close">;
@@ -159,7 +160,10 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
       }
       const disablingBuiltInBrowser = patch.features?.browser === false && builtInBrowserEnabled(cfg);
       const switchingBrowserEngine = (patch.browserEngine?.engine !== undefined && patch.browserEngine.engine !== cfg.browserEngine?.engine)
-        || (patch.browserEngine?.surface !== undefined && patch.browserEngine.surface !== cfg.browserEngine?.surface);
+        || (patch.browserEngine?.surface !== undefined && patch.browserEngine.surface !== cfg.browserEngine?.surface)
+        || (patch.browserEngine?.mode !== undefined && patch.browserEngine.mode !== (cfg.browserEngine?.mode ?? "built-in"))
+        || (patch.browserEngine?.externalProfile !== undefined && patch.browserEngine.externalProfile !== externalBrowserProfileMode(cfg))
+        || (patch.browserEngine?.attachCdpUrl !== undefined && patch.browserEngine.attachCdpUrl !== (cfg.browserEngine?.attachCdpUrl ?? ""));
       const removedBrowserProfileIds = patch.browserProfiles === undefined
         ? []
         : (cfg.browserProfiles ?? [])
@@ -521,7 +525,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         sharedComputerControl.close();
       }
       if (disablingBuiltInBrowser) browserLive.closeAll();
-      if (switchingBrowserEngine) browserEngineSwitched();
+      if (switchingBrowserEngine) await browserEngineSwitched();
       for (const request of browserCleanupRequests) {
         if (request.kind === "profile") browserLive.closeForSession(browserSessionId("", request.partitionId));
       }

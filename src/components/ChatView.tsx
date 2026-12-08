@@ -205,7 +205,7 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId, messageA
   const past = usePastLimitNotice(tool, messageAt);
   if (tool.place && botId) return <PlaceFailedRow place={tool.place} botId={botId} threadId={threadId} onRetry={onRetry} />;
   const { cause, notice } = failedTurnNotice(tool);
-  if (tool.partial) return <PartlyDoneRow cause={notice ?? cause} onRetry={onRetry} />;
+  if (tool.partial) return <PartlyDoneRow cause={notice ?? cause} onRetry={onRetry} tool={tool} botId={botId} threadId={threadId} />;
   if (past) return past;
   const signedOut = signedOutEngine(tool, engine);
   return (

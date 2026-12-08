@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { Maximize2 } from "lucide-react";
+import { Hand, Loader2, Maximize2 } from "lucide-react";
 
 import { browserStreamAccess, createPreviewFramePainter, createPreviewStreamClient } from "@/lib/browser-stream-client";
 import { createLiveStreamClient } from "@/lib/browser-stream-v1";
@@ -15,11 +15,19 @@ type PageState = "unknown" | "real" | "blank";
 const LIVE_TOOL_RETRY_MS = 1_500;
 const LIVE_TOOL_MAX_RETRIES = 6;
 
+export type ScreenBrowserControlHolder = "ai" | "you" | "elsewhere";
+
 export interface ScreenBrowserPreviewState {
   canvasRef: RefObject<HTMLCanvasElement | null>;
   visible: boolean;
   aiHasControl: boolean;
   agentWorking: boolean;
+  controlHolder?: ScreenBrowserControlHolder;
+}
+
+export async function handBackBrowserControl(botId: string, threadId?: string): Promise<void> {
+  const query = threadId?.trim() ? `?threadId=${encodeURIComponent(threadId.trim())}` : "";
+  await api(`/api/bots/${encodeURIComponent(botId)}/browser/hand-back${query}`, { method: "POST", body: "{}" });
 }
 
 /** Passively peeks at a bot's running built-in browser or restores its saved conversation pages without stealing control. */
@@ -37,8 +45,9 @@ export function useScreenBrowserPreview({
   const pageVisible = usePageVisible();
   const browserEngine = useStoreSelector((state) => state.config?.browserEngine);
   const featuresBrowser = useStoreSelector((state) => state.config?.features?.browser === true);
-  const streams = browserEngine?.engine === "chrome";
-  const liveV1 = !streams && browserEngine?.kind !== "unavailable"
+  const externalMode = browserEngine?.mode === "external";
+  const streams = !externalMode && browserEngine?.engine === "chrome";
+  const liveV1 = !externalMode && !streams && browserEngine?.kind !== "unavailable"
     && (browserEngine?.kind === "engine" || browserEngine?.engine === "agent-browser" || (!browserEngine && featuresBrowser));
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -52,6 +61,7 @@ export function useScreenBrowserPreview({
   const [hasFrame, setHasFrame] = useState(false);
   const [pageState, setPageState] = useState<PageState>("unknown");
   const [aiHasControl, setAiHasControl] = useState(true);
+  const [controlHolder, setControlHolder] = useState<ScreenBrowserControlHolder>("ai");
   const [agentWorking, setAgentWorking] = useState(false);
   const [peekNonce, setPeekNonce] = useState(0);
 
@@ -63,6 +73,7 @@ export function useScreenBrowserPreview({
     setHasFrame(false);
     setPageState("unknown");
     setAiHasControl(true);
+    setControlHolder("ai");
     setAgentWorking(false);
   }, [botId, scopedThread]);
 
@@ -81,6 +92,9 @@ export function useScreenBrowserPreview({
       asleepRef.current = false;
       setHasFrame(false);
       setPageState("unknown");
+      setAiHasControl(true);
+      setControlHolder("ai");
+      setAgentWorking(false);
       return;
     }
 
@@ -94,6 +108,8 @@ export function useScreenBrowserPreview({
       asleepRef.current = true;
       setHasFrame(false);
       setPageState("unknown");
+      setAiHasControl(true);
+      setControlHolder("ai");
       if (liveToolActiveRef.current && liveRetriesRef.current < LIVE_TOOL_MAX_RETRIES && !retryTimer) {
         liveRetriesRef.current += 1;
         retryTimer = setTimeout(() => {
@@ -118,8 +134,13 @@ export function useScreenBrowserPreview({
       },
       onControl: (next: { controller: string; owned?: boolean } | null) => {
         if (!next) return;
-        const userControlled = next.controller === "you" || next.controller === "another-viewer" || next.owned === true;
-        setAiHasControl(!userControlled);
+        const holder: ScreenBrowserControlHolder = next.controller === "you" || next.owned === true
+          ? "you"
+          : next.controller === "another-viewer"
+            ? "elsewhere"
+            : "ai";
+        setControlHolder(holder);
+        setAiHasControl(holder === "ai");
         setAgentWorking(next.controller === "agent");
       },
       onUnauthorized: markUnavailable,
@@ -180,7 +201,56 @@ export function useScreenBrowserPreview({
     visible: shouldConnect && hasFrame && pageState !== "blank",
     aiHasControl,
     agentWorking,
+    controlHolder,
   };
+}
+
+export function ScreenBrowserControlBanner({
+  botId,
+  threadId,
+  botName,
+  holder,
+  onOpenBrowser,
+}: {
+  botId: string;
+  threadId?: string;
+  botName: string;
+  holder: Exclude<ScreenBrowserControlHolder, "ai">;
+  onOpenBrowser: () => void;
+}) {
+  const [handingBack, setHandingBack] = useState(false);
+  const [error, setError] = useState("");
+  const handBack = async () => {
+    setHandingBack(true);
+    setError("");
+    try {
+      await handBackBrowserControl(botId, threadId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("browser.control.handBackFailed"));
+    } finally {
+      setHandingBack(false);
+    }
+  };
+  return (
+    <div data-screen-browser-held={holder} className="mt-3 rounded-xl border border-warning/35 bg-warning/10 p-3.5">
+      <div className="text-[13px] leading-relaxed text-ink">
+        {holder === "you"
+          ? t("browser.control.screenHeldHint", { name: botName })
+          : t("browser.control.screenElsewhereHint", { name: botName })}
+      </div>
+      {error && <p className="mt-1.5 text-[12px] text-danger">{error}</p>}
+      <button
+        type="button"
+        data-screen-browser-handback={holder}
+        onClick={holder === "you" ? () => void handBack() : onOpenBrowser}
+        disabled={handingBack}
+        className="mt-2.5 inline-flex h-[34px] w-full items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-medium text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+      >
+        {handingBack ? <Loader2 size={14} className="animate-spin" /> : holder === "you" ? <Hand size={14} /> : <Maximize2 size={14} />}
+        {holder === "you" ? t("browser.control.handBack") : t("computer.openBrowserTab")}
+      </button>
+    </div>
+  );
 }
 
 export function ScreenBrowserPreview({

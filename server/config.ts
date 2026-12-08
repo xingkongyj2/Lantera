@@ -813,7 +813,12 @@ export function saveConfig(
     const current = jsonObjectSchema.safeParse(disk[key]);
     const merged: JsonObject = current.success ? { ...current.data } : {};
     if (key === "threads" && !current.success) merged.maxConcurrentPerBot = defaultBotThreads();
-    Object.assign(merged, section, key === "browserEngine" && checkedPatch.browserEngine?.egress ? { egress: { ...jsonObjectSchema.safeParse(merged.egress).data, ...checkedPatch.browserEngine.egress } } : {}); // a partial egress patch keeps the stored allow-list
+    Object.assign(
+      merged,
+      section,
+      key === "browserEngine" && checkedPatch.browserEngine?.egress ? { egress: { ...jsonObjectSchema.safeParse(merged.egress).data, ...checkedPatch.browserEngine.egress } } : {},
+      key === "browserEngine" && checkedPatch.browserEngine?.worker ? { worker: { ...jsonObjectSchema.safeParse(merged.worker).data, ...checkedPatch.browserEngine.worker } } : {},
+    ); // partial egress/worker patches preserve sibling subfields
     for (const [sectionKey, sectionValue] of Object.entries(section as Record<string, unknown>)) {
       if (sectionValue === null) delete merged[sectionKey];
     }

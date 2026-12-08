@@ -1,5 +1,6 @@
 import { t } from "@/lib/i18n";
 import { AttachmentStorageSettings } from "../../AttachmentStorageSettings";
+import { DataResetSettings } from "../../DataResetSettings";
 import { ImportSettings } from "../../ImportSettings";
 import { SettingsGroup, SettingsRows } from "../../SettingsPrimitives";
 import { ThreadCleanupSettings } from "../../ThreadCleanupSettings";
@@ -26,6 +27,7 @@ export function ImportExportPage() {
       <SettingsGroup label={t("settings.data.takeOut")} block="take-out">
         <SettingsRows>{exportRow}</SettingsRows>
       </SettingsGroup>
+      {exportRow && <DataResetSettings />}
     </>} />
   );
 }

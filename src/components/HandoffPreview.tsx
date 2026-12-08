@@ -41,10 +41,11 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
   const inboxOpen = useInboxPanel().open;
   const browserEngine = useStoreSelector((state) => state.config?.browserEngine);
   const featuresBrowser = useStoreSelector((state) => state.config?.features?.browser === true);
-  const streams = browserEngine?.engine === "chrome";
-  const liveV1 = !streams && browserEngine?.kind !== "unavailable" && (browserEngine?.kind === "engine" || browserEngine?.engine === "agent-browser" || (!browserEngine && featuresBrowser));
+  const externalMode = browserEngine?.mode === "external";
+  const streams = !externalMode && browserEngine?.engine === "chrome";
+  const liveV1 = !externalMode && !streams && browserEngine?.kind !== "unavailable" && (browserEngine?.kind === "engine" || browserEngine?.engine === "agent-browser" || (!browserEngine && featuresBrowser));
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [phase, setPhase] = useState<PreviewPhase>(still ? "frame" : "connecting");
+  const [phase, setPhase] = useState<PreviewPhase>(still ? "frame" : (externalMode && place === "browser") ? "none" : "connecting");
   const [frame, setFrame] = useState<string | null>(still ?? null);
   const [aspect, setAspect] = useState<string | null>(null);
   const updateAspect = (width: number, height: number) => {

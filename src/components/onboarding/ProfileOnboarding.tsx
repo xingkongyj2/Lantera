@@ -17,7 +17,7 @@ import { LanteraMark, LanteraWordmark } from "@/components/SidebarSimpleTop";
 import { cn } from "@/lib/cn";
 import { imageAttachmentFromFile } from "@/lib/composer-attachments";
 import { t } from "@/lib/i18n";
-import { showWelcome, welcomeDue, type WelcomeViewer } from "@/lib/onboarding";
+import { firstRunPatch, markWelcomeFinished, showWelcome } from "@/lib/onboarding";
 import {
   createTimestampOrbAvatar,
   cropPhotoToAvatarFile,
@@ -25,6 +25,7 @@ import {
   type TimestampOrbAvatar,
 } from "@/lib/profile-avatar-presets";
 import { isProfileComplete, profileOnboardingDue } from "@/lib/profile-onboarding";
+import type { WelcomeViewer } from "@/lib/onboarding";
 import { useActiveLocale } from "@/lib/use-active-locale";
 import { api, useStore, type ConfigStatus } from "@/state/store";
 import { botAvatarUrlFromStoredPath } from "../../../shared/bot-avatar";
@@ -201,11 +202,15 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
         name: trimmedName,
         avatarUrl,
       };
+      const onboardingPatch = !state.config?.onboarding?.completedAt
+        ? firstRunPatch(state.config?.onboarding, new Date())
+        : undefined;
       const updated = await api<ConfigStatus>("/api/config", {
         method: "PUT",
-        body: JSON.stringify({ profile: nextProfile }),
+        body: JSON.stringify({ profile: nextProfile, ...onboardingPatch }),
         timeoutMs: 15_000,
       });
+      if (onboardingPatch) markWelcomeFinished();
       dispatch({ type: "configStatus", config: updated });
       dispatch({ type: "profileSaved", profile: updated.profile ?? nextProfile });
       setLeaving(true);
@@ -445,18 +450,7 @@ export function ProfileOnboardingGate({ viewer }: { viewer: WelcomeViewer | null
   const [gateState, setGateState] = useState<"pending" | "required" | "done">("pending");
   const remoteClient = window.ogb?.remoteClient?.active === true;
 
-  const waitingForWelcome = Boolean(
-    viewer &&
-      state.config &&
-      (state.welcomeOpen ||
-        welcomeDue(state.config, {
-          remoteClient,
-          legacyDone: false,
-          hosted: viewer.hosted,
-          canSave: viewer.canSave,
-          cloudHome: viewer.cloudHome,
-        })),
-  );
+  const waitingForWelcome = Boolean(viewer && state.config && state.welcomeOpen);
 
   const dueNow = profileOnboardingDue(state.config, {
     viewer,
@@ -473,7 +467,7 @@ export function ProfileOnboardingGate({ viewer }: { viewer: WelcomeViewer | null
     }
   }, [viewer, state.config, waitingForWelcome, dueNow, gateState]);
 
-  const active = gateState === "required" || (gateState === "pending" && dueNow);
+  const active = !waitingForWelcome && (gateState === "required" || (gateState === "pending" && dueNow));
   if (!active) return null;
 
   return <ProfileOnboarding onComplete={() => setGateState("done")} />;

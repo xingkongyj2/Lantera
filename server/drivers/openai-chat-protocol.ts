@@ -1,5 +1,6 @@
 // Structured chat-completions calls. Assistant content becomes a tool call only for a local model, in chat-text-tool-calls.ts.
 import { randomUUID } from "node:crypto";
+import type { ServerText } from "../../shared/server-text.ts";
 
 export interface ChatToolCall {
   id: string;
@@ -17,7 +18,14 @@ const MAX_ARGUMENT_CHARS = 256_000;
  * counts many times the reasoning text itself; a long tool chain on a reasoning model can pass 256 KB. */
 export const MAX_REASONING_DETAIL_CHARS = 4_000_000;
 
-export class ChatProtocolError extends Error {}
+export class ChatProtocolError extends Error {
+  readonly text?: ServerText;
+
+  constructor(message: string, text?: ServerText) {
+    super(message);
+    this.text = text;
+  }
+}
 
 export const CUT_REPLY_NOTE = "[Lantera: your reply was cut at the output limit. Continue exactly where you stopped.]";
 /** Continuations per turn, shared by every reply the turn produces, so one turn cannot bill forever. */

@@ -437,7 +437,7 @@ export class BrowserLive {
     const used = this.drivers.get(session) === viewer.id;
     if (used) this.drivers.delete(session);
     if (!this.ownedBy(viewer)) return;
-    const open = this.viewsOf(session, viewer.person).length > 0;
+    const open = this.viewsOf(session, viewer.person).some((other) => !other.peek);
     let theirs = false;
     try { theirs = dropped && viewer.isCurrent(); } catch {}
     if (!theirs) {
@@ -457,7 +457,7 @@ export class BrowserLive {
   }
 
   /** The person's hold ends as a hand-back does, once what their view that dropped pressed is let go. */
-  private end(session: string, person: string): void {
+  private end(session: string, person: string): Promise<void> {
     const left = this.left.get(session);
     const finish = () => {
       if (this.runtime.heldBy(session) !== person) return;
@@ -465,7 +465,9 @@ export class BrowserLive {
       this.runtime.release(session, person);
       this.control(session);
     };
-    if (left && !left.done) void left.settled.then(finish); else finish();
+    if (left && !left.done) return left.settled.then(finish);
+    finish();
+    return Promise.resolve();
   }
 
   private forgetHold(session: string): void {
@@ -1205,9 +1207,9 @@ export class BrowserLive {
   }
 
   /** Done on a sign-in card, from any window or device: whoever holds this browser hands it back. */
-  handBack(session: string): void {
+  async handBack(session: string): Promise<void> {
     const person = this.runtime.heldBy(session);
-    if (person) this.end(session, person);
+    if (person) await this.end(session, person);
   }
 
   /** Every view of a browser about to close unused stops, while its stream still answers. */
@@ -1230,7 +1232,7 @@ export class BrowserLive {
   private closeWhere(match: (viewer: Viewer) => boolean): void {
     for (const viewer of this.viewers.values()) if (match(viewer)) this.close(viewer);
     for (const { viewer } of this.left.values()) {
-      if (match(viewer) && !this.viewsOf(viewer.session, viewer.person).length) this.end(viewer.session, viewer.person);
+      if (match(viewer) && !this.viewsOf(viewer.session, viewer.person).some((other) => !other.peek)) this.end(viewer.session, viewer.person);
     }
   }
 }

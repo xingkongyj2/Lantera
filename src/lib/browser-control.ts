@@ -206,6 +206,20 @@ export function createBrowserControl(options: {
       soon = true;
       arm();
     },
+    handBackNow() {
+      if (closed) return;
+      kept = false;
+      clearTimeout(idle);
+      clearTimeout(notice);
+      idle = undefined;
+      notice = undefined;
+      buffer = [];
+      held.clear();
+      if (state !== "held" && state !== "taking" && (state !== "bot" || (!options.owned() && !options.mine?.()))) return;
+      state = "releasing";
+      if (status === "stale") report("");
+      void transport.release().catch(() => {});
+    },
     hold(on: boolean) {
       if (closed || pinned === on) return;
       pinned = on;

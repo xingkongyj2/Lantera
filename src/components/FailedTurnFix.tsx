@@ -5,11 +5,13 @@ import type { ReactNode } from "react";
 
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { isBrowserControlFailure } from "@/lib/localized-turn-error";
 import { PHONE_LAYOUT, useMediaQuery } from "@/lib/use-media-query";
 import type { Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { settingFix } from "../../shared/setting-fixes";
 import { ModelPicker } from "./ModelPicker";
+import { BrowserControlHandBackAction } from "./PartlyDoneRow";
 
 export type FailedTurnAction = { label: string; onClick: () => void };
 
@@ -29,6 +31,9 @@ export function useFailedTurnFix(tool: NonNullable<Message["tool"]>, botId: stri
   }
   if (fix === "model" && bot && threadId && !phone) {
     return { control: <div data-failed-turn-fix="model" className="mt-1.5"><ModelPicker bot={bot} threadId={threadId} contained size="sm" label={<span className="text-[13px] text-ink-secondary">{t("chat.error.switchModel")}</span>} /></div> };
+  }
+  if (botId && isBrowserControlFailure(tool)) {
+    return { control: <div data-failed-turn-fix="browser-control" className="mt-2 flex"><BrowserControlHandBackAction botId={botId} threadId={threadId} /></div> };
   }
   return {};
 }

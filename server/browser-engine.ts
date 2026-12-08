@@ -1,7 +1,7 @@
 // The bots' browser engine, agent-browser. Fail closed with a reason a person can act on, never a silently browserless bot.
 import { execFile, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 
@@ -14,6 +14,7 @@ import { browserRuntimeEnv, ownsBrowserViewport } from "./browser-runtime.ts";
 import { spawnBotWork } from "./oom-score.ts";
 import { SIGN_IN_PROMPT } from "./system-prompt.ts";
 import { devShmIsSmall } from "./browser/chrome/shm.ts";
+import { markCleanExit, mergePreferences } from "./browser/chrome/profile.ts";
 import { gateChromeSettings } from "./browser/egress/gate.ts";
 import {
   AGENT_BROWSER_VERSION,
@@ -126,6 +127,56 @@ export function runningBrowserSessionNames(binaryPath: string, env: NodeJS.Proce
 
 const closingBrowsers = new Map<string, Promise<boolean>>();
 
+/**
+ * Sets Chrome's `session.restore_on_startup = 1` and clean exit flags on a stopped `agent-browser`
+ * profile so Chromium preserves session-only cookies (`expires: -1`, e.g. 12306 `tk`/`uamtk`/`JSESSIONID`)
+ * across restarts instead of discarding them on exit or crash.
+ */
+export function ensureAgentBrowserProfileSessionPersistence(profilePath: string | undefined): void {
+  if (!profilePath) return;
+  try {
+    mkdirSync(profilePath, { recursive: true, mode: 0o700 });
+    mergePreferences(profilePath, { session: { restore_on_startup: 1 } });
+    markCleanExit(profilePath);
+  } catch {
+    // Non-fatal: restore file still backs up session cookies.
+  }
+}
+
+async function flushLiveStateBeforeClose(
+  binaryPath: string,
+  closeEnv: NodeJS.ProcessEnv,
+  session: string,
+  deadline: number,
+): Promise<void> {
+  if (closeEnv.AGENT_BROWSER_RESTORE_SAVE !== "auto" || !closeEnv.AGENT_BROWSER_RESTORE) return;
+  const saveBudget = Math.min(deadline, Date.now() + 4_000);
+  if (saveBudget <= Date.now() + 200) return;
+  const scratch = mkdtempSync(join(tmpdir(), "omb-ab-flush-"));
+  try {
+    const tmpPath = join(scratch, "state.json");
+    const saved = await runBrowserCommand(binaryPath, closeEnv, ["state", "save", tmpPath, "--json", "--no-webmcp"], saveBudget);
+    if (!saved.ok) return;
+    const suffix = existsSync(`${tmpPath}.enc`) ? ".json.enc" : existsSync(tmpPath) ? ".json" : null;
+    if (!suffix) return;
+    const writtenPath = suffix === ".json.enc" ? `${tmpPath}.enc` : tmpPath;
+    // Never overwrite a richer saved state with an empty stub (`{"cookies":[],"origins":[]}`).
+    if (statSync(writtenPath).size <= 80) return;
+    const directory = browserSessionsDirectory(closeEnv);
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const target = join(directory, `${browserRestoreKey(session)}-${session}${suffix}`);
+    const staging = `${target}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
+    copyFileSync(writtenPath, staging);
+    chmodSync(staging, 0o600);
+    renameSync(staging, target);
+    try { unlinkSync(`${target}.previous`); } catch {}
+  } catch {
+    // Best-effort flush; closing still proceeds.
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
 /** Closes one daemon and its Chrome without the CLI's implicit launch; true once nothing of that browser runs. */
 export function closeBrowserSession(binaryPath: string, env: NodeJS.ProcessEnv, timeoutMs = 15_000): Promise<boolean> {
   const session = env.AGENT_BROWSER_SESSION;
@@ -139,6 +190,7 @@ export function closeBrowserSession(binaryPath: string, env: NodeJS.ProcessEnv, 
     for (const tree of trees) {
       if (await browserProcessesRunning(tree) && !await stopBrowserProcesses(tree)) stopped = false;
     }
+    if (closed && stopped) ensureAgentBrowserProfileSessionPersistence(env.AGENT_BROWSER_PROFILE);
     return closed && stopped;
   }).catch(() => false).finally(() => {
     if (closingBrowsers.get(key) === attempt) closingBrowsers.delete(key);
@@ -162,6 +214,7 @@ async function closeOnce(binaryPath: string, env: NodeJS.ProcessEnv, session: st
   // The list could not be read: on a box out of processes, every agent-browser command fails to start, so the daemon
   // the pid file names (checked to be this session's own, from /proc where there is one) is stopped directly.
   if (!running) return tree ? stopBrowserProcesses(tree) : false;
+  await flushLiveStateBeforeClose(binaryPath, closeEnv, session, deadline);
   if ((await runBrowserCommand(binaryPath, closeEnv, ["close"], deadline)).ok) {
     // Native close answers before the daemon exits, and Chrome's helper processes can outlive the answer.
     while (Date.now() < deadline) {
@@ -252,6 +305,7 @@ export async function prepareBrowserSessionState(
   ensureManagedBrowserConfig(env);
   if (options.persistent === false) return;
   await releaseBrowserProfile(env.AGENT_BROWSER_PROFILE, binaryPath, env.AGENT_BROWSER_EXECUTABLE_PATH);
+  ensureAgentBrowserProfileSessionPersistence(env.AGENT_BROWSER_PROFILE);
   check();
   const directory = browserSessionsDirectory(env);
   const key = join(directory, session);

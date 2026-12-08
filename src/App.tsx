@@ -8,6 +8,7 @@ import { ProfileOnboardingGate } from "@/components/onboarding/ProfileOnboarding
 import { LanteraWelcome } from "@/components/LanteraWelcome";
 import { NewBotNameHost } from "@/components/NewBotName";
 import { noEnginesDue, spotlightsQuiet, type WelcomeViewer } from "@/lib/onboarding";
+import { profileOnboardingDue } from "@/lib/profile-onboarding";
 import { FirstConversationTour } from "@/components/onboarding/FirstConversationTour";
 import { GuidedTour } from "@/components/onboarding/GuidedTour";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
@@ -538,6 +539,17 @@ function Shell() {
   );
 }
 
+function WelcomeGateHost({ viewer }: { viewer: WelcomeViewer | null }) {
+  const { state } = useStore();
+  const remoteClient = window.ogb?.remoteClient?.active === true;
+  const blocked = profileOnboardingDue(state.config, {
+    viewer,
+    remoteClient,
+    welcomeOpen: state.welcomeOpen,
+  });
+  return <WelcomeGate viewer={viewer} blocked={blocked} />;
+}
+
 function Application() {
   const viewer: WelcomeViewer | null = useWelcomeViewer();
   return (
@@ -546,7 +558,7 @@ function Application() {
         <ThreadRefsProvider>
           <Shell />
         </ThreadRefsProvider>
-        <WelcomeGate viewer={viewer} />
+        <WelcomeGateHost viewer={viewer} />
         <ProfileOnboardingGate viewer={viewer} />
         <LanteraWelcome viewer={viewer} />
         <NewBotNameHost />

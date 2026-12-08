@@ -127,6 +127,7 @@ declare global {
       app?: { version: string; ownPage: boolean };
       desktopNotifications?: import("../../electron/desktop-notifications.mjs").DesktopNotificationsBridge;
       desktopProfile?: { systemName(): Promise<string | null> };
+      resetAllData?: () => Promise<{ ok: boolean }>;
       desktopLanguage?: import("../../electron/desktop-prefs.mjs").DesktopLanguageBridge;
       rail?: import("../../electron/chrome-rail.mjs").ChromeRailBridge;
       workspaces?: {

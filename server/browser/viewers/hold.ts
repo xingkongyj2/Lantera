@@ -115,7 +115,7 @@ export class ViewerHold {
     } else {
       await viewer.releaseInput();
     }
-    if (!this.owns(viewer) || [...this.#viewers].some((other) => other.options.person === person)) return;
+    if (!this.owns(viewer) || [...this.#viewers].some((other) => other.options.person === person && other.options.canOperate)) return;
     if (dropped) this.#clock.watched(false);
     else await this.#end(person).catch(() => undefined);
   }

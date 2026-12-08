@@ -28,7 +28,7 @@ import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { routineRunLabel, routineRunTone } from "@/lib/routine-display";
 import { AndroidDevicePanel, useAndroidUsbDevices } from "./AndroidDevicePanel";
 import { BrowserPanel, type BrowserSignIn } from "./BrowserPanel";
-import { ScreenBrowserPreview, useScreenBrowserPreview } from "./ScreenBrowserPreview";
+import { ScreenBrowserControlBanner, ScreenBrowserPreview, useScreenBrowserPreview, type ScreenBrowserControlHolder } from "./ScreenBrowserPreview";
 import { usePanelPage, type PanelPage } from "@/lib/page-open";
 const DataPanel = lazy(() => import("./data/DataPanel").then((module) => ({ default: module.DataPanel })));
 const loadLiveDesktop = () => import("./LiveDesktop").then((module) => ({ default: module.LiveDesktop }));
@@ -703,7 +703,8 @@ export function ComputerPanel({
     resolvedPlace: bot.computer,
     liveDesktopHeld: liveHere,
   });
-  const browserPreviewWanted = !isBlankChat && panelView === "computer" && browserEnabled && !liveHere
+  const externalBrowserMode = state.config?.browserEngine?.mode === "external";
+  const browserPreviewWanted = !externalBrowserMode && !isBlankChat && panelView === "computer" && browserEnabled && !liveHere
     && (activeScreenTarget === "browser" || (!hasDesktopSurface && bot.computer !== "off"));
   const browserActivityKey = latestBrowserActivityKey(bot.messages, signInHelp?.place ?? null);
   const browserPreview = useScreenBrowserPreview({
@@ -713,6 +714,7 @@ export function ComputerPanel({
     activityKey: browserActivityKey,
   });
   const showingLiveBrowser = browserPreviewWanted && browserPreview.visible;
+  const browserHolder: ScreenBrowserControlHolder = browserPreview.controlHolder ?? (browserPreview.aiHasControl === false ? "you" : "ai");
   useEffect(() => {
     let alive = true;
     api(threadPath("computer/control"))
@@ -1194,9 +1196,13 @@ export function ComputerPanel({
             {!isEmptyScreen && (
               <div className="flex items-center gap-1.5 text-[11px] text-ink-secondary">
                 {showingLiveBrowser ? (
-                  <span data-screen-active-badge="browser" className="flex items-center gap-1.5 font-medium text-ink-secondary">
-                    <span className="size-1.5 rounded-full bg-success" aria-hidden="true" />
-                    {t("vm.dest.browser")}
+                  <span data-screen-active-badge="browser" className={cn("flex items-center gap-1.5 font-medium", browserHolder !== "ai" ? "text-warning" : "text-ink-secondary")}>
+                    <span className={cn("size-1.5 rounded-full", browserHolder !== "ai" ? "bg-warning animate-pulse" : "bg-success")} aria-hidden="true" />
+                    {browserHolder === "you"
+                      ? `${t("vm.dest.browser")} · ${t("browser.control.badgeYou")}`
+                      : browserHolder === "elsewhere"
+                        ? `${t("vm.dest.browser")} · ${t("browser.control.elsewhere")}`
+                        : t("vm.dest.browser")}
                   </span>
                 ) : (
                   <>
@@ -1419,6 +1425,9 @@ export function ComputerPanel({
           </div>
         )}
 
+        {showingLiveBrowser && browserHolder !== "ai" && (
+          <ScreenBrowserControlBanner botId={bot.id} threadId={bot.threadId} botName={bot.name} holder={browserHolder} onOpenBrowser={() => selectPanelView("browser")} />
+        )}
         {signInHelp && signInHelp.place !== "browser" && signInBanner(bannerTakesControl && !control.held
           ? () => cloudPreviewReady ? void takeControl() : void controlAction("take")
           : undefined)}

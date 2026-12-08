@@ -265,20 +265,35 @@ export class ConnectedBackend implements Backend {
 
   async open(request: OpenRequest): Promise<OpenedBrowser> {
     if (request.mode !== "headless") throw new Error("A connected browser already has its own windows.");
-    const transport = await this.#connect(await this.#url());
+    const wsUrl = await this.#url();
+    // Chrome 144+ remote-debugging pauses the WebSocket upgrade until the person clicks Allow in Chrome's dialog.
+    let transport;
+    try {
+      transport = await this.#connect(wsUrl, { timeoutMs: 45_000 });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`${detail} Check that your external browser is running (if using your default Chrome profile, click Allow in its remote debugging dialog) and retry.`);
+    }
     const browser = await CdpBrowser.connect(transport, { identity: null, headless: false, permissions: false, downloadDir: null, viewport: null, ownTabsOnly: true });
-    const version = versionOf((await browser.version()).product);
-    let closed!: () => void;
-    const exited = new Promise<void>((resolve) => { closed = resolve; });
-    browser.connection.onClose(() => closed());
-    return {
-      browser,
-      pid: null,
-      version,
-      exited,
-      async close() {
-        browser.disconnect();
-      },
-    };
+    try {
+      // With ownTabsOnly, existing user tabs stay untouched; open one dedicated tab so tools and viewers have a target at once.
+      if (browser.pages().length === 0 && browser.settingUp().length === 0) await browser.newPage();
+      const version = versionOf((await browser.version()).product);
+      let closed!: () => void;
+      const exited = new Promise<void>((resolve) => { closed = resolve; });
+      browser.connection.onClose(() => closed());
+      return {
+        browser,
+        pid: null,
+        version,
+        exited,
+        async close() {
+          browser.disconnect();
+        },
+      };
+    } catch (error) {
+      browser.disconnect();
+      throw error;
+    }
   }
 }

@@ -116,7 +116,7 @@ export function describeDecider(cfg: AppConfig) {
     ...(provider === "openrouter" && deciderSharedKeyUsable(cfg) ? { sharedKey: true as const } : {}),
     ...(account?.included ? { included: true as const } : {}),
     enabled: deciderEnabled(cfg),
-    jobs: { roomRouting: deciderJobOn(cfg, "roomRouting") },
+    jobs: { roomRouting: deciderJobOn(cfg, "roomRouting"), browserSelect: deciderJobOn(cfg, "browserSelect") },
   };
 }
 
@@ -152,7 +152,7 @@ export function deciderSavePatch(
   if (next.customKey && !customEndpoint(after("customBaseUrl"), CUSTOM_DEFAULT_API)) return { ok: false, ...userError("serverError.decider.baseUrlRequired") };
   if (saving) {
     next.enabled = patch.enabled ?? true;
-    next.jobs = { ...current?.jobs, roomRouting: true, ...patch.jobs };
+    next.jobs = { ...current?.jobs, roomRouting: true, browserSelect: true, ...patch.jobs };
   } else if (clearing) {
     if (!ownAfter && !fallbackHere) next.enabled = false;
   } else if (patch.jobs) {

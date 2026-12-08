@@ -27,6 +27,7 @@ const STREAM = /^\/api\/bots\/([\w-]+)\/browser\/(stream|desktop)$/;
 const UPLOAD = /^\/api\/bots\/([\w-]+)\/browser\/upload$/;
 const DOWNLOAD = /^\/api\/bots\/([\w-]+)\/browser\/download\/([\w-]{1,64})$/;
 const HOLD = /^\/api\/bots\/([\w-]+)\/browser\/hold$/;
+const HAND_BACK = /^\/api\/bots\/([\w-]+)\/browser\/hand-back$/;
 const TAB_ID = /^t\d{1,9}$/;
 const CHOOSER = /^[\w-]{1,64}$/;
 const UPLOAD_MAX_FILES = 20;
@@ -37,7 +38,8 @@ type Failure = { status: number; error: string };
 
 export interface BrowserViewerRouteDeps {
   upgrades: Upgrades;
-  viewers: Pick<LiveRouter, "open" | "action" | "stream" | "desktop" | "fileChooserOffered" | "answerFileChooser" | "download"> & Partial<Pick<LiveRouter, "hold">>;
+  viewers: Pick<LiveRouter, "open" | "action" | "stream" | "desktop" | "fileChooserOffered" | "answerFileChooser" | "download"> & Partial<Pick<LiveRouter, "hold" | "handBack">>;
+  heldBy?: (session: string) => string | null;
   /** Who is watching, as a hold of the browser knows them: every view and device of one person shares their hold. */
   person(auth: RequestAuth): string;
   /** Whose browser of the bot this person's view shows (`threadId` names the conversation they look at); null when
@@ -119,7 +121,8 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
     const upload = live || stream ? null : UPLOAD.exec(path);
     const download = live || stream || upload ? null : DOWNLOAD.exec(path);
     const hold = live || stream || upload || download ? null : HOLD.exec(path);
-    const botId = (live ?? stream ?? upload ?? download ?? hold)?.[1];
+    const handBack = live || stream || upload || download || hold ? null : HAND_BACK.exec(path);
+    const botId = (live ?? stream ?? upload ?? download ?? hold ?? handBack)?.[1];
     if (!botId) return PASS;
     res.setHeader("cache-control", "no-store");
     const pending = stream ? deps.upgrades.pending(req) : undefined;
@@ -139,9 +142,12 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
     const owner = ownerOf(auth);
     const person = deps.person(auth);
     const isCurrent = () => deps.audience(auth, threadId) === audience && deps.current(browser.botId, browser.session, auth, audience);
+    const targetKey = chromeTarget(browser.session, browser.spec)?.key;
+    const isExternalAttached = targetKey !== undefined && (targetKey.startsWith("mychrome:") || targetKey.startsWith("cdp:"));
 
     if (live) {
       if (method === "GET" && live[2] === "live") {
+        if (isExternalAttached) return json(res, 409, { error: "External browser mode displays directly in your desktop browser window." });
         req.socket.setTimeout(0);
         const peek = url.searchParams.get("peek") === "1";
         const size = peek ? null : requestedSize(Number(url.searchParams.get("width")), Number(url.searchParams.get("height")));
@@ -180,6 +186,7 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
 
     if (stream && pending) {
       if (pending.socket.destroyed) return;
+      if (isExternalAttached) return json(res, 409, { error: "External browser mode displays directly in your desktop browser window." });
       if (!isCurrent()) return json(res, 409, { error: "This browser session changed. Reopen the browser panel." });
       pending.release();
       if (stream[2] === "desktop") {
@@ -211,6 +218,15 @@ export function createBrowserViewerRoutes(deps: BrowserViewerRouteDeps): RouteHa
       const tab = deps.viewers.hold?.(browser, body.tab, body.held) ?? null;
       if (!tab) return json(res, 409, { error: "Only a browser shown in the desktop app's panel can be held." });
       return json(res, 200, { tab, held: body.held });
+    }
+
+    if (handBack) {
+      if (method !== "POST") return json(res, 405, { error: "method not allowed" });
+      if (!isCurrent()) return json(res, 409, { error: "This browser session changed. Reopen the browser panel." });
+      const holder = deps.heldBy?.(browser.session) ?? null;
+      if (holder && holder !== person) return json(res, 409, { error: "Another person holds this browser." });
+      await deps.viewers.handBack?.(browser.session);
+      return json(res, 200, { ok: true });
     }
 
     if (upload) {

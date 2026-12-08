@@ -91,6 +91,9 @@ export function createDesktopPrefs({ read, write }) {
       const windowFrame = on === true;
       if ((current().windowFrame === true) !== windowFrame) save({ ...current(), windowFrame });
     },
+    reset() {
+      record = {};
+    },
   };
 }
 

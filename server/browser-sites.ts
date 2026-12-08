@@ -496,6 +496,66 @@ export function exportSiteCookies(target: BrowserSitesTarget, site: string | nul
   });
 }
 
+function toAgentBrowserSameSite(raw: string | undefined): "Strict" | "Lax" | "None" {
+  const lower = (raw ?? "").toLowerCase();
+  if (lower === "strict") return "Strict";
+  if (lower === "none" || lower === "no_restriction") return "None";
+  return "Lax";
+}
+
+function agentBrowserCookieKey(cookie: Cookie): string {
+  return `${cookie.name}\0${cookie.domain.toLowerCase()}\0${cookie.path || "/"}`;
+}
+
+/**
+ * Merges exported cookies (e.g. migrated from ChromeEngine/Electron pane) into an agent-browser
+ * session's encrypted restore state while preserving existing origins and non-conflicting cookies.
+ */
+export function mergeCookiesIntoAgentBrowserState(
+  directory: string,
+  session: string,
+  encryptionKey: string,
+  incoming: readonly ExportedCookie[],
+  nowSec = Math.floor(Date.now() / 1000),
+): { written: number; total: number } {
+  if (!incoming.length) return { written: 0, total: 0 };
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const existing = savedState(directory, session, encryptionKey);
+  const byKey = new Map<string, Record<string, unknown>>();
+  for (const raw of existing.cookies) {
+    if (!isCookie(raw)) continue;
+    byKey.set(agentBrowserCookieKey(raw), raw as unknown as Record<string, unknown>);
+  }
+  let written = 0;
+  for (const cookie of incoming) {
+    if (!cookie.name || !cookie.domain) continue;
+    const isPersistent = cookie.session === false && typeof cookie.expirationDate === "number" && Number.isFinite(cookie.expirationDate);
+    if (isPersistent && cookie.expirationDate! <= nowSec) continue;
+    const sameSite = toAgentBrowserSameSite(cookie.sameSite);
+    const secure = Boolean(cookie.secure) || sameSite === "None" || cookie.name.startsWith("__Host-") || cookie.name.startsWith("__Secure-");
+    const domain = cookie.hostOnly === true
+      ? cookie.domain.replace(/^\.+/u, "")
+      : cookie.domain;
+    const entry: Record<string, unknown> = {
+      name: cookie.name,
+      value: cookie.value,
+      domain,
+      path: cookie.path && cookie.path.startsWith("/") ? cookie.path : "/",
+      expires: isPersistent ? cookie.expirationDate! : -1,
+      httpOnly: Boolean(cookie.httpOnly),
+      secure,
+      sameSite,
+    };
+    byKey.set(`${cookie.name}\0${domain.toLowerCase()}\0${String(entry.path)}`, entry);
+    written++;
+  }
+  if (written === 0) return { written: 0, total: byKey.size };
+  const targetPath = join(directory, `${browserRestoreKey(session)}-${session}.json.enc`);
+  writeState(targetPath, { cookies: [...byKey.values()], origins: existing.origins }, encryptionKey);
+  try { unlinkSync(`${targetPath}.previous`); } catch {}
+  return { written, total: byKey.size };
+}
+
 async function visit(target: BrowserSitesTarget, deps: BrowserSitesDeps, site: string | null, signOut: boolean): Promise<SignedInSites> {
   const directory = directoryOf(target);
   const listed = (sites: SignedInSite[]) => site === null || sites.some((entry) => entry.site === site);

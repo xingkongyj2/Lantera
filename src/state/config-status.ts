@@ -58,7 +58,7 @@ export interface ConfigStatus {
     keySource?: "own" | "shared";
     sharedKey?: boolean;
     enabled: boolean;
-    jobs: { roomRouting: boolean };
+    jobs: { roomRouting: boolean; browserSelect?: boolean };
   };
   helpers?: {
     own: { jev: boolean; workersAi: boolean; openrouter: boolean };
@@ -107,6 +107,9 @@ export interface BrowserEngineSummary {
   myChromeOn?: { name: string; device: "PC" | "Mac" | "computer"; online: boolean };
   myChromeLendable?: true;
   engine?: "agent-browser" | "chrome";
+  mode?: "built-in" | "external";
+  externalProfile?: "dedicated" | "existing";
+  attachCdpUrl?: string;
   pane?: true;
   desktopView?: true;
   cookieImport?: true;
@@ -114,6 +117,48 @@ export interface BrowserEngineSummary {
   proxyConfigured?: boolean;
   proxySaved?: boolean;
   proxyEditable?: boolean;
+  worker?: {
+    enabled?: boolean;
+    provider?: "auto" | "qwenApi" | "deepseek" | "openaiCompat" | "openrouter" | "custom";
+    model?: string;
+  };
+}
+
+export interface ExternalProfileImportMeta {
+  sourceBrowser: string;
+  importedAt: string;
+  profiles: string[];
+  copiedFiles: number;
+  copiedBytes: number;
+}
+
+export interface ExternalProfileImportResult {
+  ok: boolean;
+  browser?: string;
+  profiles: string[];
+  copiedFiles: number;
+  copiedBytes: number;
+  skippedEntries: number;
+  importedAt?: string;
+  errorCode?: "source_not_found" | "source_running" | "target_running" | "copy_failed";
+  error?: string;
+}
+
+export interface ExternalBrowserProbe {
+  available: boolean;
+  source?: "dedicated" | "cdp-url" | "port-9222" | "port-9229" | "devtools-active-port";
+  browser?: string;
+  endpoint?: string;
+  needsApproval?: boolean;
+  dedicatedProfile?: boolean;
+  importedFrom?: ExternalProfileImportMeta;
+  remoteDebuggingEnabled?: boolean;
+  canAutoLaunch?: boolean;
+  launchableBrowser?: string;
+  reasonCode?: "configured_unreachable" | "remote_debugging_off" | "not_running" | "no_browser_found";
+  installedBrowsers?: string[];
+  checkedEndpoint?: string;
+  detail?: string;
 }
 
 export interface BrowserProfile {

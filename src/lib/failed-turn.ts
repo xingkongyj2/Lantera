@@ -1,5 +1,6 @@
 import { offersSignIn } from "@/components/EngineSetup";
 import { t } from "@/lib/i18n";
+import { formatCallListForLocale, localizeTurnError } from "@/lib/localized-turn-error";
 import { plainErrorLine } from "@/lib/plain-error";
 import type { Bot, InstanceInfo, Message } from "@/state/store";
 import { failedTurnCause } from "../../shared/failed-turn";
@@ -31,11 +32,16 @@ export function botEngine(bot: Bot | undefined, instances: InstanceInfo[]): Inst
 
 export function failedTurnNotice(tool: ActivityTool): { cause: string; notice: string | null } {
   const cause = failedTurnCause(tool.name) ?? tool.name;
-  return { cause, notice: isNoticeCode(tool.nameCode) ? activityText(tool, cause) : null };
+  const notice = isNoticeCode(tool.nameCode)
+    ? formatCallListForLocale(activityText(tool, cause))
+    : localizeTurnError(cause);
+  return { cause, notice };
 }
 
 export function failedTurnText(tool: ActivityTool, cause: string): string {
-  return isNoticeCode(tool.nameCode) ? activityText(tool, cause) : plainErrorLine(cause) ?? cause;
+  return isNoticeCode(tool.nameCode)
+    ? formatCallListForLocale(activityText(tool, cause))
+    : localizeTurnError(cause) ?? plainErrorLine(cause) ?? cause;
 }
 
 export function activityPreview(tool: ActivityTool, engine: InstanceInfo | undefined, dataResult?: Message["dataResult"], advanced = false): string {

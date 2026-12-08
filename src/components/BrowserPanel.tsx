@@ -1,11 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { Hand, Loader2, LockKeyhole, Moon, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Download, Hand, Loader2, LockKeyhole, Moon, RefreshCw, X } from "lucide-react";
 import { BrowserWindowIcon } from "./PlaceIcons";
 import { browserUnavailableReason } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { isRealBrowserPageUrl } from "@/lib/place";
-import { api, useStore, type Bot } from "@/state/store";
+import type { ExternalBrowserProbe, ExternalProfileImportResult } from "@/state/config-status";
+import { api, useStore, type Bot, type ConfigStatus } from "@/state/store";
 import { isNewChatThread } from "@/state/new-chat";
 import { BrowserProfilesManager } from "./BrowserProfilesManager";
 import { AiControlEffect } from "./browser/ai-control-effect";
@@ -66,6 +67,7 @@ export function LiveBrowser({
 }) {
   const { state, dispatch } = useStore();
   const [fallback, setFallback] = useState(false);
+  const controlMode = state.config?.browserEngine?.mode ?? "built-in";
   const stream = state.config?.browserEngine?.engine === "chrome" && !fallback;
   const [noDesktop, setNoDesktop] = useState(false);
   const desktopView = stream && state.config?.browserEngine?.desktopView === true && !noDesktop;
@@ -119,6 +121,7 @@ export function LiveBrowser({
   const pageNow = useRef<string | null>(null);
   const latest = useRef({ openSignInPage: () => {}, takeControl: () => {}, toggleOverlayControl: () => {} });
   const paneHoldSet = useRef<(want: boolean) => void>(() => {});
+  const paneHoldRef = useRef(false);
   const isBlankChat = isNewChatThread(bot.threadId);
   const [startingBlank, setStartingBlank] = useState(false);
   const pendingBlankAction = useRef<PendingBlankAction | null>(null);
@@ -164,11 +167,11 @@ export function LiveBrowser({
     setFallback(false);
     setAttempt((value) => value + 1);
   }, []);
-  // Another profile may run on the other engine: it gets the stream again if it has one.
-  useEffect(() => { setFallback(false); setNoDesktop(false); }, [bot.id, bot.browserProfile, scopedThread]);
+  // Another profile or control mode may run on a different backend: reset stream fallback cleanly.
+  useEffect(() => { setFallback(false); setNoDesktop(false); }, [bot.id, bot.browserProfile, scopedThread, controlMode]);
   useEffect(() => () => {
-    if (controlRef.current?.controller === "you") {
-      browserControl.current?.handBack();
+    if (controlRef.current?.controller === "you" || controlRef.current?.owned === true || paneHoldRef.current) {
+      browserControl.current?.handBackNow();
       paneHoldSet.current(false);
     }
   }, [bot.id, scopedThread]);
@@ -186,7 +189,7 @@ export function LiveBrowser({
     setNotReaching(false);
     setAsleep("");
     pageNow.current = null;
-  }, [bot.id, bot.browserProfile, scopedThread, attempt, stream]);
+  }, [bot.id, bot.browserProfile, scopedThread, attempt, stream, controlMode]);
 
   const connect = useCallback<SurfaceConnect>((target, events) => {
     const scope: Record<string, string> = scopedThread ? { threadId: scopedThread } : {};
@@ -304,6 +307,7 @@ export function LiveBrowser({
   useEffect(() => { browserControl.current?.keep(kept || signInOpen); }, [kept, signInOpen]);
   const paneHold = usePaneHold(bot.id, scopedThread ?? null, paneMode && !isBlankChat, signInOpen);
   paneHoldSet.current = paneHold.set;
+  paneHoldRef.current = paneHold.held;
   const takeControl = () => {
     if (isBlankChat) {
       startBlankChat({ kind: "take" });
@@ -750,6 +754,197 @@ export function LiveBrowser({
   </div>;
 }
 
+/** Idle status card shown in the Browser tab when global External Browser mode is active (keeps built-in browser disconnected). */
+function ExternalBrowserModePanel() {
+  const { dispatch } = useStore();
+  const [probe, setProbe] = useState<ExternalBrowserProbe | null>(null);
+  const [checking, setChecking] = useState(true);
+  const [launching, setLaunching] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [importFeedback, setImportFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [switching, setSwitching] = useState(false);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    setChecking(true);
+    setError("");
+    try {
+      const next: ExternalBrowserProbe = await api("/api/browser-engine/external-check", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setProbe(next);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("settings.browser.externalCheckFailed"));
+    } finally {
+      setChecking(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  const launchNow = async () => {
+    setLaunching(true);
+    setError("");
+    try {
+      const next: ExternalBrowserProbe = await api("/api/browser-engine/external-launch", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setProbe(next);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("settings.browser.externalCheckFailed"));
+    } finally {
+      setLaunching(false);
+    }
+  };
+
+  const importNow = async () => {
+    setImporting(true);
+    setImportFeedback(null);
+    setError("");
+    try {
+      const result: ExternalProfileImportResult = await api("/api/browser-engine/external-import", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      if (result.ok) {
+        setImportFeedback({
+          ok: true,
+          text: t("settings.browser.externalImportDoneShort", { browser: result.browser ?? "Chrome", profiles: result.profiles.length }),
+        });
+        await launchNow();
+      } else {
+        const text = result.errorCode === "source_running"
+          ? t("settings.browser.externalImportSourceRunning", { browser: result.browser ?? "Chrome" })
+          : result.errorCode === "target_running"
+            ? t("settings.browser.externalImportTargetRunning")
+            : result.errorCode === "source_not_found"
+              ? t("settings.browser.externalImportNotFound")
+              : (result.error || t("settings.browser.externalImportFailed"));
+        setImportFeedback({ ok: false, text });
+      }
+    } catch (cause) {
+      setImportFeedback({ ok: false, text: cause instanceof Error ? cause.message : t("settings.browser.externalImportFailed") });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const switchToBuiltIn = async () => {
+    setSwitching(true);
+    setError("");
+    try {
+      const config: ConfigStatus = await api("/api/config", {
+        method: "PATCH",
+        body: JSON.stringify({ browserEngine: { mode: "built-in" } }),
+      });
+      dispatch({ type: "configStatus", config });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("settings.experimental.error"));
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  return (
+    <div
+      data-testid="external-browser-panel"
+      className="computer-screen-frame flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-xl px-6 py-8 text-center"
+    >
+      <TuanziEmptyScene kind="browser" size="sm" />
+      <div className="text-[14px] font-semibold text-ink">{t("browser.panel.externalModeTitle")}</div>
+      <p className="max-w-[280px] text-[12px] leading-5 text-ink-secondary">
+        {probe?.dedicatedProfile ? t("browser.panel.externalModeDedicatedBody") : t("browser.panel.externalModeBody")}
+      </p>
+      {launching ? (
+        <div className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
+          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+          <span>
+            {probe?.dedicatedProfile
+              ? t("settings.browser.externalLaunchingDedicated", { browser: probe?.launchableBrowser ?? "Chrome" })
+              : t("settings.browser.externalLaunching", { browser: probe?.launchableBrowser ?? "Chrome" })}
+          </span>
+        </div>
+      ) : checking ? (
+        <div className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
+          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+          <span>{t("settings.browser.externalChecking")}</span>
+        </div>
+      ) : probe?.available ? (
+        <div className="inline-flex max-w-[300px] items-center gap-1.5 rounded-xl bg-emerald-500/[0.08] px-3 py-1.5 text-[12px] text-emerald-700 dark:text-emerald-300">
+          <CheckCircle2 size={13} className="shrink-0" aria-hidden="true" />
+          <span className="truncate">
+            {probe.dedicatedProfile ? `${t("settings.browser.externalProfileDedicated")} · ` : ""}{probe.browser ?? "Chrome"} · {probe.endpoint ?? ""}
+          </span>
+        </div>
+      ) : probe?.canAutoLaunch ? (
+        <div className="inline-flex max-w-[300px] items-center gap-1.5 rounded-xl bg-emerald-500/[0.08] px-3 py-1.5 text-[12px] text-emerald-700 dark:text-emerald-300">
+          <CheckCircle2 size={13} className="shrink-0" aria-hidden="true" />
+          <span>
+            {probe.dedicatedProfile
+              ? t("settings.browser.externalReadyDedicatedAutoLaunch", { browser: probe.launchableBrowser ?? "Chrome" })
+              : t("settings.browser.externalReadyAutoLaunch", { browser: probe.launchableBrowser ?? "Chrome" })}
+          </span>
+        </div>
+      ) : probe ? (
+        <div role="alert" className="inline-flex max-w-[300px] items-center gap-1.5 rounded-xl bg-amber-500/[0.09] px-3 py-1.5 text-[12px] text-amber-800 dark:text-amber-300">
+          <AlertTriangle size={13} className="shrink-0" aria-hidden="true" />
+          <span>{probe.reasonCode === "no_browser_found" ? t("settings.browser.externalUnavailableNone") : t("settings.browser.externalUnavailableOff")}</span>
+        </div>
+      ) : null}
+      <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+        {!probe?.available && probe?.canAutoLaunch ? (
+          <button
+            type="button"
+            disabled={launching || checking || switching || importing}
+            onClick={() => void launchNow()}
+            className="computer-action-primary cursor-pointer rounded-full px-3.5 py-1.5 text-[12px] font-medium disabled:opacity-50"
+          >
+            {t("settings.browser.externalLaunchNow", { browser: probe.launchableBrowser ?? "Chrome" })}
+          </button>
+        ) : null}
+        {probe?.dedicatedProfile ? (
+          <button
+            type="button"
+            disabled={importing || launching || checking || switching}
+            onClick={() => void importNow()}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover disabled:opacity-50"
+          >
+            {importing ? <Loader2 size={11} className="animate-spin" aria-hidden="true" /> : <Download size={11} aria-hidden="true" />}
+            {probe.importedFrom ? t("settings.browser.externalReimportButton") : t("settings.browser.externalImportButton")}
+          </button>
+        ) : null}
+        <button
+          type="button"
+          disabled={checking || launching || switching || importing}
+          onClick={() => void refresh()}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-control px-3 py-1.5 text-[12px] text-ink hover:bg-raised-hover disabled:opacity-50"
+        >
+          <RefreshCw size={11} aria-hidden="true" />
+          {t("settings.browser.externalRecheck")}
+        </button>
+        <button
+          type="button"
+          disabled={switching || launching || importing}
+          onClick={() => void switchToBuiltIn()}
+          className="cursor-pointer rounded-full bg-control px-3 py-1.5 text-[12px] text-ink-secondary hover:bg-raised-hover disabled:opacity-50"
+        >
+          {t("settings.browser.externalSwitchBack")}
+        </button>
+      </div>
+      {importFeedback ? (
+        <p role={importFeedback.ok ? undefined : "alert"} className={`max-w-[300px] text-[12px] leading-5 ${importFeedback.ok ? "text-emerald-700 dark:text-emerald-300" : "text-amber-800 dark:text-amber-300"}`}>
+          {importFeedback.text}
+        </p>
+      ) : null}
+      {error ? <p role="alert" className="text-[12px] text-danger">{error}</p> : null}
+    </div>
+  );
+}
+
 export function BrowserPanel({
   bot,
   signIn,
@@ -775,6 +970,7 @@ export function BrowserPanel({
     finally { setRequested(false); }
   };
   if (bot.browser === false) return <div className="p-5 text-[13px] text-ink-secondary">{t("browser.panel.enableBot")}</div>;
+  if (engine?.mode === "external") return <ExternalBrowserModePanel />;
   if (engine?.kind === "engine" && !installing && !engine.installError) return <LiveBrowser key={bot.id} bot={bot} signIn={signIn} page={page} onMaterializeNewChat={onMaterializeNewChat} />;
   return <div className="computer-surface-card flex min-h-0 flex-1 flex-col items-start justify-center gap-3 rounded-xl p-5">
     <div className="text-[14px] font-semibold text-ink">{engine?.kind === "engine" ? t("browser.panel.installIncomplete") : t("browser.panel.engineNotInstalled")}</div>

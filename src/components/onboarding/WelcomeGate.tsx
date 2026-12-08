@@ -32,7 +32,7 @@ export function useWelcomeViewer(): WelcomeViewer | null {
   return viewer;
 }
 
-export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
+export function WelcomeGate({ viewer, blocked = false }: { viewer: WelcomeViewer | null; blocked?: boolean }) {
   const { state, dispatch } = useStore();
   const [dismissed, setDismissed] = useState(false);
   const remoteClient = window.ogb?.remoteClient?.active === true;
@@ -53,7 +53,7 @@ export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
       canSave: viewer.canSave,
       cloudHome: viewer.cloudHome,
     });
-  if (!state.welcomeOpen && !due) return null;
+  if (!state.welcomeOpen && (blocked || !due)) return null;
   const fallback = state.bots.find((b) => !b.hidden && b.chiefOfStaff) ?? state.bots.find((b) => !b.hidden) ?? null;
   const replay = state.welcomeOpen && !due;
   return (

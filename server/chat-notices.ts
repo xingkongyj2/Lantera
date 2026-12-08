@@ -171,6 +171,22 @@ export const CHAT_NOTICE = {
   "chat.notice.outOfProcesses": "There is no room to start another program ({code}), so this task could not run. Nothing was sent to the AI. It starts again by itself when there is room.",
   "chat.notice.cloudBusyStart": "This Cloud is too busy right now to start the AI, so this task did not run. Wait a minute and send it again, stop a heavy task that is running, or move to a bigger plan for more room.",
   "chat.notice.cloudOutOfCpu": "The Cloud ran out of CPU for this task, so the AI could not start and nothing ran. Wait a minute and send it again, stop a heavy task that is running, or move to a bigger plan for more CPU.",
+  "chat.notice.browserHeldPaused": "Paused because you still control the browser ({call} couldn't run). Hand control back so the bot can continue.",
+  "chat.notice.browserHeldSimple": "Browser tools are paused while you control this browser. Hand control back so the bot can continue.",
+  "chat.notice.toolCallFailedOne": "Stopped because the tool call {calls} failed. The bot's reply isn't proof the work was done; the failed step shows the error.",
+  "chat.notice.toolCallFailedMany": "Stopped because the tool calls {calls} failed. The bot's reply isn't proof the work was done; the failed step shows the error.",
+  "chat.notice.toolCallDeniedOne": "Stopped because the tool call {calls} wasn't allowed. The bot's reply isn't proof the work was done; that step didn't run.",
+  "chat.notice.toolCallDeniedMany": "Stopped because the tool calls {calls} weren't allowed. The bot's reply isn't proof the work was done; that step didn't run.",
+  "chat.notice.toolCallFailedAndDeniedOne": "Stopped because {failed} failed and {denied} wasn't allowed. The bot's reply isn't proof the work was done; the failed step shows the error.",
+  "chat.notice.toolCallFailedAndDeniedMany": "Stopped because {failed} failed and {denied} weren't allowed. The bot's reply isn't proof the work was done; the failed step shows the error.",
+  "chat.notice.toolCallGeneric": "Stopped because a tool call failed. The bot's reply isn't proof the work was done; the failed step shows the error.",
+  "chat.notice.nudgeLimit": "Stopped after {count} announcement nudges without a verified final answer. Earlier operations may have taken effect; inspect their state and continue only the remaining work.",
+  "chat.notice.nudgeStalled": "The model announced another action without tool progress after a nudge. The task is incomplete; earlier operations may have taken effect. Inspect their state before continuing.",
+  "chat.notice.turnToolCallLimit": "Stopped after {limit} tool calls without a final answer. The steps so far already ran, so ask only for what's left.",
+  "chat.notice.repeatFailedLimit": "The model kept repeating a call to {name} that had already failed {count} times the same way, so the turn was stopped. Try again with a clearer request, or choose a stronger model.",
+  "chat.notice.repeatSameLimit": "The model made the same call to {name} {count} times and got the same answer each time, so the turn was stopped. Try again with a clearer request, or choose a stronger model.",
+  "chat.notice.emptyAiReply": "The AI sent an empty reply.",
+  "chat.notice.incompleteAiReply": "The AI did not finish the reply ({reason}).",
 } as const;
 
 export type ChatNoticeKey = keyof typeof CHAT_NOTICE;

@@ -30,8 +30,77 @@ export const TOOL_INPUTS = {
     tab: actTab.optional(),
   }),
   agent_browser_snapshot: z.object({
+    mode: z.enum(["compact", "interactive", "diff", "full"]).optional().describe("compact (default) denoises and collapses repetitive lists; interactive lists actionable controls only; diff shows changes since last snapshot; full keeps every line."),
+    scope: z.enum(["auto", "overlay", "viewport", "full"]).optional().describe("auto prioritizes open modals/overlays; overlay returns active overlay controls only; viewport returns visible controls only."),
+    selector: selector.optional(),
+    ref: ref.optional(),
     includeImage: z.boolean().optional().describe("Also return a screenshot. Only when the tree is not enough: it stays in the conversation."),
     save: z.boolean().optional().describe("Save the screenshot as a PNG file and return its path."),
+    tab: actTab.optional(),
+  }),
+  agent_browser_run: z.object({
+    steps: z.array(z.object({
+      action: z.enum(["click", "fill", "type", "fill_and_pick", "press", "select", "check", "hover", "scroll", "wait", "open", "navigate"]).describe("Action; fill_and_pick fills a combobox and clicks the matching option."),
+      ref: z.string().min(1).max(64).optional().describe("Element ref (e.g. e12)."),
+      selector: z.string().min(1).max(2_048).optional().describe("CSS selector."),
+      role: z.string().min(1).max(40).optional().describe("Late-bound ARIA role (button, textbox, option, link)."),
+      name: z.string().min(1).max(200).optional().describe("Late-bound accessible name/label."),
+      text: z.string().max(100_000).optional().describe("Text to fill/type/wait for, or label to click."),
+      placeholder: z.string().min(1).max(200).optional().describe("Late-bound placeholder substring."),
+      index: z.number().int().min(0).max(50).optional().describe("0-based match index."),
+      x: z.number().min(0).max(16_384).optional(),
+      y: z.number().min(0).max(16_384).optional(),
+      pick: z.string().min(1).max(200).optional().describe("Dropdown option text for fill_and_pick."),
+      key: z.string().min(1).max(64).optional().describe("Key or chord for press."),
+      values: z.array(z.string().max(1_000)).min(1).max(20).optional().describe("Values/labels for select."),
+      checked: z.boolean().optional(),
+      submit: z.boolean().optional(),
+      clear: z.boolean().optional(),
+      ms: z.number().int().min(0).max(15_000).optional(),
+      dx: z.number().min(-100_000).max(100_000).optional(),
+      dy: z.number().min(-100_000).max(100_000).optional(),
+      url: z.string().max(8_192).optional(),
+      navAction: z.enum(["back", "forward", "reload"]).optional(),
+      timeoutMs: z.number().int().min(0).max(15_000).optional(),
+      expectText: z.string().min(1).max(500).optional().describe("Assert page contains text."),
+      expectUrl: z.string().min(1).max(500).optional().describe("Assert URL contains substring."),
+      expectValue: z.string().min(1).max(200).optional().describe("Assert active field holds value."),
+    }).strict()).min(1).max(12).describe("Ordered steps (1-12), fail-fast on errors, dialogs, navigation, or overlays."),
+    snapshotAtEnd: z.enum(["none", "compact", "interactive", "diff", "full"]).optional(),
+    stopOnOverlay: z.boolean().optional(),
+    confirmConsequential: z.boolean().optional().describe("True only after user approves irreversible payment/deletion."),
+    tab: actTab.optional(),
+  }),
+  agent_browser_extract: z.object({
+    kind: z.enum(["auto", "tables", "lists", "links", "forms"]).optional(),
+    urls: z.array(z.string().max(8_192)).min(1).max(4).optional().describe("1-4 URLs to extract concurrently in temporary tabs."),
+    selector: selector.optional(),
+    filter: z.string().min(1).max(200).optional().describe("Substring filter on items."),
+    maxItems: z.number().int().min(1).max(100).optional(),
+    format: z.enum(["markdown", "json"]).optional(),
+    tab: actTab.optional(),
+  }),
+  agent_browser_act: z.object({
+    steps: z.array(z.object({
+      intent: z.string().min(1).max(200).describe("Target element intent (e.g. '出发地输入框', '查询按钮')."),
+      action: z.enum(["click", "fill", "type", "fill_and_pick", "select", "check", "hover"]).optional(),
+      text: z.string().max(10_000).optional(),
+      pick: z.string().min(1).max(200).optional(),
+      values: z.array(z.string().max(1_000)).min(1).max(20).optional(),
+      checked: z.boolean().optional(),
+      submit: z.boolean().optional(),
+    }).strict()).min(1).max(8).describe("1-8 semantic steps resolved via fast Decider or local match."),
+    snapshotAtEnd: z.enum(["none", "compact", "interactive", "diff", "full"]).optional(),
+    confirmConsequential: z.boolean().optional().describe("True only after user approves irreversible payment/deletion."),
+    tab: actTab.optional(),
+  }),
+  agent_browser_delegate: z.object({
+    goal: z.string().min(1).max(2_000).describe("Web browsing goal for the isolated fast worker."),
+    startUrl: z.string().max(8_192).optional(),
+    inputs: z.string().max(4_000).optional().describe("Task inputs/slots (JSON or key=value, no passwords)."),
+    outputFormat: z.string().max(500).optional().describe("Desired summary or JSON schema."),
+    maxSteps: z.number().int().min(1).max(25).optional(),
+    maxSeconds: z.number().int().min(10).max(240).optional(),
     tab: actTab.optional(),
   }),
   agent_browser_read: z.object({
@@ -43,6 +112,7 @@ export const TOOL_INPUTS = {
     tab: actTab.optional(),
   }),
   agent_browser_screenshot: z.object({
+    annotate: z.boolean().optional().describe("Overlay numbered Set-of-Mark badges (m1..m60) for visual grounding of icon buttons, calendars, or canvas controls; then act directly with ref=\"mN\"."),
     fullPage: z.boolean().optional().describe("The whole page, not just the visible part."),
     ref: ref.optional(),
     selector: selector.optional(),
@@ -52,6 +122,7 @@ export const TOOL_INPUTS = {
     ref: ref.optional(), selector: selector.optional(), x: x.optional(), y: y.optional(),
     button: z.enum(["left", "right", "middle"]).optional().describe("Defaults to left; right opens the page's context menu."),
     clickCount: z.number().int().min(1).max(3).optional().describe("2 for a double-click, 3 for a triple-click. Defaults to 1."),
+    confirmConsequential: z.boolean().optional().describe("True only after user approves irreversible payment/deletion."),
     tab: actTab.optional(),
   }),
   agent_browser_fill: z.object({
@@ -134,7 +205,11 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   agent_browser_status: "Your browser's state: its tabs, the tab in front with its address, title and loading state, who controls it, any open dialog or file picker, and finished downloads with their file paths. Download files and IDs expire when the browser closes, sleeps or restarts; copy files you need to keep.",
   agent_browser_open: "Open a page in your browser and answer with its snapshot: the page's accessibility tree with element refs (e12) that the other tools act on. Waits for the page to load, at most 15 s.",
   agent_browser_navigate: "Go to an address in the current tab, or go back, forward or reload. Refs from earlier snapshots stop applying to the new page.",
-  agent_browser_snapshot: "The page's accessibility tree with element refs, across frames and shadow roots, plus what the page reported. Take one before acting when you have no current refs; refs expire when the page navigates or a person takes control. Capped near 20 KB; it lists what it left out.",
+  agent_browser_snapshot: "The page's accessibility tree with element refs across frames and shadow roots, plus L0 state. Defaults to denoised compact mode; pass mode=\"diff\" for changes, mode=\"interactive\" for controls, or scope=\"overlay\" for an open modal.",
+  agent_browser_run: "Run 1-12 sequential browser steps in one call with fail-fast brakes, late-bound semantic targets (role/name), assertions, and fill_and_pick for autocomplete dropdowns. Prefer this over single-step calls for multi-field forms.",
+  agent_browser_extract: "Extract structured tables, repeating lists, links, or form values as compact Markdown or JSON (optionally across 1-4 URLs in temporary tabs). Prefer this over scrolling raw snapshots for tables or listings.",
+  agent_browser_act: "Execute 1-8 semantic browser intents (e.g. '出发地输入框', '查询按钮') via the sub-second Decider (never guesses on low confidence) or strict local matching.",
+  agent_browser_delegate: "Delegate a multi-step web flow to an isolated fast browser worker with O(1) memory, 0-token workflow replay, visual Set-of-Mark grounding, and human handoff on login/CAPTCHA/payment. Returns compact structured JSON.",
   agent_browser_read: "The page's visible text, or one element's, for reading long content or a single value such as a price. Pass offset to read on.",
   agent_browser_screenshot: "A PNG of the visible page, the whole page, or one element; its answer says how the picture's pixels map to the page's CSS pixels, which change when a person resizes the panel watching the browser. Use it when the tree is not enough to see the page.",
   agent_browser_click: "Click one element by ref (preferred) or selector, or a point. Waits until the element is visible, still and not covered. Returns early when the click opens a dialog.",
@@ -223,7 +298,10 @@ export function parseToolCall(rawName: unknown, rawArgs: unknown): ParsedCall {
   const alias = ALIASES[rawName];
   const translated = alias ? alias(given) : TOOL_NAMES.has(rawName) ? { name: rawName as ToolName, args: given } : null;
   if (!translated) return { ok: false, error: `There is no browser tool named ${rawName}.` };
-  const args = Object.fromEntries(Object.entries(oldArguments(translated.name, translated.args)).filter(([key]) => !OLD_ONLY.has(key)));
+  const schemaKeys = new Set(Object.keys(TOOL_INPUTS[translated.name].shape));
+  const args = Object.fromEntries(
+    Object.entries(oldArguments(translated.name, translated.args)).filter(([key]) => schemaKeys.has(key) || !OLD_ONLY.has(key)),
+  );
   const parsed = TOOL_INPUTS[translated.name].safeParse(args);
   if (!parsed.success) {
     const problems = parsed.error.issues.slice(0, 3).map((issue) => `${issue.path.join(".") || "input"}: ${issue.message}`).join("; ");

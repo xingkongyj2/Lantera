@@ -1,6 +1,9 @@
 import { readBotActivity } from "../activity.ts";
 import { browserEngineStatus, ensureChrome, installAgentBrowserBinary, resolveAgentBrowserBinary } from "../browser-engine.ts";
-import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, instanceConfigs, type AppConfig } from "../config.ts";
+import { externalBrowserProfileMode, type ExternalBrowserProfileMode } from "../browser/config.ts";
+import { dedicatedExternalBrowserDir, launchAndWaitExternalBrowser, probeExternalBrowser, toPublicExternalBrowserProbe, type PublicExternalBrowserProbe } from "../browser/external-cdp.ts";
+import { importDefaultBrowserProfile, type ExternalProfileImportResult } from "../browser/external-profile-import.ts";
+import { browserEngineAttachCdpUrl, DATA_DIR, EVENTS_DIR, NATIVE_DIR, instanceConfigs, type AppConfig } from "../config.ts";
 import { decisionsCsv, readDecisionRange, readDecisions } from "../decision-log.ts";
 import { doctorSummary } from "../doctor/start.ts";
 import { flushNativeLog } from "../drivers/native.ts";
@@ -25,6 +28,9 @@ export interface StatusRouteDeps {
   broadcast(payload: Record<string, unknown>): void;
   browserEngineInstall: { get(): Promise<void> | null; set(install: Promise<void> | null): void };
   browserEngineInstallError: { set(error: string | null): void };
+  checkExternalBrowser?(cdpUrl?: string, externalProfile?: ExternalBrowserProfileMode): Promise<PublicExternalBrowserProbe>;
+  launchExternalBrowser?(cdpUrl?: string, externalProfile?: ExternalBrowserProfileMode): Promise<PublicExternalBrowserProbe>;
+  importExternalBrowserProfile?(): Promise<ExternalProfileImportResult>;
   threadShown?(auth: RequestAuth): (threadId: string) => boolean;
   boxOn?(): boolean;
   eventLogDrops?(): EventLogDrops;
@@ -72,6 +78,51 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
         broadcast({ kind: "config", ...configStatus() });
       }
       return json(res, 202, { installing: true });
+    }
+
+    if (method === "POST" && path === "/api/browser-engine/external-check") {
+      res.setHeader("cache-control", "no-store");
+      const body = await readBody(req, 8_192).catch(() => ({}));
+      const rawCdpUrl = typeof body?.cdpUrl === "string" ? body.cdpUrl : undefined;
+      const rawProfile = body?.externalProfile === "dedicated" || body?.externalProfile === "existing"
+        ? body.externalProfile as ExternalBrowserProfileMode
+        : undefined;
+      const result = deps.checkExternalBrowser
+        ? await deps.checkExternalBrowser(rawCdpUrl, rawProfile)
+        : toPublicExternalBrowserProbe(await probeExternalBrowser({
+          attachCdpUrl: rawCdpUrl !== undefined ? (rawCdpUrl.trim() || null) : browserEngineAttachCdpUrl(cfg),
+          externalProfile: rawProfile ?? externalBrowserProfileMode(cfg),
+          dedicatedUserDataDir: dedicatedExternalBrowserDir(DATA_DIR),
+        }));
+      return json(res, 200, result);
+    }
+
+    if (method === "POST" && path === "/api/browser-engine/external-launch") {
+      res.setHeader("cache-control", "no-store");
+      const body = await readBody(req, 8_192).catch(() => ({}));
+      const rawCdpUrl = typeof body?.cdpUrl === "string" ? body.cdpUrl : undefined;
+      const rawProfile = body?.externalProfile === "dedicated" || body?.externalProfile === "existing"
+        ? body.externalProfile as ExternalBrowserProfileMode
+        : undefined;
+      const result = deps.launchExternalBrowser
+        ? await deps.launchExternalBrowser(rawCdpUrl, rawProfile)
+        : toPublicExternalBrowserProbe(await launchAndWaitExternalBrowser({
+          attachCdpUrl: rawCdpUrl !== undefined ? (rawCdpUrl.trim() || null) : browserEngineAttachCdpUrl(cfg),
+          externalProfile: rawProfile ?? externalBrowserProfileMode(cfg),
+          dedicatedUserDataDir: dedicatedExternalBrowserDir(DATA_DIR),
+        }));
+      return json(res, 200, result);
+    }
+
+    if (method === "POST" && path === "/api/browser-engine/external-import") {
+      res.setHeader("cache-control", "no-store");
+      if (fromPairedDevice(req, auth)) {
+        return json(res, 403, { ok: false, error: "Profile import is only available on this computer." });
+      }
+      const result = deps.importExternalBrowserProfile
+        ? await deps.importExternalBrowserProfile()
+        : await importDefaultBrowserProfile({ targetDir: dedicatedExternalBrowserDir(DATA_DIR) });
+      return json(res, 200, result);
     }
 
     m = path.match(/^\/api\/threads\/([\w-]+)\/events$/);

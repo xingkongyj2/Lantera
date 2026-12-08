@@ -6,7 +6,7 @@ import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useStoreSelector } from "@/state/store-select";
 import { AutomaticRecoverySettings } from "../../AutomaticRecoverySettings";
 import { ApiProvidersPanel } from "../../ApiProvidersPanel";
-import { BrowserProxyRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow } from "../../BrowserSettingsRows";
+import { BrowserControlModeRow, BrowserProxyRow, BrowserWorkerModelRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow } from "../../BrowserSettingsRows";
 import { CacheKeepWarmSettings } from "../../CacheKeepWarmSettings";
 import { CustomDomainSettings } from "../../CustomDomainSettings";
 import { DecisionModelSettings } from "../../DecisionModelSettings";
@@ -154,7 +154,7 @@ export function DesktopsPage() {
   useEffect(() => { if (anchor === "desktop-details") setDetails(true); }, [anchor]);
   return <>
     <AdvancedPagePart anchor="browser"><SettingsGroup label={t("settings.desktops.browserSection")} block="browser">
-      <SettingsRows><BuiltInBrowserRow /><div data-settings-block="new-browser" className="contents"><NewBrowserSettings /></div><ServerSitesRow /><BrowserProxyRow /></SettingsRows>
+      <SettingsRows><BuiltInBrowserRow /><BrowserControlModeRow /><div data-settings-block="new-browser" className="contents"><NewBrowserSettings /></div><BrowserWorkerModelRow /><ServerSitesRow /><BrowserProxyRow /></SettingsRows>
     </SettingsGroup></AdvancedPagePart>
     <AdvancedPagePart anchor="desktops"><DesktopKinds /></AdvancedPagePart>
     <AdvancedPagePart anchor="browser"><BrowserProfilesRow /></AdvancedPagePart>

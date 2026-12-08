@@ -1,4 +1,4 @@
-import { welcomeDue, type OnboardingStatus, type WelcomeViewer } from "./onboarding";
+import { type OnboardingStatus, type WelcomeViewer } from "./onboarding";
 
 export interface OwnerProfileSnapshot {
   name?: string;
@@ -35,14 +35,5 @@ export function profileOnboardingDue(
   if (viewer.canSave === false) return false;
   if (viewer.hosted && viewer.canSave !== true) return false;
   if (welcomeOpen) return false;
-  if (welcomeDue(config, {
-    remoteClient,
-    legacyDone: false,
-    hosted: viewer.hosted,
-    canSave: viewer.canSave,
-    cloudHome: viewer.cloudHome,
-  })) {
-    return false;
-  }
   return !isProfileComplete(config.profile);
 }

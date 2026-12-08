@@ -412,6 +412,7 @@ const bridge = {
   desktopProfile: {
     systemName: () => ipcRenderer.invoke("desktop-profile:system-name"),
   },
+  resetAllData: () => ipcRenderer.invoke("desktop:reset-all-data"),
   desktopNotifications: {
     show: (note) => ipcRenderer.invoke("desktop-notifications:show", note),
     onOpen: (cb) => {

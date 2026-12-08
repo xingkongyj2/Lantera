@@ -101,12 +101,22 @@ export class CdpBrowser implements PageHost {
     });
     root.on("Target.targetDestroyed", (params) => this.#gone(String(params.targetId ?? "")));
     await root.send("Target.setDiscoverTargets", { discover: true, filter: [{ type: "page" }, { exclude: true }] });
-    if (!this.#options.ownTabsOnly) await root.send("Target.setAutoAttach", {
-      autoAttach: true,
-      waitForDebuggerOnStart: true,
-      flatten: true,
-      filter: [{ type: "page" }, { type: "service_worker" }, { type: "shared_worker" }, { exclude: true }],
-    });
+    if (this.#options.ownTabsOnly) {
+      // Attach to popups (e.g. target="_blank") opened by tabs this driver owns while leaving the user's own tabs untouched.
+      root.on("Target.targetCreated", (params) => {
+        const info = params.targetInfo as TargetInfo | undefined;
+        if (info?.type === "page" && info.openerId && this.#pages.has(info.openerId) && !this.#pages.has(info.targetId)) {
+          void root.send("Target.attachToTarget", { targetId: info.targetId, flatten: true }).catch(() => {});
+        }
+      });
+    } else {
+      await root.send("Target.setAutoAttach", {
+        autoAttach: true,
+        waitForDebuggerOnStart: true,
+        flatten: true,
+        filter: [{ type: "page" }, { type: "service_worker" }, { type: "shared_worker" }, { exclude: true }],
+      });
+    }
     const pending: Array<Promise<unknown>> = [];
     if (this.downloads) pending.push(this.downloads.enable());
     if (this.#options.permissions ?? true) pending.push(applyPermissions(root).then((unknown) => { this.unsupportedPermissions = unknown; }));

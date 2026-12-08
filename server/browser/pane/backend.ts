@@ -4,11 +4,12 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { PANE_TABS_PER_BROWSER, type StoredPaneCookie } from "../../../electron/browser-pane-wire.mjs";
-import { clearPaneCookieVault, hasPaneCookieVault, readPaneCookieVault } from "../../../electron/browser-pane-cookie-store.mjs";
+import { clearPaneCookieVault, hasPaneCookieVault, mergePaneCookieVault, readPaneCookieVault } from "../../../electron/browser-pane-cookie-store.mjs";
 import type { Backend, BackendCaps, OpenedBrowser, OpenRequest } from "../backends.ts";
 import { CdpBrowser } from "../cdp/browser.ts";
 import { browserRoot, profileHash, profileKind, workspaceId } from "../chrome/profile.ts";
 import type { CookieSink } from "../cookies/importer.ts";
+import type { WritableCookie } from "../cookies/policy.ts";
 import { paneSink } from "../cookies/sinks.ts";
 import { PaneUnavailable, type OpenedPanes, type PaneLink } from "./link.ts";
 
@@ -129,8 +130,34 @@ export class PaneBackend implements Backend {
   cookieSink(key: string): CookieSink {
     return paneSink(async (cookies) => {
       this.#mark(key);
-      return this.#link.setCookies(panePartition(this.#dataDir, key), cookies);
+      if (this.#link.available) {
+        return this.#link.setCookies(panePartition(this.#dataDir, key), cookies);
+      }
+      const partition = panePartition(this.#dataDir, key);
+      const stored: StoredPaneCookie[] = cookies.map((cookie) => {
+        const host = cookie.domain ?? new URL(cookie.url).hostname;
+        return {
+          name: cookie.name,
+          value: cookie.value,
+          domain: host,
+          path: cookie.path,
+          hostOnly: !cookie.domain,
+          secure: cookie.secure,
+          httpOnly: cookie.httpOnly,
+          sameSite: cookie.sameSite,
+          session: cookie.expirationDate === undefined,
+          ...(cookie.expirationDate !== undefined ? { expirationDate: cookie.expirationDate } : {}),
+        };
+      });
+      const merged = mergePaneCookieVault(cookieVaultDir(this.#dataDir), partition, stored);
+      return { written: merged.written, refused: Math.max(0, cookies.length - merged.written) };
     });
+  }
+
+  /** Writes migrated cookies into the profile's pane partition (live Electron session if connected, else encrypted vault). */
+  async importCookies(key: string, cookies: readonly WritableCookie[]): Promise<{ written: number; refused: number }> {
+    if (profileKind(key) === "temp" || cookies.length === 0) return { written: 0, refused: 0 };
+    return this.cookieSink(key).write([...cookies]);
   }
 
   /** Whether this profile has pane cookies saved in its encrypted vault even while panes are disconnected. */

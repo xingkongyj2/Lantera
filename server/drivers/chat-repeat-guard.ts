@@ -2,6 +2,8 @@
 // per call rather than back to back, so taking turns between two stuck calls is still stuck. A different answer starts the
 // count over, because that is progress. Each round on a laptop costs tens of seconds, so this stops long before the limit.
 import { createHash } from "node:crypto";
+import type { ServerText } from "../../shared/server-text.ts";
+import { noticeFailure } from "../chat-notices.ts";
 
 const REFUSE_AFTER_FAILURES = 3;
 const REFUSALS_BEFORE_STOP = 2;
@@ -32,13 +34,16 @@ export class ChatRepeatGuard {
   private readonly seen = new Map<string, Seen>();
   private refusals = 0;
   private stuck: string | null = null;
+  private stuckText: ServerText | undefined = undefined;
 
   /** Why this call must not run again, or null. Asked before it runs. */
   refuses(name: string, args: string): string | null {
     const seen = this.seen.get(callKey(name, args));
     if (!seen || seen.ok || seen.streak < REFUSE_AFTER_FAILURES) return null;
     if (++this.refusals >= REFUSALS_BEFORE_STOP) {
-      this.stuck = `The model kept repeating a call to ${name} that had already failed ${seen.streak} times the same way, so the turn was stopped. Try again with a clearer request, or choose a stronger model.`;
+      const notice = noticeFailure("chat.notice.repeatFailedLimit", { name, count: String(seen.streak) });
+      this.stuck = notice.message;
+      this.stuckText = notice.text;
     }
     return `[Lantera: this exact call was not run. It already failed ${seen.streak} times the same way. Use different inputs, try another approach, or say what is blocking.]`;
   }
@@ -59,7 +64,9 @@ export class ChatRepeatGuard {
       return streak === REFUSE_AFTER_FAILURES ? `[Lantera: this exact call has now failed ${streak} times the same way, so it will not run again this turn. Change approach, or say what is blocking.]` : undefined;
     }
     if (streak >= SAME_ANSWER_STOP_AT) {
-      this.stuck = `The model made the same call to ${name} ${streak} times and got the same answer each time, so the turn was stopped. Try again with a clearer request, or choose a stronger model.`;
+      const notice = noticeFailure("chat.notice.repeatSameLimit", { name, count: String(streak) });
+      this.stuck = notice.message;
+      this.stuckText = notice.text;
     }
     return streak >= SAME_ANSWER_NOTE_AT ? `[Lantera: this call has returned this same result ${streak} times. If that was expected, carry on. Otherwise use the result, try something else, or give your answer.]` : undefined;
   }
@@ -67,5 +74,9 @@ export class ChatRepeatGuard {
   /** Set once the turn should end: the words to end it with. */
   get stopped(): string | null {
     return this.stuck;
+  }
+
+  get stoppedText(): ServerText | undefined {
+    return this.stuckText;
   }
 }

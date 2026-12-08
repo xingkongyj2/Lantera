@@ -104,6 +104,7 @@ import { createWindowStateFile } from "./window-state-file.mjs";
 import { createSystemProxyCache } from "./system-proxy.mjs";
 import { createBootHeadStart } from "./boot-head-start.mjs";
 import { createEnvironmentsFile, ENVIRONMENTS_SAVE_FAILED } from "./environments-file.mjs";
+import { clearDesktopSessions, resetAllDesktopData, waitForResetServerReady } from "./data-reset.mjs";
 import { installServerSessions, reportOwnListeners } from "./server-session.mjs";
 import {
   companionBrowserControlAccess,
@@ -1869,6 +1870,95 @@ ipcMain.handle("perm:status", (event) => ({
 ipcMain.handle("perm:request-mic", localOnly("perm:request-mic", () => askForMicrophone({ available: nativeActions.appleMediaPermissions, systemPreferences })));
 const privacySettings = (pane) => openPrivacySettings(pane, { available: nativeActions.applePrivacySettings, openExternal: (url) => shell.openExternal(url) });
 ipcMain.handle("perm:open-settings", localOnly("perm:open-settings", (_event, pane) => privacySettings(pane)));
+
+let dataResetInFlight = false;
+ipcMain.handle("desktop:reset-all-data", localOnly("desktop:reset-all-data", async (event) => {
+  requireMainWindowSender(event);
+  if (desktopShutdownStarted || localSwitchInFlight || dataResetInFlight) {
+    throw new Error("Another workspace operation is in progress.");
+  }
+  dataResetInFlight = true;
+  try {
+    return await resetAllDesktopData({
+      packaged: app.isPackaged,
+      defaultDataDir: desktopDataDir(),
+      runningDataDir,
+      userDataDir: app.getPath("userData"),
+      environments: environmentsState.environments,
+      cleanWorkspaceDir,
+      profilesDir,
+      stopHelpers: async () => {
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (win !== mainWindow && !win.isDestroyed()) win.close();
+        }
+        if (desktopViewerWindow && !desktopViewerWindow.isDestroyed()) desktopViewerWindow.close();
+        desktopWorkspaceManager?.closeAll();
+        browserPanes.closeAll();
+        computerSharing?.close();
+        lendingTray?.destroy();
+        lendingTray = null;
+        routineWake.stop();
+        syncCompanionKeepAwake(false, false);
+        await stopDesktopCompanion({ remember: true }).catch(() => {});
+        try { alwaysOnHome.set(false); } catch {}
+        if (loginItem.available()) try { loginItem.choose(false); } catch {}
+        await privateNetShare.stop().catch(() => {});
+      },
+      pauseSupervisor: () => serverSupervisor.pause(),
+      resumeSupervisor: () => serverSupervisor.resume(),
+      stopChild: async () => {
+        const proc = serverProc;
+        if (proc && !(await stopUtilityServer(proc))) throw new Error("The server child did not stop");
+      },
+      releaseLease: async () => releaseDesktopDataDirLease(),
+      ensureDir: (dir) => fs.promises.mkdir(dir, { recursive: true }),
+      acquireLease: async (dir) => {
+        desktopDataDirLease = acquireDataDirLeaseFor(dir);
+        runningDataDir = dir;
+      },
+      startChild: async (_dir) => {
+        const started = await startServerOn(SERVER_PORT, desktopDataDir());
+        if (!started.proc || !serverSupervisor.ready(started.proc)) {
+          throw new Error("Could not restart the local server after clearing data.");
+        }
+      },
+      resetRemoteServer: async () => {
+        const response = await fetch(`http://127.0.0.1:${SERVER_PORT}/api/data/reset`, {
+          method: "POST",
+          headers: { "content-type": "application/json", origin: rendererOrigin() },
+          body: JSON.stringify({ confirmation: "CLEAR" }),
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (!response.ok) {
+          const payload = await response.json().catch(() => ({}));
+          throw new Error(typeof payload?.error === "string" ? payload.error : `Reset failed (${response.status})`);
+        }
+      },
+      waitForServer: async () => {
+        const ready = await waitForResetServerReady({ url: `http://127.0.0.1:${SERVER_PORT}/api/config` });
+        if (!ready) throw new Error("Timed out waiting for the local server to restart.");
+      },
+      clearSessions: () => clearDesktopSessions({ session, userDataDir: app.getPath("userData"), log: slog }),
+      resetInMemoryState: async () => {
+        desktopPrefs?.reset?.();
+        environmentsState = { environments: [], activeId: LOCAL_ID };
+        desktopRemoteAccess = null;
+        phoneSecretIdentity = null;
+        secureCredentials = {};
+        secureCredentialState = createSecureCredentialState({}, saveSecureCredentials, { writable: !credentialStoreUnavailable });
+        runningDataDir = desktopDataDir();
+        applyNativeLanguage();
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setTitle(mainWindowTitle());
+        try { railChanged(); } catch {}
+      },
+      reloadWindow: async () => {
+        await navigateMainWindow(rendererOrigin());
+      },
+    });
+  } finally {
+    dataResetInFlight = false;
+  }
+}));
 
 ipcMain.handle("desktop:relaunch", localOnly("desktop:relaunch", (event) => {
   requireMainWindowSender(event);

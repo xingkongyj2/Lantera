@@ -6,6 +6,7 @@ import { RESTART_EXIT_CODE } from "./restart.ts";
 
 let depth = 0;
 const pending = new Map<object, () => void>();
+let exitSuppressed = false;
 
 export function batchSaves<T>(run: () => T): T {
   depth += 1;
@@ -19,11 +20,16 @@ export function batchSaves<T>(run: () => T): T {
 
 /** Writes now, or once at the end of the running batch; `owner` keeps one pending write per file. */
 export function saveSoon(owner: object, write: () => void): void {
+  if (exitSuppressed) return;
   if (depth === 0) write();
   else pending.set(owner, write);
 }
 
 function writePending(): void {
+  if (exitSuppressed) {
+    pending.clear();
+    return;
+  }
   while (pending.size) {
     const [owner, write] = pending.entries().next().value!;
     pending.delete(owner);
@@ -57,6 +63,7 @@ export const saveLaterDelayMs = (): number => Math.min(SAVE_LATER_MAX_MS, Math.m
 
 /** Writes within saveLaterDelayMs() of the first change still waiting; `owner` (the file's path) keeps one waiting write per file. */
 export function saveLater(owner: unknown, write: () => void): void {
+  if (exitSuppressed) return;
   later.set(owner, write);
   if (!flushesAtExit) {
     flushesAtExit = true;
@@ -72,6 +79,15 @@ export function supersedeLaterSave(owner: unknown): void {
 
 export const waitingSaves = (): number => later.size;
 
+/** Drops pending batched/deferred writes and skips flush-on-exit when wiping all workspace data. */
+export function suppressExitSaves(): void {
+  exitSuppressed = true;
+  if (laterTimer) clearTimeout(laterTimer);
+  laterTimer = undefined;
+  later.clear();
+  pending.clear();
+}
+
 /**
  * What waits is written when the process ends cleanly: a graceful shutdown (server/index.ts flushes before its exit),
  * a restart it asked for (75), or a plain exit (0). An exit after a fatal error (1 from an uncaught exception, 70 from
@@ -80,6 +96,7 @@ export const waitingSaves = (): number => later.size;
  * there) runs no handler at all, so the same holds.
  */
 export function flushAtCleanExit(code: number): void {
+  if (exitSuppressed) return;
   if (code === 0 || code === RESTART_EXIT_CODE) flushLaterSaves();
 }
 
@@ -87,6 +104,10 @@ export function flushAtCleanExit(code: number): void {
 export function flushLaterSaves(): void {
   if (laterTimer) clearTimeout(laterTimer);
   laterTimer = undefined;
+  if (exitSuppressed) {
+    later.clear();
+    return;
+  }
   if (!later.size) return;
   const started = performance.now();
   let failed = false;

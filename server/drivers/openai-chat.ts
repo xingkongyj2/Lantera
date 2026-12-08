@@ -31,7 +31,9 @@ import { appendNative } from "./native.ts";
 import { classifyError, computeBackoff, interruptibleDelay, RETRY_MAX_ATTEMPTS } from "./retry.ts";
 import { plainFailure } from "./engine-errors.ts";
 import { noticeFailure } from "../chat-notices.ts";
-import { toolFailureMessage } from "./tool-failure.ts";
+import { toolFailureNotice } from "./tool-failure.ts";
+import { isBrowserControlRefusalMessage } from "../../shared/browser-control-refusal.ts";
+import { compactBrowserContext } from "../browser/framework/context-fold.ts";
 import { refusesRequestSize, RequestTooLargeError, resendsAllowed, shareThatFits, sizeChange, smallerResend } from "./chat-size-limit.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
@@ -552,7 +554,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
       let stopReason: string | null = null;
       let failure: string | undefined;
       let failureText: ReturnType<typeof runtimeErrorText>;
-      let toolFailed = false, spoke = false, unfloored = 0, blockedAfterReply = false; // unfloored: failed calls the safety floor did not block after the bot spoke
+      let toolFailed = false, spoke = false, unfloored = 0, blockedAfterReply = false, browserControlHeld = false; // unfloored: failed calls the safety floor did not block after the bot spoke
       let correctiveRounds = 0;
       const cutReplies = { count: 0 };
       const answer = new ContinuedReply((text) => emit({ ...base(turn.threadId, turnId), type: "item.completed", itemType: "assistant_text", text }));
@@ -598,7 +600,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
           // Servers still starting join between rounds, never once the tools were dropped (none left while ask_user is allowed).
           const joined = !questionAllowed || tools.definitions.length ? await joinLateChatTools(tools, [ASK_USER_TOOL_DEFINITION]) : undefined;
           for (const message of joined ?? []) emit({ ...base(turn.threadId, turnId), type: "runtime.notice", message: safeText(message) });
-          native("out", options.nativeLog.outgoing(turn, messages, model, tools.definitions));
+          const outgoingMessages = compactBrowserContext(messages);
+          native("out", options.nativeLog.outgoing(turn, outgoingMessages, model, tools.definitions));
           let attempt = 0;
           let resends = 0;
           let completion: Completion, prefix = "", willContinue = false;
@@ -611,7 +614,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             deltas.seed("assistant_text", prefix); deltas.seed("reasoning_text", carriedReasoning);
             const delta = deltas.feed.bind(deltas);
             try {
-              completion = await complete(messages, model, true, abort.signal, (text, streamKind) => {
+              completion = await complete(outgoingMessages, model, true, abort.signal, (text, streamKind) => {
                 streamed = true;
                 if (streamKind === "assistant_text") answerStreamed = true;
                 const shown = holdback && streamKind === "assistant_text" ? holdback.feed(text) : text;
@@ -711,32 +714,38 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             continue;
           }
           if (!completion.toolCalls.length) {
-            if (!reply.trim()) throw new ChatProtocolError("provider returned an empty response");
+            if (!reply.trim()) throw new ChatProtocolError("provider returned an empty response", { key: "chat.notice.emptyAiReply" });
             if (cutReplyContinues(cutReplies, completion, Boolean(options.localModel && tools.definitions.length))) {
               messages.push(assistantReply(model, completion, completion.text), { role: "user", content: CUT_REPLY_NOTE });
               continue;
             }
             if (completion.finishReason && completion.finishReason !== "stop") {
-              throw new ChatProtocolError(`provider did not finish the response (${completion.finishReason})`);
+              throw new ChatProtocolError(`provider did not finish the response (${completion.finishReason})`, {
+                key: "chat.notice.incompleteAiReply",
+                params: { reason: completion.finishReason },
+              });
             }
             if (toolFailed) {
               // A person's "no" is never answered with another attempt; a failure may first get the configured corrective rounds.
-              if (!denials.length && correctiveRounds < Math.max(turn.toolErrorCorrectiveRounds ?? 0, options.localModel ? LOCAL_CORRECTIVE_ROUNDS : 0)) {
+              if (!denials.length && !browserControlHeld && correctiveRounds < Math.max(turn.toolErrorCorrectiveRounds ?? 0, options.localModel ? LOCAL_CORRECTIVE_ROUNDS : 0)) {
                 correctiveRounds += 1;
                 messages.push({ role: "user", content: CORRECTIVE_ROUND });
                 continue;
               }
               stopReason = "tool_error"; blockedAfterReply = failedCalls.length > 0 && unfloored === 0;
-              throw new ChatProtocolError(toolFailureMessage(failedCalls, denials.filter((name) => name !== ASK_USER_TOOL)));
+              const notice = toolFailureNotice(failedCalls, denials.filter((name) => name !== ASK_USER_TOOL), { browserHeld: browserControlHeld });
+              throw new ChatProtocolError(notice.message, notice.text);
             }
             if (options.nudgeAnnouncedAction && tools.definitions.length && announcesAction(completion.text)) {
               if (nudges >= MAX_ANNOUNCEMENT_NUDGES) {
                 stopReason = "incomplete_action";
-                throw new ChatProtocolError(`Stopped after ${MAX_ANNOUNCEMENT_NUDGES} announcement nudges without a verified final answer. Earlier operations may have taken effect; inspect their state and continue only the remaining work.`);
+                const notice = noticeFailure("chat.notice.nudgeLimit", { count: String(MAX_ANNOUNCEMENT_NUDGES) });
+                throw new ChatProtocolError(notice.message, notice.text);
               }
               if (callsAtNudge === seenCalls.size) {
                 stopReason = "incomplete_action";
-                throw new ChatProtocolError("The model announced another action without tool progress after a nudge. The task is incomplete; earlier operations may have taken effect. Inspect their state before continuing.");
+                const notice = noticeFailure("chat.notice.nudgeStalled");
+                throw new ChatProtocolError(notice.message, notice.text);
               }
               nudges += 1;
               callsAtNudge = seenCalls.size;
@@ -756,12 +765,15 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             if (seenCalls.has(call.id)) throw new ChatProtocolError("provider reused a tool-call ID; refusing to repeat an operation");
             seenCalls.add(call.id);
           }
-          if (seenCalls.size > MAX_TURN_TOOL_CALLS) throw new ChatProtocolError(`Stopped after ${MAX_TURN_TOOL_CALLS} tool calls without a final answer. The steps so far already ran, so ask only for what's left.`);
+          if (seenCalls.size > MAX_TURN_TOOL_CALLS) {
+            const notice = noticeFailure("chat.notice.turnToolCallLimit", { limit: String(MAX_TURN_TOOL_CALLS) });
+            throw new ChatProtocolError(notice.message, notice.text);
+          }
           messages.push(assistantReply(model, completion, completion.text || null, replayableToolCalls(completion.toolCalls)));
           // A failure stays pending only until the bot runs tools again: one that went on to use more tools has read the error
           // and reacted (a wrong guess, a bad query, then the right call), so its turn is not failed for it, on any model. The
           // failed step still shows as failed; a failure in the last calls before the answer, or a person's no, still ends it.
-          if (!denials.length) { toolFailed = false; failedCalls.length = 0; unfloored = 0; }
+          if (!denials.length) { toolFailed = false; failedCalls.length = 0; unfloored = 0; browserControlHeld = false; }
           const screenshotParts: ChatContentPart[] = [];
           for (const call of completion.toolCalls) {
             abort.signal.throwIfAborted();
@@ -838,12 +850,19 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             const text = safeText(result.text);
             const output = preview({ ok: result.ok, result: text });
             emit({ ...base(turn.threadId, turnId), type: "item.completed", itemType: "tool", itemId: call.id, ok: result.ok, output });
-            if (!result.ok) { toolFailed = true; failedCalls.push(title); if (!flooredAfterReply) unfloored += 1; }
+            if (!result.ok) {
+              toolFailed = true;
+              failedCalls.push(title);
+              if (isBrowserControlRefusalMessage(text)) browserControlHeld = true;
+              if (!flooredAfterReply) unfloored += 1;
+            } else if (title.startsWith("browser_")) {
+              browserControlHeld = false;
+            }
             messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: result.ok, result: repeatNote ? `${text}\n\n${repeatNote}` : text }) });
             screenshotParts.push(...chatToolImages(call.id, result.images));
             abort.signal.throwIfAborted();
             if (fatal) throw fatal;
-            if (repeats?.stopped) { stopReason = "incomplete_action"; throw new ChatProtocolError(repeats.stopped); }
+            if (repeats?.stopped) { stopReason = "incomplete_action"; throw new ChatProtocolError(repeats.stopped, repeats.stoppedText); }
           }
           if (screenshotParts.length) messages.push({ role: "user", content: screenshotParts });
         }
