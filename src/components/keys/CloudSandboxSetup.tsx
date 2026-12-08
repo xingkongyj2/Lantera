@@ -36,6 +36,12 @@ const PROVIDER_LABEL_KEYS: Record<CloudSandboxProvider, LocaleKey> = {
   custom: "keys.sandbox.provider.custom",
 };
 
+const PROVIDER_TITLE_KEYS: Record<CloudSandboxProvider, LocaleKey> = {
+  aliyun: "keys.sandbox.providerTitle.aliyun",
+  ppio: "keys.sandbox.providerTitle.ppio",
+  custom: "keys.sandbox.providerTitle.custom",
+};
+
 export function cloudSandboxKeyPlaceholder(provider: CloudSandboxProvider): string {
   return provider === "ppio" ? "sk_…" : "e2b_…";
 }
@@ -66,7 +72,7 @@ export function CloudSandboxProviderBar({
       <div
         role="tablist"
         aria-label={t("keys.sandbox.providerAria")}
-        className="inline-flex w-full flex-wrap gap-1 rounded-xl bg-inset/80 p-1"
+        className="computer-tab-track grid w-full grid-cols-3 gap-0.5 rounded-[10px] bg-ink/[0.05] p-[3px]"
       >
         {CLOUD_SANDBOX_PROVIDERS.map((provider) => {
           const active = draft.provider === provider;
@@ -78,52 +84,56 @@ export function CloudSandboxProviderBar({
               aria-selected={active}
               data-sandbox-provider={provider}
               disabled={disabled}
+              title={t(PROVIDER_TITLE_KEYS[provider])}
               onClick={() => onChange({ ...draft, provider }, !configured)}
               className={cn(
-                "flex-1 cursor-pointer rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-all disabled:opacity-50",
+                "computer-tab-item flex h-[30px] min-w-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-[7px] px-2 text-[12px] transition-[background-color,color,box-shadow] duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50",
                 active
-                  ? "bg-menu text-ink shadow-xs"
+                  ? "computer-tab-active bg-menu font-medium text-ink shadow-xs"
                   : "text-ink-secondary hover:text-ink",
               )}
             >
-              <span>{t(PROVIDER_LABEL_KEYS[provider])}</span>
+              <span className="truncate">{t(PROVIDER_LABEL_KEYS[provider])}</span>
             </button>
           );
         })}
       </div>
 
       {draft.provider === "aliyun" && (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <label htmlFor="cloud-sandbox-region" className="shrink-0 text-ink-secondary">
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2 text-[12px]">
+            <label htmlFor="cloud-sandbox-region" className="shrink-0 whitespace-nowrap text-ink-secondary">
               {t("keys.sandbox.regionLabel")}
             </label>
             <Select
               id="cloud-sandbox-region"
               data-sandbox-region=""
+              variant="hairline"
+              size="sm"
               value={draft.region}
               disabled={disabled}
               onChange={(event) => onChange({ ...draft, region: event.target.value }, true)}
-              className="min-w-[11rem] flex-1"
+              className="min-w-0 flex-1"
             >
               {ALIYUN_SANDBOX_REGIONS.map((region) => (
                 <option key={region} value={region}>
-                  {t(REGION_LABEL_KEYS[region])} ({region})
+                  {t(REGION_LABEL_KEYS[region])} · {region}
                 </option>
               ))}
             </Select>
             <button
               type="button"
+              aria-expanded={showAdvanced}
               onClick={() => setShowAdvanced((v) => !v)}
-              className="inline-flex cursor-pointer items-center gap-0.5 text-[12px] text-ink-secondary hover:text-ink"
+              className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-0.5 whitespace-nowrap rounded-md px-1.5 text-[12px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
             >
               {showAdvanced ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
-              {t("keys.sandbox.advancedToggle")}
+              <span>{t("keys.sandbox.advancedToggle")}</span>
             </button>
           </div>
           {showAdvanced && (
-            <div className="flex flex-wrap items-center gap-2 text-[12px]">
-              <label htmlFor="cloud-sandbox-template" className="shrink-0 text-ink-secondary">
+            <div className="flex items-center gap-2 text-[12px]">
+              <label htmlFor="cloud-sandbox-template" className="shrink-0 whitespace-nowrap text-ink-secondary">
                 {t("keys.sandbox.templateLabel")}
               </label>
               <input
@@ -136,7 +146,7 @@ export function CloudSandboxProviderBar({
                 onChange={(event) => onChange({ ...draft, template: event.target.value }, false)}
                 onBlur={() => onChange(draft, true)}
                 className={cn(
-                  "h-8 min-w-[12rem] flex-1 rounded-lg bg-app px-2 text-[12.5px] text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
+                  "h-8 min-w-0 flex-1 rounded-lg bg-app px-2 text-[13px] leading-5 text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
                   FIELD_EDGE,
                 )}
               />
@@ -146,39 +156,41 @@ export function CloudSandboxProviderBar({
       )}
 
       {draft.provider === "custom" && (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
-            <span>{t("keys.sandbox.domainLabel")}</span>
-            <input
-              data-sandbox-domain
-              type="text"
-              value={draft.domain}
-              disabled={disabled}
-              placeholder={DEFAULT_CUSTOM_E2B_DOMAIN}
-              onChange={(event) => onChange({ ...draft, domain: event.target.value }, false)}
-              onBlur={() => onChange(draft, true)}
-              className={cn(
-                "h-8 rounded-lg bg-app px-2 text-[12.5px] text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
-                FIELD_EDGE,
-              )}
-            />
-          </label>
-          <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
-            <span>{t("keys.sandbox.templateLabel")}</span>
-            <input
-              data-sandbox-template
-              type="text"
-              value={draft.template}
-              disabled={disabled}
-              placeholder={DEFAULT_E2B_DESKTOP_TEMPLATE}
-              onChange={(event) => onChange({ ...draft, template: event.target.value }, false)}
-              onBlur={() => onChange(draft, true)}
-              className={cn(
-                "h-8 rounded-lg bg-app px-2 text-[12.5px] text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
-                FIELD_EDGE,
-              )}
-            />
-          </label>
+        <div className="@container/sandbox">
+          <div className="grid grid-cols-1 gap-2 @min-[26rem]/sandbox:grid-cols-2">
+            <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+              <span>{t("keys.sandbox.domainLabel")}</span>
+              <input
+                data-sandbox-domain
+                type="text"
+                value={draft.domain}
+                disabled={disabled}
+                placeholder={DEFAULT_CUSTOM_E2B_DOMAIN}
+                onChange={(event) => onChange({ ...draft, domain: event.target.value }, false)}
+                onBlur={() => onChange(draft, true)}
+                className={cn(
+                  "h-8 rounded-lg bg-app px-2 text-[13px] leading-5 text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
+                  FIELD_EDGE,
+                )}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
+              <span>{t("keys.sandbox.templateLabel")}</span>
+              <input
+                data-sandbox-template
+                type="text"
+                value={draft.template}
+                disabled={disabled}
+                placeholder={DEFAULT_E2B_DESKTOP_TEMPLATE}
+                onChange={(event) => onChange({ ...draft, template: event.target.value }, false)}
+                onBlur={() => onChange(draft, true)}
+                className={cn(
+                  "h-8 rounded-lg bg-app px-2 text-[13px] leading-5 text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-focus disabled:opacity-50",
+                  FIELD_EDGE,
+                )}
+              />
+            </label>
+          </div>
         </div>
       )}
     </div>

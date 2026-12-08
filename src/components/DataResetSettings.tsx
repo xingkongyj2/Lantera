@@ -36,7 +36,6 @@ export function DataResetSettings() {
             danger
             leading={<span className="flex size-8 items-center justify-center rounded-lg bg-danger/10 text-danger"><Trash2 aria-hidden="true" size={16} /></span>}
             title={t("settings.data.clearTitle")}
-            subtitle={<span className="text-danger">{t("settings.data.clearDescription")}</span>}
             message={error ? <span role="alert" className="block break-words text-danger">{error}</span> : undefined}
           >
             <button

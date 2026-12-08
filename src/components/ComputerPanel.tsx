@@ -1405,8 +1405,8 @@ export function ComputerPanel({
           </div>
         )}
         {(boatKeyShown || (phase === "unconfigured" && cloudView.action?.id === "add-boat-key")) && (
-          <div data-boat-key className="computer-surface-card mt-3 rounded-xl py-1.5">
-            <KeyRow id="box" via="computer_panel"
+          <div data-boat-key className="computer-surface-card mt-3 rounded-xl">
+            <KeyRow id="box" via="computer_panel" compact className="p-3.5"
               onSaved={(configured) => { setBoatKeyShown(true); if (configured) setRetry((n) => n + 1); }}
             />
           </div>

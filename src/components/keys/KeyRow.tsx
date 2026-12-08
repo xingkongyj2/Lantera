@@ -70,12 +70,12 @@ export function SavedKeyLine({ id }: { id: KeyId }) {
 /** Where a key row's content starts: past the 32 px leading slot and its 12 px gap, so it shares the title's edge. */
 export const KEY_CONTENT = "pl-11";
 
-export function RowHeading({ entry, status, titleId }: { entry: KeyEntry; status: KeyStatus; titleId?: string }) {
+export function RowHeading({ entry, status, titleId, compact = false }: { entry: KeyEntry; status: KeyStatus; titleId?: string; compact?: boolean }) {
   return (
     <div className="flex items-center gap-3">
       <span data-settings-slot="" className="flex size-8 shrink-0 items-center justify-center"><SettingsMark><KeyMarkIcon entry={entry} /></SettingsMark></span>
       <div className="min-w-0 flex-1">
-        <div id={titleId} className="text-[14px] leading-5 text-ink">{t(entry.labelKey)}</div>
+        <div id={titleId} className={cn("text-[14px] leading-5 text-ink", compact && "font-medium")}>{t(entry.labelKey)}</div>
       </div>
       <KeyStatusChip status={status} />
     </div>
@@ -91,6 +91,7 @@ export function KeyRow({
   row: rowId,
   onSaved,
   bare = false,
+  compact = false,
   rejected: rejectedHere,
   className,
   children,
@@ -100,6 +101,7 @@ export function KeyRow({
   via?: string;
   onSaved?: (configured: boolean) => void;
   bare?: boolean;
+  compact?: boolean;
   rejected?: boolean;
   className?: string;
   children?: ReactNode;
@@ -512,8 +514,8 @@ export function KeyRow({
       role="group"
       className={cn(KEY_ROW, className)}
     >
-      {bare ? status && <KeyStatusChip status={status} /> : <RowHeading entry={row} status={status} titleId={titleId} />}
-      <div className={cn("flex flex-col gap-2", !bare && KEY_CONTENT)}>
+      {bare ? status && <KeyStatusChip status={status} /> : <RowHeading entry={row} status={status} titleId={titleId} compact={compact} />}
+      <div className={cn("flex flex-col gap-2", !bare && !compact && KEY_CONTENT)}>
         {isCloudSandbox && (
           <CloudSandboxProviderBar
             draft={sandboxDraft}
