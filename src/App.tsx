@@ -59,7 +59,7 @@ import { openCreateHub } from "@/components/CreateHubModal";
 import { t } from "@/lib/i18n";
 import { brandStatus, productName } from "@/lib/brand";
 import { useActiveLocale } from "@/lib/use-active-locale";
-import { botCycleStep, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
+import { botCycleStep, isMacPlatform, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
 import { useThreadCycleKeys } from "@/components/thread-cycle";
 import { effectiveLanguage, useLanguageChoice, usePageLanguage } from "@/lib/language-preference";
 import { botUnreadCount, showBrowserUnread } from "@/lib/bot-unread";
@@ -271,6 +271,17 @@ function Shell() {
       if (shouldOpenKeyboardShortcuts(e)) {
         e.preventDefault();
         dispatch({ type: "toggleShortcuts", open: true });
+        return;
+      }
+
+      if (
+        unifiedTopBar && !isMacPlatform() && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.repeat
+        && (e.key === "ArrowLeft" || e.key === "ArrowRight")
+        && !(e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable]"))
+      ) {
+        e.preventDefault();
+        if (e.key === "ArrowLeft") navigateBack();
+        else navigateForward();
         return;
       }
 

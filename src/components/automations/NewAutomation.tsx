@@ -6,6 +6,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { imeComposing } from "@/lib/send-key";
 import { type Bot } from "@/state/store";
+import { Layer } from "../Layer";
 import { Select } from "../Select";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
@@ -52,7 +53,8 @@ export function NewAutomation({ initialText = "", onClose, onSetUpYourself }: {
   );
 
   return (
-    <div className="ui-scrim fixed inset-0 z-50 flex items-start justify-center p-5 pt-[14vh]" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <Layer modal>
+      <div className="ui-scrim fixed inset-0 z-50 flex items-start justify-center p-5 pt-[14vh]" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t("automations.newBox.title")} tabIndex={-1} className="ui-modal w-full max-w-[560px] p-5">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-[17px] font-semibold text-ink">{yourself ? t("automations.newBox.when") : t("automations.newBox.title")}</h2>
@@ -91,5 +93,6 @@ export function NewAutomation({ initialText = "", onClose, onSetUpYourself }: {
         )}
       </div>
     </div>
+    </Layer>
   );
 }

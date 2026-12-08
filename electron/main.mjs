@@ -836,7 +836,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId) {
     title,
     icon: APP_ICON,
     backgroundColor: windowBackground(savedSkinPrefersDark()),
-    autoHideMenuBar: true,
+    autoHideMenuBar: process.platform !== "win32",
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -845,6 +845,9 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId) {
       partition: "lantera-desktop-viewer",
     },
   });
+  if (process.platform === "win32") {
+    try { viewer.setMenuBarVisibility(false); } catch {}
+  }
   desktopViewerWindow = viewer;
   const viewerOrigin = url.origin;
 

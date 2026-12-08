@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, LoaderCircle, RefreshCw, X } from "lucide-react";
 import { EngineSetup } from "@/components/EngineSetup";
+import { Layer } from "@/components/Layer";
 import { engineReady } from "@/components/EngineLibrary";
 import { InstanceProviderMark } from "@/components/ProviderIcons";
 import { cn } from "@/lib/cn";
@@ -160,10 +161,11 @@ export function ConnectAiDialog({ hosted = false, tested, onChoose, onClose }: {
   hosted?: boolean; tested: WelcomeAiNow | null; onChoose?: (instanceId: string) => void; onClose: () => void;
 }) {
   return (
-    <div
-      className="ui-scrim fixed inset-0 z-[60] flex items-center justify-center p-4"
-      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
-    >
+    <Layer modal>
+      <div
+        className="ui-scrim fixed inset-0 z-[60] flex items-center justify-center p-4"
+        onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      >
       <div
         role="dialog"
         aria-modal="true"
@@ -190,5 +192,6 @@ export function ConnectAiDialog({ hosted = false, tested, onChoose, onClose }: {
         </div>
       </div>
     </div>
+    </Layer>
   );
 }

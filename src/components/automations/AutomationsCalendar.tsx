@@ -14,6 +14,7 @@ import { api, type Bot } from "@/state/store";
 import { useBotsApartFromTurns, useGroupsApartFromTurns } from "@/state/apart-from-turns";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useRoutineRunsFrom } from "@/state/older-routine-runs";
+import { Layer } from "../Layer";
 import { CalendarGrid, EventDetails, EventEditor, QuickComposer, type CalendarEventItem, type EventKind, type EventSeed } from "../RoutineCalendarPage";
 import type { ResetDrop } from "../routines/LimitResetMarkers";
 
@@ -166,7 +167,7 @@ export function AutomationsCalendar({ botFilter, department = "all", selectedAut
           </div>
         )}
       </div>
-      {quick && <><div className="ui-scrim-light fixed inset-0 z-40" onMouseDown={() => setQuick(null)} /><QuickComposer seed={quick} bots={routineBots} routinesOnly={routinesOnly} onClose={() => setQuick(null)} onMore={(seed) => { setQuick(null); setEditor(seed); }} onSavedRoutine={(routine) => dispatch({ type: "routinePatched", routine })} onSavedCall={upsertCall} /></>}
+      {quick && <Layer modal><div className="ui-scrim-light fixed inset-0 z-40" onMouseDown={() => setQuick(null)} /><QuickComposer seed={quick} bots={routineBots} routinesOnly={routinesOnly} onClose={() => setQuick(null)} onMore={(seed) => { setQuick(null); setEditor(seed); }} onSavedRoutine={(routine) => dispatch({ type: "routinePatched", routine })} onSavedCall={upsertCall} /></Layer>}
       {editor && <EventEditor seed={editor} bots={routineBots} routinesOnly={routinesOnly} onClose={() => setEditor(null)} onSavedCall={upsertCall} />}
     </div>
   );

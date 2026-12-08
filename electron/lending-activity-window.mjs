@@ -49,11 +49,14 @@ export function createActivityWindow({ BrowserWindow, icon, background, entries,
       const html = activityPage(entries(), locale());
       if (!win || win.isDestroyed()) {
         win = new BrowserWindow({
-          width: 560, height: 640, minWidth: 380, minHeight: 280, show: false, icon, backgroundColor: background(), autoHideMenuBar: true,
+          width: 560, height: 640, minWidth: 380, minHeight: 280, show: false, icon, backgroundColor: background(), autoHideMenuBar: process.platform !== "win32",
           title: wordsFor(locale())["lending.activity.title"],
           webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, javascript: false, partition: "lantera-lending-activity" },
         });
         const opened = win;
+        if (process.platform === "win32") {
+          try { opened.setMenuBarVisibility?.(false); } catch {}
+        }
         opened.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
         opened.webContents.on("will-navigate", event => event.preventDefault());
         opened.once("ready-to-show", () => { if (!opened.isDestroyed()) { opened.show(); opened.focus(); } });

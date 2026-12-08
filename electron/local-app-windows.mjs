@@ -106,9 +106,12 @@ export function installLocalAppWindows({
       show: false,
       ...(icon ? { icon } : {}),
       backgroundColor: background(),
-      autoHideMenuBar: true,
+      autoHideMenuBar: process.platform !== "win32",
       webPreferences: webPreferences(),
     });
+    if (process.platform === "win32") {
+      try { win.setMenuBarVisibility?.(false); } catch {}
+    }
     appWindowSet.add(win);
     open.set(key, win);
     const remember = () => {

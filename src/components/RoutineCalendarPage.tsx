@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 import { BotAvatar } from "@/components/Avatar";
+import { Layer } from "@/components/Layer";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
 import { pathForFile } from "@/components/ComposerAttachments";
 import { ResultsDestination } from "@/components/routines/ResultsDestination";
@@ -851,7 +852,8 @@ export function EventEditor({
   ] as const;
 
   return (
-    <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-3" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <Layer modal>
+      <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-3" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t(existingRoutine || existingCall ? "routines.event.editLabel" : "routines.event.createLabel")} tabIndex={-1} className="ui-modal max-h-[94vh] w-full max-w-[760px] overflow-y-auto">
         <div className="sticky top-0 z-20 flex items-center justify-between border-b border-ink/[0.06] bg-menu/95 px-5 py-3.5 backdrop-blur">
           <div className="text-[15px] font-semibold text-ink">{headerTitle}</div>
@@ -997,6 +999,7 @@ export function EventEditor({
         </div>
       </div>
     </div>
+    </Layer>
   );
 }
 
@@ -1428,7 +1431,8 @@ export function PausedList({
   const dialogRef = useRef<HTMLDivElement>(null);
   useModalDialog(dialogRef, onClose);
   return (
-    <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-3" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <Layer modal>
+      <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-3" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={t("routines.paused.title")} tabIndex={-1} className="ui-modal w-full max-w-[520px] overflow-hidden">
         <div className="flex items-center justify-between border-b border-ink/[0.06] px-5 py-4"><div><div className="text-[16px] font-semibold text-ink">{t("routines.paused.title")}</div><div className="mt-0.5 text-[12px] text-ink-secondary">{t("routines.paused.help")}</div></div><button onClick={onClose} className="rounded-full p-2 text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink" aria-label={t("routines.paused.close")}><X size={17} /></button></div>
         <div className="max-h-[55vh] space-y-1 overflow-y-auto p-3">
@@ -1453,6 +1457,7 @@ export function PausedList({
         </div>
       </div>
     </div>
+    </Layer>
   );
 }
 
