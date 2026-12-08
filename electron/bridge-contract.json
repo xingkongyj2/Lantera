@@ -159,6 +159,7 @@
   "updater.cancelRestart",
   "updater.check",
   "updater.configure",
+  "updater.dismissJustUpdated",
   "updater.install",
   "updater.onState",
   "updater.state",

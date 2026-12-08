@@ -10,6 +10,8 @@ export const DEFAULT_CHECK_DELAY_MS = 12_000;
 export const DEFAULT_CHECK_INTERVAL_MS = 30 * 60_000;
 export const DEFAULT_AUTO_RESTART_DELAY_MS = 5_000;
 export const UPDATER_CONFIG_FILE = "auto-updater.json";
+const JUST_UPDATED_FILE = "just-updated.json";
+const JUST_UPDATED_MAX_AGE_MS = 15 * 60_000;
 
 const MANIFEST_TIMEOUT_MS = 20_000;
 const DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
@@ -288,6 +290,32 @@ function pruneOldArtifacts(updatesDir, keepName, fsMod = fs) {
   } catch {}
 }
 
+function consumeJustUpdatedMarker(file, currentVersion, fsMod = fs) {
+  if (!fsMod.existsSync(file)) return null;
+  try {
+    const parsed = JSON.parse(fsMod.readFileSync(file, "utf8"));
+    try { fsMod.rmSync(file, { force: true }); } catch {}
+    if (!parsed || typeof parsed !== "object") return null;
+    const from = typeof parsed.from === "string" ? parsed.from.trim() : "";
+    const to = typeof parsed.to === "string" ? parsed.to.trim() : "";
+    const at = Number(parsed.at) || 0;
+    if (!from || Date.now() - at > JUST_UPDATED_MAX_AGE_MS) return null;
+    const advanced = parseSemver(currentVersion) && parseSemver(from) && compareSemver(currentVersion, from) > 0;
+    if (advanced || (to && currentVersion === to)) return from;
+    return null;
+  } catch {
+    try { fsMod.rmSync(file, { force: true }); } catch {}
+    return null;
+  }
+}
+
+function writeJustUpdatedMarker(file, { from, to }, fsMod = fs) {
+  try {
+    fsMod.mkdirSync(path.dirname(file), { recursive: true });
+    fsMod.writeFileSync(file, JSON.stringify({ from, to, at: Date.now() }), { mode: 0o600 });
+  } catch {}
+}
+
 /**
  * Self-hosted unified auto-updater for unsigned macOS and Windows builds hosted on S3/CDN (e.g. Bitiful).
  * Automatically checks `latest.json`, verifies SHA-256 while streaming downloads, and triggers a graceful
@@ -320,6 +348,7 @@ export function createAutoUpdater({
   const supported = isSupportedTarget(target);
   const activeRuntime = Boolean(packaged || forceEnable);
   const configFile = path.join(userDataDir, UPDATER_CONFIG_FILE);
+  const justUpdatedFile = path.join(userDataDir, JUST_UPDATED_FILE);
   const updatesDir = path.join(userDataDir, "updates");
   const logFile = path.join(userDataDir, "logs", "updater.log");
 
@@ -340,6 +369,8 @@ export function createAutoUpdater({
   const effectiveFeedUrl = () => normalizedEnvFeed || config.feedUrl || normalizedDefaultFeed;
 
   let status = !supported || !activeRuntime || !config.enabled || !effectiveFeedUrl() ? "disabled" : "idle";
+  let installStage = null;
+  let justUpdatedFrom = consumeJustUpdatedMarker(justUpdatedFile, currentVersion, fsMod);
   let latestVersion = null;
   let notes = null;
   let releasedAt = null;
@@ -364,6 +395,8 @@ export function createAutoUpdater({
       defaultFeedUrl: normalizedDefaultFeed,
       feedUrlOverridden: Boolean(normalizedEnvFeed || config.feedUrl),
       status,
+      installStage,
+      justUpdatedFrom,
       latestVersion,
       notes,
       releasedAt,
@@ -681,10 +714,18 @@ export function createAutoUpdater({
     return snapshot();
   }
 
+  function dismissJustUpdated() {
+    if (!justUpdatedFrom) return snapshot();
+    justUpdatedFrom = null;
+    emit();
+    return snapshot();
+  }
+
   async function installNow() {
     if (installing) return { ok: true, state: snapshot() };
     if (!readyUpdate || !fsMod.existsSync(readyUpdate.filePath)) {
       status = "error";
+      installStage = null;
       errorMessage = "No verified update package is ready to install.";
       emit();
       return { ok: false, state: snapshot() };
@@ -693,6 +734,7 @@ export function createAutoUpdater({
     clearRestartTimer();
     installing = true;
     status = "installing";
+    installStage = "extracting";
     errorMessage = null;
     emit();
 
@@ -709,6 +751,7 @@ export function createAutoUpdater({
       }
     } catch (error) {
       installing = false;
+      installStage = null;
       status = "error";
       errorMessage = error instanceof Error ? error.message : String(error);
       log(`updater: install preparation failed: ${errorMessage}`);
@@ -717,7 +760,13 @@ export function createAutoUpdater({
     }
 
     try {
+      installStage = "closing";
+      emit();
       await prepareForInstall();
+      writeJustUpdatedMarker(justUpdatedFile, { from: currentVersion, to: readyUpdate.version }, fsMod);
+      installStage = "relaunching";
+      emit();
+      await new Promise((resolve) => setTimeout(resolve, 260));
       if (readyUpdate.kind === "mac-zip") {
         launchMacSwapFn({
           pid: process.pid,
@@ -745,6 +794,7 @@ export function createAutoUpdater({
       return { ok: true, state: snapshot() };
     } catch (error) {
       installing = false;
+      installStage = null;
       if (preparedMac?.stagingDir) {
         try { fsMod.rmSync(preparedMac.stagingDir, { recursive: true, force: true }); } catch {}
       }
@@ -801,6 +851,7 @@ export function createAutoUpdater({
     checkNow,
     installNow,
     cancelAutoRestart,
+    dismissJustUpdated,
     configure,
     unattendedMode() {
       if (!supported || !activeRuntime || !config.enabled || !effectiveFeedUrl()) return "none";

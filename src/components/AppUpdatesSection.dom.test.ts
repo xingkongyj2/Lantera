@@ -7,6 +7,7 @@ import type { AutoUpdaterState } from "../../electron/auto-updater.mjs";
 import { AppUpdatesSection } from "./AppUpdatesSection";
 import { AutoUpdateBanner } from "./AutoUpdateBanner";
 import { SidebarUpdateButton } from "./SidebarUpdateButton";
+import { UpdateTransitionOverlay } from "./UpdateTransitionOverlay";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,6 +24,8 @@ function baseState(overrides: Partial<AutoUpdaterState> = {}): AutoUpdaterState 
     defaultFeedUrl: "",
     feedUrlOverridden: true,
     status: "idle",
+    installStage: null,
+    justUpdatedFrom: null,
     latestVersion: null,
     notes: null,
     releasedAt: null,
@@ -70,6 +73,7 @@ describe("AppUpdatesSection and AutoUpdateBanner", () => {
           check: vi.fn(async () => readyState),
           install,
           cancelRestart,
+          dismissJustUpdated: vi.fn(async () => readyState),
           configure: vi.fn(async () => readyState),
           onState: vi.fn(() => () => {}),
         },
@@ -114,6 +118,7 @@ describe("AppUpdatesSection and AutoUpdateBanner", () => {
           check,
           install: vi.fn(),
           cancelRestart: vi.fn(),
+          dismissJustUpdated: vi.fn(),
           configure,
           onState: vi.fn((cb) => { listener = cb; return () => {}; }),
         },
@@ -155,6 +160,7 @@ describe("AppUpdatesSection and AutoUpdateBanner", () => {
           check: vi.fn(async () => idleState),
           install,
           cancelRestart: vi.fn(async () => idleState),
+          dismissJustUpdated: vi.fn(async () => idleState),
           configure: vi.fn(async () => idleState),
           onState: vi.fn((cb) => { listener = cb; return () => {}; }),
         },
@@ -187,14 +193,73 @@ describe("AppUpdatesSection and AutoUpdateBanner", () => {
     expect(install).not.toHaveBeenCalled();
 
     await act(async () => { trigger!.click(); });
-    const popover = host.querySelector("[data-sidebar-update-popover]");
+    const popover = document.body.querySelector("[data-sidebar-update-popover]");
     expect(popover?.textContent).toContain("v0.0.2");
     expect(popover?.textContent).toContain("新增侧边栏更新入口");
     expect(install).not.toHaveBeenCalled();
 
-    const confirmBtn = host.querySelector<HTMLButtonElement>("[data-confirm-update-restart]");
+    const confirmBtn = document.body.querySelector<HTMLButtonElement>("[data-confirm-update-restart]");
     expect(confirmBtn?.textContent).toBe("确认重启并更新");
     await act(async () => { confirmBtn!.click(); });
     expect(install).toHaveBeenCalledOnce();
+  });
+
+  it("UpdateTransitionOverlay renders full-stage 3-step install progress and AutoUpdateBanner shows post-update celebration", async () => {
+    const dismissJustUpdated = vi.fn(async () => baseState({ justUpdatedFrom: null }));
+    const installingState = baseState({
+      status: "installing",
+      installStage: "closing",
+      currentVersion: "0.0.1",
+      latestVersion: "0.0.2",
+    });
+    Object.assign(window, {
+      ogb: {
+        updater: {
+          state: vi.fn(async () => installingState),
+          check: vi.fn(async () => installingState),
+          install: vi.fn(),
+          cancelRestart: vi.fn(),
+          dismissJustUpdated,
+          configure: vi.fn(),
+          onState: vi.fn(() => () => {}),
+        },
+      },
+    });
+
+    root = createRoot(host);
+    await act(async () => { root!.render(createElement(UpdateTransitionOverlay)); });
+    await act(async () => { await Promise.resolve(); });
+
+    const overlay = host.querySelector("[data-update-transition-overlay]");
+    expect(overlay?.textContent).toContain("v0.0.1");
+    expect(overlay?.textContent).toContain("v0.0.2");
+    expect(overlay?.querySelector('[data-update-step="extracting"]')?.getAttribute("data-step-state")).toBe("done");
+    expect(overlay?.querySelector('[data-update-step="closing"]')?.getAttribute("data-step-state")).toBe("active");
+    expect(overlay?.querySelector('[data-update-step="relaunching"]')?.getAttribute("data-step-state")).toBe("pending");
+
+    await act(async () => { root!.unmount(); });
+    const celebrated = baseState({ currentVersion: "0.0.2", justUpdatedFrom: "0.0.1" });
+    Object.assign(window, {
+      ogb: {
+        updater: {
+          state: vi.fn(async () => celebrated),
+          check: vi.fn(),
+          install: vi.fn(),
+          cancelRestart: vi.fn(),
+          dismissJustUpdated,
+          configure: vi.fn(),
+          onState: vi.fn(() => () => {}),
+        },
+      },
+    });
+    root = createRoot(host);
+    await act(async () => { root!.render(createElement(AutoUpdateBanner)); });
+    await act(async () => { await Promise.resolve(); });
+
+    const celebration = host.querySelector("[data-just-updated-banner]");
+    expect(celebration?.textContent).toContain("v0.0.2");
+    const closeBtn = celebration?.querySelector<HTMLButtonElement>("button");
+    await act(async () => { closeBtn!.click(); });
+    expect(dismissJustUpdated).toHaveBeenCalledOnce();
   });
 });

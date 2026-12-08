@@ -34,6 +34,7 @@ import { closeAppPreview, useAppPreview } from "@/lib/app-preview";
 import { closeFilePreview, useFilePreview } from "@/lib/file-preview";
 import { WorkspaceBackupRecovery } from "@/components/WorkspaceBackupRecovery";
 import { AutoUpdateBanner } from "@/components/AutoUpdateBanner";
+import { UpdateTransitionOverlay } from "@/components/UpdateTransitionOverlay";
 import { NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { CliLoginCard } from "@/components/CliLoginCard";
@@ -566,6 +567,7 @@ function Application() {
         <GuidedTour />
         <FirstConversationTour quiet={spotlightsQuiet(viewer)} />
         <AutoUpdateBanner />
+        <UpdateTransitionOverlay />
       </StoreProvider>
     </DesktopCapabilitiesProvider>
   );

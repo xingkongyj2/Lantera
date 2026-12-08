@@ -268,6 +268,7 @@ const bridge = {
     check: () => invokeWithPlainError("updater:check"),
     install: () => invokeWithPlainError("updater:install"),
     cancelRestart: () => ipcRenderer.invoke("updater:cancel-restart"),
+    dismissJustUpdated: () => ipcRenderer.invoke("updater:dismiss-just-updated"),
     configure: (patch) => invokeWithPlainError("updater:configure", patch && typeof patch === "object" ? {
       ...(typeof patch.enabled === "boolean" ? { enabled: patch.enabled } : {}),
       ...(typeof patch.autoDownload === "boolean" ? { autoDownload: patch.autoDownload } : {}),

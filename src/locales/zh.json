@@ -12321,5 +12321,14 @@
   "settings.updates.autoDownloadTitle": "自动检查并下载更新",
   "settings.updates.autoDownloadSubtitle": "检测到新版本后在后台静默下载，下载完成后等待你点击确认再重启。",
   "settings.updates.autoRestartTitle": "下载完成后自动重启",
-  "settings.updates.autoRestartSubtitle": "开启后，更新包下载完成将倒计时 5 秒自动重启，无需手动确认。"
+  "settings.updates.autoRestartSubtitle": "开启后，更新包下载完成将倒计时 5 秒自动重启，无需手动确认。",
+  "native.splash.updatedOpening": "已更新至 {version}，正在开启工作区…",
+  "settings.updates.stageTitle": "正在升级 {app}",
+  "settings.updates.stageSubtitle": "请稍候片刻，完成后将自动重启进入新版 {app}。",
+  "settings.updates.stepExtracting": "准备新版本安装包",
+  "settings.updates.stepClosing": "安全保存会话与数据",
+  "settings.updates.stepRelaunching": "正在重启进入新版 {app}",
+  "settings.updates.justUpdatedTitle": "已更新至 {app} {version}",
+  "settings.updates.justUpdatedSubtitle": "升级已完成，欢迎回到新版工作区。",
+  "settings.updates.downloadingTitle": "正在后台下载更新"
 }

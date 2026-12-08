@@ -10,6 +10,8 @@ export type AutoUpdaterStatus =
   | "installing"
   | "error";
 
+export type AutoUpdaterInstallStage = "extracting" | "closing" | "relaunching";
+
 export interface AutoUpdaterState {
   supported: boolean;
   packaged: boolean;
@@ -22,6 +24,8 @@ export interface AutoUpdaterState {
   defaultFeedUrl: string;
   feedUrlOverridden: boolean;
   status: AutoUpdaterStatus;
+  installStage: AutoUpdaterInstallStage | null;
+  justUpdatedFrom: string | null;
   latestVersion: string | null;
   notes: string | null;
   releasedAt: string | null;
@@ -46,6 +50,7 @@ export interface AutoUpdaterBridge {
   check(): Promise<AutoUpdaterState>;
   install(): Promise<{ ok: boolean; state: AutoUpdaterState }>;
   cancelRestart(): Promise<AutoUpdaterState>;
+  dismissJustUpdated(): Promise<AutoUpdaterState>;
   configure(patch: AutoUpdaterConfigPatch): Promise<AutoUpdaterState>;
   onState(callback: (state: AutoUpdaterState) => void): () => void;
 }

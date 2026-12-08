@@ -76,9 +76,9 @@ export function AppUpdatesSection() {
           title={`${app} v${state.currentVersion}`}
           subtitle={statusLine}
           message={state.status === "downloading" ? (
-            <div className="mt-1 h-1.5 w-full max-w-[260px] overflow-hidden rounded-full bg-ink/[0.08]">
+            <div className="mt-1 h-[3px] w-full max-w-[260px] overflow-hidden rounded-full bg-ink/[0.08]">
               <div
-                className="h-full rounded-full bg-accent transition-[width] duration-200"
+                className="h-full rounded-full bg-ink transition-[width] duration-300 ease-out"
                 style={{ width: `${Math.max(4, state.percent ?? 0)}%` }}
               />
             </div>

@@ -2041,6 +2041,10 @@ ipcMain.handle("updater:cancel-restart", localOnly("updater:cancel-restart", (ev
   requireMainWindowSender(event);
   return autoUpdater.cancelAutoRestart();
 }));
+ipcMain.handle("updater:dismiss-just-updated", localOnly("updater:dismiss-just-updated", (event) => {
+  requireMainWindowSender(event);
+  return autoUpdater.dismissJustUpdated();
+}));
 ipcMain.handle("updater:configure", localOnly("updater:configure", (event, patch) => {
   requireMainWindowSender(event);
   const next = autoUpdater.configure(patch);
@@ -2577,6 +2581,7 @@ app.whenReady().then(async () => {
     t: nativeT,
     lang: nativeText.intlTag(),
     skin: nativeText.prefs.skin() ?? DEFAULT_SKIN,
+    updatedTo: autoUpdater.state().justUpdatedFrom ? app.getVersion() : null,
     onQuit: () => app.quit(),
     onHide: desktopTray ? (win) => desktopTray.hide(win) : undefined,
     isHidden: () => desktopTray?.isHidden() ?? false,

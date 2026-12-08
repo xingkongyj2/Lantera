@@ -185,6 +185,27 @@ test("Windows auto-update end-to-end: minimal manifest auto-downloads without sh
     assert.ok(events.includes("downloading"));
     assert.ok(events.includes("ready"));
     assert.ok(events.includes("installing"));
+
+    // Next launch on v0.2.0 consumes the just-updated marker once for the welcome-back celebration.
+    const nextBoot = createAutoUpdater({
+      currentVersion: "0.2.0",
+      packaged: true,
+      userDataDir: tempDir,
+      platform: "win32",
+      arch: "x64",
+      defaultFeedUrl: `${server.baseUrl}/releases`,
+    });
+    assert.equal(nextBoot.state().justUpdatedFrom, "0.1.0");
+    assert.equal(nextBoot.dismissJustUpdated().justUpdatedFrom, null);
+    const thirdBoot = createAutoUpdater({
+      currentVersion: "0.2.0",
+      packaged: true,
+      userDataDir: tempDir,
+      platform: "win32",
+      arch: "x64",
+      defaultFeedUrl: `${server.baseUrl}/releases`,
+    });
+    assert.equal(thirdBoot.state().justUpdatedFrom, null);
   } finally {
     await server.close();
     fs.rmSync(tempDir, { recursive: true, force: true });

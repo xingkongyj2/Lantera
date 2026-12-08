@@ -12622,5 +12622,14 @@
   "settings.updates.autoDownloadTitle": "Auto-check and download updates",
   "settings.updates.autoDownloadSubtitle": "Silently downloads new versions in the background and waits for your confirmation before restarting.",
   "settings.updates.autoRestartTitle": "Restart automatically after download",
-  "settings.updates.autoRestartSubtitle": "Starts a 5-second countdown and restarts automatically once a download finishes."
+  "settings.updates.autoRestartSubtitle": "Starts a 5-second countdown and restarts automatically once a download finishes.",
+  "native.splash.updatedOpening": "Updated to {version}, opening workspace…",
+  "settings.updates.stageTitle": "Updating {app}",
+  "settings.updates.stageSubtitle": "Just a moment — {app} will reopen automatically.",
+  "settings.updates.stepExtracting": "Preparing new package",
+  "settings.updates.stepClosing": "Saving workspace safely",
+  "settings.updates.stepRelaunching": "Relaunching {app}",
+  "settings.updates.justUpdatedTitle": "Updated to {app} {version}",
+  "settings.updates.justUpdatedSubtitle": "Everything is ready — welcome back.",
+  "settings.updates.downloadingTitle": "Downloading update"
 }
