@@ -35,7 +35,7 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
   const { dragProps, noDragStyle } = useCaptionChrome();
   const windowFullScreen = useWindowFullScreen(capabilities.windowFullScreen);
   const macInset = capabilities.windowChrome === "mac-inset" && !windowFullScreen;
-  const winInset = capabilities.windowChrome === "win-caption" && !windowFullScreen;
+  const winInset = capabilities.windowChrome === "win-caption";
   const unreachable = useRef(onUnreachable);
   unreachable.current = onUnreachable;
 

@@ -181,7 +181,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   const { dragProps } = useCaptionChrome();
   const windowFullScreen = useWindowFullScreen(capabilities.windowFullScreen);
   const macInset = props.maximized && capabilities.windowChrome === "mac-inset" && !windowFullScreen;
-  const winInset = props.maximized && capabilities.windowChrome === "win-caption" && !windowFullScreen;
+  const winInset = props.maximized && capabilities.windowChrome === "win-caption";
   const shown = nav.url === "about:blank" ? "" : nav.url;
   return (
     <div className="computer-browser-chrome shrink-0 border-b border-ink/[0.06]">

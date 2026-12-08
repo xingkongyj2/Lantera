@@ -67,7 +67,7 @@ function WatchFullScreen({ frame, name, takeDisabled, error, onClose, onTakeCont
   const { dragProps, noDragStyle } = useCaptionChrome();
   const windowFullScreen = useWindowFullScreen(capabilities.windowFullScreen);
   const macInset = capabilities.windowChrome === "mac-inset" && !windowFullScreen;
-  const winInset = capabilities.windowChrome === "win-caption" && !windowFullScreen;
+  const winInset = capabilities.windowChrome === "win-caption";
   const takeRef = useRef<HTMLButtonElement>(null);
   const [tried, setTried] = useState(false);
   useModalDialog(dialogRef, onClose);

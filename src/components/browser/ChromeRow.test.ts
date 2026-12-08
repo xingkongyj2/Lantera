@@ -63,4 +63,19 @@ describe("browser window controls", () => {
     const nativeFullScreen = renderToStaticMarkup(createElement(ChromeRow, { ...props, maximized: true }));
     expect(nativeFullScreen).not.toContain("pl-[86px]");
   });
+
+  it("clears Windows caption buttons when maximized, including in F11 full screen", () => {
+    fixture.windowChrome = "win-caption";
+    const docked = renderToStaticMarkup(createElement(ChromeRow, { ...props, maximized: false }));
+    expect(docked).not.toContain("pr-[140px]");
+    expect(docked).not.toContain("data-window-drag");
+
+    const maximized = renderToStaticMarkup(createElement(ChromeRow, { ...props, maximized: true }));
+    expect(maximized).toContain("pr-[140px]");
+    expect(maximized).toContain("data-window-drag");
+
+    fixture.windowFullScreen = true;
+    const fullScreen = renderToStaticMarkup(createElement(ChromeRow, { ...props, maximized: true }));
+    expect(fullScreen).toContain("pr-[140px]");
+  });
 });

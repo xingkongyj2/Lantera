@@ -65,6 +65,16 @@ function selectCaptureSource({ sources, host, primaryDisplayId }) {
     // Some X11 backends omit or misreport display_id: a single source is unambiguous, but never guess among several.
     return exact ?? (sources.length === 1 ? sources[0] : null);
   }
+  if (host === "win32") {
+    const exact = sources.find(
+      (source) =>
+        source.display_id !== undefined &&
+        primaryDisplayId !== undefined &&
+        primaryDisplayId !== null &&
+        String(source.display_id) === String(primaryDisplayId),
+    );
+    return exact ?? sources[0];
+  }
   if (host === "darwin") return sources[0];
   return null;
 }

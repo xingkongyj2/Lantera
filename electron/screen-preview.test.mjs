@@ -90,6 +90,16 @@ describe("display source selection", () => {
     ).toEqual(sources[0]);
     expect(selectCaptureSource({ sources, host: "wayland", primaryDisplayId: 42 })).toBeNull();
   });
+
+  it("matches the Windows primary display and falls back to the first screen", () => {
+    expect(selectCaptureSource({ sources, host: "win32", primaryDisplayId: 42 })).toEqual(
+      sources[1],
+    );
+    expect(selectCaptureSource({ sources, host: "win32", primaryDisplayId: 99 })).toEqual(
+      sources[0],
+    );
+    expect(selectCaptureSource({ sources: [], host: "win32", primaryDisplayId: 42 })).toBeNull();
+  });
 });
 
 describe("display media callback", () => {

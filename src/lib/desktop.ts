@@ -41,6 +41,10 @@ export function initialDesktopCapabilities(): DesktopCapabilities {
     onDevice: isMac || isWindows,
   };
   if (!dictation.available) dictation.reasonCode = "unsupported-platform";
+  const screenPreview: DesktopCapabilities["screenPreview"] =
+    isMac || isWindows
+      ? { available: true, interaction: "direct" }
+      : browserCapabilities.screenPreview;
   return {
     ...browserCapabilities,
     host: {
@@ -50,6 +54,7 @@ export function initialDesktopCapabilities(): DesktopCapabilities {
     },
     windowChrome: isMac ? "mac-inset" : isWindows ? "win-caption" : "native",
     windowFrame: false,
+    screenPreview,
     dictation,
   };
 }

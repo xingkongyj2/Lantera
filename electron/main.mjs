@@ -1868,7 +1868,7 @@ for (const [channel, act] of [
 }
 ipcMain.handle("window:state", (event) => {
   const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
-  return { maximized: Boolean(win && !win.isDestroyed() && win.isMaximized()) };
+  return { maximized: Boolean(win && !win.isDestroyed() && (win.isMaximized() || win.isFullScreen())) };
 });
 
 ipcMain.handle("desktop:open-external", localOnly("desktop:open-external", async (_event, rawUrl) => {
@@ -2699,7 +2699,11 @@ app.whenReady().then(async () => {
           env: process.env,
           packaged: app.isPackaged,
         });
-        const captureHost = process.platform === "darwin" ? "darwin" : capabilities.host.session;
+        const captureHost = process.platform === "darwin"
+          ? "darwin"
+          : process.platform === "win32"
+            ? "win32"
+            : capabilities.host.session;
         if (!capabilities.screenPreview.available) {
           respondToDisplayMediaRequest(callback, {});
           return;
@@ -2711,7 +2715,7 @@ app.whenReady().then(async () => {
               sources,
               host: captureHost,
               primaryDisplayId:
-                process.platform === "linux" && captureHost === "x11"
+                process.platform === "win32" || (process.platform === "linux" && captureHost === "x11")
                   ? screen.getPrimaryDisplay().id
                   : null,
             });

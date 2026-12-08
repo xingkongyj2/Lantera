@@ -45,11 +45,13 @@ export function createWindowStateFile({ file, log = () => {} }) {
     win.on("move", schedule);
     const pushMaximized = () => {
       try {
-        if (!win.isDestroyed()) win.webContents.send("window:maximized-changed", win.isMaximized());
+        if (!win.isDestroyed()) win.webContents.send("window:maximized-changed", win.isMaximized() || win.isFullScreen());
       } catch {}
     };
     win.on("maximize", pushMaximized);
     win.on("unmaximize", pushMaximized);
+    win.on("enter-full-screen", pushMaximized);
+    win.on("leave-full-screen", pushMaximized);
     win.on("maximize", schedule);
     win.on("unmaximize", schedule);
     win.on("close", flush);

@@ -327,7 +327,7 @@
   "server.mcp.askedSignIn": "Asked to sign in to MCP server {name}",
   "server.mcp.signIn.card": "{label}'s MCP server needs a sign-in. Open this conversation in Lantera to sign in.",
   "server.mcp.signIn.description": "{bot} added {label}'s MCP server ({host}). Sign in so {bot} can use it.",
-  "server.mcp.signIn.onYourMac": "Open this chat on your Mac to sign in to {label}.",
+  "server.mcp.signIn.onYourMac": "Open this chat on your computer to sign in to {label}.",
   "server.mcp.signIn.inSettings": "Finish this sign-in in Apps → MCP servers.",
   "server.mcp.signIn.onlyPerson": "Only {name} can sign in to this.",
   "server.mcp.signIn.onlyOwner": "Only the person this chat is for can sign in to this.",
