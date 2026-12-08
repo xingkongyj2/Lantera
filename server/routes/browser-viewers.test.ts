@@ -142,7 +142,7 @@ async function serve({ attach, current = () => true, download, audience = () => 
       },
       download: (_browser, id) => download?.(id),
       hold: (_browser, tab, held) => hold(tab, held),
-      ...(handBack ? { handBack } : {}),
+      ...(handBack ? { handBack: async (session: string) => { await handBack(session); } } : {}),
     },
     ...(heldBy ? { heldBy } : {}),
     audience: (_auth, threadId) => audience(threadId),

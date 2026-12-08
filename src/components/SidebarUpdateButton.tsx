@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowUpCircle, Loader2, RefreshCw } from "lucide-react";
+import { ArrowUpCircle, Loader2 } from "lucide-react";
 import { useAutoUpdater } from "@/hooks/use-auto-updater";
 import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
@@ -32,31 +32,25 @@ export function SidebarUpdateButton({ variant = "simple" }: { variant?: "simple"
 
   const isReady = state.status === "ready";
   const isDownloading = state.status === "downloading" || state.status === "verifying";
-  const isChecking = state.status === "checking";
   const isInstalling = state.status === "installing";
+  if (!isReady && !isDownloading && !isInstalling) return null;
+
   const versionTag = state.latestVersion ? `v${state.latestVersion}` : "";
   const app = productName();
 
   const tooltip = isReady
     ? t("settings.updates.sidebarReadyTooltip", { version: versionTag })
     : isDownloading
-      ? (state.percent !== null ? t("settings.updates.downloading", { percent: state.percent }) : t("settings.updates.startingDownload"))
-      : isChecking
-        ? t("settings.updates.checking")
-        : isInstalling
-          ? t("settings.updates.restartingShort")
-          : t("settings.updates.sidebarCheckTooltip");
+      ? (state.status === "verifying"
+          ? t("settings.updates.verifying")
+          : state.percent !== null
+            ? t("settings.updates.downloading", { percent: state.percent })
+            : t("settings.updates.startingDownload"))
+      : t("settings.updates.restartingShort");
 
   const handleClick = () => {
     if (isInstalling) return;
-    if (isReady) {
-      setPopoverOpen((open) => !open);
-      return;
-    }
-    setPopoverOpen(true);
-    if (!isChecking && !isDownloading) {
-      void bridge.check().catch(() => {});
-    }
+    setPopoverOpen((open) => !open);
   };
 
   const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
@@ -76,29 +70,27 @@ export function SidebarUpdateButton({ variant = "simple" }: { variant?: "simple"
           variant === "rail"
             ? cn(
                 "size-9",
-                isReady ? "bg-accent text-white hover:brightness-110" : "text-ink-secondary hover:bg-ink/[0.06] hover:text-ink",
+                isReady ? "bg-accent text-white hover:brightness-110" : "bg-ink/[0.06] text-ink",
               )
             : isReady
               ? "h-9 gap-1 whitespace-nowrap bg-accent px-2.5 text-white hover:brightness-110"
-              : isDownloading
-                ? "h-9 gap-1 whitespace-nowrap bg-ink/[0.06] px-2 text-[12px] tabular-nums text-ink"
-                : "size-9 text-ink-secondary hover:bg-ink/[0.05] hover:text-ink",
+              : "h-9 gap-1 whitespace-nowrap bg-ink/[0.06] px-2 text-[12px] tabular-nums text-ink",
         )}
       >
-        {isInstalling || isChecking ? (
+        {isInstalling ? (
           <Loader2 size={15} className="animate-spin" aria-hidden="true" />
         ) : isReady ? (
           <>
             <ArrowUpCircle size={15} aria-hidden="true" />
             {variant === "simple" && <span>{t("settings.updates.sidebarButtonReady")}</span>}
           </>
-        ) : isDownloading ? (
+        ) : (
           <>
             <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-            {variant === "simple" && <span>{state.percent !== null ? `${state.percent}%` : "…"}</span>}
+            {variant === "simple" && (
+              <span>{state.status === "verifying" ? "99%" : state.percent !== null ? `${state.percent}%` : "0%"}</span>
+            )}
           </>
-        ) : (
-          <RefreshCw size={15} aria-hidden="true" />
         )}
         {isReady && variant === "rail" && (
           <span aria-hidden="true" className="absolute right-1.5 top-1.5 size-2 rounded-full bg-success" />
@@ -144,7 +136,7 @@ export function SidebarUpdateButton({ variant = "simple" }: { variant?: "simple"
                 </button>
               </div>
             </>
-          ) : isDownloading ? (
+          ) : (
             <>
               <p className="text-[13px] font-medium leading-5 text-ink">
                 {state.status === "verifying"
@@ -163,33 +155,6 @@ export function SidebarUpdateButton({ variant = "simple" }: { variant?: "simple"
                 {t("settings.updates.autoDownloadSubtitle")}
               </p>
             </>
-          ) : isChecking ? (
-            <p className="text-[13px] leading-5 text-ink-secondary">{t("settings.updates.checking")}</p>
-          ) : state.status === "up-to-date" ? (
-            <div className="flex flex-col gap-1">
-              <p className="text-[13px] font-medium leading-5 text-ink">{`${app} v${state.currentVersion}`}</p>
-              <p className="text-[12px] leading-4 text-ink-secondary">{t("settings.updates.latest")}</p>
-            </div>
-          ) : state.status === "error" ? (
-            <div className="flex flex-col gap-2">
-              <p role="alert" className="text-[12px] leading-4 text-danger">
-                {t("settings.updates.failed", { message: state.error || t("settings.updates.unknownError") })}
-              </p>
-              <button
-                type="button"
-                className="ui-button self-start"
-                onClick={() => void bridge.check().catch(() => {})}
-              >
-                {t("settings.updates.check")}
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2">
-              <p className="text-[13px] font-medium leading-5 text-ink">{`${app} v${state.currentVersion}`}</p>
-              <p className="text-[12px] leading-4 text-ink-secondary">
-                {!state.packaged ? t("settings.updates.devOnly") : t("settings.updates.noFeed")}
-              </p>
-            </div>
           )}
         </div>
       )}

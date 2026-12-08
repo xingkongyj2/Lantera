@@ -144,24 +144,19 @@ describe("AppUpdatesSection and AutoUpdateBanner", () => {
     expect(configure).toHaveBeenCalledWith({ feedUrl: "https://mayjfiles.s3.bitiful.net/lantera/releases" });
   });
 
-  it("SidebarUpdateButton shows highlighted update button when ready and restarts only after confirmation", async () => {
+  it("SidebarUpdateButton stays hidden when idle/up-to-date, shows percent while downloading, and restarts only after confirmation", async () => {
+    let listener: ((next: AutoUpdaterState) => void) | null = null;
     const install = vi.fn(async () => ({ ok: true, state: baseState({ status: "installing" }) }));
-    const readyState = baseState({
-      status: "ready",
-      latestVersion: "0.0.2",
-      notes: "新增侧边栏更新入口",
-      autoRestart: false,
-      autoRestartAt: null,
-    });
+    const idleState = baseState({ status: "up-to-date" });
     Object.assign(window, {
       ogb: {
         updater: {
-          state: vi.fn(async () => readyState),
-          check: vi.fn(async () => readyState),
+          state: vi.fn(async () => idleState),
+          check: vi.fn(async () => idleState),
           install,
-          cancelRestart: vi.fn(async () => readyState),
-          configure: vi.fn(async () => readyState),
-          onState: vi.fn(() => () => {}),
+          cancelRestart: vi.fn(async () => idleState),
+          configure: vi.fn(async () => idleState),
+          onState: vi.fn((cb) => { listener = cb; return () => {}; }),
         },
       },
     });
@@ -169,6 +164,23 @@ describe("AppUpdatesSection and AutoUpdateBanner", () => {
     root = createRoot(host);
     await act(async () => { root!.render(createElement(SidebarUpdateButton, { variant: "simple" })); });
     await act(async () => { await Promise.resolve(); });
+    expect(host.querySelector("[data-sidebar-update]")).toBeNull();
+
+    await act(async () => {
+      listener?.(baseState({ status: "downloading", latestVersion: "0.0.2", percent: 42 }));
+    });
+    const downloading = host.querySelector<HTMLButtonElement>('[data-sidebar-update="downloading"]');
+    expect(downloading?.textContent).toContain("42%");
+
+    await act(async () => {
+      listener?.(baseState({
+        status: "ready",
+        latestVersion: "0.0.2",
+        notes: "新增侧边栏更新入口",
+        autoRestart: false,
+        autoRestartAt: null,
+      }));
+    });
 
     const trigger = host.querySelector<HTMLButtonElement>('[data-sidebar-update="ready"]');
     expect(trigger?.textContent).toContain("更新");
