@@ -12168,5 +12168,8 @@
   "keys.anthropic.warning": "保存此密钥期间，每个 Claude 机器人都会使用它，而不用 Claude 登录，费用按 token 计入你的 Anthropic 账户。",
   "keys.purpose.anthropic": "Claude 模型，按 token 计费",
   "planUsage.provider.claudeApiKey": "Claude（API 密钥）",
-  "helpCenter.underConstruction": "帮助网站建设中，敬请期待。"
+  "helpCenter.underConstruction": "帮助网站建设中，敬请期待。",
+  "attach.openFolder": "打开文件夹",
+  "attach.revealFileAria": "在文件夹中显示 {name}",
+  "attach.revealFileFinderAria": "在访达中显示 {name}"
 }

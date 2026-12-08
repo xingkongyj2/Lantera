@@ -8,9 +8,11 @@ import { SIDEBAR_AND_PANEL_FIT } from "./use-media-query";
 
 /** A file from a message, shown beside the chat. Renderer-only: nothing about it is stored or sent anywhere. */
 export interface FilePreview {
-  kind: "html" | "markdown" | "text" | "table" | "changes";
+  kind: "html" | "markdown" | "code" | "text" | "table" | "changes";
   path: string;
   shownPath?: string;
+  /** Canonical host path learned from the local loopback server when the link itself was relative. */
+  hostPath?: string;
   name: string;
   message: { threadId: string; messageId: string };
   /** For "changes": the person's file this one is an edit of, in the message that attached it. */
@@ -38,6 +40,23 @@ export function openFilePreview(preview: FilePreview): void {
   set({ ...preview });
 }
 export const closeFilePreview = (): void => set(null);
+
+export function updateFilePreviewHostPath(
+  message: { threadId: string; messageId: string },
+  path: string,
+  hostPath: string,
+): void {
+  if (!current || !hostPath) return;
+  if (current.path !== path || current.message.threadId !== message.threadId || current.message.messageId !== message.messageId) return;
+  if (current.hostPath === hostPath) return;
+  set({ ...current, hostPath });
+}
+
+export function responseHostPath(response: Response): string | null {
+  const raw = response.headers.get("x-lantera-file-path");
+  if (!raw) return null;
+  try { return decodeURIComponent(raw); } catch { return null; }
+}
 
 /** The chat moved from one conversation to another: keeps the open file for the one it left, and shows the one the
  * other had open when the person left it, if any and if `show`; otherwise that one stays kept for a later return. */

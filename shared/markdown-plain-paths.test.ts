@@ -28,8 +28,9 @@ describe("plain file paths", () => {
 
   it("links a path in backticks, spaces and folders included", () => {
     expect(links("Open `/Users/me/My Reports/q3 final.md`.")).toEqual(["/Users/me/My Reports/q3 final.md"]);
+    expect(links("Project folder `/Users/me/projects/simple_calculator/`.")).toEqual(["/Users/me/projects/simple_calculator/"]);
     expect(links(String.raw`See ` + "`" + String.raw`\\fileserver\team\plans` + "`")).toEqual([String.raw`\\fileserver\team\plans`]);
-    expect(links("Run `npm test` in `src`.")).toEqual([]);
+    expect(links("Run `npm test` in `src` or `/etc/`.")).toEqual([]);
   });
 
   it("reads a POSIX path's Markdown escapes as escapes", () => {

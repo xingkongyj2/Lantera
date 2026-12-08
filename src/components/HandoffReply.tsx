@@ -34,14 +34,14 @@ export function HandoffReply({ message, threadId, children }: { message: Message
     <div className={`${CHAT_REPLY_BOX} flex flex-col items-start gap-1`} data-handoff-reply={message.roomRequest?.id}>
       {children}
       {result.more === null
-        ? <p className={"max-w-[min(38rem,100%)] rounded-xl border border-hairline/40 bg-panel px-3 py-1.5 text-[13px] break-words text-ink-secondary"}>{result.preview}</p>
+        ? <p className={"max-w-[min(38rem,100%)] rounded-xl border border-hairline/40 bg-panel px-3.5 py-2 text-[13px] leading-relaxed break-words text-ink-secondary"}>{result.preview}</p>
         : (
           <details className="group/reply w-fit max-w-full rounded-xl border border-hairline/40 bg-panel text-[13px] open:w-[min(38rem,100%)]">
-            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-1.5 text-ink-secondary hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-3.5 py-2 text-ink-secondary transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
               <span className="min-w-0 max-w-[34rem] truncate">{result.preview}</span>
-              <ChevronRight size={13} className="ml-auto shrink-0 group-open/reply:rotate-90" aria-hidden="true" />
+              <ChevronRight size={13} className="ml-auto shrink-0 transition-transform duration-150 group-open/reply:rotate-90" aria-hidden="true" />
             </summary>
-            <p className="max-h-80 overflow-auto border-t border-hairline/40 px-3 py-2 whitespace-pre-wrap break-words text-ink">{result.more}</p>
+            <p className="max-h-80 overflow-auto border-t border-hairline/40 px-3.5 py-2.5 leading-relaxed whitespace-pre-wrap break-words text-ink">{result.more}</p>
           </details>
         )}
       {files}

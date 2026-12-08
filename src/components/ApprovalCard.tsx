@@ -580,7 +580,7 @@ export function ApprovalCard({
         {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}
 
         {heldNote && (
-          <div className="mt-2.5 rounded-[10px] bg-warning/10 px-3 py-2 text-[12px] leading-5 text-warning">
+          <div className="mt-2.5 rounded-[10px] bg-panel px-3 py-2 text-[12px] leading-5 text-ink-secondary ring-1 ring-inset ring-ink/[0.06]">
             {heldNote}
           </div>
         )}

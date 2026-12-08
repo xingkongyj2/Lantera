@@ -92,6 +92,7 @@ function CitationEditor({
       <textarea
         ref={inputRef}
         dir="auto"
+        data-citation-comment
         value={comment}
         rows={3}
         aria-label={t("chat.citation.commentLabel")}
@@ -104,7 +105,7 @@ function CitationEditor({
             if (!tooLong) onSave(withCitationComment(citation, comment));
           }
         }}
-        className="mt-3 block w-full resize-none rounded-lg border border-hairline/60 bg-inset px-3 py-2 text-[13px] leading-[18px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent aria-invalid:border-danger"
+        className="mt-3 block w-full resize-none rounded-xl border border-hairline/50 bg-inset px-3 py-2.5 text-[13px] leading-[18px] text-ink outline-none transition-[background-color,border-color,box-shadow] duration-[120ms] placeholder:text-ink-tertiary focus:border-focus aria-invalid:border-danger"
       />
       {tooLong && <p role="status" className={cn(CITATION_NOTE, "mt-1 text-danger")}>{t("chat.citation.commentTooLong", { count: CITATION_MAX_COMMENT_LENGTH.toLocaleString(intlLocale()) })}</p>}
       <div className="mt-3 flex justify-end gap-2">
@@ -239,7 +240,7 @@ function CiteButton({ buttonRef, point, tooLong, shortcut, onCite, onDismiss }: 
       onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); onDismiss(); }
       }}
-      className="fixed z-50 flex items-center gap-1.5 rounded-full border border-hairline/50 bg-panel px-3 py-1.5 text-[12px] font-medium text-ink shadow-lg disabled:text-danger"
+      className="popover-surface fixed z-50 flex items-center gap-1.5 rounded-full border border-hairline/40 bg-menu px-3 py-1.5 text-[12px] font-medium text-ink shadow-lg disabled:text-danger"
       style={point}
     >
       <Quote size={13} aria-hidden="true" /> {t(tooLong ? "chat.citation.shorten" : "chat.citation.cite")}

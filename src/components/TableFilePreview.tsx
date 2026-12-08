@@ -3,7 +3,7 @@ import { LoaderCircle, Table2 } from "lucide-react";
 import { requestMessageFile, type MessageAttachmentContext } from "./AttachmentPreview";
 import { OutsideWorkspacePreview, canOpenOutsideWorkspace, refusedAsOutsideWorkspace } from "./OutsideWorkspacePreview";
 import { RichTable, TableDialog } from "./RichTable";
-import { useFileBesideChat } from "@/lib/file-preview";
+import { responseHostPath, updateFilePreviewHostPath, useFileBesideChat } from "@/lib/file-preview";
 import { TABLE_FILE_MAX_BYTES, tableDelimiter, type TextTable } from "@/lib/table-data";
 import { t } from "@/lib/i18n";
 
@@ -75,6 +75,8 @@ export function TableFileContent({ path, shownPath = path, name, message, delimi
     void (async () => {
       try {
         const response = await requestMessageFile(path, message, controller.signal, allowOutside ? { allowOutsideWorkspace: true } : undefined);
+        const resolved = responseHostPath(response);
+        if (resolved && !controller.signal.aborted) updateFilePreviewHostPath(message, path, resolved);
         const text = await readTableResponse(response, controller.signal);
         controller.signal.throwIfAborted();
         worker = new Worker(new URL("../lib/table-file.worker.ts", import.meta.url), { type: "module" });

@@ -556,7 +556,7 @@ const MessagesList = memo(function MessagesList({
   onRegenerate: () => void;
   onReply: (message: Message) => void;
 }) {
-  const { botId, threadId, botName, botColor, bots, focus, showToolCalls, locale, dispatch, canReact, simple = false } = useChatRows();
+  const { botId, threadId, botName, botColor, bots, focus, showToolCalls, locale, simple = false } = useChatRows();
   const messages = useLiveTranscriptLayout(threadId, saved, transcript), forked = useForkedMessages("bot", botId, threadId);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
   const items = useMemo(() => groupTranscript(messages), [messages, locale]), earlier = useMemo(() => earlierAnswers(messages), [messages]);
@@ -640,7 +640,7 @@ const MessagesList = memo(function MessagesList({
             case "digest":
               return showToolCalls ? <DigestChip message={m} /> : null;
             case "compaction":
-              return <CompactionChip message={m} onNewChat={m.id === lookups.newChatHintId && canReact ? () => dispatch({ type: "newTask", botId }) : undefined} />;
+              return m.compaction?.fresh ? <CompactionChip message={m} /> : null;
             case "screen":
               return <ScreenFrame threadId={threadId} message={m} />;
             default: {

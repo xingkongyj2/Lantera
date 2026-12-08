@@ -10610,7 +10610,13 @@ ROUTES.push(createThreadRoutes({
   companionMutationToken: () => companionMutationToken,
   cliOwnerToken: () => cliOwnerToken,
   pageSize, messagePage, messagePageBefore, messageWindow, publicBotQueuedMessages, publicGroupState, wireBot,
-  botComputerControlSnapshot: botControlSnapshot, messageFileRootsForThread, viewerFor, visibleTo, coordinator, groupThreadIsWorking, ownerOutsideFileRefuse: [DATA_DIR, ...(process.env.OMB_USER_DATA ? [process.env.OMB_USER_DATA] : [])],
+  botComputerControlSnapshot: botControlSnapshot,
+  messageFileRootsForThread: (senderId, threadId) => {
+    const base = messageFileRootsForThread(senderId, threadId);
+    const group = store.groupByThread(threadId);
+    return group ? [...new Set([...base, ...group.memberIds.map((memberId) => workspaceDir(memberId))])] : base;
+  },
+  viewerFor, visibleTo, coordinator, groupThreadIsWorking, ownerOutsideFileRefuse: [DATA_DIR, ...(process.env.OMB_USER_DATA ? [process.env.OMB_USER_DATA] : [])],
   attachmentInUse: (name) => threadsReferencing(name).length > 0 || store.bots.some((bot) => bot.avatarUrl === `/api/attachments/${name}`),
   uploads: { note: () => {}, owns: () => true },
   keptAttachments,

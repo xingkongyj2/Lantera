@@ -337,11 +337,13 @@ export function createThreadRoutes(deps: ThreadRouteDeps): RouteHandler {
           return res.end();
         }
         const [start, end] = range.kind === "range" ? [range.start, range.end] : [0, file.bytes - 1];
+        const localHostPath = !HOSTED_WORKSPACE && !inline && auth.kind === "loopback" && ownerOrAdmin(auth) ? file.path : undefined;
         res.writeHead(range.kind === "range" ? 206 : 200, {
           "content-type": file.mime,
           "content-length": String(end - start + 1),
           ...(range.kind === "range" ? { "content-range": `bytes ${start}-${end}/${file.bytes}` } : {}),
           ...(mediaGrant ? { "accept-ranges": "bytes" } : {}),
+          ...(localHostPath ? { "x-lantera-file-path": encodeURIComponent(localHostPath) } : {}),
           "content-disposition": mediaGrant
             ? messageFileDisposition(messageFileDownloadName(downloadName, file.name), "inline")
             : inline ? "inline" : messageFileDisposition(messageFileDownloadName(downloadName, file.name)),

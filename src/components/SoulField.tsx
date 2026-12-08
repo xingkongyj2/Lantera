@@ -95,8 +95,11 @@ export function SoulField({
         </div>
       )}
       {info?.drift && (
-        <div className={cn("mb-2 rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-[12px] text-ink", modal && "mx-6 mt-1")}>
-          <div className="font-medium">{t("botIdentity.soul.externalEdit")}</div>
+        <div className={cn("mb-2 rounded-xl bg-panel p-3 text-[12px] text-ink ring-1 ring-inset ring-ink/[0.08]", modal && "mx-6 mt-1")}>
+          <div className="flex items-center gap-1.5 font-medium">
+            <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" />
+            <span>{t("botIdentity.soul.externalEdit")}</span>
+          </div>
           <div className="mt-1 text-ink-secondary">
             {t("botIdentity.soul.externalEditHelp")} {t("botIdentity.soul.fileLabel")} <span className="break-all">{info.file}</span>
           </div>

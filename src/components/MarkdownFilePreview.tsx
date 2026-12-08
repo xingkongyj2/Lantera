@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
-import { Code2, Download, Eye, LoaderCircle, RotateCcw } from "lucide-react";
+import { Check, Code2, Copy, Download, Eye, FolderOpen, LoaderCircle, RotateCcw, X } from "lucide-react";
 import { requestMessageFile, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
 import { OutsideWorkspacePreview, canOpenOutsideWorkspace, refusedAsOutsideWorkspace } from "./OutsideWorkspacePreview";
+import { revealOriginalLabel } from "./RevealOriginalMenu";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { previewHeight } from "./HtmlFilePreview";
 import { readTableResponse } from "./TableFilePreview";
 import { cn } from "@/lib/cn";
+import { useCopyFeedback } from "@/lib/copy-text";
+import { responseHostPath, updateFilePreviewHostPath } from "@/lib/file-preview";
 import { t } from "@/lib/i18n";
+import { canRevealHostPath, revealBridge, revealHostPath, revealProblemText } from "@/lib/reveal-host-path";
 import { PREVIEW_MAX_BYTES } from "../../shared/upload-limits";
 
 // Drawing a file this long as Markdown would hold up the window, so it stays as text.
@@ -19,22 +23,32 @@ export default function MarkdownFileContent({ path, shownPath = path, name, mess
   const fileKey = `${message.threadId}:${message.messageId}:${path}`;
   const [attempt, setAttempt] = useState(0);
   const [source, setSource] = useState<string | null>(null);
+  const [hostPath, setHostPath] = useState<string | null>(null);
   const [error, setError] = useState<"size" | "load" | "encoding" | "outside" | { reason: string } | null>(null);
   const [canOpenOutside, setCanOpenOutside] = useState(false);
   const [allowOutsideFor, setAllowOutsideFor] = useState<string | null>(null);
   const allowOutside = allowOutsideFor === fileKey;
   const [showSource, setShowSource] = useState(false);
+  const [revealProblem, setRevealProblem] = useState("");
   const save = useLocalFileSave(path, name, message);
+  const { state: copied, copy } = useCopyFeedback(source ?? "");
   useEffect(() => {
     const controller = new AbortController();
     setError(null);
     setCanOpenOutside(false);
     setSource(null);
+    setHostPath(null);
+    setRevealProblem("");
     void (async () => {
       let answered = false;
       try {
         const response = await requestMessageFile(path, message, controller.signal, allowOutside ? { allowOutsideWorkspace: true } : undefined);
         answered = true;
+        const resolved = responseHostPath(response);
+        if (resolved && !controller.signal.aborted) {
+          setHostPath(resolved);
+          updateFilePreviewHostPath(message, path, resolved);
+        }
         // Notes saved by Windows apps are often Windows-1252, not UTF-8.
         const text = await readTableResponse(response, controller.signal, PREVIEW_MAX_BYTES, "windows-1252");
         if (!controller.signal.aborted) {
@@ -54,6 +68,9 @@ export default function MarkdownFileContent({ path, shownPath = path, name, mess
     })();
     return () => controller.abort();
   }, [path, message.threadId, message.messageId, attempt, allowOutside]);
+  const revealTarget = hostPath ?? (canRevealHostPath(shownPath) ? shownPath : null);
+  const canReveal = !fill && Boolean(revealBridge()) && Boolean(revealTarget);
+  const revealLabel = revealOriginalLabel(typeof window === "undefined" ? undefined : window.ogb?.platform);
   // Save and Retry stay on screen while loading too, so a stalled request never leaves only a spinner; they wrap so a long name can't push Retry off a narrow dialog.
   const recovery = <><div className="mt-3 flex flex-wrap justify-center gap-2"><button type="button" className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border border-hairline px-3 py-2 hover:bg-raised" disabled={save.state === "saving"} onClick={() => void save.save(allowOutside ? { allowOutsideWorkspace: true } : undefined)}><Download size={14} className="shrink-0" /><span className="min-w-0 break-all">{t("attach.saveAria", { name })}</span></button><button type="button" className="rounded-lg border border-hairline px-3 py-2 hover:bg-raised" onClick={() => setAttempt(attempt + 1)}>{t("chat.retry")}</button></div>{save.state === "failed" && <p role="alert" className="mt-2 text-[12px] text-danger">{save.reason}</p>}</>;
   if (error === "outside") return <OutsideWorkspacePreview filePath={shownPath} onOpenOutside={canOpenOutside ? () => setAllowOutsideFor(fileKey) : undefined} />;
@@ -62,9 +79,20 @@ export default function MarkdownFileContent({ path, shownPath = path, name, mess
   return <div className={cn("flex flex-col gap-2", fill && "min-h-0 flex-1")}>
     <div className="flex items-center justify-end gap-1">
       {!plain && <button type="button" className="table-action" aria-pressed={showSource} aria-label={t(showSource ? "markdown.rendered" : "html.source")} title={t(showSource ? "markdown.rendered" : "html.source")} disabled={source.length > AUTO_RENDER_MAX_CHARS} onClick={() => setShowSource(!showSource)}>{showSource ? <Eye size={14} /> : <Code2 size={14} />}</button>}
+      <button type="button" className="table-action" aria-label={copied === "copied" ? t("code.copiedTitle") : copied === "failed" ? t("common.copyFailed") : t("code.copyTitle")} title={copied === "copied" ? t("code.copiedTitle") : copied === "failed" ? t("common.copyFailed") : t("code.copyTitle")} onClick={copy}>
+        {copied === "failed" ? <X size={14} className="text-danger" aria-hidden="true" /> : copied === "copied" ? <Check size={14} className="text-success" aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      </button>
       <button type="button" className="table-action" aria-label={t("html.reload")} title={t("html.reload")} onClick={() => setAttempt(attempt + 1)}><RotateCcw size={14} /></button>
+      {canReveal && revealTarget && (
+        <button type="button" className="table-action" aria-label={revealLabel} title={revealLabel} onClick={async () => {
+          setRevealProblem("");
+          const problem = revealProblemText(await revealHostPath(revealTarget));
+          if (problem) setRevealProblem(problem);
+        }}><FolderOpen size={14} aria-hidden="true" /></button>
+      )}
       <button type="button" className="table-action" aria-label={t("attach.saveAria", { name })} title={t("attach.saveAria", { name })} disabled={save.state === "saving"} onClick={() => void save.save(allowOutside ? { allowOutsideWorkspace: true } : undefined)}><Download size={14} /></button>
     </div>
+    {revealProblem && <p role="alert" className="text-end text-[12px] text-danger">{revealProblem}</p>}
     {save.state === "failed" && <p role="alert" className="text-end text-[12px] text-danger">{save.reason}</p>}
     <MarkdownFileView source={source} showSource={showSource} fill={fill} />
   </div>;

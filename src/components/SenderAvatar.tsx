@@ -208,7 +208,7 @@ function BotDetailsBody({
               {name}
             </h3>
             {isAvailable ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
+              <span className="inline-flex items-center gap-1 rounded-full bg-inset px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
                 <span
                   aria-hidden="true"
                   className={cn("size-1.5 rounded-full", liveBot?.busy ? "bg-success" : "bg-ink/30")}
@@ -216,7 +216,7 @@ function BotDetailsBody({
                 {t(liveBot?.busy ? "sender.status.working" : "sender.status.idle")}
               </span>
             ) : (
-              <span className="inline-flex items-center rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-tertiary">
+              <span className="inline-flex items-center rounded-full bg-inset px-2 py-0.5 text-[11px] font-medium text-ink-tertiary">
                 {t("sender.status.unavailable")}
               </span>
             )}
@@ -236,7 +236,7 @@ function BotDetailsBody({
       )}
 
       {hasMetadata && (
-        <div className="mt-3 flex flex-col gap-2 rounded-xl bg-inset/65 px-3 py-2.5 text-[12px]">
+        <div className="mt-3 flex flex-col gap-2 rounded-xl bg-inset px-3 py-2.5 text-[12px]">
           {modelInfo && (
             <div className="flex items-center gap-2 text-ink">
               <span className="flex size-4 shrink-0 items-center justify-center">
@@ -351,7 +351,7 @@ function UserDetailsBody({
             <h3 dir="auto" className="truncate text-[15px] font-semibold leading-5 text-ink">
               {displayName}
             </h3>
-            <span className="inline-flex items-center rounded-full bg-ink/[0.06] px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
+            <span className="inline-flex items-center rounded-full bg-inset px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
               {t(target.isSelf ? "sender.youBadge" : "sender.memberBadge")}
             </span>
           </div>
@@ -364,7 +364,7 @@ function UserDetailsBody({
       </div>
 
       {aboutMe ? (
-        <div className="mt-3 rounded-xl bg-inset/65 px-3 py-2.5 text-[12px] leading-[18px] text-ink-secondary">
+        <div className="mt-3 rounded-xl bg-inset px-3 py-2.5 text-[12px] leading-[18px] text-ink-secondary">
           <p dir="auto" className="line-clamp-4 whitespace-pre-wrap">{aboutMe}</p>
         </div>
       ) : target.isSelf ? (

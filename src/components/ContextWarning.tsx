@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Gauge } from "lucide-react";
+import { ChartPie } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { CONTEXT_WARNING_PERCENT, roomContextWarnings, threadContextWarning } from "@/lib/context-warning";
@@ -8,7 +8,7 @@ import { formatTokens } from "@/lib/usage";
 import { api, type Bot, type Group, type Message } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-select";
 
-const pill = "flex items-center gap-1.5 rounded-full border border-warning/40 bg-warning/10 px-2.5 py-1 text-[13px] text-ink";
+const pill = "flex items-center gap-1.5 rounded-full border border-hairline/50 bg-panel px-2.5 py-1 text-[13px] text-ink";
 const calmPill = "flex items-center gap-1.5 rounded-full border border-hairline/40 bg-raised/50 px-2.5 py-1 text-[13px] text-ink-secondary";
 const action = "rounded-full px-1.5 font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline";
 
@@ -35,7 +35,7 @@ export function ThreadContextWarningView({ name, tokens, window, percent, busy, 
   return (
     <span role="status" data-testid="context-warning" className={danger ? pill : calmPill}
       title={percent === undefined ? undefined : t("contextWarning.threadHint", { name, percent })}>
-      <Gauge size={13} className={cn("shrink-0", danger ? "text-warning" : "text-ink-tertiary")} aria-hidden="true" />
+      <ChartPie size={13} className={cn("shrink-0", danger ? "text-warning" : "text-ink-tertiary")} aria-hidden="true" />
       <span className="tabular-nums">{reading}</span>
       <button type="button" className={action} disabled={busy || pending} onClick={onCompact}
         title={busy ? t("contextWarning.busy") : undefined}>
@@ -74,7 +74,7 @@ export function RoomContextWarningsView({ warnings, pendingBotId, onCompact }: {
     <div className="flex flex-col gap-1" data-testid="room-context-warnings">
       {warnings.map(({ bot, tokens, requested }) => (
         <p key={bot.id} role="status" className={cn(pill, "w-fit")}>
-          <Gauge size={13} className="shrink-0 text-warning" aria-hidden="true" />
+          <ChartPie size={13} className="shrink-0 text-warning" aria-hidden="true" />
           <span>{t("contextWarning.room", { name: bot.name, tokens: formatTokens(tokens) })}</span>
           {requested
             ? <span className="text-ink-secondary">{t("contextWarning.roomRequested")}</span>

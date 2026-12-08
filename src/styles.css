@@ -231,6 +231,7 @@
 }
 :root[data-font] {
   --tracking-ui: 0;
+  --font-chat-sans: var(--font-sans);
 }
 :root[data-chat-width="wide"] {
   --chat-bubble-max: 80rem;
@@ -283,13 +284,13 @@
   --code-color-scheme: light;
   --color-app: #fdfdfc;
   --color-panel: #f5f4f2;
-  --color-raised: #fdfcfa;
-  --color-raised-hover: #eae8e3;
-  --color-card: #f3f2ef;
-  --color-inset: #eae8e3;
-  --color-control: #e0ddd6;
-  --color-hairline: #c7c3bc;
-  --color-edge: #e4e3e1;
+  --color-raised: #ffffff;
+  --color-raised-hover: #f0efec;
+  --color-card: #f5f4f2;
+  --color-inset: #faf9f7;
+  --color-control: #eae9e5;
+  --color-hairline: #d2cfc8;
+  --color-edge: #e7e5e1;
 
   --color-ink: #0b0b0c;
   --color-ink-secondary: #5c5853;
@@ -318,6 +319,10 @@
 
   --font-sans: "Outfit Variable", "PingFang SC", "HarmonyOS Sans SC",
     "Microsoft YaHei", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-chat-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", "PingFang SC",
+    "HarmonyOS Sans SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-chat-mono: "SF Mono", "Geist Mono Variable", "JetBrains Mono", SFMono-Regular,
+    ui-monospace, Menlo, Consolas, monospace;
   --tracking-ui: 0;
   --radius-xs: 2px;
   --radius-sm: 6px;
@@ -394,6 +399,10 @@
 
   --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont,
     "Segoe UI", system-ui, sans-serif;
+  --font-chat-sans: -apple-system, BlinkMacSystemFont, "Geist Variable", "PingFang SC",
+    "HarmonyOS Sans SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  --font-chat-mono: "SF Mono", "Geist Mono Variable", SFMono-Regular,
+    ui-monospace, Menlo, Consolas, monospace;
   --tracking-ui: 0.012em;
   /* One radius scale, shared with Daylight. What takes which step: buttons
      and pills full; keycaps, chips and menu rows 6; fields, controls and
@@ -491,6 +500,29 @@
 .chat-md .shiki {
   color-scheme: var(--code-color-scheme);
 }
+.code-preview .shiki {
+  color-scheme: var(--code-color-scheme);
+  margin: 0;
+  background: transparent !important;
+  font-family: var(--font-chat-mono, var(--font-mono));
+}
+.code-preview .shiki code {
+  counter-reset: code-line;
+  font-family: inherit;
+}
+.code-preview .shiki code .line::before {
+  counter-increment: code-line;
+  content: counter(code-line);
+  display: inline-block;
+  width: 2.75em;
+  padding-inline-end: 0.9em;
+  text-align: end;
+  color: var(--color-ink-tertiary);
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  pointer-events: none;
+}
 
 /* Keep KaTeX's formula layout intact, but scroll long formulas inside the
    bubble instead of letting them overflow it. */
@@ -550,12 +582,20 @@
 .chat-text,
 .chat-md {
   line-height: 22px;
-  font-family: "omb-chat", var(--font-sans);
+  font-family: "omb-chat", var(--font-chat-sans, var(--font-sans));
+  font-kerning: normal;
+  font-variant-numeric: lining-nums;
+  text-autospace: normal;
+}
+.chat-text {
+  line-height: 1.6;
+  letter-spacing: 0;
 }
 .chat-md {
+  line-height: 1.72;
   font-weight: var(--font-weight-normal);
-  letter-spacing: 0.005em;
-  color: color-mix(in srgb, var(--color-ink) 84%, var(--color-app));
+  letter-spacing: 0;
+  color: color-mix(in srgb, var(--color-ink) 86%, var(--color-app));
 }
 .chat-md :is(strong, b) {
   font-weight: 600;
@@ -563,7 +603,7 @@
 }
 .chat-md > * + *,
 [data-chat-bubble] .chat-md > * + * {
-  margin-top: 14px;
+  margin-top: 12px;
 }
 /* No lone last word in a bubble or a reply's paragraphs. */
 [data-chat-bubble],
@@ -594,29 +634,30 @@
 .chat-md > hr {
   border: 0;
   height: 1px;
-  margin-block: 22px;
+  margin-block: 20px;
   background: color-mix(in srgb, var(--color-ink) 8%, transparent);
 }
 .chat-md :is(ul, ol) {
-  padding-inline-start: 1.5rem;
+  padding-inline-start: 1.45rem;
 }
 .chat-md :is(ul, ol) > li {
   margin-bottom: 0;
 }
 .chat-md li + li {
-  margin-top: 9px;
+  margin-top: 7px;
 }
 .chat-md li > :is(ul, ol) {
-  margin-top: 8px;
+  margin-top: 6px;
 }
 .chat-md li > :is(ul, ol) li + li {
-  margin-top: 6px;
+  margin-top: 5px;
 }
 .chat-md li > p + p {
   margin-top: 8px;
 }
 .chat-md :is(ul, ol) > li::marker {
-  color: color-mix(in srgb, var(--color-ink) 42%, var(--color-app));
+  color: color-mix(in srgb, var(--color-ink) 44%, var(--color-app));
+  font-size: 0.92em;
   font-variant-numeric: tabular-nums;
 }
 .chat-md .md-blockquote {
@@ -627,16 +668,36 @@
 .chat-md .md-blockquote > * + * {
   margin-top: 8px;
 }
-.chat-md .ui-code-chip {
-  padding: 0.14em 0.4em;
-  margin-inline: 0.12em;
+.chat-md .mention-highlight {
+  padding: 0.04em 0.34em;
+  margin-inline: 0.06em;
   border-radius: 5px;
-  background: color-mix(in srgb, var(--color-ink) 5%, transparent);
-  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-ink) 8%, transparent);
-  color: color-mix(in srgb, var(--color-ink) 88%, var(--color-app));
-  font-size: 0.85em;
+  color: color-mix(in srgb, var(--mention-color) 86%, var(--color-ink));
+  background: color-mix(in srgb, var(--mention-color) 11%, transparent);
+  text-decoration: none;
+  font-weight: 500;
+}
+.chat-md .mention-highlight.mention-person {
+  text-decoration: none;
+}
+.chat-md .ui-code-chip {
+  padding: 0.08em 0.34em;
+  margin-inline: 0.08em;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-ink) 5.5%, transparent);
+  box-shadow: none;
+  color: color-mix(in srgb, var(--color-ink) 90%, var(--color-app));
+  font-family: var(--font-chat-mono, var(--font-mono));
+  font-size: 0.86em;
   font-weight: 400;
-  line-height: 1.3;
+  line-height: inherit;
+  vertical-align: baseline;
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+  letter-spacing: 0;
+}
+:root[data-skin="midnight"] .chat-md .ui-code-chip {
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
 }
 .chat-md :is(strong, b, .md-heading) .ui-code-chip {
   font-weight: 500;
@@ -644,6 +705,107 @@
 }
 .chat-md :is(a, button) .ui-code-chip {
   color: inherit;
+}
+.chat-file-chip {
+  display: inline-flex;
+  max-width: min(24rem, 100%);
+  align-items: center;
+  vertical-align: -0.17em;
+  margin-inline: 0.14em;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-ink) 5%, var(--color-app));
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-ink) 12%, transparent);
+  color: var(--color-ink);
+  font-family: var(--font-chat-sans, var(--font-sans));
+  font-size: 0.87em;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0;
+  overflow: hidden;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+:root[data-skin="sheetmate"] .chat-file-chip {
+  background: #ffffff;
+  box-shadow:
+    inset 0 0 0 0.5px rgb(18 18 20 / 0.11),
+    0 1px 1.5px rgb(60 50 40 / 0.04);
+}
+.chat-file-chip-main {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.34em;
+  padding: 0.13em 0.5em;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.chat-file-chip-main:enabled:hover {
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+.chat-file-chip-main:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+.chat-file-chip-icon {
+  flex-shrink: 0;
+  color: var(--color-ink-secondary);
+}
+.chat-file-chip-main:enabled:hover .chat-file-chip-icon {
+  color: var(--color-ink);
+}
+.chat-file-chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-file-chip-divider {
+  width: 0.5px;
+  height: 0.95em;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+}
+.chat-file-chip-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  padding: 0 0.4em;
+  flex-shrink: 0;
+  color: var(--color-ink-tertiary);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.chat-file-chip-action:enabled:hover {
+  background: color-mix(in srgb, var(--color-ink) 7%, transparent);
+  color: var(--color-ink);
+}
+.chat-file-chip-main:focus-visible,
+.chat-file-chip-action:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .chat-file-chip-main {
+    padding: 0.28em 0.56em;
+  }
+  .chat-file-chip-action {
+    padding: 0 0.52em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-file-chip,
+  .chat-file-chip-main,
+  .chat-file-chip-action {
+    transition: none;
+  }
+}
+:root[data-reduced-motion="true"] :is(.chat-file-chip, .chat-file-chip-main, .chat-file-chip-action) {
+  transition: none;
+}
+.chat-md .chat-code-block pre,
+.chat-md .chat-code-block code {
+  font-family: var(--font-chat-mono, var(--font-mono));
 }
 [data-chat-bubble] .chat-md .chat-code-block {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 6%, transparent);
@@ -973,7 +1135,7 @@ body {
   }
   :root[data-skin="sheetmate"] .ui-button:enabled:is(:hover, :active) {
     border-color: transparent;
-    background: #f3f2ef;
+    background: #f5f4f2;
   }
   .ui-modal {
     border: 0.5px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
@@ -1259,12 +1421,12 @@ body {
   background: color-mix(in srgb, var(--color-ink) 10%, transparent);
 }
 :root[data-skin="sheetmate"] [data-settings-look] .ui-button:not(.ui-button-primary) {
-  background: #f2f1ed;
+  background: #f5f4f2;
   color: var(--color-ink);
   box-shadow: none;
 }
 :root[data-skin="sheetmate"] [data-settings-look] .ui-button:not(.ui-button-primary):enabled:is(:hover, :active) {
-  background: #e9e7e2;
+  background: #eeede9;
 }
 [data-settings-look] .settings-quiet {
   border-radius: 6px;
@@ -1417,7 +1579,7 @@ body {
 }
 :root[data-skin="sheetmate"] [data-settings-look] [data-settings-select] > select:enabled:hover {
   border-color: rgb(18 18 20 / 0.16);
-  background-color: #f3f2ef;
+  background-color: #f5f4f2;
 }
 [data-settings-look] [data-jdxb-editor] .ui-button {
   height: 32px;
@@ -2879,16 +3041,66 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
       0 2px 5px -1px rgb(28 25 22 / 0.08),
       0 0 0 1px rgb(18 18 20 / 0.14);
   }
+  :is(.popover-surface, .ui-modal) {
+    --color-inset: #f5f4f2;
+  }
   :is(.popover-surface, .ui-modal) .ui-button:not(.ui-button-primary) {
     border: 0;
-    background-color: #f2f1ed;
+    background-color: #f5f4f2;
     color: #0b0b0c;
-    box-shadow: inset 0 0 0 0.5px rgb(18 18 20 / 0.08);
+    box-shadow: inset 0 0 0 0.5px rgb(18 18 20 / 0.065);
   }
   :is(.popover-surface, .ui-modal) .ui-button:not(.ui-button-primary):enabled:is(:hover, :active),
   :is(.popover-surface, .ui-modal) a.ui-button:not(.ui-button-primary):hover {
-    background-color: #e9e7e2;
-    box-shadow: inset 0 0 0 0.5px rgb(18 18 20 / 0.13);
+    background-color: #eeede9;
+    box-shadow: inset 0 0 0 0.5px rgb(18 18 20 / 0.11);
+  }
+  /* Handoff replies & digest pills: match the left sidebar warm white (#f5f4f2) with a whisper rim */
+  [data-handoff-reply] > :is(p, details) {
+    border: 0;
+    background-color: #f5f4f2;
+    box-shadow: 0 0 0 0.5px rgb(18 18 20 / 0.065);
+  }
+  [data-handoff-reply] > details > summary:hover {
+    background-color: #efeeeb;
+  }
+  [data-handoff-reply] > details > p {
+    border-top-color: rgb(18 18 20 / 0.06);
+  }
+  [data-testid="digest-chip"] .ui-chip {
+    border: 0;
+    background-color: #f5f4f2;
+    box-shadow: 0 0 0 0.5px rgb(18 18 20 / 0.065);
+  }
+  /* Reply tables & fenced code blocks: clean white table card with warm #f5f4f2 header and code fill */
+  [data-table-card] {
+    background-color: #ffffff;
+    box-shadow: 0 0 0 1px rgb(18 18 20 / 0.07);
+  }
+  [data-reply-bubble] [data-table-card] {
+    background-color: #ffffff;
+    outline-color: rgb(18 18 20 / 0.08);
+    box-shadow: none;
+  }
+  [data-table-card] thead,
+  [data-reply-bubble] [data-table-card] thead {
+    background-color: #f5f4f2;
+  }
+  .chat-md .chat-code-block,
+  [data-reply-bubble] .chat-code-block {
+    background-color: #f5f4f2;
+    outline: 1px solid rgb(18 18 20 / 0.06);
+    outline-offset: -1px;
+  }
+  [data-citation-comment] {
+    border-color: rgb(18 18 20 / 0.08);
+    background-color: #f5f4f2;
+  }
+  [data-citation-comment]:focus,
+  [data-citation-comment]:focus-visible {
+    border-color: rgb(18 18 20 / 0.28);
+    background-color: #ffffff;
+    box-shadow: 0 1px 3px rgb(28 24 20 / 0.05);
   }
   .ui-button-primary {
     border: 0;
@@ -2965,54 +3177,38 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
       0 0 0 1px rgb(18 18 20 / 0.065);
   }
   [data-chat-card="automation"] {
-    background:
-      radial-gradient(280px 150px at 96% -10%, rgb(56 120 232 / 0.11), transparent 72%),
-      linear-gradient(155deg, #f3f7fe 0%, #f9fbff 48%, #ffffff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="automation"][data-automation-status="needs-you"] {
-    background:
-      radial-gradient(280px 150px at 96% -10%, rgb(217 132 16 / 0.12), transparent 72%),
-      linear-gradient(155deg, #fdf6ea 0%, #fffbf4 50%, #ffffff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="automation"]:is([data-automation-status="paused"], [data-automation-status="done"]) {
-    background: linear-gradient(155deg, #f5f4f0 0%, #faf9f6 52%, #ffffff 100%);
+    background: linear-gradient(180deg, #f8f7f5 0%, #f5f4f2 100%);
   }
   [data-chat-card="execution"] {
-    background: linear-gradient(160deg, #f6f5f2 0%, #fcfbfa 52%, #ffffff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="execution"][data-card-tone="success"] {
-    background:
-      radial-gradient(260px 140px at 96% -6%, rgb(22 140 82 / 0.1), transparent 72%),
-      linear-gradient(160deg, #f2faf5 0%, #f9fdfb 50%, #ffffff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="execution"][data-card-tone="accent"] {
-    background:
-      radial-gradient(260px 140px at 96% -6%, rgb(39 96 207 / 0.1), transparent 72%),
-      linear-gradient(160deg, #f3f7fe 0%, #f9fbff 50%, #ffffff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="execution"][data-card-tone="warning"] {
-    background:
-      radial-gradient(260px 140px at 96% -6%, rgb(196 122 14 / 0.11), transparent 72%),
-      linear-gradient(160deg, #fdf7ec 0%, #fffcf6 50%, #ffffff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="execution"][data-card-tone="danger"] {
-    background:
-      radial-gradient(260px 140px at 96% -6%, rgb(208 48 56 / 0.09), transparent 72%),
-      linear-gradient(160deg, #fdf4f4 0%, #fffafa 50%, #ffffff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #fdfafa 100%);
   }
   [data-chat-card="goal"] {
-    background:
-      radial-gradient(300px 150px at 96% -12%, rgb(72 108 188 / 0.1), transparent 70%),
-      linear-gradient(150deg, #f4f6fa 0%, #fafbfd 52%, #ffffff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="burst"] {
-    background:
-      radial-gradient(280px 150px at 96% -10%, rgb(120 84 200 / 0.1), transparent 72%),
-      linear-gradient(150deg, #f6f4fc 0%, #fbfaff 52%, #ffffff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="ask"],
   [data-chat-card="inbox"] {
-    background: linear-gradient(180deg, #ffffff 0%, #faf9f6 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="ask"].sticky {
     box-shadow:
@@ -3022,51 +3218,41 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
       0 0 0 1px rgb(18 18 20 / 0.075);
   }
   [data-chat-card="approval"] {
-    background:
-      radial-gradient(240px 120px at 96% -8%, rgb(48 82 140 / 0.085), transparent 72%),
-      linear-gradient(160deg, #f4f6f9 0%, #fafbfd 50%, #ffffff 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="template"] {
-    background:
-      radial-gradient(280px 140px at 6% -10%, rgb(208 156 84 / 0.13), transparent 72%),
-      linear-gradient(145deg, #fcf8f0 0%, #ffffff 58%, #faf8f4 100%);
+    background: linear-gradient(180deg, #ffffff 0%, #faf9f7 100%);
   }
   [data-chat-card="widget"],
   [data-chat-card="app"] {
     background-color: #ffffff;
   }
   [data-chat-card="tip"] {
-    background:
-      radial-gradient(220px 120px at 96% -8%, rgb(202 142 54 / 0.11), transparent 70%),
-      linear-gradient(155deg, #faf6ee 0%, #fdfbf7 100%);
+    background: #f5f4f2;
     border: 0;
     --tw-ring-color: transparent;
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.8),
-      0 0 0 1px rgb(140 112 68 / 0.11);
+    box-shadow: 0 0 0 0.5px rgb(18 18 20 / 0.065);
   }
   [data-chat-card="note"],
   [data-chat-card="notice"] {
-    background: linear-gradient(160deg, #f6f5f2 0%, #faf9f6 100%);
+    background: #f5f4f2;
     border: 0;
     --tw-ring-color: transparent;
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.75),
-      0 0 0 1px rgb(18 18 20 / 0.055);
+    box-shadow: 0 0 0 0.5px rgb(18 18 20 / 0.065);
   }
   [data-chat-card="alert"][data-card-tone="warning"] {
-    background: linear-gradient(155deg, #fdf5e8 0%, #fffbf4 100%);
+    background: #f5f4f2;
     --tw-ring-color: transparent;
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.75),
-      0 0 0 1px rgb(168 104 12 / 0.17);
+      inset 0 1px 0 rgb(255 255 255 / 0.65),
+      0 0 0 0.5px rgb(18 18 20 / 0.075);
   }
   [data-chat-card="alert"][data-card-tone="danger"] {
-    background: linear-gradient(155deg, #fdf3f3 0%, #fffafa 100%);
+    background: #faf7f7;
     --tw-ring-color: transparent;
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.75),
-      0 0 0 1px rgb(198 40 40 / 0.15);
+      inset 0 1px 0 rgb(255 255 255 / 0.7),
+      0 0 0 0.5px rgb(198 40 40 / 0.14);
   }
 
   /* Integrated card footer tray & porcelain tactile buttons */
@@ -3102,15 +3288,16 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
       0 0 0 1px rgb(34 85 188 / 0.28);
   }
   .chat-card-btn-warning {
+    color: #0b0b0c;
     box-shadow:
-      0 1px 2px rgb(143 86 0 / 0.07),
-      0 0 0 1px rgb(143 86 0 / 0.2);
+      0 1px 2px rgb(24 22 20 / 0.06),
+      0 0 0 1px rgb(18 18 20 / 0.09);
   }
   .chat-card-btn-warning:enabled:hover {
-    background-color: #fff9ef;
+    background-color: #faf9f7;
     box-shadow:
-      0 2px 5px -1px rgb(143 86 0 / 0.12),
-      0 0 0 1px rgb(143 86 0 / 0.3);
+      0 2px 5px -1px rgb(24 22 20 / 0.09),
+      0 0 0 1px rgb(18 18 20 / 0.14);
   }
   .chat-card-btn-danger {
     box-shadow:
@@ -3175,7 +3362,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   /* Bot panel segmented controls & tabs: warm-gray track + lifted pure-white active pill */
   #bot-panel [role="tablist"] > div,
   #bot-panel [data-panel-segmented] {
-    background-color: #f3f2ef;
+    background-color: #f5f4f2;
     padding: 3px;
   }
   #bot-panel [data-panel-tab][aria-selected="true"],
@@ -3232,7 +3419,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   /* Right computer panel: de-grayed porcelain cards, dot-matrix viewfinder & ink-black active tiles */
   .computer-tab-track {
     border-radius: 10px;
-    background-color: #f1f0ec;
+    background-color: #f5f4f2;
   }
   .computer-tab-item {
     border-radius: 7px;
@@ -3330,15 +3517,15 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     color: #57544f;
   }
   .computer-place-card .computer-place-icon-box {
-    background-color: #f6f5f2;
+    background-color: #f5f4f2;
     color: #57544f;
-    --place-icon-cut: #f6f5f2;
+    --place-icon-cut: #f5f4f2;
   }
   .computer-place-card .computer-place-desc {
     color: #7c7872;
   }
   .computer-place-card .computer-place-tag {
-    background-color: #f3f2ee;
+    background-color: #f5f4f2;
     color: #66625c;
   }
   .computer-place-card .computer-place-indicator {
@@ -3365,7 +3552,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     color: #0b0b0c;
   }
   .computer-place-card[data-selected="true"] .computer-place-icon-box {
-    background-color: #f4f3ef;
+    background-color: #f5f4f2;
     color: #0b0b0c;
     box-shadow: inset 0 0 0 1px rgb(18 18 20 / 0.08);
   }
@@ -3373,7 +3560,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     color: #7c7872;
   }
   .computer-place-card[data-selected="true"] .computer-place-tag {
-    background-color: #f3f2ee;
+    background-color: #f5f4f2;
     color: #57544f;
   }
   .computer-place-card[data-selected="true"] .computer-place-indicator {
@@ -3382,25 +3569,25 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     box-shadow: none;
   }
   .computer-notice-card {
-    background: linear-gradient(160deg, #fffdf9 0%, #ffffff 55%);
+    background: #ffffff;
     box-shadow:
       0 1px 2px rgb(28 25 22 / 0.04),
       0 6px 18px -6px rgb(28 25 22 / 0.07),
-      0 0 0 1px rgb(168 104 12 / 0.16);
+      0 0 0 1px rgb(18 18 20 / 0.07);
   }
   .computer-notice-icon {
-    background-color: #fdf4e4;
-    color: #9a5d05;
-    box-shadow: inset 0 0 0 1px rgb(168 104 12 / 0.14);
+    background-color: #f5f4f2;
+    color: #8f5600;
+    box-shadow: inset 0 0 0 0.5px rgb(18 18 20 / 0.07);
   }
   .computer-browser-chrome {
     background-color: #ffffff;
   }
   .computer-browser-tab-active {
-    background-color: #f4f3ef;
+    background-color: #f5f4f2;
   }
   .computer-browser-address {
-    background-color: #f5f4f0;
+    background-color: #f5f4f2;
     color: #0b0b0c;
     box-shadow: inset 0 0 0 1px rgb(18 18 20 / 0.05);
     transition: background-color 140ms ease, box-shadow 140ms ease;
@@ -3448,11 +3635,11 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
       inset 0 0 0 0.5px rgb(18 18 20 / 0.08);
   }
   .live-connection-badge[data-live-connection-badge="warn"] {
-    background-color: #fdf3e3;
-    color: #b45309;
+    background-color: #f5f4f2;
+    color: #8f5600;
   }
   .live-connection-badge[data-live-connection-badge="sync"] {
-    background-color: #f3f2ee;
+    background-color: #f5f4f2;
     color: #3f3f46;
   }
   .live-connection-retry {
@@ -4606,13 +4793,13 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   backdrop-filter: blur(2px);
 }
 :root[data-skin="sheetmate"] ::-webkit-scrollbar-thumb {
-  background-color: #d9d9de;
+  background-color: #dad8d3;
 }
 :root[data-skin="sheetmate"] ::-webkit-scrollbar-thumb:hover {
-  background-color: #b6b6be;
+  background-color: #c2bfb9;
 }
 :root[data-skin="sheetmate"] ::-webkit-scrollbar-thumb:active {
-  background-color: #a1a1aa;
+  background-color: #a8a49d;
 }
 
 /* Disabled buttons.

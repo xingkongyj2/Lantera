@@ -184,6 +184,7 @@ const browserPanes = createBrowserPanes({
   keepsRunning: () => process.platform === "darwin" || hiddenStart || alwaysOnHome.on(),
   quitting: () => desktopShutdownStarted,
   fromPartition: (name) => session.fromPartition(name),
+  cookieDir: path.join(desktopDataDir(), "browser", "pane-cookies"),
   owner: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
   chromeVersion: process.versions.chrome,
   overlay: browserPaneOverlay,
@@ -2661,13 +2662,21 @@ process.once("SIGTERM", requestSignalQuit);
 
 app.on("before-quit", (e) => {
   devPaneBridge?.stop();
-  browserPanes.closeAll();
   desktopShutdownStarted = true;
   startupScreen?.dispose();
   computerSharing?.close();
   lendingTray?.destroy();
-  if (cuaCleanedUp) return;
+  if (cuaCleanedUp) {
+    browserPanes.closeAll();
+    return;
+  }
   e.preventDefault();
+  const flushingPanes = Promise.race([
+    browserPanes.flushCookies().catch((error) => slog(`browser pane cookie flush failed: ${error?.message ?? error}`)),
+    new Promise((resolve) => setTimeout(resolve, 1_500).unref()),
+  ]).finally(() => {
+    browserPanes.closeAll();
+  });
   const stoppingServer = serverSupervisor.shutdown();
   syncCompanionKeepAwake(false, false);
   routineWake.stop();
@@ -2682,6 +2691,7 @@ app.on("before-quit", (e) => {
     new Promise((resolve) => setTimeout(resolve, CUA_STOP_TIMEOUT_MS).unref()),
   ]);
   const cleanup = Promise.all([
+    flushingPanes,
     ownedHelperCleanup,
     stoppingServer.then((stopped) => {
       if (!stopped) slog("server child did not stop before desktop exit; retaining the data-directory lease");

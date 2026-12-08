@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -75,18 +77,51 @@ function fakeElectron(hints = null) {
   };
   const fromPartition = (name) => {
     if (!sessions.has(name)) {
+      const jar = new Map();
+      const cookieKey = (details) => `${details.name}\0${details.domain ?? new URL(details.url).hostname}\0${details.path ?? "/"}`;
+      const cookies = Object.assign(new EventEmitter(), {
+        flushed: 0,
+        async get() { return [...jar.values()].map((cookie) => ({ ...cookie })); },
+        async set(details) {
+          if (details.name === "refuse") throw new Error(`Failed to set cookie ${details.value}`);
+          const sessionObj = sessions.get(name);
+          sessionObj.written.push(details);
+          const hostOnly = !details.domain;
+          const domain = hostOnly ? new URL(details.url).hostname : (details.domain.startsWith(".") ? details.domain : `.${details.domain}`);
+          const record = {
+            name: details.name ?? "",
+            value: details.value ?? "",
+            domain,
+            path: details.path ?? "/",
+            hostOnly,
+            secure: Boolean(details.secure),
+            httpOnly: Boolean(details.httpOnly),
+            sameSite: details.sameSite ?? "lax",
+            session: details.expirationDate === undefined,
+            ...(details.expirationDate !== undefined ? { expirationDate: details.expirationDate } : {}),
+          };
+          const key = cookieKey({ ...record, url: details.url });
+          const prev = jar.get(key);
+          if (prev) cookies.emit("changed", {}, prev, "overwrite", true);
+          jar.set(key, record);
+          cookies.emit("changed", {}, record, "inserted", false);
+        },
+        async flushStore() { this.flushed++; },
+      });
       sessions.set(name, Object.assign(new EventEmitter(), {
         agent: "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Lantera/0.1.175 Chrome/146.0.7680.0 Electron/43.7.9 Safari/537.36",
         erased: 0,
+        storageFlushed: 0,
         getUserAgent() { return this.agent; },
         setUserAgent(agent) { this.agent = agent; },
         setPermissionRequestHandler(handler) { this.request = handler; },
         setPermissionCheckHandler(handler) { this.check = handler; },
-        async clearStorageData() { this.erased++; },
+        async clearStorageData() { jar.clear(); this.erased++; },
         async clearCache() {},
+        flushStorageData() { this.storageFlushed++; },
         async setProxy(config) { this.proxy = config; },
         written: [],
-        cookies: { async set(details) { if (details.name === "refuse") throw new Error(`Failed to set cookie ${details.value}`); sessions.get(name).written.push(details); } },
+        cookies,
         webRequest: { onBeforeSendHeaders(handler) { sessions.get(name).headers = handler; } },
       }));
     }
@@ -122,14 +157,14 @@ function fakeWindow() {
   return window;
 }
 
-function setup({ captureMs, keepsRunning = false, hints = null, quitting = () => false } = {}) {
+function setup({ captureMs, keepsRunning = false, hints = null, quitting = () => false, cookieDir = null } = {}) {
   const electron = fakeElectron(hints);
   let clock = 0;
   const logged = [];
   const parkings = [];
   const createParking = () => { const window = fakeWindow(); parkings.push(window); return window; };
   electron.windowsMade = () => parkings.length + electron.popups.length + electron.views.length;
-  const panes = createBrowserPanes({ createView: electron.createView, createPopup: electron.createPopup, createParking, keepsRunning: () => keepsRunning, quitting, fromPartition: electron.fromPartition, owner: () => (electron.window.destroyed ? null : electron.window), chromeVersion: "146.0.7680.0", now: () => clock, log: (line) => logged.push(line), ...(captureMs ? { captureMs } : {}) });
+  const panes = createBrowserPanes({ createView: electron.createView, createPopup: electron.createPopup, createParking, keepsRunning: () => keepsRunning, quitting, fromPartition: electron.fromPartition, owner: () => (electron.window.destroyed ? null : electron.window), chromeVersion: "146.0.7680.0", now: () => clock, log: (line) => logged.push(line), ...(captureMs ? { captureMs } : {}), ...(cookieDir ? { cookieDir } : {}) });
   electron.parkings = parkings;
   const posted = [];
   const server = { postMessage: (message) => posted.push(message) };
@@ -976,4 +1011,65 @@ test("keeps all tabs in one browser partition on unified layout and zoom, isolat
   assert.equal(visibleDuringMetrics?.visible, true);
   assert.deepEqual({ width: visibleDuringMetrics?.bounds.width, height: visibleDuringMetrics?.bounds.height }, { width: 1280, height: 800 });
   assert.equal(tabA2.visible, false);
+});
+
+test("restores session and persistent cookies across app restart/rebuild, flushes stores on quit, and clears vault on erase", async () => {
+  const cookieDir = fs.mkdtempSync(path.join(os.tmpdir(), "lantera-panes-cookies-"));
+  try {
+    const first = setup({ cookieDir });
+    first.send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+    await tick();
+
+    const firstSession = first.electron.sessions.get(PARTITION);
+    await firstSession.cookies.set({
+      url: "https://v.qq.com/",
+      name: "vqq_vusession",
+      value: "svip-session",
+      domain: ".v.qq.com",
+      path: "/",
+      secure: true,
+      httpOnly: true,
+      sameSite: "no_restriction",
+    });
+    await firstSession.cookies.set({
+      url: "https://qq.com/",
+      name: "pgv_pvid",
+      value: "persist-id",
+      domain: ".qq.com",
+      path: "/",
+      expirationDate: 2_000_000_000,
+    });
+    await first.panes.flushCookies();
+    first.panes.closeAll();
+    assert.ok(firstSession.cookies.flushed >= 1);
+    assert.ok(firstSession.storageFlushed >= 1);
+
+    // Fresh Electron process with empty in-memory jar recovers both cookies before emitting opened.
+    const second = setup({ cookieDir });
+    second.send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41001, downloads: DOWNLOADS, identity: "native" });
+    await tick();
+    await tick();
+    assert.equal(second.last("opened")?.browser, "bot:a");
+
+    const secondSession = second.electron.sessions.get(PARTITION);
+    const live = await secondSession.cookies.get({});
+    const map = Object.fromEntries(live.map((cookie) => [cookie.name, cookie]));
+    assert.equal(map.vqq_vusession?.value, "svip-session");
+    assert.equal(map.vqq_vusession?.session, true);
+    assert.equal(map.pgv_pvid?.value, "persist-id");
+    assert.equal(map.pgv_pvid?.expirationDate, 2_000_000_000);
+
+    // Erase deletes both Electron partition storage and encrypted cookie vault.
+    second.send({ op: "erase", partition: PARTITION });
+    await tick();
+    assert.equal(secondSession.erased, 1);
+
+    const third = setup({ cookieDir });
+    third.send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41002, downloads: DOWNLOADS, identity: "native" });
+    await tick();
+    await tick();
+    assert.deepEqual(await third.electron.sessions.get(PARTITION).cookies.get({}), []);
+  } finally {
+    fs.rmSync(cookieDir, { recursive: true, force: true });
+  }
 });

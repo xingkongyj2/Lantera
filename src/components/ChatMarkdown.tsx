@@ -4,7 +4,7 @@ import Markdown, { defaultUrlTransform, type Components, type ExtraProps, type O
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { fromMarkdown, type Options as MarkdownParseOptions } from "mdast-util-from-markdown";
-import { Check, Copy, Download, Eye, FolderOpen, LoaderCircle, RotateCcw, WrapText, X } from "lucide-react";
+import { Check, Copy, WrapText, X } from "lucide-react";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -27,16 +27,13 @@ import { githubRefFromProps, remarkGithubRefs } from "@/lib/github-refs";
 import { GITHUB_REF_ICONS, LinkHoverCard } from "@/components/LinkHoverCard";
 import { useThreadLinkMenu } from "@/components/ThreadLinkMenu";
 import { looksLikeThreadRefUrl, parseThreadRefUrl, resolveThreadRefAddress, remarkThreadRefs } from "../lib/thread-refs";
-import { MarkdownImagePreview, MessageFolderFiles, OutsideWorkspaceFile, saveFailureText, useLocalFileSave, type MessageAttachmentContext } from "./AttachmentPreview";
-import { useMessageFileOutsideWorkspace } from "./outside-workspace-probe";
-import { canRevealHostPath, revealHostPath, revealProblemText } from "@/lib/reveal-host-path";
+import { MarkdownImagePreview, type MessageAttachmentContext } from "./AttachmentPreview";
+import { ChatLocalFileLink } from "./ChatLocalFileLink";
+import { pathBasename } from "@/lib/readable-files";
 import { ThreadLink, ThreadRefsContext, threadLinkFromProps, type ThreadRefsValue } from "./ThreadRefs";
 import { MarkdownTable } from "./MarkdownTable";
 import { CodeBlock, CodePlate, codeHash } from "./CodeBlock";
 export { CodeBlock, HIGHLIGHT_CACHE_MAX, HIGHLIGHT_CACHE_MAX_CHARS, HIGHLIGHT_MAX_CHARS, type CodeBlockProps } from "./CodeBlock";
-import { FilePreviewButton } from "./FilePreviewButton";
-import { SaveIconButton, useHtmlPreview } from "./HtmlFilePreview";
-import { useRevealOriginalMenu } from "./RevealOriginalMenu";
 
 const mermaidCache = new Map<string, string>();
 const MERMAID_CACHE_MAX = 50;
@@ -359,101 +356,6 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   );
 }
 
-// Security: no href at all, since an <a href="file://…"> reaches setWindowOpenHandler on a middle or modifier click,
-// which calls shell.openExternal without main's containment check.
-// source: the original a delivered copy came from, offered on right-click (Show in Finder) like in the gallery.
-function LocalFileLink({ filePath, shownPath, shownName, name, source, children, message }: { filePath: string; shownPath: string; shownName: string; name?: string; source?: string; children?: ReactNode; message?: MessageAttachmentContext }) {
-  const save = useLocalFileSave(filePath, name, message);
-  const revealMenu = useRevealOriginalMenu();
-  const fileOutsideWorkspace = useMessageFileOutsideWorkspace(filePath, message);
-  const revealHere = typeof window !== "undefined" && Boolean(window.ogb?.revealInFolder) && !window.ogb?.remoteClient?.active;
-  // A text file outside the chat's folder keeps Show in folder, so where the desktop app checks, the preview waits for it.
-  const preview = useHtmlPreview(filePath, shownName, message, shownPath, fileOutsideWorkspace === false || !(revealHere && canRevealHostPath(filePath)));
-  const revealOnClick = fileOutsideWorkspace === true && canRevealHostPath(shownPath) && revealHere;
-  const [revealProblem, setRevealProblem] = useState("");
-  if (!message) {
-    return <span title={t("chat.file.legacy")} className="break-words text-ink-secondary">{children}</span>;
-  }
-  // Only the desktop app probes; elsewhere the hook stays null and the link must stay usable.
-  const probing = revealHere && canRevealHostPath(filePath) && fileOutsideWorkspace === null;
-  const pathAction = async (event: { currentTarget: HTMLElement }) => {
-    if (preview.opens) {
-      preview.show(event);
-      return;
-    }
-    if (revealOnClick) {
-      setRevealProblem("");
-      const result = await revealHostPath(shownPath);
-      const problem = revealProblemText(result);
-      if (problem) setRevealProblem(problem);
-      return;
-    }
-    void save.save();
-  };
-  const label = save.state === "saving"
-    ? t("common.saving")
-    : save.state === "saved"
-      ? t("common.saved")
-      : save.state === "failed" && (!revealOnClick || save.canOpenOutside)
-        ? t("chat.retry")
-        : null;
-  const pathTitle = preview.opens ? preview.label : revealOnClick ? t("attach.showInFolder") : t("chat.file.saveCopy");
-
-  return (
-    <span dir="ltr" className="inline-flex flex-wrap items-center gap-x-1.5 [unicode-bidi:isolate]" {...revealMenu.targetProps(source)}>
-      {revealMenu.menu}
-      {preview.opens
-        ? <SaveIconButton name={shownName} save={save} retryable={save.retryable} />
-        : <FilePreviewButton path={filePath} shownPath={shownPath} name={shownName} message={message} />}
-      <button
-        type="button"
-        onClick={(event) => void pathAction(event)}
-        disabled={!preview.opens && (save.state === "saving" || probing)}
-        title={pathTitle}
-        className="inline-flex items-center gap-1 break-words text-start text-accent underline decoration-accent/40 hover:decoration-accent disabled:cursor-wait"
-      >
-        {children}
-        {preview.opens ? (
-          <Eye size={12} className="shrink-0" aria-hidden="true" />
-        ) : probing ? (
-          <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />
-        ) : revealOnClick ? (
-          <FolderOpen size={12} className="shrink-0" aria-hidden="true" />
-        ) : save.state === "saving" ? (
-          <LoaderCircle size={12} className="shrink-0 animate-spin" aria-hidden="true" />
-        ) : save.state === "saved" ? (
-          <Check size={12} className="shrink-0 text-success" aria-hidden="true" />
-        ) : save.state === "failed" ? (
-          save.retryable && <RotateCcw size={12} className="shrink-0" aria-hidden="true" />
-        ) : (
-          <Download size={12} className="shrink-0" aria-hidden="true" />
-        )}
-      </button>
-      {revealProblem && <span role="alert" className="text-[12px] text-danger">{revealProblem}</span>}
-      {label && (
-        <span
-          role={save.state === "failed" ? "alert" : "status"}
-          title={save.state === "saved" ? save.savedTo : undefined}
-          className={`text-[12px] ${save.state === "saved" ? "text-success" : save.state === "failed" ? "text-danger" : "text-ink-secondary"}`}
-        >
-          {save.state === "failed" ? saveFailureText(save) : label}
-        </span>
-      )}
-      {save.state === "failed" && save.outsideWorkspace && (!revealOnClick || save.canOpenOutside) && (
-        <span className="inline-flex flex-wrap items-center gap-x-1.5 text-[12px]">
-          <OutsideWorkspaceFile
-            filePath={shownPath}
-            onOpenOutside={save.canOpenOutside ? () => void save.save({ allowOutsideWorkspace: true }) : undefined}
-            openOutsideLabel={t("attach.saveOutsideFile")}
-          />
-        </span>
-      )}
-      {save.folder && <MessageFolderFiles folderPath={filePath} listing={save.folder} message={message} />}
-      {preview.dialog}
-    </span>
-  );
-}
-
 function Spoiler({ children }: { children?: ReactNode }) {
   const [revealed, setRevealed] = useState(false);
   if (!revealed) {
@@ -659,7 +561,7 @@ interface MessageScope {
 
 export type DeliveredFiles = Readonly<Record<string, string>>;
 
-const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
+const fileName = (path: string) => pathBasename(path);
 
 const MessageScopeContext = createContext<MessageScope>({ threads: [] });
 /** The source of the block still being written, whose last fence may be open; null for finished text. */
@@ -725,7 +627,7 @@ function MarkdownLink({ href, children, ...rest }: { href?: string; children?: R
     const shownPath = copy ?? (/^file:\/\//i.test(href) ? localPath : decodedLinkPath(localPath));
     const original = copy && originals && Object.hasOwn(originals, copy) ? originals[copy] : undefined;
     const shownName = copy ? fileName(localPath) : fileName(shownPath);
-    return <LocalFileLink filePath={copy ?? localPath} shownPath={shownPath} shownName={shownName} name={copy ? fileName(localPath) : undefined} source={copy ? original : shownPath} message={message}>{children}</LocalFileLink>;
+    return <ChatLocalFileLink filePath={copy ?? localPath} shownPath={shownPath} shownName={shownName} name={copy ? fileName(localPath) : undefined} source={copy ? original : shownPath} message={message}>{children}</ChatLocalFileLink>;
   }
   if (!/^https?:\/\//i.test(href)) {
     return (

@@ -279,7 +279,7 @@ export const Transcript = memo(function Transcript({
           ) : m.kind === "screen" ? (
             <ScreenFrame threadId={group.threadId} message={m} />
           ) : m.kind === "compaction" ? (
-            <CompactionChip message={m} />
+            m.compaction?.fresh ? <CompactionChip message={m} /> : null
           ) : m.kind === "digest" ? (
             showToolCalls ? <DigestChip message={m} /> : null
           ) : (m.kind === "app" || m.kind === "widget") && m.from ? <RoomRichRow message={m} from={m.from} threadId={group.threadId} /> : m.template ? <TemplateChatCard message={m} /> : m.kind === "text" && (m.text || m.attachments?.length || isLiveReply(m)) ? (

@@ -1,5 +1,5 @@
 import { useMemo, useState, type JSX } from "react";
-import { Bug, Copy, Cpu, Download, Gauge, ListChecks, MessagesSquare, MoreHorizontal, RotateCcw, Search, Share, SquarePen, Star, UserRound } from "lucide-react";
+import { Bug, ChartPie, Copy, Cpu, Download, ListChecks, MessagesSquare, MoreHorizontal, RotateCcw, Search, Share, SquarePen, Star, UserRound } from "lucide-react";
 import { currentTaskBot, openBotThread, visibleMessages, type Bot } from "@/state/store";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -152,7 +152,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
     ...(usage ? [{
       key: "usage",
       label: t("chat.usage.menu"),
-      icon: <Gauge size={16} />,
+      icon: <ChartPie size={16} />,
       separatorBefore: true,
       trailing: <span title={usage.detail} data-testid="usage-chip" className="tabular-nums text-[12px] text-ink-secondary">{usage.short}</span>,
       onSelect: () => advanced ? openBotSettings(dispatch, "usage") : dispatch({ type: "toggleAppSettings", open: true, section: "usage" }),

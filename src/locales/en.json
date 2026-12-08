@@ -12469,5 +12469,8 @@
   "keys.anthropic.warning": "While this key is saved, every Claude bot uses it instead of a Claude login, billed per token to your Anthropic account.",
   "keys.purpose.anthropic": "Claude models, billed per token",
   "planUsage.provider.claudeApiKey": "Claude (API key)",
-  "helpCenter.underConstruction": "The help website is under construction. Stay tuned."
+  "helpCenter.underConstruction": "The help website is under construction. Stay tuned.",
+  "attach.openFolder": "Open folder",
+  "attach.revealFileAria": "Show {name} in folder",
+  "attach.revealFileFinderAria": "Show {name} in Finder"
 }

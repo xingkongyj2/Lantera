@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Gauge } from "lucide-react";
+import { ChartPie } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { tidyMemoryNow } from "@/lib/memory";
@@ -35,7 +35,7 @@ export function HeavyBotRow({ bot }: { bot: Bot }) {
   return (
     <Card anchor="heavy">
       <div data-panel-row="heavy" className={rowCls}>
-        <RowIcon icon={Gauge} />
+        <RowIcon icon={ChartPie} />
         <RowText title={t("botPanel.heavy")} />
         <button type="button" data-panel-action="tidy-memory" disabled={tidying} onClick={() => void tidy()} className={buttonCls}>
           {tidying ? t("memory.upkeep.tidying") : t("botPanel.tidyMemory")}

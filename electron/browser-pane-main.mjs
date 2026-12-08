@@ -12,6 +12,7 @@ import { RESTORE_PROMPT, takeDialogs } from "./browser-pane-dialogs.mjs";
 import { createEchoes } from "./browser-pane-input.mjs";
 import { createDialogGate } from "./browser-pane-under-dialog.mjs";
 import { captureUndrawn, windowDraws } from "./browser-pane-capture.mjs";
+import { createBrowserPaneCookieStore } from "./browser-pane-cookie-store.mjs";
 
 const { normalizeDesktopWorkspaceBounds } = desktopWorkspace;
 const PERSON_INPUT = new Set(["mouseDown", "keyDown", "rawKeyDown", "char", "mouseWheel", "gestureScrollBegin", "touchStart"]);
@@ -85,14 +86,16 @@ function normalizeOverlayInput(raw) {
  * opened. `createParking()`: a BrowserWindow never shown, which holds the panes while the app window is closed, so a
  * bot's pages, sign-ins and its one cookie jar live on; only while `keepsRunning()`, as a window that stays would keep
  * the app from quitting when its last window closes, and never once `quitting()`, as a window made then cancels the quit.
- * `fromPartition(name)`: Electron's session. `owner()`: the app window
- * or null. `chromeVersion`: process.versions.chrome. `overlay`: optional transparent takeover overlay controller.
+ * `fromPartition(name)`: Electron's session. `cookieDir`: optional directory for encrypted partition cookie mirrors.
+ * `owner()`: the app window or null. `chromeVersion`: process.versions.chrome. `overlay`: optional transparent takeover overlay controller.
  */
-export function createBrowserPanes({ createView, createPopup = null, createParking = null, keepsRunning = () => false, quitting = () => false, fromPartition, owner, chromeVersion, overlay = null, backgroundColor = () => DEFAULT_PANE_BG, log = () => {}, now = Date.now, captureMs = CAPTURE_MS }) {
+export function createBrowserPanes({ createView, createPopup = null, createParking = null, keepsRunning = () => false, quitting = () => false, fromPartition, cookieDir = null, owner, chromeVersion, overlay = null, backgroundColor = () => DEFAULT_PANE_BG, log = () => {}, now = Date.now, captureMs = CAPTURE_MS }) {
   const browsers = new Map();
   const configured = new Set();
   /** Per partition: Electron's own UA, read before this module changed it, and the identity mode in force. */
   const identities = new Map();
+  const cookieStore = cookieDir ? createBrowserPaneCookieStore({ dir: cookieDir, log }) : null;
+  const sessions = new Map();
   const pings = new Map();
   const resolving = new Map();
   const asking = new Map();
@@ -170,6 +173,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
 
   function configure(partition, mode) {
     const session = fromPartition(partition);
+    sessions.set(partition, session);
     if (!identities.has(partition)) identities.set(partition, { electron: session.getUserAgent(), mode });
     const identity = identities.get(partition);
     identity.mode = paneIdentityMode(mode);
@@ -520,9 +524,43 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     layout();
   }
 
+  function flushPartitionSync(partition) {
+    if (!partition) return;
+    cookieStore?.flushSync(partition, sessions.get(partition));
+  }
+
+  async function flushPartition(partition) {
+    if (!partition) return;
+    const session = sessions.get(partition);
+    if (cookieStore) {
+      await cookieStore.flush(partition, session);
+      return;
+    }
+    try { session?.flushStorageData?.(); } catch {}
+    if (typeof session?.cookies?.flushStore === "function") {
+      try { await session.cookies.flushStore(); } catch {}
+    }
+  }
+
+  async function flushAllSessions() {
+    const list = [...sessions.entries()].map(([partition, session]) => ({ partition, session }));
+    if (cookieStore) {
+      await cookieStore.flushAll(list);
+      return;
+    }
+    await Promise.all(list.map(async ({ session }) => {
+      try { session?.flushStorageData?.(); } catch {}
+      if (typeof session?.cookies?.flushStore === "function") {
+        try { await session.cookies.flushStore(); } catch {}
+      }
+    }));
+  }
+
   function closeBrowser(key, announce = true) {
     const browser = browsers.get(key);
     if (!browser) return;
+    if (announce) void flushPartition(browser.partition);
+    else flushPartitionSync(browser.partition);
     for (const tab of browser.tabs.keys()) removeTab(key, tab);
     for (const item of browser.items.values()) {
       try { item.cancel(); } catch {}
@@ -541,6 +579,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     try {
       closeBrowser(message.browser, false);
       const session = configure(message.partition, message.identity);
+      await cookieStore?.ensureReady(message.partition, session);
       // Security: the panes reach the network only through the profile's egress gate, as a launched Chrome does.
       await session.setProxy({ proxyRules: `socks5://127.0.0.1:${message.egress}`, proxyBypassRules: "<-loopback>" });
       browsers.set(message.browser, { partition: message.partition, downloads: message.downloads, tabs: new Map(), items: new Map(), active: null });
@@ -648,7 +687,12 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       case "erase": {
         if (!PANE_PARTITION.test(message.partition)) return;
         const session = fromPartition(message.partition);
-        void Promise.all([session.clearStorageData(), session.clearCache()]).catch((error) => log(`browser pane: could not erase a profile: ${error?.message ?? error}`));
+        sessions.delete(message.partition);
+        void Promise.all([
+          session.clearStorageData(),
+          session.clearCache(),
+          cookieStore ? cookieStore.erase(message.partition) : Promise.resolve(),
+        ]).catch((error) => log(`browser pane: could not erase a profile: ${error?.message ?? error}`));
         return;
       }
       case "resolved": {
@@ -673,6 +717,8 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
   /** An import's cookies into a pane's partition. Security: a refused cookie is counted, never named or logged. */
   async function setCookies(message) {
     const session = fromPartition(message.partition);
+    sessions.set(message.partition, session);
+    if (cookieStore) await cookieStore.ensureReady(message.partition, session);
     let written = 0;
     let refused = 0;
     for (const cookie of message.cookies) {
@@ -683,6 +729,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         refused++;
       }
     }
+    if (written > 0) await flushPartition(message.partition);
     post({ op: "cookies-set", req: message.req, written, refused });
   }
 
@@ -728,6 +775,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
   return {
     /** A new server child: the panes the old one drove are gone with it. */
     attach(proc) {
+      if (!proc || browsers.size > 0) void flushAllSessions();
       for (const key of browsers.keys()) closeBrowser(key, false);
       for (const resolve of resolving.values()) resolve(null);
       resolving.clear();
@@ -807,8 +855,14 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       return { held: answer.held };
     },
 
+    /** Flushes Chromium cookie stores, DOM storage, and encrypted pane cookie vaults before exit. */
+    async flushCookies() {
+      await flushAllSessions();
+    },
+
     /** Every pane closes, and the parking window with them: the app is quitting or its server is gone. */
     closeAll() {
+      if (cookieStore) cookieStore.flushAllSync([...sessions.entries()].map(([partition, session]) => ({ partition, session })));
       try { overlay?.destroy(); } catch {}
       for (const key of browsers.keys()) closeBrowser(key);
       try { if (parking && !parking.isDestroyed()) parking.destroy(); } catch {}

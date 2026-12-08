@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { FolderOpen, X } from "lucide-react";
 
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { useAppPreview } from "@/lib/app-preview";
 import { cn } from "@/lib/cn";
 import { closeFilePreview, forgetFilePreviews, moveFilePreview, useFilePreview, type FilePreview } from "@/lib/file-preview";
 import { t } from "@/lib/i18n";
+import { compactParentDisplay } from "@/lib/readable-files";
+import { canRevealHostPath, revealBridge, revealHostPath, revealProblemText } from "@/lib/reveal-host-path";
 import { useRoomPanel } from "@/lib/room-panel";
 import { useStore } from "@/state/store";
 import { PANEL_MIN_WIDTH, useComputerPanelResize } from "./computer-panel-resize";
 import { FilePreviewContent } from "./HtmlFilePreview";
+import { revealOriginalLabel } from "./RevealOriginalMenu";
 
 /** A file from a message, beside the conversation where the Computer panel sits, so the transcript and the message box
  * stay in reach while it is open. It gives way when another panel takes that side, and when the chat changes it goes with
@@ -41,8 +44,14 @@ function FilePane({ preview }: { preview: FilePreview }) {
   const { panelWidth, maxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize();
   const closeButton = useRef<HTMLButtonElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [revealProblem, setRevealProblem] = useState("");
+  const revealTarget = preview.hostPath ?? (preview.shownPath && canRevealHostPath(preview.shownPath) ? preview.shownPath : null);
+  const canReveal = Boolean(revealBridge()) && Boolean(revealTarget);
+  const revealLabel = revealOriginalLabel(typeof window === "undefined" ? undefined : window.ogb?.platform);
+  const parentDisplay = revealTarget ? compactParentDisplay(revealTarget) : "";
   // Only a file the person just opened takes the focus; one coming back with its conversation leaves it where it is.
   useEffect(() => { if (preview.opener) closeButton.current?.focus({ preventScroll: true }); }, [preview.opener]);
+  useEffect(() => { setRevealProblem(""); }, [preview.path, preview.hostPath]);
   // Taking focus back must not scroll the transcript away from where the person left it.
   const dismiss = () => {
     closeFilePreview();
@@ -72,10 +81,31 @@ function FilePane({ preview }: { preview: FilePreview }) {
         onPointerCancel={(event) => { setDragging(false); onResizeEnd(event); }}
         className="absolute inset-y-0 start-0 z-10 w-1.5 cursor-col-resize hover:bg-ink/15 focus-visible:bg-ink/25 max-md:hidden"
       />
-      <header {...dragProps} className="ms-1.5 flex items-center gap-1 py-2.5 ps-2.5 pe-3">
-        <h2 dir="auto" title={preview.name} className="min-w-0 flex-1 truncate text-[17px] font-semibold text-ink">{preview.kind === "changes" ? t("changes.title", { name: preview.name }) : preview.name}</h2>
+      <header {...dragProps} className="ms-1.5 flex items-center gap-1.5 py-2.5 ps-2.5 pe-3">
+        <div className="min-w-0 flex-1">
+          <h2 dir="auto" title={preview.name} className="truncate text-[17px] font-semibold leading-[22px] text-ink">{preview.kind === "changes" ? t("changes.title", { name: preview.name }) : preview.name}</h2>
+          {canReveal && parentDisplay && (
+            <p dir="ltr" title={revealTarget ?? undefined} className="truncate text-[12px] leading-4 text-ink-tertiary">{parentDisplay}</p>
+          )}
+        </div>
+        {canReveal && revealTarget && (
+          <button
+            type="button"
+            className="ui-icon-button shrink-0"
+            aria-label={revealLabel}
+            title={revealLabel}
+            onClick={async () => {
+              setRevealProblem("");
+              const problem = revealProblemText(await revealHostPath(revealTarget));
+              if (problem) setRevealProblem(problem);
+            }}
+          >
+            <FolderOpen size={16} aria-hidden="true" />
+          </button>
+        )}
         <button ref={closeButton} type="button" className="ui-icon-button shrink-0" aria-label={t("attach.besideClose")} title={t("attach.besideClose")} onClick={dismiss}><X size={16} /></button>
       </header>
+      {revealProblem && <p role="alert" className="ms-1.5 px-3 pb-1.5 text-[12px] text-danger">{revealProblem}</p>}
       {/* An HTML file's frame swallows the pointer, so the resize drag would stop the moment it crossed the page. */}
       <div className={cn("ms-1.5 flex min-h-0 flex-1 flex-col overflow-auto px-3 pb-3", dragging && "pointer-events-none")}>
         <FilePreviewContent kind={preview.kind} path={preview.path} shownPath={preview.shownPath} name={preview.name} message={preview.message} original={preview.original} fill />

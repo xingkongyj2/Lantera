@@ -223,8 +223,8 @@ export function SignInBanner({
     finally { setPending(null); }
   };
   return (
-    <div className="mt-3 rounded-xl border border-warning/25 bg-warning/10 p-4 text-start" data-testid="sign-in-banner">
-      <div className="text-[13px] leading-relaxed text-warning">
+    <div className="mt-3 rounded-xl bg-panel p-4 text-start ring-1 ring-inset ring-ink/[0.07]" data-testid="sign-in-banner">
+      <div className="text-[13px] leading-relaxed text-ink">
         <b>{askerName}</b> {help.instruction ? <bdi dir="auto"><UiCopyText text={help.instruction} doneLabel={t("signIn.done")} /></bdi> : t("signIn.banner", { site: help.site })}
       </div>
       {help.place === "local" && (

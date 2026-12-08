@@ -1,5 +1,5 @@
 import { useState, type JSX } from "react";
-import { Copy, Download, Gauge, MessagesSquare, MoreHorizontal, Search, SquarePen, Timer } from "lucide-react";
+import { ChartPie, Copy, Download, MessagesSquare, MoreHorizontal, Search, SquarePen, Timer } from "lucide-react";
 
 import { requestChatFind, useChatFindOpen } from "@/lib/chat-find";
 import { cn } from "@/lib/cn";
@@ -120,7 +120,7 @@ function useRoomMoreItems(group: Group): { items: SidebarMenuItem[]; on: boolean
     ...(usage ? [{
       key: "usage",
       label: t("chat.usage.menu"),
-      icon: <Gauge size={16} />,
+      icon: <ChartPie size={16} />,
       keepOpen: true,
       trailing: <span title={usage.title} data-testid="group-usage-chip" className="tabular-nums text-[12px] text-ink-secondary">{usage.short}</span>,
       onSelect: () => {},

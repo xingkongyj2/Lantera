@@ -220,6 +220,7 @@ describe("POST /api/threads/:threadId/messages/:messageId/file", () => {
       const opened = await callRoute({ body: { path: outsideFile, allowOutsideWorkspace: true }, ownerOutsideFileRefuse: [DATA_DIR] });
       expect(opened.statusCode).toBe(200);
       expect(opened.body).toBe("outside ok\n");
+      expect(decodeURIComponent(opened.headers["x-lantera-file-path"] ?? "")).toBe(realpathSync.native(outsideFile));
 
       // Folder links, listFolder + allowOutsideWorkspace, app data, and unlinked files remain refused without canOpenOutside.
       const folderHint = await callRoute({ body: { path: outsideDir, listFolder: true }, ownerOutsideFileRefuse: [DATA_DIR] });

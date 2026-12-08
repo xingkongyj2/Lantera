@@ -119,7 +119,8 @@ export function ComposerAttachments({
       )}
 
       {notice && (
-        <div className="mb-2 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-[12px] text-warning">
+        <div className="mb-2 flex items-start gap-2 rounded-xl bg-panel px-3 py-2 text-[12px] text-ink ring-1 ring-inset ring-ink/[0.07]">
+          <span aria-hidden="true" className="mt-[5px] size-1.5 shrink-0 rounded-full bg-warning" />
           <span className="min-w-0 flex-1">{notice}</span>
           <button
             onClick={() => onNotice(null)}

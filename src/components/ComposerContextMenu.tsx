@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronRight, Gauge, RotateCcw, Shrink } from "lucide-react";
+import { ChartPie, ChevronRight, RotateCcw, Shrink } from "lucide-react";
 
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { cn } from "@/lib/cn";
@@ -290,7 +290,7 @@ export function ComposerContextMenu({ bot, group, members, className }: { bot?: 
           setOpen((value) => !value);
         }}
         className={cn("flex shrink-0 items-center justify-center rounded-full", className, fullest && TONE_INK[fullest.tone], open && "bg-ink/[0.09] text-ink")}>
-        {fullest?.percent === undefined ? <Gauge size={16} /> : <ContextRing percent={fullest.percent} />}
+        {fullest?.percent === undefined ? <ChartPie size={16} /> : <ContextRing percent={fullest.percent} />}
       </button>
       {open && (
         <div
