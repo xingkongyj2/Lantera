@@ -105,6 +105,55 @@ export function manifestUrlFromFeed(feedUrl) {
   return `${normalized}/latest.json`;
 }
 
+const FLAT_TARGET_ALIASES = [
+  { target: "darwin-arm64", kind: "mac-zip", keys: ["macArm64", "mac_arm64", "darwin-arm64", "mac"] },
+  { target: "darwin-x64", kind: "mac-zip", keys: ["macX64", "mac_x64", "darwin-x64"] },
+  { target: "win32-x64", kind: "win-nsis", keys: ["win", "win64", "winX64", "win32-x64"] },
+];
+
+export function defaultArtifactNameForTarget(version, target) {
+  if (target === "darwin-arm64") return `Lantera-${version}-arm64.zip`;
+  if (target === "darwin-x64") return `Lantera-${version}-x64.zip`;
+  if (target === "win32-x64") return `Lantera-${version}-setup.exe`;
+  return null;
+}
+
+function parseTargetEntry(entry, targetKey, manifestUrl, defaultKind) {
+  let rawUrl = "";
+  let sha256 = null;
+  let size = 0;
+  let kind = defaultKind;
+
+  if (typeof entry === "string") {
+    rawUrl = entry.trim();
+  } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+    rawUrl = typeof entry.url === "string" ? entry.url.trim() : "";
+    if (typeof entry.sha256 === "string" && entry.sha256.trim()) {
+      const candidateHash = entry.sha256.trim().toLowerCase();
+      if (!SHA256_RE.test(candidateHash)) return null;
+      sha256 = candidateHash;
+    }
+    if (typeof entry.kind === "string" && entry.kind.trim()) {
+      kind = entry.kind.trim();
+    }
+    if (Number.isFinite(Number(entry.size)) && Number(entry.size) > 0) {
+      size = Math.floor(Number(entry.size));
+    }
+  } else {
+    return null;
+  }
+
+  if (!rawUrl || !VALID_KINDS.has(kind)) return null;
+  let resolvedUrl;
+  try {
+    const candidate = new URL(rawUrl, manifestUrl).href;
+    resolvedUrl = assertAllowedUpdateUrl(candidate, `Target ${targetKey} URL`).href;
+  } catch {
+    return null;
+  }
+  return { url: resolvedUrl, sha256, size, kind, inferred: false };
+}
+
 export function parseUpdateManifest(raw, manifestUrl) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("Update manifest must be a JSON object.");
@@ -113,25 +162,41 @@ export function parseUpdateManifest(raw, manifestUrl) {
   if (!parseSemver(version)) {
     throw new Error(`Invalid manifest version: ${String(raw.version ?? "")}`);
   }
-  const rawTargets = raw.targets && typeof raw.targets === "object" && !Array.isArray(raw.targets) ? raw.targets : null;
-  if (!rawTargets) throw new Error("Update manifest is missing targets.");
 
   const targets = {};
-  for (const [key, entry] of Object.entries(rawTargets)) {
-    if (!entry || typeof entry !== "object") continue;
-    const rawUrl = typeof entry.url === "string" ? entry.url.trim() : "";
-    const sha256 = typeof entry.sha256 === "string" ? entry.sha256.trim().toLowerCase() : "";
-    const kind = typeof entry.kind === "string" ? entry.kind.trim() : (key.startsWith("darwin-") ? "mac-zip" : key.startsWith("win32-") ? "win-nsis" : "");
-    if (!rawUrl || !SHA256_RE.test(sha256) || !VALID_KINDS.has(kind)) continue;
-    let resolvedUrl;
-    try {
-      const candidate = new URL(rawUrl, manifestUrl).href;
-      resolvedUrl = assertAllowedUpdateUrl(candidate, `Target ${key} URL`).href;
-    } catch {
-      continue;
+  let hasExplicitTargets = false;
+
+  if (raw.targets && typeof raw.targets === "object" && !Array.isArray(raw.targets)) {
+    hasExplicitTargets = true;
+    for (const [key, entry] of Object.entries(raw.targets)) {
+      const fallbackKind = key.startsWith("darwin-") ? "mac-zip" : key.startsWith("win32-") ? "win-nsis" : "";
+      const parsed = parseTargetEntry(entry, key, manifestUrl, fallbackKind);
+      if (parsed) targets[key] = parsed;
     }
-    const size = Number.isFinite(Number(entry.size)) && Number(entry.size) > 0 ? Math.floor(Number(entry.size)) : 0;
-    targets[key] = { url: resolvedUrl, sha256, size, kind };
+  }
+
+  for (const spec of FLAT_TARGET_ALIASES) {
+    if (targets[spec.target]) continue;
+    for (const key of spec.keys) {
+      if (!Object.hasOwn(raw, key) || raw[key] === null || raw[key] === undefined || raw[key] === "") continue;
+      hasExplicitTargets = true;
+      const parsed = parseTargetEntry(raw[key], spec.target, manifestUrl, spec.kind);
+      if (parsed) {
+        targets[spec.target] = parsed;
+        break;
+      }
+    }
+  }
+
+  // Ultra-minimal manifest (`{"version":"0.0.2"}`): derive standard filenames from version.
+  if (!hasExplicitTargets) {
+    for (const targetKey of SUPPORTED_TARGETS) {
+      const filename = defaultArtifactNameForTarget(version, targetKey);
+      const kind = targetKey.startsWith("darwin-") ? "mac-zip" : "win-nsis";
+      if (!filename) continue;
+      const resolvedUrl = assertAllowedUpdateUrl(new URL(filename, manifestUrl).href, `Target ${targetKey} URL`).href;
+      targets[targetKey] = { url: resolvedUrl, sha256: null, size: 0, kind, inferred: true };
+    }
   }
 
   return {
@@ -141,6 +206,26 @@ export function parseUpdateManifest(raw, manifestUrl) {
     releasedAt: typeof raw.releasedAt === "string" && raw.releasedAt.trim() ? raw.releasedAt.trim() : null,
     targets,
   };
+}
+
+function hasValidPackageMagic(filePath, kind, fsMod = fs) {
+  let fd;
+  try {
+    fd = fsMod.openSync(filePath, "r");
+    const header = Buffer.alloc(2);
+    const read = fsMod.readSync(fd, header, 0, 2, 0);
+    if (read < 2) return false;
+    // macOS archives are ZIP ("PK"); Windows NSIS installers are PE executables ("MZ").
+    if (kind === "mac-zip") return header[0] === 0x50 && header[1] === 0x4b;
+    if (kind === "win-nsis") return header[0] === 0x4d && header[1] === 0x5a;
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) {
+      try { fsMod.closeSync(fd); } catch {}
+    }
+  }
 }
 
 function hashFileSha256(filePath, fsMod = fs) {
@@ -338,7 +423,7 @@ export function createAutoUpdater({
     restartTimer.unref?.();
   }
 
-  async function downloadTarget(manifest, targetInfo) {
+  async function downloadTarget(manifest, targetInfo, { manual = false } = {}) {
     fsMod.mkdirSync(updatesDir, { recursive: true });
     const fileName = artifactFilename(manifest.version, target, targetInfo.kind);
     const destPath = path.join(updatesDir, fileName);
@@ -346,14 +431,16 @@ export function createAutoUpdater({
 
     if (fsMod.existsSync(destPath)) {
       try {
-        const existingHash = await hashFileSha256(destPath, fsMod);
-        if (existingHash === targetInfo.sha256) {
+        const stat = fsMod.statSync(destPath);
+        const magicOk = stat.size > 0 && hasValidPackageMagic(destPath, targetInfo.kind, fsMod);
+        const hashOk = !targetInfo.sha256 || (await hashFileSha256(destPath, fsMod)) === targetInfo.sha256;
+        if (magicOk && hashOk) {
           log(`updater: reusing verified package ${fileName}`);
           readyUpdate = { version: manifest.version, notes: manifest.notes, filePath: destPath, kind: targetInfo.kind, sha256: targetInfo.sha256 };
           status = "ready";
           percent = 100;
-          transferred = targetInfo.size || fsMod.statSync(destPath).size;
-          total = transferred;
+          transferred = stat.size;
+          total = stat.size;
           errorMessage = null;
           scheduleAutoRestartIfWanted();
           emit();
@@ -382,13 +469,22 @@ export function createAutoUpdater({
         cache: "no-store",
         signal: controller.signal,
       });
+      if (response.status === 404 && targetInfo.inferred && !manual) {
+        status = "up-to-date";
+        percent = null;
+        transferred = 0;
+        total = 0;
+        errorMessage = null;
+        emit();
+        return;
+      }
       if (!response.ok || !response.body) {
         throw new Error(`Download failed (HTTP ${response.status}).`);
       }
       const headerLength = Number(response.headers?.get?.("content-length") || 0);
       if (headerLength > 0) total = headerLength;
 
-      const hash = createHash("sha256");
+      const hash = targetInfo.sha256 ? createHash("sha256") : null;
       let bytes = 0;
       let lastEmit = 0;
       let lastPercent = -1;
@@ -399,7 +495,7 @@ export function createAutoUpdater({
 
       nodeReadable.on("data", (chunk) => {
         const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-        hash.update(buf);
+        hash?.update(buf);
         bytes += buf.length;
         transferred = bytes;
         const nextPercent = total > 0 ? Math.min(99, Math.floor((bytes / total) * 100)) : null;
@@ -418,9 +514,20 @@ export function createAutoUpdater({
       percent = 100;
       emit();
 
-      const actualHash = hash.digest("hex").toLowerCase();
-      if (actualHash !== targetInfo.sha256) {
-        throw new Error("Downloaded update failed SHA-256 verification.");
+      if (bytes <= 0) {
+        throw new Error("Downloaded update file is empty.");
+      }
+      if (headerLength > 0 && bytes !== headerLength) {
+        throw new Error(`Downloaded update was incomplete (${bytes} != ${headerLength}).`);
+      }
+      if (!hasValidPackageMagic(partPath, targetInfo.kind, fsMod)) {
+        throw new Error("Downloaded file is not a valid installer package.");
+      }
+      if (hash && targetInfo.sha256) {
+        const actualHash = hash.digest("hex").toLowerCase();
+        if (actualHash !== targetInfo.sha256) {
+          throw new Error("Downloaded update failed SHA-256 verification.");
+        }
       }
       if (targetInfo.size > 0 && bytes !== targetInfo.size) {
         throw new Error(`Downloaded update size mismatch (${bytes} != ${targetInfo.size}).`);
@@ -541,7 +648,7 @@ export function createAutoUpdater({
       }
 
       if (config.autoDownload || manual) {
-        await downloadTarget(manifest, targetInfo);
+        await downloadTarget(manifest, targetInfo, { manual });
       } else {
         status = "available";
         emit();

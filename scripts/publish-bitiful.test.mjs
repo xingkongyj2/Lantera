@@ -196,18 +196,16 @@ describe("Bitiful S3 signing and multipart uploader", () => {
       await publishRelease({ rootDir: root, releaseDir: winRelease, env, log: () => {} });
 
       const manifest = JSON.parse(s3.objects.get("lantera/releases/latest.json").toString("utf8"));
-      expect(manifest.version).toBe("0.2.0");
-      expect(manifest.notes).toBe("Dual-platform release");
-      expect(Object.keys(manifest.targets).sort()).toEqual(["darwin-arm64", "win32-x64"]);
-      expect(manifest.targets["darwin-arm64"].url).toBe("Lantera-0.2.0-arm64.zip");
-      expect(manifest.targets["darwin-arm64"].sha256).toBe(createHash("sha256").update(macZip).digest("hex"));
-      expect(manifest.targets["win32-x64"].url).toBe("Lantera-0.2.0-setup.exe");
-      expect(manifest.targets["win32-x64"].sha256).toBe(createHash("sha256").update(winExe).digest("hex"));
-      expect(manifest.installers["darwin-arm64-dmg"].url).toBe("Lantera-0.2.0-arm64.dmg");
+      expect(manifest).toEqual({
+        version: "0.2.0",
+        notes: "Dual-platform release",
+        macArm64: "Lantera-0.2.0-arm64.zip",
+        win: "Lantera-0.2.0-setup.exe",
+      });
       expect(s3.headersByKey.get("lantera/releases/latest.json")["cache-control"]).toContain("no-cache");
       expect(s3.headersByKey.get("lantera/releases/Lantera-0.2.0-setup.exe")["cache-control"]).toContain("immutable");
 
-      // Next version replaces targets rather than mixing v0.2.0 into v0.3.0.
+      // Next version replaces platform keys rather than mixing v0.2.0 into v0.3.0.
       fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "lantera", version: "0.3.0" }));
       const winNext = path.join(root, "release-win-next");
       fs.mkdirSync(winNext);
@@ -215,8 +213,10 @@ describe("Bitiful S3 signing and multipart uploader", () => {
       await publishRelease({ rootDir: root, releaseDir: winNext, env, log: () => {} });
 
       const nextManifest = JSON.parse(s3.objects.get("lantera/releases/latest.json").toString("utf8"));
-      expect(nextManifest.version).toBe("0.3.0");
-      expect(Object.keys(nextManifest.targets)).toEqual(["win32-x64"]);
+      expect(nextManifest).toEqual({
+        version: "0.3.0",
+        win: "Lantera-0.3.0-setup.exe",
+      });
     } finally {
       await s3.close();
     }
@@ -231,12 +231,9 @@ describe("Bitiful S3 signing and multipart uploader", () => {
     fs.writeFileSync(path.join(winDir, "Lantera-0.4.0-setup.exe"), winExe);
 
     const existingRemote = {
-      schema: 1,
       version: "0.4.0",
       notes: "Mac already uploaded",
-      targets: {
-        "darwin-arm64": { url: "Lantera-0.4.0-arm64.zip", sha256: "b".repeat(64), size: 99, kind: "mac-zip" },
-      },
+      macArm64: "Lantera-0.4.0-arm64.zip",
     };
     const fakeFetch = async () => new Response(JSON.stringify(existingRemote), { status: 200, headers: { "content-type": "application/json" } });
 
@@ -250,10 +247,12 @@ describe("Bitiful S3 signing and multipart uploader", () => {
     });
 
     const written = JSON.parse(fs.readFileSync(localManifestPath, "utf8"));
-    expect(written.version).toBe("0.4.0");
-    expect(Object.keys(written.targets).sort()).toEqual(["darwin-arm64", "win32-x64"]);
-    expect(written.targets["win32-x64"].url).toBe("Lantera-0.4.0-setup.exe");
-    expect(written.targets["win32-x64"].sha256).toBe(createHash("sha256").update(winExe).digest("hex"));
+    expect(written).toEqual({
+      version: "0.4.0",
+      notes: "Mac already uploaded",
+      macArm64: "Lantera-0.4.0-arm64.zip",
+      win: "Lantera-0.4.0-setup.exe",
+    });
   });
 
   it("parses .env.bitiful lines with comments and quotes", () => {

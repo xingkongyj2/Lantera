@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-// Generates release/latest.json for Bitiful S4 (S3-compatible) and optionally uploads
+// Generates minimal release/latest.json for Bitiful S4 (S3-compatible) and optionally uploads
 // packaged macOS (.zip/.dmg) and Windows (NSIS setup .exe) artifacts directly into <prefix>/.
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +12,7 @@ export const DEFAULT_BITIFUL_PREFIX = "lantera/releases";
 export const DEFAULT_BITIFUL_PUBLIC_URL = "https://mayjfiles.s3.bitiful.net";
 const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 const MANIFEST_CACHE = "no-cache, no-store, max-age=0, must-revalidate";
+const PLATFORM_KEYS = ["macArm64", "macX64", "win"];
 
 export function parseEnvFile(text) {
   const result = {};
@@ -40,24 +40,14 @@ export function loadBitifulEnv(rootDir = ROOT, env = process.env) {
   return { ...fromFile, ...env };
 }
 
-export function hashFileSha256(filePath) {
-  return new Promise((resolve, reject) => {
-    const hash = createHash("sha256");
-    const stream = fs.createReadStream(filePath);
-    stream.on("data", (chunk) => hash.update(chunk));
-    stream.on("error", reject);
-    stream.on("end", () => resolve(hash.digest("hex")));
-  });
-}
-
 export function discoverReleaseArtifacts(releaseDir, version) {
   const targets = [];
   const installers = [];
 
   const targetSpecs = [
-    { target: "darwin-arm64", kind: "mac-zip", file: `Lantera-${version}-arm64.zip`, contentType: "application/zip" },
-    { target: "darwin-x64", kind: "mac-zip", file: `Lantera-${version}-x64.zip`, contentType: "application/zip" },
-    { target: "win32-x64", kind: "win-nsis", file: `Lantera-${version}-setup.exe`, contentType: "application/vnd.microsoft.portable-executable" },
+    { key: "macArm64", file: `Lantera-${version}-arm64.zip`, contentType: "application/zip" },
+    { key: "macX64", file: `Lantera-${version}-x64.zip`, contentType: "application/zip" },
+    { key: "win", file: `Lantera-${version}-setup.exe`, contentType: "application/vnd.microsoft.portable-executable" },
   ];
   for (const spec of targetSpecs) {
     const fullPath = path.join(releaseDir, spec.file);
@@ -67,8 +57,8 @@ export function discoverReleaseArtifacts(releaseDir, version) {
   }
 
   const installerSpecs = [
-    { key: "darwin-arm64-dmg", file: `Lantera-${version}-arm64.dmg`, contentType: "application/x-apple-diskimage" },
-    { key: "darwin-x64-dmg", file: `Lantera-${version}-x64.dmg`, contentType: "application/x-apple-diskimage" },
+    { file: `Lantera-${version}-arm64.dmg`, contentType: "application/x-apple-diskimage" },
+    { file: `Lantera-${version}-x64.dmg`, contentType: "application/x-apple-diskimage" },
   ];
   for (const spec of installerSpecs) {
     const fullPath = path.join(releaseDir, spec.file);
@@ -80,24 +70,41 @@ export function discoverReleaseArtifacts(releaseDir, version) {
   return { targets, installers };
 }
 
-export function mergeManifest({ existing, version, notes, newTargets, newInstallers, mergeSameVersion = true, releasedAt = new Date().toISOString() }) {
+function existingPlatformUrls(existing) {
+  const urls = {};
+  if (!existing || typeof existing !== "object") return urls;
+  for (const key of PLATFORM_KEYS) {
+    if (typeof existing[key] === "string" && existing[key].trim()) {
+      urls[key] = existing[key].trim();
+    }
+  }
+  const legacyMap = { "darwin-arm64": "macArm64", "darwin-x64": "macX64", "win32-x64": "win" };
+  if (existing.targets && typeof existing.targets === "object") {
+    for (const [legacyKey, flatKey] of Object.entries(legacyMap)) {
+      if (urls[flatKey]) continue;
+      const entry = existing.targets[legacyKey];
+      const url = typeof entry === "string" ? entry : entry?.url;
+      if (typeof url === "string" && url.trim()) urls[flatKey] = url.trim();
+    }
+  }
+  return urls;
+}
+
+export function mergeManifest({ existing, version, notes, newPlatforms, mergeSameVersion = true }) {
   const sameVersion = mergeSameVersion && existing && typeof existing === "object" && existing.version === version;
-  const mergedTargets = {
-    ...(sameVersion && existing.targets && typeof existing.targets === "object" ? existing.targets : {}),
-    ...newTargets,
+  const merged = {
+    ...(sameVersion ? existingPlatformUrls(existing) : {}),
+    ...newPlatforms,
   };
-  const mergedInstallers = {
-    ...(sameVersion && existing.installers && typeof existing.installers === "object" ? existing.installers : {}),
-    ...newInstallers,
-  };
-  return {
-    schema: 1,
+  const resolvedNotes = notes ?? (sameVersion && typeof existing.notes === "string" ? existing.notes : "");
+  const manifest = {
     version,
-    releasedAt,
-    notes: notes ?? (sameVersion && typeof existing.notes === "string" ? existing.notes : ""),
-    targets: mergedTargets,
-    ...(Object.keys(mergedInstallers).length > 0 ? { installers: mergedInstallers } : {}),
+    ...(resolvedNotes ? { notes: resolvedNotes } : {}),
   };
+  for (const key of PLATFORM_KEYS) {
+    if (merged[key]) manifest[key] = merged[key];
+  }
+  return manifest;
 }
 
 function parseArgs(argv) {
@@ -122,7 +129,7 @@ function parseArgs(argv) {
         "  --dir <path>         Override release directory (default: release/)",
         "  --notes <text>       Release notes included in latest.json",
         "  --notes-file <path>  Read release notes from a file",
-        "  --no-merge           Replace targets in latest.json instead of merging same version",
+        "  --no-merge           Replace platform entries in latest.json instead of merging same version",
       ].join("\n"));
       process.exit(0);
     } else {
@@ -204,10 +211,8 @@ export async function publishRelease({
   const keyFor = (filename) => (prefix ? `${prefix}/${filename}` : filename);
   const manifestKey = keyFor("latest.json");
 
-  const newTargets = {};
+  const newPlatforms = {};
   for (const item of targets) {
-    const sha256 = await hashFileSha256(item.filePath);
-    const relativeUrl = item.file;
     const objectKey = keyFor(item.file);
     if (dryRun) {
       log(`[dry-run] would upload ${item.file} (${formatMb(item.size)}) -> s3://${bucket}/${objectKey}`);
@@ -229,18 +234,10 @@ export async function publishRelease({
         },
       });
     }
-    newTargets[item.target] = {
-      url: relativeUrl,
-      sha256,
-      size: item.size,
-      kind: item.kind,
-    };
+    newPlatforms[item.key] = item.file;
   }
 
-  const newInstallers = {};
   for (const item of installers) {
-    const sha256 = await hashFileSha256(item.filePath);
-    const relativeUrl = item.file;
     const objectKey = keyFor(item.file);
     if (dryRun) {
       log(`[dry-run] would upload ${item.file} (${formatMb(item.size)}) -> s3://${bucket}/${objectKey}`);
@@ -253,11 +250,6 @@ export async function publishRelease({
         cacheControl: IMMUTABLE_CACHE,
       });
     }
-    newInstallers[item.key] = {
-      url: relativeUrl,
-      sha256,
-      size: item.size,
-    };
   }
 
   let existing = null;
@@ -280,8 +272,7 @@ export async function publishRelease({
           existing: remoteExisting,
           version,
           notes: existing?.notes ?? null,
-          newTargets: existing?.version === version ? (existing.targets ?? {}) : {},
-          newInstallers: existing?.version === version ? (existing.installers ?? {}) : {},
+          newPlatforms: existing?.version === version ? existingPlatformUrls(existing) : {},
           mergeSameVersion: true,
         });
       }
@@ -292,8 +283,7 @@ export async function publishRelease({
     existing,
     version,
     notes: notes || null,
-    newTargets,
-    newInstallers,
+    newPlatforms,
     mergeSameVersion: merge,
   });
 

@@ -73,28 +73,47 @@ test("normalizeFeedUrl strips latest.json, enforces HTTPS, and permits loopback 
   assert.throws(() => assertAllowedUpdateUrl("file:///etc/passwd"), /https:\/\//);
 });
 
-test("parseUpdateManifest resolves relative target URLs and filters invalid targets", () => {
-  const hash = sha256(Buffer.from("payload"));
-  const manifest = parseUpdateManifest(
+test("parseUpdateManifest supports minimal version-only, flat platform keys, and optional sha256", () => {
+  const hash = sha256(Buffer.from("PK-payload"));
+  const minimal = parseUpdateManifest(
+    { version: "0.2.0", notes: "Minimal update" },
+    "https://mayjfiles.s3.bitiful.net/lantera/releases/latest.json",
+  );
+  assert.equal(minimal.version, "0.2.0");
+  assert.equal(minimal.targets["darwin-arm64"].url, "https://mayjfiles.s3.bitiful.net/lantera/releases/Lantera-0.2.0-arm64.zip");
+  assert.equal(minimal.targets["darwin-x64"].url, "https://mayjfiles.s3.bitiful.net/lantera/releases/Lantera-0.2.0-x64.zip");
+  assert.equal(minimal.targets["win32-x64"].url, "https://mayjfiles.s3.bitiful.net/lantera/releases/Lantera-0.2.0-setup.exe");
+  assert.equal(minimal.targets["darwin-arm64"].sha256, null);
+  assert.equal(minimal.targets["darwin-arm64"].inferred, true);
+
+  const flat = parseUpdateManifest(
+    {
+      version: "0.3.0",
+      notes: "Flat keys",
+      macArm64: "Lantera-0.3.0-arm64.zip",
+      win: "https://cdn.example.com/Lantera-0.3.0-setup.exe",
+    },
+    "https://mayjfiles.s3.bitiful.net/lantera/releases/latest.json",
+  );
+  assert.equal(flat.targets["darwin-arm64"].url, "https://mayjfiles.s3.bitiful.net/lantera/releases/Lantera-0.3.0-arm64.zip");
+  assert.equal(flat.targets["win32-x64"].url, "https://cdn.example.com/Lantera-0.3.0-setup.exe");
+  assert.equal(flat.targets["darwin-x64"], undefined);
+
+  const legacy = parseUpdateManifest(
     {
       schema: 1,
       version: "0.2.0",
-      notes: "Bug fixes",
       targets: {
-        "darwin-arm64": { url: "v0.2.0/Lantera-0.2.0-arm64.zip", sha256: hash.toUpperCase(), size: 7, kind: "mac-zip" },
-        "win32-x64": { url: "https://cdn.example.com/v0.2.0/Lantera-0.2.0-setup.exe", sha256: hash, size: 7, kind: "win-nsis" },
-        "bad-http": { url: "http://insecure.example.com/file.zip", sha256: hash, size: 7, kind: "mac-zip" },
-        "bad-hash": { url: "v0.2.0/bad.zip", sha256: "not-a-hash", size: 7, kind: "mac-zip" },
+        "darwin-arm64": { url: "Lantera-0.2.0-arm64.zip", sha256: hash.toUpperCase(), kind: "mac-zip" },
+        "bad-http": { url: "http://insecure.example.com/file.zip", sha256: hash, kind: "mac-zip" },
+        "bad-hash": { url: "Lantera-0.2.0-bad.zip", sha256: "not-a-hash", kind: "mac-zip" },
       },
     },
-    "https://bucket.s3.bitiful.net/releases/latest.json",
+    "https://mayjfiles.s3.bitiful.net/lantera/releases/latest.json",
   );
-  assert.equal(manifest.version, "0.2.0");
-  assert.equal(manifest.targets["darwin-arm64"].url, "https://bucket.s3.bitiful.net/releases/v0.2.0/Lantera-0.2.0-arm64.zip");
-  assert.equal(manifest.targets["darwin-arm64"].sha256, hash);
-  assert.equal(manifest.targets["win32-x64"].url, "https://cdn.example.com/v0.2.0/Lantera-0.2.0-setup.exe");
-  assert.equal(manifest.targets["bad-http"], undefined);
-  assert.equal(manifest.targets["bad-hash"], undefined);
+  assert.equal(legacy.targets["darwin-arm64"].sha256, hash);
+  assert.equal(legacy.targets["bad-http"], undefined);
+  assert.equal(legacy.targets["bad-hash"], undefined);
 });
 
 test("resolveMacAppBundlePath validates bundle location and blocks App Translocation or mounted volumes", () => {
@@ -110,25 +129,15 @@ test("resolveMacAppBundlePath validates bundle location and blocks App Transloca
   assert.equal(dmg.reason, "read-only-volume");
 });
 
-test("Windows auto-update end-to-end: auto-downloads and waits for user confirmation before launching silent NSIS installer", async () => {
+test("Windows auto-update end-to-end: minimal manifest auto-downloads without sha256/size and waits for user confirmation", async () => {
   const tempDir = makeTempDir();
-  const payload = Buffer.from("fake-nsis-installer-bytes-v0.2.0");
-  const digest = sha256(payload);
+  const payload = Buffer.from("MZ-fake-nsis-installer-bytes-v0.2.0");
   const server = await startFixtureServer({
     "/releases/latest.json": (_req, res) => {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({
-        schema: 1,
         version: "0.2.0",
         notes: "Auto update test",
-        targets: {
-          "win32-x64": {
-            url: "Lantera-0.2.0-setup.exe",
-            sha256: digest,
-            size: payload.length,
-            kind: "win-nsis",
-          },
-        },
       }));
     },
     "/releases/Lantera-0.2.0-setup.exe": (_req, res) => {
@@ -182,28 +191,35 @@ test("Windows auto-update end-to-end: auto-downloads and waits for user confirma
   }
 });
 
-test("rejects corrupted download when SHA-256 mismatches and never launches installer", async () => {
+test("rejects corrupted download when SHA-256 mismatches or package magic header is invalid", async () => {
   const tempDir = makeTempDir();
-  const payload = Buffer.from("corrupted-bytes");
+  const payload = Buffer.from("PK-corrupted-bytes");
   const server = await startFixtureServer({
     "/releases/latest.json": (_req, res) => {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({
-        schema: 1,
         version: "0.2.0",
         targets: {
           "darwin-arm64": {
-            url: "v0.2.0/Lantera-0.2.0-arm64.zip",
+            url: "Lantera-0.2.0-arm64.zip",
             sha256: "a".repeat(64),
-            size: payload.length,
             kind: "mac-zip",
           },
         },
       }));
     },
-    "/releases/v0.2.0/Lantera-0.2.0-arm64.zip": (_req, res) => {
+    "/releases/Lantera-0.2.0-arm64.zip": (_req, res) => {
       res.writeHead(200, { "content-length": String(payload.length) });
       res.end(payload);
+    },
+    "/html/latest.json": (_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ version: "0.2.0" }));
+    },
+    "/html/Lantera-0.2.0-arm64.zip": (_req, res) => {
+      const html = Buffer.from("<html>not a zip</html>");
+      res.writeHead(200, { "content-length": String(html.length) });
+      res.end(html);
     },
   });
 
@@ -226,6 +242,18 @@ test("rejects corrupted download when SHA-256 mismatches and never launches inst
     assert.equal(quitCalled, false);
     const files = fs.existsSync(path.join(tempDir, "updates")) ? fs.readdirSync(path.join(tempDir, "updates")) : [];
     assert.equal(files.length, 0, "corrupted partial files must be removed");
+
+    const updaterHtml = createAutoUpdater({
+      currentVersion: "0.1.0",
+      packaged: true,
+      userDataDir: tempDir,
+      platform: "darwin",
+      arch: "arm64",
+      defaultFeedUrl: `${server.baseUrl}/html`,
+    });
+    const htmlState = await updaterHtml.checkNow({ manual: true });
+    assert.equal(htmlState.status, "error");
+    assert.match(htmlState.error ?? "", /not a valid installer/);
   } finally {
     await server.close();
     fs.rmSync(tempDir, { recursive: true, force: true });
@@ -234,20 +262,16 @@ test("rejects corrupted download when SHA-256 mismatches and never launches inst
 
 test("cancelAutoRestart stops the automatic restart countdown and caches verified package for later", async () => {
   const tempDir = makeTempDir();
-  const payload = Buffer.from("verified-mac-zip");
-  const digest = sha256(payload);
+  const payload = Buffer.from("PK-verified-mac-zip");
   const server = await startFixtureServer({
     "/releases/latest.json": (_req, res) => {
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({
-        schema: 1,
         version: "0.3.0",
-        targets: {
-          "darwin-arm64": { url: "v0.3.0/Lantera-0.3.0-arm64.zip", sha256: digest, size: payload.length, kind: "mac-zip" },
-        },
+        macArm64: "Lantera-0.3.0-arm64.zip",
       }));
     },
-    "/releases/v0.3.0/Lantera-0.3.0-arm64.zip": (_req, res) => {
+    "/releases/Lantera-0.3.0-arm64.zip": (_req, res) => {
       res.writeHead(200, { "content-length": String(payload.length) });
       res.end(payload);
     },
