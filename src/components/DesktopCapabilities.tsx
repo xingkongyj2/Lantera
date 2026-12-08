@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { cn } from "@/lib/cn";
 import { cacheDesktopCapabilities, initialDesktopCapabilities, loadDesktopCapabilities } from "@/lib/desktop";
 
 type DesktopState = {
@@ -104,8 +105,8 @@ export function captionChrome(windowChrome: DesktopCapabilities["windowChrome"] 
   };
 }
 
-export function WindowDragStrip() {
+export function WindowDragStrip({ className }: { className?: string } = {}) {
   const { dragProps } = useCaptionChrome();
   if (!dragProps.style) return null;
-  return <div aria-hidden data-window-drag-strip {...dragProps} className="pointer-events-none absolute inset-x-0 top-0 h-[52px]" />;
+  return <div aria-hidden data-window-drag-strip {...dragProps} className={cn("pointer-events-none absolute inset-x-0 top-0 h-[52px]", className)} />;
 }

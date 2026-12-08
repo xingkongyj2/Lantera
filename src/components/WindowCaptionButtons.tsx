@@ -88,7 +88,7 @@ export function WindowOverlayChrome({ className }: { className?: string }) {
   const visible = capabilities.windowChrome === "win-caption" && Boolean(typeof window !== "undefined" && window.ogb?.windowControls);
   return (
     <>
-      <WindowDragStrip />
+      <WindowDragStrip className="fixed left-[var(--rail-beside,0px)] right-0 top-0 z-[105] h-[38px]" />
       <WindowCaptionButtons visible={visible} tall className={cn("fixed right-0 top-0 z-[110]", className)} />
     </>
   );

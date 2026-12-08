@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { DesktopWorkspaceSwitcher } from "../components/DesktopWorkspaceSwitcher";
-import { useDesktopCapabilities } from "../components/DesktopCapabilities";
+import { useCaptionChrome, useDesktopCapabilities } from "../components/DesktopCapabilities";
 import { WindowOverlayChrome } from "../components/WindowCaptionButtons";
 import { productName } from "../lib/brand";
 
@@ -167,12 +167,13 @@ export function PairPage({ initialCode, initialEmail = null, reason }: { initial
   }
 
   const { capabilities } = useDesktopCapabilities();
+  const { noDragStyle } = useCaptionChrome();
   const macInset = capabilities.windowChrome === "mac-inset";
 
   return (
     <main className="relative flex min-h-screen items-center justify-center bg-app px-6 text-ink">
       <WindowOverlayChrome />
-      <div className={`absolute left-3 max-w-[280px] ${macInset ? "top-12" : "top-3"}`}><DesktopWorkspaceSwitcher /></div>
+      <div style={noDragStyle} className={`absolute left-3 z-[106] max-w-[280px] ${macInset ? "top-12" : "top-3"}`}><DesktopWorkspaceSwitcher /></div>
       <div className="w-full max-w-[420px]">
         {where && unencryptedPublic(where) ? <p role="alert" className="mb-4 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-[13px] text-warning">{t("pair.notEncrypted")}</p> : null}
         {opening ? (

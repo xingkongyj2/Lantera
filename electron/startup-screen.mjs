@@ -23,7 +23,7 @@ export function startupScreenHtml(_iconPath, { t = nativeText.englishText.t, lan
   .brand{display:flex;align-items:center;justify-content:center;gap:13px;margin:0 0 22px;color:var(--ink);user-select:none;animation:enter 280ms cubic-bezier(.22,1,.36,1) both}
   .brand-mark{width:34px;height:34px;flex:none;animation:mark-breathe 3.6s ease-in-out infinite}
   .brand-wordmark{height:28px;width:auto;flex:none}
-  .updated-pill{display:inline-flex;align-items:center;gap:6px;margin:0 0 14px;padding:3px 10px;border-radius:999px;background:var(--pill-bg);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;font-weight:500;color:var(--ink);user-select:none;animation:enter 320ms cubic-bezier(.22,1,.36,1) 60ms both}
+  .updated-pill{display:inline-flex;align-items:center;gap:6px;margin:0 0 14px;padding:3px 10px;border-radius:999px;background:var(--pill-bg);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11.5px;font-weight:500;color:var(--ink);user-select:none;animation:enter 320ms cubic-bezier(.22,1,.36,1) 60ms both}
   .updated-dot{width:6px;height:6px;border-radius:999px;background:var(--emerald);box-shadow:0 0 0 3px color-mix(in srgb,var(--emerald) 24%,transparent)}
   .status{display:inline-flex;align-items:center;gap:8px;max-width:100%;color:var(--ink-secondary);font-size:13px;font-weight:450;line-height:18px;letter-spacing:.01em;user-select:none;animation:enter 280ms cubic-bezier(.22,1,.36,1) 40ms both}
   .spinner{width:13px;height:13px;flex:none;border-radius:50%;border:1.5px solid var(--spinner-track);border-top-color:var(--spinner-head);animation:spin .85s linear infinite}
