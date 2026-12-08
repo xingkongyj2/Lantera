@@ -34,7 +34,7 @@ import { packageUrlFromCommandLine, packageUrlFromDeepLink } from "./package-lin
 import { chatLinkFrom, chatLinkFromCommandLine } from "./chat-link.mjs";
 import { installDesktopNotifications } from "./desktop-notifications.mjs";
 import { windowBackground, windowChromeOptions } from "./window-chrome.mjs";
-import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
+import { createAllWindowsClosedQuit, installMainWindowClose } from "./window-all-closed.mjs";
 import { createStartupScreen } from "./startup-screen.mjs";
 import { createSystemTray } from "./system-tray.mjs";
 import { createLendingIndicator } from "./lending-indicator.mjs";
@@ -159,7 +159,7 @@ let desktopWorkspaceManager = null;
 let desktopWorkspaceOwner = null;
 
 function appWindows() {
-  return BrowserWindow.getAllWindows().filter((win) => !isLocalAppWindow(win));
+  return BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed() && !isLocalAppWindow(win) && !browserPanes.ownsWindow(win));
 }
 
 let pendingPackageInstallUrl = packageUrlFromCommandLine(process.argv);
@@ -167,6 +167,7 @@ let pendingChatLink = chatLinkFromCommandLine(process.argv);
 const appLaunches = createAppLaunches();
 appLaunches.fromArgs(process.argv);
 let mainWindow = null;
+let mainWindowCloseControl = null;
 
 let devPaneBridge = null;
 const browserPaneOverlay = createBrowserPaneOverlay({
@@ -1457,16 +1458,16 @@ function createWindow({ deferNavigation = false } = {}) {
     },
   });
   mainWindow = win;
+  browserPanes.windowOpened(win);
   hiddenStart = false;
   chromeRail.attach(win);
   win.on("show", () => desktopTray?.windowShown(win));
   win.on("enter-full-screen", () => { void broadcastDesktopCapabilities().catch(() => undefined); });
   win.on("leave-full-screen", () => { void broadcastDesktopCapabilities().catch(() => undefined); });
-  win.on("close", (event) => {
-    if (process.platform === "win32" && !desktopShutdownStarted && desktopTray) {
-      event.preventDefault();
-      desktopTray.hide(win);
-    }
+  mainWindowCloseControl = installMainWindowClose(win, {
+    isQuitting: () => desktopShutdownStarted,
+    isSmokeTest: process.env.OMB_SMOKE_TEST === "1",
+    hideToTray: desktopTray ? (target) => desktopTray.hide(target) : null,
   });
   win.setTitle(mainWindowTitle());
   win.webContents.on("page-title-updated", (event) => {
@@ -1490,6 +1491,7 @@ function createWindow({ deferNavigation = false } = {}) {
   win.once("closed", () => {
     if (mainWindow === win) {
       mainWindow = null;
+      mainWindowCloseControl = null;
       browserPanes.windowClosed(win);
     }
   });
@@ -2625,7 +2627,16 @@ app.whenReady().then(async () => {
   };
   app.on("activate", () => {
     if (desktopTray?.show()) return;
-    if (appWindows().length === 0) openWindowForLink();
+    if (startupScreen) {
+      activateExistingWindow([startupScreen.window]);
+      return;
+    }
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      openWindowForLink();
+      return;
+    }
+    mainWindowCloseControl?.cancelPendingHide();
+    activateExistingWindow([mainWindow]);
   });
 }).finally(() => allWindowsClosedQuit.settleStartup());
 

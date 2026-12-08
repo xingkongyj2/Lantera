@@ -815,6 +815,40 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       parking = null;
     },
 
+    /** True when `win` is the hidden parking host or a browser-pane popup window, not an app window. */
+    ownsWindow(win) {
+      if (!win) return false;
+      if (win === parking) return true;
+      for (const browser of browsers.values()) {
+        for (const entry of browser.tabs.values()) {
+          if (entry.popup === win) return true;
+        }
+      }
+      return false;
+    },
+
+    /** A new app window opened: move parked panes back into it and release the hidden parking host. */
+    windowOpened(win) {
+      if (!win || win.isDestroyed() || !parking) return;
+      const oldParking = parking;
+      for (const browser of browsers.values()) {
+        for (const entry of browser.tabs.values()) {
+          if (entry.popup || entry.window !== oldParking || entry.contents.isDestroyed()) continue;
+          try {
+            entry.view.setVisible(false);
+            place(entry, win);
+            entry.visible = false;
+            entry.boundsDirty = true;
+          } catch (error) {
+            log(`browser pane: could not reattach a parked pane: ${error?.message ?? error}`);
+          }
+        }
+      }
+      parking = null;
+      try { if (!oldParking.isDestroyed()) oldParking.destroy(); } catch {}
+      layout();
+    },
+
     /**
      * The app window closed: its panes move to the parking window and keep running, pages, sign-ins and all, so a bot
      * goes on in the same browser. A pane Electron already destroyed with the window is a tab gone, as its own event

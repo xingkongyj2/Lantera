@@ -621,8 +621,21 @@ test("keeps the panes running in a window never shown while the app window is cl
   panes.windowClosed(electron.window);
   assert.equal(electron.parkings.length, 1);
   assert.equal(electron.parkings[0].children[0], view);
+  assert.equal(panes.ownsWindow(electron.parkings[0]), true);
+  assert.equal(panes.ownsWindow(electron.window), false);
   assert.equal(view.webContents.closed, false);
   assert.equal(posted.some((message) => message.op === "closed"), false);
+
+  // Reopening the app window (e.g. macOS Dock activate) moves parked panes back and destroys the parking window.
+  const reopened = fakeWindow();
+  reopened.getContentSize = () => [1400, 900];
+  electron.window = reopened;
+  panes.windowOpened(reopened);
+  assert.equal(electron.parkings[0].destroyed, true);
+  assert.equal(panes.ownsWindow(electron.parkings[0]), false);
+  assert.equal(reopened.children[0], view);
+  assert.equal(view.visible, false);
+  assert.equal(view.webContents.closed, false);
 });
 
 test("closes the panes with the window where the app quits with its last window", async () => {
