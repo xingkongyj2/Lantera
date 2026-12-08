@@ -188,13 +188,35 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     return session;
   }
 
-  function size() {
-    return panel.bounds ? { width: panel.bounds.width, height: panel.bounds.height } : HIDDEN_SIZE;
+  function targetLayout(key) {
+    if (panel.bounds && panel.browser === key) {
+      const size = { width: panel.bounds.width, height: panel.bounds.height };
+      return { size, zoom: fitPaneZoom(size, panel.zoom) };
+    }
+    return { size: HIDDEN_SIZE, zoom: 1 };
+  }
+
+  function sameSize(a, b) {
+    return Boolean(a && b && a.width === b.width && a.height === b.height);
   }
 
   function applyZoom(entry, factor) {
     if (entry.popup || entry.contents.isDestroyed?.()) return;
+    entry.zoom = factor;
     try { entry.contents.setZoomFactor?.(factor); } catch {}
+  }
+
+  function placeBoundsWithZoom(entry, bounds, size, zoom) {
+    const prevZoom = entry.zoom ?? 1;
+    // Enlarge zoom before enlarging bounds so Chromium never sees a transient largeBounds / smallZoom viewport spike (Electron 43).
+    if (zoom > prevZoom) {
+      applyZoom(entry, zoom);
+      entry.view.setBounds(bounds);
+    } else {
+      entry.view.setBounds(bounds);
+      applyZoom(entry, zoom);
+    }
+    entry.bounds = size;
   }
 
   function layout() {
@@ -202,6 +224,8 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     const shownIn = win && !win.isDestroyed() ? win : null;
     let shownAny = false;
     for (const [key, browser] of browsers) {
+      // Chromium shares per-origin zoom via Session HostZoomMap, so every tab in one browser partition stays on the same target size and zoom.
+      const target = targetLayout(key);
       for (const [tab, entry] of browser.tabs) {
         if (entry.popup) continue;
         const visible = Boolean(shownIn && panel.wanted && panel.bounds && panel.browser === key && browser.active === tab);
@@ -210,20 +234,28 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
             shownAny = true;
             try { entry.view.setBackgroundColor?.(backgroundColor()); } catch {}
             entry.view.setBorderRadius?.(panel.borderRadius ?? 0);
-            entry.view.setBounds(panel.bounds);
-            entry.bounds = { width: panel.bounds.width, height: panel.bounds.height };
-            applyZoom(entry, fitPaneZoom(panel.bounds, panel.zoom));
+            placeBoundsWithZoom(entry, panel.bounds, target.size, target.zoom);
             if (entry.window !== shownIn) place(entry, shownIn);
             else if (!entry.visible) shownIn.contentView.addChildView(entry.view);
-          } else if (!panel.bounds) {
-            entry.view.setBounds({ x: 0, y: 0, ...HIDDEN_SIZE });
-            entry.bounds = HIDDEN_SIZE;
-            applyZoom(entry, 1);
+            entry.boundsDirty = false;
+            entry.view.setVisible(true);
           } else {
-            const manual = panel.browser === key && browser.active === tab ? panel.zoom : 1;
-            applyZoom(entry, fitPaneZoom(entry.bounds, manual));
+            const changed = !sameSize(entry.bounds, target.size);
+            if (entry.visible && changed && entry.window && !entry.window.isDestroyed() && entry.window !== parking) {
+              // On macOS Electron 43, setBounds on a hidden WebContentsView is not delivered to the renderer; commit the new size at the 1px corner before hiding.
+              const [width, height] = entry.window.getContentSize();
+              placeBoundsWithZoom(entry, { x: Math.max(0, width - 1), y: Math.max(0, height - 1), ...target.size }, target.size, target.zoom);
+              entry.view.setVisible(false);
+              entry.view.setBounds({ x: 0, y: 0, ...target.size });
+              entry.boundsDirty = false;
+            } else {
+              if (changed || entry.zoom !== target.zoom) {
+                placeBoundsWithZoom(entry, { x: 0, y: 0, ...target.size }, target.size, target.zoom);
+                if (changed && !entry.visible && entry.paintHolds === 0) entry.boundsDirty = true;
+              }
+              if (entry.paintHolds === 0) entry.view.setVisible(false);
+            }
           }
-          entry.view.setVisible(visible);
         } catch (error) {
           log(`browser pane: could not place ${tab}: ${error?.message ?? error}`);
         }
@@ -248,21 +280,28 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
    * frame that never comes. A hidden pane is shown for the capture with all but one pixel past the window's corner; one
    * in a window that draws nothing (parked, minimised or hidden) is captured with captureUndrawn instead.
    */
-  function paintHold(entry) {
+  function paintHold(key, entry) {
     const win = entry.window;
     if (entry.visible || entry.popup || !win || win.isDestroyed() || win === parking) return () => {};
     const [width, height] = win.getContentSize();
-    const page = size();
-    entry.view.setBounds({ x: Math.max(0, width - 1), y: Math.max(0, height - 1), ...page });
-    entry.bounds = page;
-    applyZoom(entry, fitPaneZoom(page, 1));
+    const { size: page, zoom } = targetLayout(key);
+    entry.paintHolds += 1;
+    placeBoundsWithZoom(entry, { x: Math.max(0, width - 1), y: Math.max(0, height - 1), ...page }, page, zoom);
+    entry.boundsDirty = false;
     entry.view.setVisible(true);
+    let released = false;
     return () => {
-      if (entry.visible) return;
+      if (released) return;
+      released = true;
+      entry.paintHolds = Math.max(0, entry.paintHolds - 1);
+      if (entry.visible || entry.paintHolds > 0) return;
+      const latest = targetLayout(key);
+      if (!sameSize(entry.bounds, latest.size) || entry.zoom !== latest.zoom) {
+        const [curW, curH] = win.isDestroyed() ? [width, height] : win.getContentSize();
+        placeBoundsWithZoom(entry, { x: Math.max(0, curW - 1), y: Math.max(0, curH - 1), ...latest.size }, latest.size, latest.zoom);
+      }
       entry.view.setVisible(false);
-      entry.view.setBounds({ x: 0, y: 0, ...page });
-      entry.bounds = page;
-      applyZoom(entry, fitPaneZoom(page, 1));
+      entry.view.setBounds({ x: 0, y: 0, ...latest.size });
     };
   }
 
@@ -400,7 +439,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     const contents = (popup ?? view).webContents;
     contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     const entry = {
-      tab: `p${++tabCount}`, view, popup, contents, window: null, target: null, visible: false, bounds: null, echoes: createEchoes(now), botInputAt: -Infinity,
+      tab: `p${++tabCount}`, view, popup, contents, window: null, target: null, visible: false, bounds: null, zoom: 1, boundsDirty: false, paintHolds: 0, echoes: createEchoes(now), botInputAt: -Infinity,
       personAt: -Infinity, windowOpen: null, agent: null, ...(opener ? { opener } : {}),
       gate: createDialogGate({ apply: (method, params) => contents.debugger.sendCommand(method, params) }),
     };
@@ -432,11 +471,10 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     contents.on("render-process-gone", () => removeTab(key, entry.tab, true));
     contents.on("destroyed", () => removeTab(key, entry.tab));
     for (const event of ["did-navigate", "did-navigate-in-page", "page-title-updated"]) contents.on(event, () => info(key, entry));
-    // Re-apply desktop fit zoom after cross-origin navigations, which reset per-origin zoom in Electron.
-    for (const event of ["dom-ready", "did-finish-load"]) {
+    // Re-apply desktop fit zoom on navigation and load events: Electron resets or restores per-origin HostZoomMap zoom on navigation.
+    for (const event of ["did-navigate", "dom-ready", "did-finish-load"]) {
       contents.on(event, () => {
-        const bounds = entry.visible && panel.bounds ? panel.bounds : entry.bounds;
-        if (bounds) applyZoom(entry, fitPaneZoom(bounds, entry.visible ? panel.zoom : 1));
+        applyZoom(entry, targetLayout(key).zoom);
       });
     }
     contents.on("input-event", (_event, input) => {
@@ -452,9 +490,8 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       });
       popup.on("closed", () => removeTab(key, entry.tab));
     } else {
-      const initial = size();
-      view.setBounds({ x: 0, y: 0, ...initial });
-      entry.bounds = initial;
+      const initial = targetLayout(key);
+      placeBoundsWithZoom(entry, { x: 0, y: 0, ...initial.size }, initial.size, initial.zoom);
       view.setVisible(false);
       win.contentView.addChildView(view);
       entry.window = win;
@@ -549,11 +586,16 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       return;
     }
     const capture = message.method === "Page.captureScreenshot" && !message.session;
+    const syncHiddenBounds = !capture && entry.boundsDirty && !entry.visible && !entry.popup
+      && (message.method === "Page.getLayoutMetrics" || message.method === "Page.startScreencast")
+      && !message.session;
     const input = message.method.startsWith("Input.");
     // A pane in a window that draws nothing (the parking window, a minimised or hidden app window) is captured the way
     // a hidden window's page can be.
     const undrawn = capture && !entry.popup && ((Boolean(parking) && entry.window === parking) || !windowDraws(entry.window));
-    const release = capture && !undrawn ? paintHold(entry) : () => {};
+    const release = (capture && !undrawn) || (syncHiddenBounds && windowDraws(entry.window))
+      ? paintHold(message.browser, entry)
+      : () => {};
     const answered = input ? entry.echoes.expect(message.method, message.params) : null;
     let timer;
     try {

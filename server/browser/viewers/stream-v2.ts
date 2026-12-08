@@ -306,7 +306,9 @@ export class StreamV2 {
       const runningForPeek = typeof this.#service.isRunningForThread === "function"
         ? this.#service.isRunningForThread(request.target, threadId)
         : this.#service.isRunning(request.target);
-      if (!runningForPeek) {
+      const restorableForPeek = typeof this.#service.hasSavedPages === "function"
+        && this.#service.hasSavedPages(request.target, threadId);
+      if (!runningForPeek && !restorableForPeek) {
         try { ws.send(JSON.stringify({ type: "asleep" })); } catch {}
         session.close(STREAM_CLOSE.gone, "asleep");
         return;

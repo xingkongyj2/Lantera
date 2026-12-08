@@ -107,6 +107,7 @@ export interface HubHost {
   tabs(threadId?: string | null): Tab[];
   tab(id: string, threadId?: string | null): Tab | undefined;
   ensureTab?(threadId: string | null, origin: Tab["origin"]): Promise<Tab | null>;
+  hasSavedPages?(threadId: string | null): boolean;
   running(): Promise<void>;
   /** A person used the browser: its idle time starts again. */
   used(): void;
@@ -351,7 +352,7 @@ export class Viewer {
       const metrics = await session.send<{ cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number; scale?: number; zoom?: number } }>("Page.getLayoutMetrics");
       const view = metrics.cssVisualViewport;
       const zoom = layoutZoom(view);
-      const ratio = (await tab.page.devicePixelRatio()) * (tab.page.emulated?.zoom ?? 1);
+      const ratio = (await tab.page.devicePixelRatio({ fresh: true })) * (tab.page.emulated?.zoom ?? 1);
       const scale = Math.min(1, this.options.maxWidth / Math.max(1, view.clientWidth * ratio), this.options.maxHeight / Math.max(1, view.clientHeight * ratio));
       const clipped = scale < 1 || zoom !== 1;
       // A scaled capture on any session but the one that emulates a zoom resets the page's device scale factor (Chrome 155).
@@ -559,8 +560,14 @@ export class ViewerHub {
           await this.host.ensureTab?.(viewer.options.threadId, "person");
           if (viewer.closed) return viewer;
         } else if (!this.#activeFor(viewer)) {
-          viewer.push({ type: "asleep" });
-          return viewer;
+          if (this.host.hasSavedPages?.(viewer.options.threadId)) {
+            await this.host.ensureTab?.(viewer.options.threadId, "restored");
+            if (viewer.closed) return viewer;
+          }
+          if (!this.#activeFor(viewer)) {
+            viewer.push({ type: "asleep" });
+            return viewer;
+          }
         }
       }
       await this.#hold.carryOn(viewer);
@@ -727,6 +734,14 @@ export class ViewerHub {
   loading(tab: Tab, loading: boolean): void {
     this.#loading.set(tab, loading);
     this.navChanged(tab);
+    if (!loading) this.refreshTab(tab);
+  }
+
+  /** Schedules a fresh still for uncovered viewers watching `tab` so hidden desktop panes refresh after loads or agent actions. */
+  refreshTab(tab: Tab): void {
+    for (const viewer of this.viewers) {
+      if (viewer.tab === tab && !this.#hold.hides(viewer)) viewer.refreshSoon();
+    }
   }
 
   /** The address bar of the tab in front: where it is, whether it loads, and where its history goes. */
@@ -765,7 +780,10 @@ export class ViewerHub {
         viewer.push(this.tabsMessage(viewer.options.threadId));
       }
     }
-    if (matched) this.navChanged(tab);
+    if (matched) {
+      this.navChanged(tab);
+      this.refreshTab(tab);
+    }
   }
 
   started(): void {

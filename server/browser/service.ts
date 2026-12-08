@@ -581,6 +581,10 @@ export class BrowserService {
     try {
       const result = await executeTool(this.#context(profile, run, deadline, threadId), parsed.call);
       beforeDispatch?.();
+      if (profile.hub.size > 0) {
+        const activeTab = profile.active(threadId);
+        if (activeTab) profile.hub.refreshTab(activeTab);
+      }
       return shapeResult(result, parsed.call.name);
     } catch (error) {
       if (isUnanswered(error)) {
@@ -858,6 +862,12 @@ export class BrowserService {
     return Boolean(profile && ((profile.run && !profile.run.closing) || profile.starting));
   }
 
+  /** True when this persistent profile has saved real page(s) to restore for `threadId`. */
+  hasSavedPages(target: BrowserTarget, threadId?: string | null): boolean {
+    if (profileKind(target.key) === "temp") return false;
+    return this.#lastPages.get(target.session, threadId ?? null).length > 0;
+  }
+
   /** True when passive peek should attach: for a scoped conversation, only when that thread already has a non-blank page. */
   isRunningForThread(target: BrowserTarget, threadId?: string | null): boolean {
     if (!this.isRunning(target)) return false;
@@ -963,6 +973,7 @@ export class BrowserService {
       tabs: (threadId?: string | null) => profile.tabsFor(threadId),
       tab: (id: string, threadId?: string | null) => profile.tabFor(id, threadId),
       ensureTab: (threadId: string | null, origin: Tab["origin"]) => this.#ensureThreadTab(profile, threadId, origin),
+      hasSavedPages: (threadId: string | null) => !profile.temporary && this.#lastPages.get(profile.session, threadId).length > 0,
       running: async () => { await this.running(profile); },
       used: () => { profile.lastUsed = Date.now(); },
       pageLimit: () => (profile.run && !profile.run.closing ? profile.run.opened.pageLimit ?? null : null),

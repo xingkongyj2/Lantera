@@ -313,14 +313,18 @@ export class CdpPage implements ActionContext, WaitContext {
 
   async devicePixelRatio(options?: { fresh?: boolean }): Promise<number> {
     if (this.#devicePixelRatio === null || (options?.fresh && !this.#emulated)) {
-      const [ratio, metrics] = await Promise.all([
-        valueInWorld<number>(this.frames, this.frames.mainFrameId, "devicePixelRatio"),
-        this.session.send<{ cssVisualViewport?: { zoom?: number } }>("Page.getLayoutMetrics").catch(() => null),
-      ]);
-      // Chromium multiplies window.devicePixelRatio by the page zoom factor (setZoomFactor); divide it out to keep the backing DPR.
-      const zoom = layoutZoom(metrics?.cssVisualViewport);
-      const emulated = this.#emulated?.zoom ?? 1;
-      const base = typeof ratio === "number" && ratio > 0 ? ratio / (zoom * emulated) : 1;
+      const read = async () => {
+        const [ratio, metrics] = await Promise.all([
+          valueInWorld<number>(this.frames, this.frames.mainFrameId, "devicePixelRatio"),
+          this.session.send<{ cssVisualViewport?: { zoom?: number } }>("Page.getLayoutMetrics").catch(() => null),
+        ]);
+        // Chromium multiplies window.devicePixelRatio by the page zoom factor (setZoomFactor); divide it out to keep the backing DPR.
+        const zoom = layoutZoom(metrics?.cssVisualViewport);
+        const emulated = this.#emulated?.zoom ?? 1;
+        return typeof ratio === "number" && ratio > 0 ? ratio / (zoom * emulated) : 1;
+      };
+      let base = await read();
+      if (base < 0.5 || base > 4) base = await read();
       this.#devicePixelRatio = base > 0 ? base : 1;
     }
     return this.#devicePixelRatio;

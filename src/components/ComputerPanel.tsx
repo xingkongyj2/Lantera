@@ -703,7 +703,8 @@ export function ComputerPanel({
     resolvedPlace: bot.computer,
     liveDesktopHeld: liveHere,
   });
-  const browserPreviewWanted = !isBlankChat && panelView === "computer" && activeScreenTarget === "browser" && browserEnabled && !liveHere;
+  const browserPreviewWanted = !isBlankChat && panelView === "computer" && browserEnabled && !liveHere
+    && (activeScreenTarget === "browser" || (!hasDesktopSurface && bot.computer !== "off"));
   const browserActivityKey = latestBrowserActivityKey(bot.messages, signInHelp?.place ?? null);
   const browserPreview = useScreenBrowserPreview({
     botId: bot.id,

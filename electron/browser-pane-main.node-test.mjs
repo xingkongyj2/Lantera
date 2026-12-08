@@ -898,3 +898,69 @@ test("keeps desktop fit zoom synced with view bounds across temporary hides, pai
   assert.deepEqual(view.bounds, { x: 0, y: 0, width: 1280, height: 800 });
   assert.equal(view.webContents.zoomFactor, 1);
 });
+
+test("keeps all tabs in one browser partition on unified layout and zoom, isolates other bots, and syncs hidden bounds before metrics", async () => {
+  const { send, panes, posted, electron } = setup();
+  const PARTITION_B = "persist:omb-pane-fedcba9876543210fedcba98";
+  send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+  send({ op: "open", browser: "bot:b", partition: PARTITION_B, egress: 41001, downloads: DOWNLOADS, identity: "native" });
+  await tick();
+  send({ op: "create", browser: "bot:a", req: 1, url: "https://v.qq.com/biu/u/history/" });
+  send({ op: "create", browser: "bot:a", req: 2, url: "https://v.qq.com/" });
+  send({ op: "create", browser: "bot:b", req: 3, url: "https://example.com/" });
+  await tick();
+  await tick();
+
+  const [tabA1, tabA2, tabB1] = electron.views;
+  const orderA1 = [];
+  const origSetBounds = tabA1.setBounds.bind(tabA1);
+  const origSetZoom = tabA1.webContents.setZoomFactor.bind(tabA1.webContents);
+  tabA1.setBounds = (b) => { orderA1.push({ kind: "bounds", width: b.width, height: b.height, x: b.x, y: b.y }); origSetBounds(b); };
+  tabA1.webContents.setZoomFactor = (z) => { orderA1.push({ kind: "zoom", z }); origSetZoom(z); };
+
+  send({ op: "front", browser: "bot:a", tab: "p1" });
+  const showing = panes.show({ botId: "a", threadId: null, bounds: { x: 900, y: 200, width: 340, height: 212 }, visible: true });
+  send({ op: "resolved", req: posted.find((message) => message.op === "which").req, browser: "bot:a" });
+  await showing;
+
+  const expectedZoom = Math.min(1, 340 / 1280, 212 / 800);
+  // Both tabs in bot:a share the panel's fit size and zoom so Chromium's Session HostZoomMap never fights.
+  assert.equal(tabA1.visible, true);
+  assert.equal(tabA2.visible, false);
+  assert.equal(tabA1.webContents.zoomFactor, expectedZoom);
+  assert.equal(tabA2.webContents.zoomFactor, expectedZoom);
+  assert.deepEqual({ width: tabA2.bounds.width, height: tabA2.bounds.height }, { width: 340, height: 212 });
+  // Another bot stays at 1280x800 @ 1.
+  assert.equal(tabB1.webContents.zoomFactor, 1);
+  assert.deepEqual(tabB1.bounds, { x: 0, y: 0, width: 1280, height: 800 });
+
+  // Persisted per-origin zoom restored by Chromium on navigation is overridden back to the browser's target zoom.
+  tabA2.webContents.zoomFactor = 1;
+  tabA2.webContents.emit("did-finish-load");
+  assert.equal(tabA2.webContents.zoomFactor, expectedZoom);
+
+  // Hiding/unmounting restores zoom=1 BEFORE enlarging bounds to 1280x800, committing at the 1px corner while visible.
+  orderA1.length = 0;
+  await panes.show({ botId: "a", threadId: null, bounds: null, visible: false });
+  const zoomIdx = orderA1.findIndex((step) => step.kind === "zoom" && step.z === 1);
+  const enlargeIdx = orderA1.findIndex((step) => step.kind === "bounds" && step.width === 1280 && step.height === 800);
+  assert.ok(zoomIdx >= 0 && enlargeIdx > zoomIdx, `expected zoom=1 before 1280x800 bounds, got ${JSON.stringify(orderA1)}`);
+  assert.deepEqual(tabA1.bounds, { x: 0, y: 0, width: 1280, height: 800 });
+  assert.deepEqual(tabA2.bounds, { x: 0, y: 0, width: 1280, height: 800 });
+  assert.equal(tabA1.webContents.zoomFactor, 1);
+  assert.equal(tabA2.webContents.zoomFactor, 1);
+
+  // Hidden tabA2 had its target size changed while hidden (boundsDirty), so Page.getLayoutMetrics briefly paints it to flush bounds.
+  let visibleDuringMetrics = null;
+  const origSend = tabA2.webContents.debugger.sendCommand.bind(tabA2.webContents.debugger);
+  tabA2.webContents.debugger.sendCommand = async (method, params, sessionId) => {
+    if (method === "Page.getLayoutMetrics") visibleDuringMetrics = { visible: tabA2.visible, bounds: { ...tabA2.bounds } };
+    return origSend(method, params, sessionId);
+  };
+  send({ op: "cdp", browser: "bot:a", req: 55, tab: "p2", method: "Page.getLayoutMetrics", params: {} });
+  await tick();
+  await tick();
+  assert.equal(visibleDuringMetrics?.visible, true);
+  assert.deepEqual({ width: visibleDuringMetrics?.bounds.width, height: visibleDuringMetrics?.bounds.height }, { width: 1280, height: 800 });
+  assert.equal(tabA2.visible, false);
+});

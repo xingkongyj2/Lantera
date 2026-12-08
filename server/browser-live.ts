@@ -580,11 +580,11 @@ export class BrowserLive {
         viewer.showingOwnTab = true;
         return;
       }
-      if (viewer.peek) {
+      const saved = this.lastPages?.get(viewer.session, threadId) ?? [];
+      if (viewer.peek && saved.length === 0) {
         viewer.showingOwnTab = false;
         return;
       }
-      const saved = this.lastPages?.get(viewer.session, threadId) ?? [];
       if (saved.length > 0) {
         const matched = tabs.filter((tab) => this.threadTabs.ownerOf(viewer.session, tab.tabId) === null
           && saved.some((entry) => entry.url === persistableBrowserUrl(tab.url)));
@@ -956,7 +956,8 @@ export class BrowserLive {
         || Boolean(this.runtime.heldBy(options.session))
         || this.engineRunning(env)
         || [...this.viewers.values()].some((existing) => existing.session === options.session);
-      if (!active || (threadId !== null && !this.threadTabs.hasRealPage(options.session, threadId))) {
+      const hasSaved = (this.lastPages?.get(options.session, threadId)?.length ?? 0) > 0;
+      if ((!active && !hasSaved) || (threadId !== null && !this.threadTabs.hasRealPage(options.session, threadId) && !hasSaved)) {
         this.startEvents(viewer);
         this.send(viewer, BROWSER_ASLEEP_ERROR);
         this.close(viewer, true, true);
@@ -979,7 +980,7 @@ export class BrowserLive {
       viewer.port = port;
       if (threadId && (!options.peek || !this.runtime.working(viewer.session))) {
         await this.ensureThreadTab(viewer).catch(() => undefined);
-      } else if (!threadId && !options.peek) {
+      } else if (!threadId && (!options.peek || (this.lastPages?.get(viewer.session, null)?.length ?? 0) > 0)) {
         await this.restoreUnscopedPages(viewer).catch(() => undefined);
       }
       if (!this.current(viewer)) throw new BrowserLiveError("This browser view is no longer available.", 409);

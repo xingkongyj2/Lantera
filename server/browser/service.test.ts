@@ -743,4 +743,51 @@ describe("browsers on one computer", () => {
     await viewer2.close();
     await thirdService.closeAll();
   });
+
+  it("auto-restores saved conversation pages for a passive Screen preview peek after restart, while keeping threads without saved pages asleep", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "lantera-peek-restore-"));
+    folders.push(dir);
+    const target = { session: "bot-peek", key: "bot:peek" };
+
+    const firstBackend = new FakeBackend(() => new FakeChrome({ documents }));
+    backends.push(firstBackend);
+    const firstService = new BrowserService({ dataDir: dir, backend: () => firstBackend, maxRunning: 4, idleMs: () => 0, takeoverMs: 200 });
+    await firstService.agentRpc(target, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/form" } }, undefined, "thread-1");
+    await firstService.closeAll();
+
+    const secondBackend = new FakeBackend(() => new FakeChrome({ documents }));
+    backends.push(secondBackend);
+    const secondService = new BrowserService({ dataDir: dir, backend: () => secondBackend, maxRunning: 4, idleMs: () => 0, takeoverMs: 200 });
+
+    // Only thread-1 has saved pages; a fresh thread stays asleep without starting Chrome.
+    expect(secondService.hasSavedPages(target, "thread-1")).toBe(true);
+    expect(secondService.hasSavedPages(target, "thread-empty")).toBe(false);
+
+    const seenTabs: Array<Array<{ tabId: string; url: string; active: boolean }>> = [];
+    const seenUrls: string[] = [];
+    let frameCount = 0;
+    const peekViewer = await secondService.attachViewer(target, { owner: "local-owner", threadId: "thread-1", canOperate: false, maxWidth: 1280, maxHeight: 800 }, (output) => {
+      if (output.type === "tabs") seenTabs.push(output.tabs);
+      if (output.type === "url") seenUrls.push(output.url);
+      if (output.type === "frame") {
+        frameCount += 1;
+        output.ack();
+      }
+    });
+    expect(seenTabs.at(-1)?.some((tab) => tab.url === "https://example.com/form")).toBe(true);
+    expect(seenUrls.at(-1)).toBe("https://example.com/form");
+    await vi.waitFor(() => expect(frameCount).toBeGreaterThan(0));
+
+    // A passive viewer on an unrelated thread with no saved pages gets asleep instead of creating a blank tab.
+    let emptyAsleep = false;
+    const emptyViewer = await secondService.attachViewer(target, { owner: "local-owner", threadId: "thread-empty", canOperate: false, maxWidth: 1280, maxHeight: 800 }, (output) => {
+      if (output.type === "asleep") emptyAsleep = true;
+      if (output.type === "frame") output.ack();
+    });
+    expect(emptyAsleep).toBe(true);
+
+    await emptyViewer.close();
+    await peekViewer.close();
+    await secondService.closeAll();
+  });
 });

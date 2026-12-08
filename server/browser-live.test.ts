@@ -1547,4 +1547,56 @@ describe("opening a view while the bot holds the browser", () => {
     expect(lastPages.get("profile-a", "thread-1")).toEqual([]);
     persistent.closeAll();
   });
+
+  it("wakes and restores a conversation's saved page on peek=true after restart, while keeping threads without saved pages asleep", async () => {
+    (runtime.working as ReturnType<typeof vi.fn>).mockReturnValue(false);
+    const lastPages = new BrowserLastPages(null);
+    lastPages.save("profile-a", "thread-1", [{ url: "https://example.com/orders", active: true }]);
+    const laneRuntime = {
+      ...runtime,
+      runInSessionLane: vi.fn(async (_session: string, fn: () => Promise<unknown>) => fn()),
+    } as unknown as BrowserRuntime;
+    const persistent = new BrowserLive({ runtime: laneRuntime, lastPages, engine: { running: () => false, statusReadMs: () => 10_000 } });
+    const tabs: Array<{ tabId: string; title: string; url: string; active: boolean }> = [
+      { tabId: "t1", title: "", url: "about:blank", active: true },
+    ];
+    execute.mockImplementation(async (_cmd: string, args: string[]) => {
+      if (args[0] === "stream" && args[1] === "status") return output(ready);
+      if (args[0] === "tab" && args[1] === "list") return output({ tabs: tabs.map((tab) => ({ ...tab })) });
+      if (args[0] === "open" && typeof args[1] === "string") {
+        tabs[0]!.url = args[1];
+        return output({ url: args[1] });
+      }
+      return output(ready);
+    });
+
+    const emptyRes = new ResponseFixture();
+    await persistent.open({
+      botId: "bot-a",
+      session: "profile-a",
+      owner: "admin-a",
+      threadId: "thread-empty",
+      peek: true,
+      isCurrent: () => true,
+      res: emptyRes as unknown as ServerResponse,
+      spec: { command: "/trusted/agent-browser", args: ["mcp", "--tools", "core"], env: { AGENT_BROWSER_SESSION: "profile-a", AGENT_BROWSER_SOCKET_DIR: "/isolated/socket" } },
+    });
+    expect(emptyRes.events("error")).toEqual([expect.objectContaining({ asleep: true, retryable: false })]);
+    expect(execute).not.toHaveBeenCalled();
+
+    const savedRes = new ResponseFixture();
+    await persistent.open({
+      botId: "bot-a",
+      session: "profile-a",
+      owner: "admin-a",
+      threadId: "thread-1",
+      peek: true,
+      isCurrent: () => true,
+      res: savedRes as unknown as ServerResponse,
+      spec: { command: "/trusted/agent-browser", args: ["mcp", "--tools", "core"], env: { AGENT_BROWSER_SESSION: "profile-a", AGENT_BROWSER_SOCKET_DIR: "/isolated/socket" } },
+    });
+    expect(savedRes.id).toBeTruthy();
+    expect(tabs[0]?.url).toBe("https://example.com/orders");
+    persistent.closeAll();
+  });
 });

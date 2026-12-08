@@ -76,7 +76,7 @@ afterEach(async () => {
   for (const folder of folders.splice(0)) await removeTempDir(folder);
 });
 
-async function serve({ attach, current = () => true, download, audience = () => "team", action = async () => ({ ok: true }), inputLog, desktopView = true, hold = () => null, authorize = async () => null }: {
+async function serve({ attach, current = () => true, download, audience = () => "team", action = async () => ({ ok: true }), inputLog, desktopView = true, hold = () => null, authorize = async () => null, isRunningForThread = () => false, hasSavedPages = () => false }: {
   desktopView?: boolean;
   attach?: (options: ViewerOptions, push: (output: ViewerOutput) => void) => Promise<Viewer>;
   current?: () => boolean;
@@ -86,6 +86,8 @@ async function serve({ attach, current = () => true, download, audience = () => 
   audience?: (threadId: string | null) => "team" | null;
   action?: (body: unknown) => Promise<unknown>;
   inputLog?: BrowserInputLog;
+  isRunningForThread?: (threadId: string | null) => boolean;
+  hasSavedPages?: (threadId: string | null) => boolean;
 } = {}): Promise<Fixture> {
   const fixture = { origin: "", attachments: [], inputs: [], answers: [], pickerChecks: 0, resumes: [], people: [], sizes: [], opened: [], checked: [], desktops: [], dataDir: mkdtempSync(join(tmpdir(), "omb-browser-viewers-")) } as unknown as Fixture;
   folders.push(fixture.dataDir);
@@ -95,6 +97,9 @@ async function serve({ attach, current = () => true, download, audience = () => 
       fixture.attachments.push(options);
       return attach ? attach(options, push) : viewer;
     },
+    isRunning: () => false,
+    isRunningForThread: (_target: unknown, threadId: string | null) => isRunningForThread(threadId),
+    hasSavedPages: (_target: unknown, threadId: string | null) => hasSavedPages(threadId),
     restart: async () => {},
   } as unknown as BrowserService;
   const stream = new StreamV2({ service });
@@ -231,7 +236,7 @@ describe("the v2 stream", () => {
     expect(texts).toEqual([{ type: "viewport", width: 1280, height: 800, setting: { mode: "fill" }, zoom: 1 }]);
     expect(fixture.inputs).toEqual(interactive ? [...mutations, null] : []);
     expect(fixture.attachments).toEqual([{
-      owner: "local-owner", person: "local-owner", canOperate: interactive, maxWidth: 1280, maxHeight: 800, quality: 70, pace: "hi", authPrompts: true, pagePopups: true,
+      owner: "local-owner", person: "local-owner", canOperate: interactive, maxWidth: 2560, maxHeight: 1600, quality: 92, pace: "hi", authPrompts: true, pagePopups: true,
       ...(interactive ? { size: { width: 1600, height: 1000 } } : {}),
     }]);
   });
@@ -382,6 +387,31 @@ describe("the v2 stream", () => {
     const { code, reason } = await new Promise<{ code: number; reason: string }>((resolve) => socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason })));
     expect(code).toBe(STREAM_CLOSE.hostSetup);
     expect(JSON.parse(reason)).toEqual({ need });
+  });
+
+  it("wakes a peek stream when the thread has saved pages, and stays asleep otherwise", async () => {
+    const fixture = await serve({
+      isRunningForThread: () => false,
+      hasSavedPages: (threadId) => threadId === "thread-saved",
+    });
+
+    const saved = new WebSocket(`ws://${fixture.origin}/api/bots/pepper/browser/stream?peek=1&threadId=thread-saved`);
+    await new Promise((resolve) => saved.addEventListener("open", resolve, { once: true }));
+    await until(() => fixture.attachments.length === 1);
+    expect(fixture.attachments[0]).toMatchObject({ threadId: "thread-saved", canOperate: false });
+    saved.close();
+
+    const empty = new WebSocket(`ws://${fixture.origin}/api/bots/pepper/browser/stream?peek=1&threadId=thread-empty`);
+    const texts: unknown[] = [];
+    const closed = new Promise<number>((resolve) => {
+      empty.addEventListener("message", (event) => {
+        if (typeof event.data === "string") texts.push(JSON.parse(event.data));
+      });
+      empty.addEventListener("close", (event) => resolve(event.code));
+    });
+    expect(await closed).toBe(STREAM_CLOSE.gone);
+    expect(texts).toEqual([{ type: "asleep" }]);
+    expect(fixture.attachments).toHaveLength(1);
   });
 });
 

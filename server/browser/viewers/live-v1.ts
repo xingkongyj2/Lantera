@@ -199,7 +199,9 @@ export class LiveV1 {
       const runningForPeek = typeof this.#service.isRunningForThread === "function"
         ? this.#service.isRunningForThread(target, threadId)
         : this.#service.isRunning(target);
-      if (!runningForPeek) {
+      const restorableForPeek = typeof this.#service.hasSavedPages === "function"
+        && this.#service.hasSavedPages(target, threadId);
+      if (!runningForPeek && !restorableForPeek) {
         this.#startEvents(viewer);
         this.#send(viewer, BROWSER_ASLEEP_ERROR);
         this.#close(viewer, true, true);

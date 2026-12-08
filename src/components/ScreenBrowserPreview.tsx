@@ -22,7 +22,7 @@ export interface ScreenBrowserPreviewState {
   agentWorking: boolean;
 }
 
-/** Passively peeks at a bot's already-running built-in browser without cold-launching it or stealing control. */
+/** Passively peeks at a bot's running built-in browser or restores its saved conversation pages without stealing control. */
 export function useScreenBrowserPreview({
   botId,
   threadId,

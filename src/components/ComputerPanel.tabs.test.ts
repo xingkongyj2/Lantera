@@ -379,6 +379,26 @@ describe("Computer panel tab", () => {
       } as Partial<Bot>));
       expect(document.querySelector('[data-screen-browser-preview="live"]')).not.toBeNull();
 
+      // An Auto-mode conversation with no browser tool messages or sign-in card still peeks so manually opened pages restore onto Screen.
+      fixture.computerControl = {};
+      await open(makeBot({
+        computer: undefined,
+        messages: [],
+      }));
+      expect(document.querySelector('[data-screen-browser-preview="live"]')).not.toBeNull();
+
+      // Cloud-only or computer-off conversations without browser activity do not hijack Screen with a browser preview.
+      await open(makeBot({
+        computer: "cloud",
+        messages: [],
+      }));
+      expect(document.querySelector('[data-screen-browser-preview="live"]')).toBeNull();
+      await open(makeBot({
+        computer: "off",
+        messages: [],
+      }));
+      expect(document.querySelector('[data-screen-browser-preview="live"]')).toBeNull();
+
       fixture.apiPaths = [];
       await open(makeBot({
         computer: undefined,
