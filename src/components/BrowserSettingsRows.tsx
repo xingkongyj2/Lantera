@@ -341,7 +341,7 @@ export function BrowserControlModeRow() {
         <p className="text-[11.5px] leading-relaxed text-ink-secondary">
           {probe.importedFrom
             ? t("settings.browser.externalImportedSummary", { browser: probe.importedFrom.sourceBrowser, count: probe.importedFrom.profiles.length })
-            : t("settings.browser.externalDedicatedHint")}
+            : t(typeof window !== "undefined" && window.ogb?.platform === "win32" ? "settings.browser.externalDedicatedHintWin" : "settings.browser.externalDedicatedHint")}
         </p>
         <button
           type="button"

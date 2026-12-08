@@ -141,6 +141,7 @@ export function ComputerPanel({
   const canManageCloud = profileBot.computer === "cloud" && livePlace === "cloud";
   const { capabilities, ready: capabilitiesReady } = useDesktopCapabilities();
   const localAvailable = capabilities.localComputer.available;
+  const isMac = capabilities.host.platform === "darwin";
   const isLinux = capabilities.host.platform === "linux";
   const providerSupportsLocal = instanceSupportsLocalComputer(state.instances, bot);
   const localSelectable = placeOffered("local", state.config) && localComputerSelectable({ capabilities, providerSupportsLocal });
@@ -1317,7 +1318,7 @@ export function ComputerPanel({
                   : phase === "local"
                     ? isLinux
                       ? t("computer.linuxReady")
-                      : localMisses >= 3
+                      : isMac && localMisses >= 3
                       ? t("computer.needsScreenPerm")
                       : t("computer.capturingLocal")
                     : emptyState[phase]}
@@ -1325,7 +1326,7 @@ export function ComputerPanel({
               {currentTeamComputer && placeActionButton(autoView)}
               {bot.computer === "cloud" && (phase === "unconfigured" || phase === "error") && cloudView.action?.id !== "add-boat-key" && placeActionButton(cloudView)}
               <ResetCloudComputerButton botId={bot.id} botName={bot.name} onReset={() => { setError(null); setRetry((n) => n + 1); }} view={{ computer: bot.computer, cloudBackend, canManage: canManageCloud, busy: profileBot.busy === true, pending: pending !== null, phase, boatState, refusal: cloudRefused?.state }} />
-              {phase === "local" && !isLinux && localMisses >= 3 && (
+              {phase === "local" && isMac && localMisses >= 3 && (
                 <button
                   onClick={() => window.ogb?.permOpenSettings?.("screen")}
                   className={SCREEN_CTA_CLS}

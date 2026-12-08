@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Cloud, Laptop, Loader2, X } from "lucide-react";
 
 import { BotAvatar } from "@/components/Avatar";
+import { Layer } from "@/components/Layer";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -57,6 +58,7 @@ export function WebhookEditor({ webhook, bots, initialBotId, onClose, onCredenti
   };
 
   return (
+    <Layer modal>
     <div className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-5" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={webhook ? t("automations.editor.app.editTitle") : t("automations.editor.app.title")} tabIndex={-1} className="ui-modal flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden">
         <div className="flex items-start justify-between border-b border-ink/[0.06] px-5 py-4">
@@ -102,5 +104,6 @@ export function WebhookEditor({ webhook, bots, initialBotId, onClose, onCredenti
         </div>
       </div>
     </div>
+    </Layer>
   );
 }

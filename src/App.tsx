@@ -305,6 +305,9 @@ function Shell() {
         e.preventDefault();
         if (e.key === "[") navigateBack();
         else navigateForward();
+      } else if (e.key === "," && !e.shiftKey && !e.altKey && !e.repeat) {
+        e.preventDefault();
+        dispatch({ type: "toggleAppSettings", open: true });
       }
     };
     window.addEventListener("keydown", onKey);
@@ -417,7 +420,7 @@ function Shell() {
           notifications={notificationTray}
         />
       ) : (
-        <WindowFrameBar notifications={notificationTray} />
+        <WindowFrameBar notifications={notificationTray} force={capabilities.windowChrome === "win-caption" && !calendarFocus} />
       )}
       <PublishTemplateHost />
       <CliLoginCard />
@@ -470,7 +473,7 @@ function Shell() {
       ) : chiefStep ? (
         <EmptyChatShell />
       ) : group && roomFeed ? (
-        feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} />
+        feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} topBar={unifiedTopBar} />
       ) : group ? (
         <GroupView key={group.id} group={group} topBar={unifiedTopBar} />
       ) : bot ? (
@@ -479,7 +482,7 @@ function Shell() {
         <NoEngines />
       ) : (
         <main data-app-loading={loading.text} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
-          <WindowDragStrip />
+          {!unifiedTopBar && !framed && capabilities.windowChrome !== "win-caption" && <WindowDragStrip />}
           <div className="w-full max-w-md"><ChatNotice notice={state.notice} /></div>
           {loading.busy && <TuanziLoader size="md" />}
           <div className="text-[14px]">{t(loading.text)}</div>
@@ -536,6 +539,7 @@ function Shell() {
       </div>
       <WindowCaptionButtons
         visible={capabilities.windowChrome === "win-caption" && Boolean(window.ogb?.windowControls)}
+        tall={unifiedTopBar}
       />
     </div>
   );
@@ -555,26 +559,29 @@ function WelcomeGateHost({ viewer }: { viewer: WelcomeViewer | null }) {
 function Application() {
   const viewer: WelcomeViewer | null = useWelcomeViewer();
   return (
-    <DesktopCapabilitiesProvider>
-      <StoreProvider>
-        <ThreadRefsProvider>
-          <Shell />
-        </ThreadRefsProvider>
-        <WelcomeGateHost viewer={viewer} />
-        <ProfileOnboardingGate viewer={viewer} />
-        <LanteraWelcome viewer={viewer} />
-        <NewBotNameHost />
-        <GuidedTour />
-        <FirstConversationTour quiet={spotlightsQuiet(viewer)} />
-        <AutoUpdateBanner />
-        <UpdateTransitionOverlay />
-      </StoreProvider>
-    </DesktopCapabilitiesProvider>
+    <StoreProvider>
+      <ThreadRefsProvider>
+        <Shell />
+      </ThreadRefsProvider>
+      <WelcomeGateHost viewer={viewer} />
+      <ProfileOnboardingGate viewer={viewer} />
+      <LanteraWelcome viewer={viewer} />
+      <NewBotNameHost />
+      <GuidedTour />
+      <FirstConversationTour quiet={spotlightsQuiet(viewer)} />
+      <AutoUpdateBanner />
+      <UpdateTransitionOverlay />
+    </StoreProvider>
   );
 }
 
 export default function App() {
   const ended = useSessionEnded();
-  if (ended) return <PairPage initialCode={null} reason={t("pair.sessionEnded")} />;
-  return <WorkspaceBackupRecovery><Application /></WorkspaceBackupRecovery>;
+  return (
+    <DesktopCapabilitiesProvider>
+      {ended
+        ? <PairPage initialCode={null} reason={t("pair.sessionEnded")} />
+        : <WorkspaceBackupRecovery><Application /></WorkspaceBackupRecovery>}
+    </DesktopCapabilitiesProvider>
+  );
 }

@@ -886,7 +886,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
       <GlassBar edge="top" fade={!remoteClient && !isHome && !hideHeader} data-chathead-float={simpleHead && !topBar ? "" : undefined} className="z-[25]">
       {!hideHeader && <div
-        {...(inTopBar ? {} : headerDragProps)} data-look="chat-header" data-chathead-tabs={headTabs && !topBar ? (simpleHead ? "simple" : "advanced") : undefined}
+        {...(topBar || inForkPanel ? {} : headerDragProps)} data-look="chat-header" data-chathead-tabs={headTabs && !topBar ? (simpleHead ? "simple" : "advanced") : undefined}
         className={cn(
           // A container query never matches the container itself, so the row that wraps is the child below.
           "@container/chathead",

@@ -9,13 +9,13 @@ export function windowBackground(prefersDark) {
  * 19px); in the 28px top bar only when framed. */
 export const TRAFFIC_LIGHTS = { framed: { x: 12, y: 7 }, unframed: { x: 14, y: 12 } };
 
-/** `frame`: whether the window draws its own top frame bar (off by default: content fills to the top on macOS). */
+/** `frame`: whether the window draws its own top frame bar (off by default: content fills to the top on macOS and Windows). */
 export function windowChromeOptions(platform, frame = false) {
   if (platform === "darwin") {
     return { titleBarStyle: "hiddenInset", trafficLightPosition: frame ? TRAFFIC_LIGHTS.framed : TRAFFIC_LIGHTS.unframed };
   }
   if (platform === "win32") {
-    return frame ? { titleBarStyle: "hidden" } : {};
+    return { titleBarStyle: "hidden" };
   }
   return {};
 }

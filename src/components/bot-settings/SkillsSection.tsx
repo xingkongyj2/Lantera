@@ -11,6 +11,7 @@ import { Switch } from "../SettingsPrimitives";
 import { inputCls, settingsCardCls, settingsSectionTitleCls } from "./field";
 import { WriteCommandCard } from "./WriteCommandCard";
 import { Select } from "../Select";
+import { Layer } from "../Layer";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 
 export interface ManagedSkill {
@@ -262,6 +263,7 @@ export function SkillReviewDialog({
   }, [working]);
 
   return (
+    <Layer modal>
     <div
       ref={dialogRef}
       tabIndex={-1}
@@ -310,6 +312,7 @@ export function SkillReviewDialog({
         </div>
       </div>
     </div>
+    </Layer>
   );
 }
 
@@ -588,6 +591,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
       )}
 
       {viewing && (
+        <Layer modal>
         <div
           ref={skillDialogRef}
           tabIndex={-1}
@@ -616,6 +620,7 @@ export function SkillsSection({ bot }: { bot: Bot }) {
             </pre>
           </div>
         </div>
+        </Layer>
       )}
     </div>
   );

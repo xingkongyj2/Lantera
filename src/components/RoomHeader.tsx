@@ -17,6 +17,7 @@ import { BotAvatar } from "./Avatar";
 import { RoomContextBadge } from "./ContextWarning";
 import { ConversationTurnLimit } from "./ConversationTurnLimit";
 import { useCaptionChrome } from "./DesktopCapabilities";
+import { shortcutLabel } from "./ShortcutHint";
 import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
 import { GroupUsageChip } from "./GroupUsageChip";
 import { PinnedMessagesMenu, pinnedPreview } from "./PinnedMessagesMenu";
@@ -168,7 +169,7 @@ export function RoomHeader({
   if (simple) {
     const more = members.length - SIMPLE_FACES;
     return (
-      <div {...headerDragProps} className="@container/roomhead px-5 py-3 pl-14 md:pl-5">
+      <div {...(topBar ? {} : headerDragProps)} className="@container/roomhead px-5 py-3 pl-14 md:pl-5">
         <div data-roomhead-row className="flex items-center justify-between gap-3">
           <div data-roomhead-identity className="flex min-w-0 flex-col items-start" style={headerNoDragStyle}>
             <button
@@ -246,7 +247,7 @@ export function RoomHeader({
               "flex size-9 items-center justify-center rounded-full transition-colors hover:bg-ink/[0.06]",
               findOpen ? "text-accent" : "text-ink-secondary hover:text-ink",
             )}
-            title={t("chat.findShortcut")}
+            title={`${t("chat.find")} (${shortcutLabel("find-conversation") ?? "Ctrl+F"})`}
           >
             <Search size={16} />
           </button>}

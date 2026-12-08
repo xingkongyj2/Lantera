@@ -1,6 +1,7 @@
 // A saved app in a window of its own (/local-app?id=…): only the app and its slim header, without the chat app's store,
 // stream or sidebar. The frame is the same one the chat mounts.
 import { useEffect, useMemo } from "react";
+import { DesktopCapabilitiesProvider } from "@/components/DesktopCapabilities";
 import { LocalAppView } from "@/components/published-apps/LocalAppView";
 import { productName } from "@/lib/brand";
 import { useActiveLocale } from "@/lib/use-active-locale";
@@ -22,11 +23,13 @@ export function LocalAppWindow({ id }: { id: string }) {
   useEffect(() => { document.title = name ? `${name} · ${productName()}` : productName(); }, [name, locale]);
   const openChat = window.ogb?.localApps?.openChat;
   return (
-    <BotEditorStore value={value}>
-      <div data-local-app-window={id} className="flex h-dvh min-h-0 flex-col bg-app">
-        <LocalAppView id={id}
-          onGoToChat={(app) => (openChat && app.chat ? () => void openChat(chatLink(app.threadId, app.botId)).catch(() => undefined) : undefined)} />
-      </div>
-    </BotEditorStore>
+    <DesktopCapabilitiesProvider>
+      <BotEditorStore value={value}>
+        <div data-local-app-window={id} className="flex h-dvh min-h-0 flex-col bg-app">
+          <LocalAppView id={id}
+            onGoToChat={(app) => (openChat && app.chat ? () => void openChat(chatLink(app.threadId, app.botId)).catch(() => undefined) : undefined)} />
+        </div>
+      </BotEditorStore>
+    </DesktopCapabilitiesProvider>
   );
 }

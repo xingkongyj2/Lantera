@@ -13,12 +13,12 @@ import { WindowPlaceTitle } from "./WindowPlaceTitle";
 
 export const FRAME_BAR_BUTTON = "flex size-[22px] shrink-0 items-center justify-center rounded-md text-ink-secondary transition-colors hover:bg-ink/[0.07] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus";
 
-export function WindowFrameBar({ notifications = false }: { notifications?: boolean }) {
+export function WindowFrameBar({ notifications = false, force = false }: { notifications?: boolean; force?: boolean }) {
   const { capabilities } = useDesktopCapabilities();
   const { dispatch } = useStore();
   const frameable = windowFrameable(capabilities), framed = windowFramed(capabilities);
   useEffect(() => { if (frameable) sayFrameDrawn(framed); }, [frameable, framed]);
-  if (!framed) return null;
+  if (!framed && !force) return null;
   const mac = capabilities.windowChrome === "mac-inset";
   const { dragProps } = captionChrome(capabilities.windowChrome);
   return (

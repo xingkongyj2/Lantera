@@ -26,7 +26,10 @@ export function lendLine(view: LendView, app = productName()): string {
   }
   if (!view.on) return t("lend.off", { app });
   if (view.paused) return t("lend.paused", { app });
-  if (view.screen === "permissions") return t("lend.screen.permissions", { app });
+  if (view.screen === "permissions") {
+    const isWindows = typeof window !== "undefined" && window.ogb?.platform === "win32";
+    return t(isWindows ? "lend.screen.permissionsWin" : "lend.screen.permissions", { app });
+  }
   if (view.screen === "starting") return t("lend.screen.starting");
   if (view.screen === "blocked") return t("lend.screen.blocked", { app });
   if (view.screen === "not-running") return t("lend.screen.notRunning", { app });

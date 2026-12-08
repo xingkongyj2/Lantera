@@ -2,7 +2,8 @@ import nativeText from "./native-text.cjs";
 
 // Retain the Windows notification-area identity across app restarts.
 export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow, onQuit, t = nativeText.englishText.t }) {
-  const tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 20, height: 20 }),
+  const image = nativeImage.createFromPath(iconPath);
+  const tray = new Tray(iconPath.endsWith(".ico") ? image : image.resize({ width: 20, height: 20 }),
     "889af657-21b5-4ec9-b5d0-cb798cbdfd30");
   let hidden = false, lent = false;
   const show = () => {

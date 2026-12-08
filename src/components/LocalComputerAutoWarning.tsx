@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AlertTriangle } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { Layer } from "./Layer";
 
 export function LocalComputerAutoWarning({
   open,
@@ -29,6 +30,7 @@ export function LocalComputerAutoWarning({
   if (!open) return null;
 
   return (
+    <Layer modal>
     <div
       className="ui-scrim fixed inset-0 z-50 flex items-center justify-center p-6"
       onMouseDown={(event) => event.target === event.currentTarget && onCancel()}
@@ -70,5 +72,6 @@ export function LocalComputerAutoWarning({
         </div>
       </div>
     </div>
+    </Layer>
   );
 }

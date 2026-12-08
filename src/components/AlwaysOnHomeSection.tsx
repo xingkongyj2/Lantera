@@ -25,8 +25,9 @@ const UPDATE_LINE = {
 
 /** What the switch turned on, one line each, as main reads it now. */
 export function alwaysOnLines(state: AlwaysOnHomeState): Line[] {
+  const loginOffKey: LocaleKey = state.platform === "win32" ? "alwaysOn.login.offWin" : "alwaysOn.login.off";
   return [
-    { key: state.openAtLogin ? "alwaysOn.login.on" : state.available ? "alwaysOn.login.off" : "alwaysOn.login.unavailable", good: state.openAtLogin },
+    { key: state.openAtLogin ? "alwaysOn.login.on" : state.available ? loginOffKey : "alwaysOn.login.unavailable", good: state.openAtLogin },
     { key: state.awake === "holding" ? "alwaysOn.awake.on" : "alwaysOn.awake.battery", good: state.awake === "holding" },
     { key: UPDATE_LINE[state.updates], good: state.updates === "by-itself" },
     { key: state.platform === "linux" ? "alwaysOn.windowClosedLinux" : "alwaysOn.windowClosed", good: true },
@@ -34,9 +35,11 @@ export function alwaysOnLines(state: AlwaysOnHomeState): Line[] {
   ];
 }
 
-/** What only the computer's own settings can do, in their own names: a Mac's, shown on a Mac only. */
+/** What only the computer's own settings can do, in their own names, for macOS or Windows. */
 export function systemSettingLines(platform: string): LocaleKey[] {
-  return platform === "darwin" ? ["alwaysOn.mac.power", "alwaysOn.mac.login", "alwaysOn.mac.locked", "alwaysOn.mac.permissions"] : [];
+  if (platform === "darwin") return ["alwaysOn.mac.power", "alwaysOn.mac.login", "alwaysOn.mac.locked", "alwaysOn.mac.permissions"];
+  if (platform === "win32") return ["alwaysOn.win.power", "alwaysOn.win.login"];
+  return [];
 }
 
 /** "Home is on · reachable from 2 devices", or "Home is on · nothing paired yet". */

@@ -11,6 +11,7 @@ import {
 import { SettingsSkeletonRows } from "./settings/SettingsStates";
 import { Card } from "./SettingsPrimitives";
 import { MacLocalControl } from "./MacLocalControl";
+import { WindowsLocalControl } from "./WindowsLocalControl";
 import { cn } from "@/lib/cn";
 import { computerInventoryRequest, jsonPostRequest, type ComputerApiRequest } from "@/lib/computer-requests";
 import { VpsComputersCard } from "./VpsComputersCard"; import { KeysLink } from "./keys/KeysLink"; import { serverFetch } from "@/lib/relay-server";
@@ -601,6 +602,7 @@ export function LocalComputerSection() {
         onRemove={(instance) => void removeVpsComputer(instance)}
       />
       <MacLocalControl />
+      <WindowsLocalControl />
     </>
   );
 }

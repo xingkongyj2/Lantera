@@ -63,7 +63,7 @@ const folds = (row: FeedRowData, openThread: string | null) =>
 
 /** A room as one feed of its threads, oldest at the top and the newest just above the composer, where a line starts a
  * new thread. A row opens its thread beside the feed; the room's current thread, which is everyone's, never moves. */
-export function RoomFeedView({ group }: { group: Group }) {
+export function RoomFeedView({ group, topBar = false }: { group: Group; topBar?: boolean }) {
   const dispatch = useStoreDispatch();
   const store = useStoreRef();
   const bots = useStoreSelector((state) => state.bots, sameDrawnBots);
@@ -153,7 +153,7 @@ export function RoomFeedView({ group }: { group: Group }) {
       {membersOpen && !remoteClient && <ManageMembersPanel group={group} onClose={closeMembers} triggerRef={membersTriggerRef} />}
       <GlassScrollFrame className="flex-1 [--glass-tint:var(--color-app)]">
         <GlassBar edge="top" fade={!advanced && !remoteClient} className="z-[25]">
-          <RoomHeader group={group} members={members} simple={simpleHeader} remoteClient={remoteClient} feed
+          <RoomHeader group={group} members={members} simple={simpleHeader} remoteClient={remoteClient} feed topBar={topBar}
             findOpen={false} onToggleFind={() => {}} onToggleFolder={() => setFolderOpen((shown) => !shown)} onOpenMembers={() => setMembersOpen(true)}
             membersTriggerRef={membersTriggerRef} />
           <ChatErrorBanner message={error} onDismiss={() => dispatch({ type: "error", message: null })} />

@@ -57,9 +57,9 @@ describe("what the switch says it did", () => {
     ]);
   });
 
-  it("names the Mac's own settings on a Mac only", () => {
+  it("names platform-specific system settings for macOS and Windows", () => {
     expect(systemSettingLines("darwin")).toHaveLength(4);
-    expect(systemSettingLines("win32")).toEqual([]);
+    expect(systemSettingLines("win32")).toEqual(["alwaysOn.win.power", "alwaysOn.win.login"]);
     expect(systemSettingLines("linux")).toEqual([]);
   });
 

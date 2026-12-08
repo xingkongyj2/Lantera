@@ -1,7 +1,7 @@
 import { t } from "@/lib/i18n";
 
-/** An absolute host path the desktop's Show in folder can open. */
-export const REVEALABLE_PATH = /^(?:\/(?!\/)|[a-zA-Z]:[\\/])/;
+/** An absolute host path the desktop's Show in folder can open (POSIX, Windows drive, or Windows UNC). */
+export const REVEALABLE_PATH = /^(?:\/(?!\/)|[a-zA-Z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)/;
 
 export function canRevealHostPath(filePath: string): boolean {
   return REVEALABLE_PATH.test(filePath);

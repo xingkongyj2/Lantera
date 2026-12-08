@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Device, PrivateNetwork } from "@/lib/devices";
 import { DESKTOP_DOWNLOAD_URL } from "../../../shared/computer-ask";
-import { JDXB_DOWNLOAD_URL } from "../../../electron/private-network.mjs";
+import { JDXB_DOWNLOAD_URL, JDXB_PC_DOWNLOAD_URL } from "../../../electron/private-network.mjs";
 import { OwnServerLink } from "../PlaceAddSheet";
 import { SettingsLinkRow, SettingsMark, SettingsRows } from "../SettingsPrimitives";
 import { networkLine, networkShort } from "./device-words";
@@ -14,7 +14,8 @@ import { NetworkAddressEditor, type NetworkAction } from "./DeviceRows";
 import { CommandRow, PairCodePanel, SERVER_COMMANDS } from "./PairCodePanel";
 import { StatusMark } from "./device-parts";
 
-const JDXB_GET = JDXB_DOWNLOAD_URL;
+const jdxbDownloadUrl = () =>
+  typeof window !== "undefined" && window.ogb?.platform === "win32" ? JDXB_PC_DOWNLOAD_URL : JDXB_DOWNLOAD_URL;
 
 let pointerAt = 0, keyAt = 0;
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
@@ -236,7 +237,7 @@ export function AddDevicePanel(props: AddDeviceProps) {
                 <Step n={here && network ? 2 : 1} title={t(here && network ? "devicesPage.addFlow.installOther" : "devicesPage.addFlow.installStep", { app: productName() })} state={!here || networkReady ? "now" : "later"}>
                   <span className="flex flex-wrap gap-2">
                     <a href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noreferrer" className="ui-button ui-button-sm w-fit">{t("computerAsk.action.getApp", { app: productName() })}</a>
-                    {here && network && <a href={JDXB_GET} target="_blank" rel="noreferrer" className="ui-button ui-button-sm w-fit">{t("remote.jdxb.getIt")}</a>}
+                    {here && network && <a href={jdxbDownloadUrl()} target="_blank" rel="noreferrer" className="ui-button ui-button-sm w-fit">{t("remote.jdxb.getIt")}</a>}
                   </span>
                 </Step>
                 <Step n={here && network ? 3 : 2} title={t("devicesPage.addFlow.pasteStep")} state={!here || networkReady ? "now" : "later"}>

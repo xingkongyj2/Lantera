@@ -327,10 +327,10 @@ export function AddAccount({ label, endpoint, extra, folder: offerFolder = false
       {offerFolder && (
         <details className="text-[12px] text-ink-secondary">
           <summary className="cursor-pointer select-none hover:text-ink">{t("accounts.folderToggle")}</summary>
-          <input value={folder} onChange={(event) => setFolder(event.target.value)} placeholder="~/.claude-work" maxLength={4096} spellCheck={false} disabled={saving}
+          <input value={folder} onChange={(event) => setFolder(event.target.value)} placeholder={typeof window !== "undefined" && window.ogb?.platform === "win32" ? "%USERPROFILE%\\.claude-work" : "~/.claude-work"} maxLength={4096} spellCheck={false} disabled={saving}
             aria-label={t("accounts.folderToggle")}
             className="mt-2 w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 font-mono text-[12px] text-ink outline-none focus:border-accent-border disabled:opacity-50" />
-          <p className="mt-1 leading-relaxed">{t("accounts.folderHint")}</p>
+          <p className="mt-1 leading-relaxed">{t(typeof window !== "undefined" && window.ogb?.platform === "win32" ? "accounts.folderHintWin" : "accounts.folderHint")}</p>
         </details>
       )}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}

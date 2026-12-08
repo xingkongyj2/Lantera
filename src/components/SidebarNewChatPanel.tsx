@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { BotAvatar } from "./Avatar";
 import { CreateBotIcon, CreateWorkspaceIcon } from "./CreateActionIcons";
+import { Layer } from "./Layer";
 
 const MIN_BESIDE_WIDTH = 320;
 const PANEL_WIDTH = 360;
@@ -108,6 +109,7 @@ export function SidebarNewChatPanel({
   };
 
   return (
+    <Layer modal>
     <div
       data-new-chat-backdrop=""
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-[6px] sm:p-8 [:root[data-skin=midnight]_&]:bg-black/60"
@@ -211,7 +213,7 @@ export function SidebarNewChatPanel({
         <div
           id="new-chat-bots"
           role="list"
-          className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2.5 pt-1 [scrollbar-width:thin]"
+          className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-2.5 pt-1"
         >
           {state.bots.every((bot) => bot.hidden) ? (
             <div className="px-3 py-8 text-center text-[13px] text-ink-secondary">{t("sidebar.newChannel.emptyHint")}</div>
@@ -257,5 +259,6 @@ export function SidebarNewChatPanel({
         </div>
       </div>
     </div>
+    </Layer>
   );
 }

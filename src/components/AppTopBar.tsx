@@ -160,7 +160,11 @@ export function AppTopBar({
       data-app-top-bar=""
       data-app-top-bar-tabs={showTopTabs ? "" : undefined}
       {...dragProps}
-      className={cn("flex h-[38px] shrink-0 select-none items-center bg-panel", showTopTabs && "relative z-[2]")}
+      className={cn(
+        "flex h-[38px] shrink-0 select-none items-center",
+        framed ? "bg-frame" : "bg-panel",
+        showTopTabs && "relative z-[2]",
+      )}
     >
       <div
         data-top-bar-left=""
@@ -170,20 +174,18 @@ export function AppTopBar({
             : railOnly
               ? "var(--app-sidebar-width, 56px)"
               : "var(--app-sidebar-width, 280px)",
-          ...noDragStyle,
         }}
         className={cn(
           "flex h-full shrink-0 items-center transition-[width] duration-200 motion-reduce:transition-none",
           railOnly ? "justify-center px-1" : "justify-center px-3",
-          split ? "gap-0.5" : "gap-1.5",
         )}
       >
         {!railOnly && (
-          <>
+          <div className={cn("flex items-center", split ? "gap-0.5" : "gap-1.5")} style={noDragStyle}>
             <ChromeRailToggle bar={TOP_BAR_ICON_BUTTON} />
             <NavHistoryButtons />
             {sidebarModeButton}
-          </>
+          </div>
         )}
       </div>
 

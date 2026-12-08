@@ -65,7 +65,7 @@ import {
   withDesktopCompanionAccess,
   withoutDesktopCompanionAccess,
 } from "./desktop-companion-client.mjs";
-import { DEFAULT_SKIN, isKnownSkin, skinChrome, skinIsLight } from "./skin-overlay.cjs";
+import { DEFAULT_SKIN, isKnownSkin, skinIsLight } from "./skin-overlay.cjs";
 import { installCredentialStoreIpc, readSecureCredentials } from "./secure-credentials.mjs";
 import capabilitiesModule from "./capabilities.cjs";
 import environmentsModule from "./environments.cjs";
@@ -148,7 +148,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // vite binds IPv4; a bare "localhost" can resolve to ::1.
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
 let SERVER_PORT = 8799;
-const APP_ICON = path.join(__dirname, "resources/app-icon.png");
+const APP_ICON = path.join(__dirname, process.platform === "win32" ? "resources/app-icon.ico" : "resources/app-icon.png");
 
 let startupScreen = null;
 let desktopTray = null;
@@ -169,6 +169,17 @@ const appLaunches = createAppLaunches();
 appLaunches.fromArgs(process.argv);
 let mainWindow = null;
 let mainWindowCloseControl = null;
+let pendingSkinSyncShow = null;
+
+function savedSkinPrefersDark() {
+  return !skinIsLight((desktopPrefs ?? nativeText.prefs).skin() ?? DEFAULT_SKIN);
+}
+
+function syncNativeTheme(skin) {
+  try {
+    nativeTheme.themeSource = skinIsLight(skin) ? "light" : "dark";
+  } catch {}
+}
 
 let devPaneBridge = null;
 const browserPaneOverlay = createBrowserPaneOverlay({
@@ -180,7 +191,7 @@ const browserPaneOverlay = createBrowserPaneOverlay({
 
 const browserPanes = createBrowserPanes({
   createView: (options) => new WebContentsView(options),
-  createPopup: (options) => new BrowserWindow(options),
+  createPopup: (options) => new BrowserWindow({ icon: APP_ICON, backgroundColor: windowBackground(savedSkinPrefersDark()), ...options }),
   createParking: () => new BrowserWindow({ show: false, width: 1280, height: 800, skipTaskbar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } }),
   keepsRunning: () => process.platform === "darwin" || hiddenStart || alwaysOnHome.on(),
   quitting: () => desktopShutdownStarted,
@@ -824,7 +835,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId) {
     show: false,
     title,
     icon: APP_ICON,
-    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
+    backgroundColor: windowBackground(savedSkinPrefersDark()),
     autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false,
@@ -1110,7 +1121,7 @@ let hiddenStart = false;
 const lendingActivity = createActivityWindow({
   BrowserWindow,
   icon: APP_ICON,
-  background: () => windowBackground(nativeTheme.shouldUseDarkColors),
+  background: () => windowBackground(savedSkinPrefersDark()),
   entries: () => sharingController().activity(undefined, 200),
   locale: nativeText.intlTag,
 });
@@ -1330,7 +1341,7 @@ function createLocalEnvironment(name, dataDir) {
     candidateDir = typeof dataDir === "string" ? dataDir.trim() : "";
     if (
       !candidateDir
-      || candidateDir.split("/").some((segment) => segment === "." || segment === "..")
+      || candidateDir.split(/[\\/]/).some((segment) => segment === "." || segment === "..")
       || candidateDir !== path.normalize(candidateDir)
     ) {
       return { ok: false, error: "path", state };
@@ -1494,14 +1505,15 @@ function createWindow({ deferNavigation = false } = {}) {
   const primary = screen.getPrimaryDisplay();
   const displays = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)];
   const restored = resolveWindowState(windowStateFile.read(), displays.map((display) => display.workArea));
+  const isWin = process.platform === "win32";
   const win = new BrowserWindow({
     ...restored.bounds,
     minWidth: MIN_BOUNDS.width,
     minHeight: MIN_BOUNDS.height,
     show: !waitsForSkinSync && !startupScreen,
     icon: APP_ICON,
-    backgroundColor: windowBackground(!skinIsLight((desktopPrefs ?? nativeText.prefs).skin() ?? DEFAULT_SKIN)),
-    autoHideMenuBar: process.platform !== "darwin",
+    backgroundColor: windowBackground(savedSkinPrefersDark()),
+    autoHideMenuBar: process.platform !== "darwin" && !isWin,
     ...windowChromeOptions(process.platform, windowFrameMade = desktopPrefs?.windowFrame() === true),
     webPreferences: {
       contextIsolation: true,
@@ -1513,6 +1525,9 @@ function createWindow({ deferNavigation = false } = {}) {
       ],
     },
   });
+  if (isWin) {
+    try { win.setMenuBarVisibility(false); } catch {}
+  }
   mainWindow = win;
   browserPanes.windowOpened(win);
   hiddenStart = false;
@@ -1531,19 +1546,29 @@ function createWindow({ deferNavigation = false } = {}) {
     event.preventDefault();
     win.setTitle(mainWindowTitle());
   });
-  if (startupScreen) startupScreen.attach(win, { maximized: restored.maximized });
-  else if (waitsForSkinSync) {
-    const skinSyncFallback = setTimeout(() => {
-      if (!win.isDestroyed() && !win.isVisible()) win.show();
-    }, 5_000);
+  if (startupScreen) {
+    pendingSkinSyncShow = null;
+    startupScreen.attach(win, { maximized: restored.maximized });
+  } else if (waitsForSkinSync) {
+    const reveal = () => {
+      if (pendingSkinSyncShow === reveal) pendingSkinSyncShow = null;
+      if (win.isDestroyed()) return;
+      if (!win.isVisible()) win.show();
+      if (restored.maximized && !win.isMaximized()) win.maximize();
+    };
+    pendingSkinSyncShow = reveal;
+    const skinSyncFallback = setTimeout(reveal, 5_000);
     skinSyncFallback.unref?.();
-    const clearSkinSyncFallback = () => clearTimeout(skinSyncFallback);
+    const clearSkinSyncFallback = () => {
+      clearTimeout(skinSyncFallback);
+      if (pendingSkinSyncShow === reveal) pendingSkinSyncShow = null;
+    };
     win.once("show", clearSkinSyncFallback);
     win.once("closed", clearSkinSyncFallback);
   }
   windowStateFile.install(win);
   applyUnreadBadge(win);
-  if (restored.maximized && !startupScreen) win.maximize();
+  if (restored.maximized && !startupScreen && !waitsForSkinSync) win.maximize();
   win.once("closed", () => {
     if (mainWindow === win) {
       mainWindow = null;
@@ -1818,10 +1843,11 @@ ipcMain.handle("desktop:skin", (event, skin) => {
   if (chromeRail.owns(event)) return true;
   try {
     (desktopPrefs ?? nativeText.prefs).setSkin(skin);
-    const { color } = skinChrome(skin);
+    syncNativeTheme(skin);
     const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
     if (win && !win.isDestroyed()) {
-      try { win.setBackgroundColor(color); } catch {}
+      try { win.setBackgroundColor(windowBackground(!skinIsLight(skin))); } catch {}
+      if (win === mainWindow && pendingSkinSyncShow) pendingSkinSyncShow();
     }
     if (mainWindow && event.sender === mainWindow.webContents) chromeRail.send("rail:skin", skin);
   } catch {}
@@ -1830,7 +1856,7 @@ ipcMain.handle("desktop:skin", (event, skin) => {
 
 for (const [channel, act] of [
   ["window:minimize", (win) => win.minimize()],
-  ["window:toggle-maximize", (win) => (win.isMaximized() ? win.unmaximize() : win.maximize())],
+  ["window:toggle-maximize", (win) => (win.isFullScreen() ? win.setFullScreen(false) : win.isMaximized() ? win.unmaximize() : win.maximize())],
   ["window:close", (win) => win.close()],
 ]) {
   ipcMain.handle(channel, (event) => {
@@ -2408,7 +2434,7 @@ installLocalAppWindows({
   sizes: createAppWindowSizes({ file: () => path.join(app.getPath("userData"), "app-windows.json"), log: slog }),
   workAreas: () => screen.getAllDisplays().map((display) => display.workArea),
   icon: APP_ICON,
-  background: () => windowBackground(nativeTheme.shouldUseDarkColors),
+  background: () => windowBackground(savedSkinPrefersDark()),
   log: slog,
   launches: appLaunches,
   ready: () => app.isReady() && serverReady,
@@ -2521,8 +2547,8 @@ ipcMain.handle("approvals:set-trusted-mode", localOnly("approvals:set-trusted-mo
   return trustedApprovalMode.request(serverProc, botId, mode, options);
 }));
 
-// Electron fixes a Windows window's title bar when the window is made; on macOS the choice applies at once.
-const windowFrameNow = () => (process.platform === "win32" ? windowFrameMade : null) ?? desktopPrefs?.windowFrame() === true;
+// Both macOS (hiddenInset) and Windows (hidden) apply the frame layout live without a restart.
+const windowFrameNow = () => desktopPrefs?.windowFrame() === true;
 async function broadcastDesktopCapabilities() {
   const localConnection = await cuaReady;
   const build = (remote, fullScreen) =>
@@ -2550,6 +2576,8 @@ setCuaStateListener((connection) => {
 
 app.whenReady().then(async () => {
   launchRecord.mark("ready");
+  if (process.platform === "win32") app.setAppUserModelId("com.lantera.app");
+  syncNativeTheme((desktopPrefs ?? nativeText.prefs).skin() ?? DEFAULT_SKIN);
   await evictStartupCacheOnce({
     userData: app.getPath("userData"),
     currentVersion: app.getVersion(),
@@ -2658,7 +2686,7 @@ app.whenReady().then(async () => {
   if (app.isPackaged) await ensurePhoneSecretIdentity();
   desktopRemoteAccess = desktopCompanionAccess(secureCredentials);
 
-  if (process.platform === "darwin" || process.platform === "linux") {
+  if (process.platform === "darwin" || process.platform === "win32" || process.platform === "linux") {
     session.defaultSession.setDisplayMediaRequestHandler(
       (request, callback) => {
         displayMediaRequestCount += 1;
@@ -2707,7 +2735,7 @@ app.whenReady().then(async () => {
   registerDesktopPrefs({
     ipcMain,
     prefs: desktopPrefs,
-    frame: { made: () => windowFrameMade, restarts: process.platform === "win32", changed: () => void broadcastDesktopCapabilities() },
+    frame: { made: () => windowFrameMade, restarts: false, changed: () => void broadcastDesktopCapabilities() },
     languageChanged: (language, sender) => {
       for (const win of appWindows()) if (!win.isDestroyed() && win.webContents !== sender) win.webContents.send("desktop-language:changed", language);
       chromeRail.send("desktop-language:changed", language);

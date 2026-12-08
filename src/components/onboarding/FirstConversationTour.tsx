@@ -3,6 +3,7 @@ import { hintSeenPatch, welcomeDue } from "@/lib/onboarding";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { anchorFor, cardAnswered, nextSpotlight, placementFor, tourComplete, type ChatObservation, type SpotlightId } from "@/lib/first-conversation";
 import { t } from "@/lib/i18n";
+import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import type { MausState } from "@/lib/mascot";
 import { api, useStore } from "@/state/store";
 import { Spotlight } from "./Spotlight";
@@ -78,6 +79,7 @@ export function FirstConversationTour({ quiet = false }: { quiet?: boolean }) {
 
   if (!eligible || !active || !bot || cardAnswered(active, observation)) return null;
   const copy = COPY[active];
+  const copyKey = active === "spot.composer" && !isMacPlatform() ? "onboarding.spot.composerWin" : copy.key;
   return (
     <Spotlight
       key={active}
@@ -87,7 +89,7 @@ export function FirstConversationTour({ quiet = false }: { quiet?: boolean }) {
       primary={{ label: t("onboarding.spot.gotIt"), onClick: dismiss }}
       onDone={dismiss}
     >
-      {t(copy.key)}
+      {t(copyKey)}
     </Spotlight>
   );
 }

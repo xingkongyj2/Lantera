@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode, Ref } from "react";
 
 import { brandStatus, productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
+import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { t } from "@/lib/i18n";
 import { useActiveLocale } from "@/lib/use-active-locale";
 import { ChromeRailToggle } from "./ChromeRailToggle";
@@ -100,7 +101,7 @@ export const SIDEBAR_NAV_ROW = `flex h-9 w-full min-w-0 items-center gap-2.5 rou
 const NAV_KBD = "ms-auto shrink-0 rounded-md border border-ink/[0.08] px-1.5 font-sans text-[11px] font-normal leading-5 text-ink-tertiary";
 
 export function shortcutPrefix(): string {
-  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl ";
+  return isMacPlatform() ? "⌘" : "Ctrl+";
 }
 
 export function SidebarSimpleNavTop({

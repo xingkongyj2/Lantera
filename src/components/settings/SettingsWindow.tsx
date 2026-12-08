@@ -9,6 +9,7 @@ import { setAdvancedMode } from "@/lib/interface-mode";
 import { api, type ConfigStatus } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useIsTopLayer } from "../Layer";
+import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { shortcutLabel } from "../ShortcutHint";
 import { SettingsLook } from "../SettingsPrimitives";
 import { SettingsPageBody } from "./pages/SettingsPageBody";
@@ -157,10 +158,13 @@ export function SettingsWindow() {
     </button>
   );
 
+  const { capabilities } = useDesktopCapabilities();
+  const topInset = glassPopupTopInset(capabilities.windowChrome);
+
   return (
     <SettingsLook.Provider value={true}>
       <SettingsShellContext.Provider value={shell}>
-        <div className="glass-popup-frame" data-settings-sheet data-settings-look="simple" style={{ ...glassPopupFrameStyle(), ["--settings-narrow-top" as string]: `${glassPopupTopInset() === GLASS_POPUP_GUTTER ? 12 : glassPopupTopInset()}px` }} onMouseDown={(event) => event.target === event.currentTarget && close()}>
+        <div className="glass-popup-frame" data-settings-sheet data-settings-look="simple" style={{ ...glassPopupFrameStyle(capabilities.windowChrome), ["--settings-narrow-top" as string]: `${topInset === GLASS_POPUP_GUTTER ? 12 : topInset}px` }} onMouseDown={(event) => event.target === event.currentTarget && close()}>
           <div aria-hidden="true" className="glass-scrim pointer-events-none absolute inset-0" />
           <div ref={dialogRef} role="dialog" data-look="settings" aria-modal="true" aria-labelledby="app-settings-title" tabIndex={-1} style={{ outline: "none" }}
             data-settings-page-open={target.page} data-settings-advanced={ctx.advanced ? "" : undefined}

@@ -5,6 +5,7 @@ import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { t } from "@/lib/i18n";
 import { newRoomName, newRoomResponder } from "../../shared/new-room";
 import { BotPickerList } from "./BotPickerList";
+import { Layer } from "./Layer";
 
 /** Sidebar → New group chat: pick the bots and start chatting. */
 export function NewRoomPanel({ onClose }: { onClose: () => void }) {
@@ -37,8 +38,9 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
     onClose();
   };
   return (
+    <Layer modal>
     <div
-      className="ui-scrim fixed inset-0 z-40 flex items-center justify-center px-4"
+      className="ui-scrim fixed inset-0 z-50 flex items-center justify-center px-4"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="new-room-title"
@@ -63,5 +65,6 @@ export function NewRoomPanel({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </div>
+    </Layer>
   );
 }

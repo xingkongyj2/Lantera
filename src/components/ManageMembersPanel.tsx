@@ -4,6 +4,7 @@ import { BotPickerList } from "./BotPickerList";
 import { RoomFarMembers, farMembersOf } from "./RoomFarMembers";
 import { nextMemberIds } from "@/lib/room-members";
 import { t } from "@/lib/i18n";
+import { Layer } from "./Layer";
 
 export function ManageMembersPanel({
   group,
@@ -91,8 +92,9 @@ export function ManageMembersPanel({
   };
 
   return (
+    <Layer modal>
     <div
-      className="ui-scrim fixed inset-0 z-40 flex items-center justify-center"
+      className="ui-scrim fixed inset-0 z-50 flex items-center justify-center"
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <div
@@ -129,5 +131,6 @@ export function ManageMembersPanel({
         </div>
       </div>
     </div>
+    </Layer>
   );
 }

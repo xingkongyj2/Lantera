@@ -3,6 +3,7 @@ import { Loader2 } from "lucide-react";
 import { api } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { applyWorkspaceClientState, WORKSPACE_RESTORE_MARKER } from "@/lib/workspace-backup-client";
+import { WindowOverlayChrome } from "./WindowCaptionButtons";
 
 export type BackupStatus = { busy: boolean; pendingRestore?: boolean; restarts?: boolean; lastRestoreId?: string };
 const buttonClass = "ui-button ui-button-primary cursor-pointer rounded-xl px-3.5 py-2 text-[13px] font-medium";
@@ -95,7 +96,8 @@ export function WorkspaceBackupRecovery({ children }: { children: ReactNode }) {
       window.location.reload();
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); }
   };
-  return <main className="flex h-dvh flex-col items-center justify-center gap-4 bg-app p-6 text-ink">
+  return <main className="relative flex h-dvh flex-col items-center justify-center gap-4 bg-app p-6 text-ink">
+    <WindowOverlayChrome />
     {restartRequired ? <WorkspaceBackupRestartNotice serverRestarts={serverRestarts} onRetry={() => { setRestartRequired(false); setAttempt((value) => value + 1); }} /> : <p className="max-w-lg text-[14px]">{t("backup.recovering")}</p>}
     {error && <p role="alert" className="max-w-lg break-words text-[13px] text-danger">{error}</p>}
     {error && <button type="button" className={buttonClass} onClick={() => { setRestartRequired(false); setAttempt((value) => value + 1); }}>{t("connectors.action.retry")}</button>}

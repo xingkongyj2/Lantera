@@ -385,7 +385,7 @@ function ConversationTaskPicker({
                     <FolderInput size={14} />
                     <select aria-label={t("folder.moveNamed", { title: task.title })} value={bot.projects?.some((project) => project.id === task.projectId) ? task.projectId : ""}
                       onFocus={clearDismiss} onChange={(event) => { clearDismiss(); onMove(task.threadId, event.target.value || null); }}
-                      className="absolute inset-0 w-full cursor-pointer opacity-0">
+                      className="absolute inset-0 w-full cursor-pointer opacity-0 [color-scheme:var(--code-color-scheme)] [&_option]:bg-menu [&_option]:text-ink">
                       <option value="">{t("folder.none")}</option>
                       {bot.projects?.map((project) => <option key={project.id} value={project.id}>{project.emoji ? `${project.emoji} ` : ""}{project.name}</option>)}
                     </select>

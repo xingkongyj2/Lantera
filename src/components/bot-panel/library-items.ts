@@ -2,7 +2,7 @@ import type { BotLibrary } from "../../../shared/bot-library";
 import { t } from "@/lib/i18n";
 import { visibleMessages, type Bot, type Message } from "@/state/store";
 import { fileIdentity, linkedFiles, splitMessageAttachments, type GalleryFile } from "../AttachmentGallery";
-import { recentChangedFiles, sharedFileReferences } from "../ComputerFilesPane";
+import { lookupSharedFile, recentChangedFiles, sharedFileReferences } from "../ComputerFilesPane";
 
 /** Where an item was made: the conversation and the message that shows it. */
 interface Made { threadId: string; messageId: string; at: number }
@@ -38,7 +38,7 @@ export function libraryItems(bot: Bot, messages: readonly Message[] = visibleMes
     seenFiles.add(reference.file.path);
     shared.push({ ...reference.message, at: at.get(reference.message.messageId) ?? 0, file: reference.file });
   }
-  const unshared = recentChangedFiles(bot).filter((path) => !references.has(path));
+  const unshared = recentChangedFiles(bot).filter((path) => !lookupSharedFile(references, path));
   return { pages, apps, shared, unshared };
 }
 

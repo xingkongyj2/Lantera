@@ -7,6 +7,7 @@ import { api, useStore } from "@/state/store";
 import { ChiefIntro } from "./ChiefIntro";
 import { MeetScreen } from "./MeetScreen";
 import { localDesktopPage } from "./WelcomeGate";
+import { WindowOverlayChrome } from "../WindowCaptionButtons";
 
 const LEAVE_MS = 100;
 const FADE_MS = 150;
@@ -161,6 +162,7 @@ export function WelcomeFlow({
         chief ? "ui-scrim items-center justify-center p-4" : "overflow-y-auto bg-app",
       )}
     >
+      {!embedded && <WindowOverlayChrome />}
       {chief ? (
         <ChiefIntro replay={replay} onLeave={fadeScrim} onDone={(botId) => void finish("completed", botId)} />
       ) : (

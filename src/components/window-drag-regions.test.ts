@@ -30,7 +30,7 @@ const bot: Bot = {
 const room: Group = {
   id: "room", threadId: "room-thread", name: "Launch planning", memberIds: [],
   defaultResponder: { kind: "member", botId: "atlas" }, bulletin: "", unread: false,
-  createdAt: 1, setupCompletedAt: 1, messages: [],
+  createdAt: 1, setupCompletedAt: 1, messages: [{ id: "m1", kind: "text", role: "user", text: "Hello", at: 1 }],
 };
 
 const dom = (element: ReactElement) => {
@@ -99,8 +99,8 @@ describe.each([
   ["chat", () => createElement(ChatView, { bot }), "[data-chathead-row]"],
   ["room", () => createElement(GroupView, { group: room }), "[data-roomhead-row]"],
 ] as const)("%s header", (_name, view, rowSelector) => {
-  it("is a drag region with every control cut out on mac-inset", () => {
-    fixture.chrome = "mac-inset";
+  it.each<Chrome>(["mac-inset", "win-caption"])("is a drag region with every control cut out on %s", (chrome) => {
+    fixture.chrome = chrome;
     const document = dom(view());
     const header = document.querySelector(rowSelector)!.parentElement!;
     expect(header.hasAttribute("data-window-drag")).toBe(true);
@@ -120,18 +120,16 @@ describe.each([
     expect(styleValue(controls("mac-inset"), "margin-top")).toBe("");
   });
 
-  it("leaves Linux and unframed Windows native title bars alone", () => {
-    for (const chrome of ["native", "win-caption"] as const) {
-      fixture.chrome = chrome;
-      const document = dom(view());
-      expect(document.querySelector("[data-window-drag]")).toBeNull();
-      expect(document.body.innerHTML).not.toContain("app-region");
-    }
+  it("leaves Linux native title bars alone", () => {
+    fixture.chrome = "native";
+    const document = dom(view());
+    expect(document.querySelector("[data-window-drag]")).toBeNull();
+    expect(document.body.innerHTML).not.toContain("app-region");
   });
 });
 
 describe("headerless views", () => {
-  it.each<[Chrome, boolean]>([["mac-inset", true], ["win-caption", false], ["native", false]])(
+  it.each<[Chrome, boolean]>([["mac-inset", true], ["win-caption", true], ["native", false]])(
     "get a top drag strip on %s: %s",
     (chrome, drags) => {
       fixture.chrome = chrome;

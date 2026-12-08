@@ -65,7 +65,9 @@ function WatchFullScreen({ frame, name, takeDisabled, error, onClose, onTakeCont
   const exitRef = useRef<HTMLButtonElement>(null);
   const { capabilities } = useDesktopCapabilities();
   const { dragProps, noDragStyle } = useCaptionChrome();
-  const macInset = capabilities.windowChrome === "mac-inset" && !useWindowFullScreen(capabilities.windowFullScreen);
+  const windowFullScreen = useWindowFullScreen(capabilities.windowFullScreen);
+  const macInset = capabilities.windowChrome === "mac-inset" && !windowFullScreen;
+  const winInset = capabilities.windowChrome === "win-caption" && !windowFullScreen;
   const takeRef = useRef<HTMLButtonElement>(null);
   const [tried, setTried] = useState(false);
   useModalDialog(dialogRef, onClose);
@@ -94,7 +96,7 @@ function WatchFullScreen({ frame, name, takeDisabled, error, onClose, onTakeCont
   const label = t("computer.screenOf", { name });
   return (
     <div ref={dialogRef} tabIndex={-1} data-watch-full-screen role="dialog" aria-modal="true" aria-label={label} className="fixed inset-0 z-[65] flex flex-col bg-app outline-none">
-      <header {...dragProps} className={cn("flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline/40 bg-panel px-3 py-2", macInset && "pl-[86px]")}>
+      <header {...dragProps} className={cn("flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline/40 bg-panel px-3 py-2", macInset && "pl-[86px]", winInset && "pr-[140px]")}>
         <span className="min-w-0 truncate text-[13px] font-medium text-ink">{label}</span>
         <span className="pointer-events-none rounded-full bg-black/70 px-2.5 py-1 text-[11px] font-medium text-white shadow-sm">
           {t("computer.watchingBotWorks")}

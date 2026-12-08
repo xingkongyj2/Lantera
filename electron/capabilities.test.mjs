@@ -75,13 +75,13 @@ describe("desktop capabilities", () => {
     expect(localComputer).toMatchObject({ available: false, enabled: false, status: "unavailable" });
   });
 
-  it("reports native chrome by default on Windows and renderer-caption chrome only when framed", () => {
+  it("reports renderer-caption chrome on Windows both unframed and framed, matching macOS", () => {
     const defaultCaps = desktopCapabilities({
       platform: "win32",
       env: { DISPLAY: ":0" },
       localConnection: readyConnection(),
     });
-    expect(defaultCaps.windowChrome).toBe("native");
+    expect(defaultCaps.windowChrome).toBe("win-caption");
     expect(defaultCaps.windowFrame).toBe(false);
 
     const framedCaps = desktopCapabilities({
@@ -94,9 +94,9 @@ describe("desktop capabilities", () => {
     expect(framedCaps.windowFrame).toBe(true);
   });
 
-  it("reports the frame as the window draws it: macOS keeps its inset title bar, Windows its own title bar once made without the frame", () => {
+  it("reports the frame as the window draws it: macOS and Windows keep custom chrome, Linux stays native", () => {
     expect(desktopCapabilities({ platform: "darwin", frame: false })).toMatchObject({ windowChrome: "mac-inset", windowFrame: false });
-    expect(desktopCapabilities({ platform: "win32", frame: false })).toMatchObject({ windowChrome: "native", windowFrame: false });
+    expect(desktopCapabilities({ platform: "win32", frame: false })).toMatchObject({ windowChrome: "win-caption", windowFrame: false });
     expect(desktopCapabilities({ platform: "linux", frame: false })).toMatchObject({ windowChrome: "native", windowFrame: false });
   });
 
@@ -109,6 +109,8 @@ describe("desktop capabilities", () => {
 
     expect(capabilities).toMatchObject({
       host: { platform: "win32", label: "Windows", packaged: true },
+      windowChrome: "win-caption",
+      screenPreview: { available: true, interaction: "direct" },
       localComputer: { available: true, support: "supported", enabled: true, status: "ready" },
     });
   });

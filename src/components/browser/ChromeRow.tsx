@@ -181,13 +181,14 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
   const { dragProps } = useCaptionChrome();
   const windowFullScreen = useWindowFullScreen(capabilities.windowFullScreen);
   const macInset = props.maximized && capabilities.windowChrome === "mac-inset" && !windowFullScreen;
+  const winInset = props.maximized && capabilities.windowChrome === "win-caption" && !windowFullScreen;
   const shown = nav.url === "about:blank" ? "" : nav.url;
   return (
     <div className="computer-browser-chrome shrink-0 border-b border-ink/[0.06]">
       <div
         data-browser-tab-row=""
         {...(props.maximized ? dragProps : undefined)}
-        className={cn("flex h-10 items-center gap-1 px-2", macInset && "pl-[86px]")}
+        className={cn("flex h-10 items-center gap-1 px-2", macInset && "pl-[86px]", winInset && "pr-[140px]")}
       >
         <div
           className="flex h-7 min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

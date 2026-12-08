@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AppWindowMac, MessageSquare, MonitorDown, MonitorUp, MoreHorizontal, Pencil, SquareMinus, SquarePlus, Trash2 } from "lucide-react";
+import { AppWindow, AppWindowMac, MessageSquare, MonitorDown, MonitorUp, MoreHorizontal, Pencil, SquareMinus, SquarePlus, Trash2 } from "lucide-react";
+import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 
 import type { LocalApp } from "../../../shared/local-apps";
 import { t } from "@/lib/i18n";
@@ -101,7 +102,7 @@ export function LocalAppCard({ app, bot, onOpen, onOpenWindow, onRename, onGoToC
           <span className="relative z-[2] flex shrink-0 items-center">
             {onOpenWindow && (
               <button type="button" className="ui-icon-button hover:bg-ink/[0.06] hover:text-ink" onClick={onOpenWindow}
-                aria-label={t("localApps.card.openWindow")} title={t("localApps.card.openWindow")}><AppWindowMac size={16} /></button>
+                aria-label={t("localApps.card.openWindow")} title={t("localApps.card.openWindow")}>{isMacPlatform() ? <AppWindowMac size={16} /> : <AppWindow size={16} />}</button>
             )}
             <SidebarPopoverMenu items={items} ariaLabel={t("localApps.card.more", { name: app.name })} placement="below" align="end"
               triggerTitle={t("localApps.card.more", { name: app.name })} triggerClassName="ui-icon-button hover:bg-ink/[0.06] hover:text-ink aria-expanded:bg-ink/[0.06]"

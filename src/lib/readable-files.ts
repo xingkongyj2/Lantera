@@ -148,8 +148,9 @@ const KNOWN_TEXT_FILENAMES = new Set([
   ".env.local",
 ]);
 
-const ABSOLUTE_LIKE_PATH = /^(?:\/(?!\/)|~\/|[a-zA-Z]:[\\/]|\\\\|file:\/\/)/i;
+const ABSOLUTE_LIKE_PATH = /^(?:\/(?!\/)|~[\\/]|[a-zA-Z]:[\\/]|\\\\|file:\/\/)/i;
 const TRAILING_SLASH = /[\\/]+$/;
+const WINDOWS_DRIVE_ROOT = /^[a-zA-Z]:$/;
 
 export function pathBasename(path: string): string {
   const trimmed = path.replace(TRAILING_SLASH, "");
@@ -159,10 +160,21 @@ export function pathBasename(path: string): string {
 
 export function pathParentDir(path: string): string {
   const trimmed = path.replace(TRAILING_SLASH, "");
+  if (trimmed.startsWith("\\\\")) {
+    const uncParts = trimmed.slice(2).split(/[\\/]/).filter(Boolean);
+    if (uncParts.length <= 2) return "";
+    uncParts.pop();
+    return `\\\\${uncParts.join("\\")}`;
+  }
+  const winStyle = /^[a-zA-Z]:\\/.test(trimmed) || (trimmed.includes("\\") && !trimmed.includes("/"));
+  const sep = winStyle ? "\\" : "/";
   const parts = trimmed.split(/[\\/]/);
   if (parts.length <= 1) return "";
   parts.pop();
-  return parts.join("/") || "/";
+  const joined = parts.join(sep);
+  if (!joined) return "/";
+  if (WINDOWS_DRIVE_ROOT.test(joined)) return `${joined}${sep}`;
+  return joined;
 }
 
 const WORKSPACE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -171,16 +183,17 @@ const WORKSPACE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export function compactParentDisplay(path: string, maxSegments = 3): string {
   const parent = pathParentDir(path);
   if (!parent) return "";
-  const parts = parent.split("/").filter(Boolean);
+  const sep = parent.includes("\\") ? "\\" : "/";
+  const parts = parent.split(/[\\/]/).filter(Boolean);
   const wsIndex = parts.findIndex((seg, i) => seg === "workspaces" && i + 1 < parts.length && WORKSPACE_UUID.test(parts[i + 1]!));
   if (wsIndex >= 0) {
     const inside = parts.slice(wsIndex + 2);
     if (inside.length > 0) {
-      return inside.length <= maxSegments ? inside.join("/") : `…/${inside.slice(-maxSegments).join("/")}`;
+      return inside.length <= maxSegments ? inside.join(sep) : `…${sep}${inside.slice(-maxSegments).join(sep)}`;
     }
   }
   if (parts.length <= maxSegments) return parent;
-  return `…/${parts.slice(-maxSegments).join("/")}`;
+  return `…${sep}${parts.slice(-maxSegments).join(sep)}`;
 }
 
 function extensionOf(nameOrPath: string): string {

@@ -27,6 +27,7 @@ import { resolveSkin, SKINS } from "@/lib/skins";
 import { useSettingsShell } from "../settings-shell";
 import { PlaceBadge } from "../SettingsNav";
 import { InertRow } from "../inert";
+import { WindowFrameRow } from "../../WindowFrameRow";
 import { AdvancedPagePart, AdvancedSection } from "../AdvancedSection";
 import { useOtherPlaces } from "../settings-context";
 
@@ -152,6 +153,7 @@ export function AppearancePage() {
     </SettingsGroup>
     <AdvancedSection anchor="appearance"><SettingsGroup label={t("settings.appearance.layout")} block="appearance">
       <SettingsRows>
+        <WindowFrameRow />
         <ChromeRailRow />
         <ShowThreadsRow />
         <SidebarToolsLayoutRow />

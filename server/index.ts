@@ -396,7 +396,7 @@ import { RoutineRequestService } from "./routine-requests.ts"; import { routineR
 import { activeRoutinesContext } from "./active-routines-context.ts";
 import { createRefusedLending } from "./host/refused-lending.ts"; import { automationContextText, createAutomationReports, newestAutomationLines, routineRunNeedsReview } from "./automation-reports.ts"; import { createAutomationDestinations } from "./automation-destinations.ts"; import { createProactive } from "./host/proactive.ts"; import { READ_AND_DRAFT_PARTS, READ_AND_DRAFT_REFUSAL, READ_AND_DRAFT_TOOLS } from "./read-and-draft.ts"; import { createPresenceRoutes } from "./routes/presence.ts"; import { needsYouNow } from "./today.ts";
 import { engineLabel, LimitResetClock, nearLimitNote } from "./limit-resets.ts"; import { loadPlanUsage, planAccountsFromInstances } from "./plan-usage.ts"; import { LimitFailovers, limitBackupAllowed } from "./limit-failover.ts"; import { createLimitResetRoutes } from "./routes/limit-resets.ts";
-import { parseTriggerRequest, triggerTarget } from "./trigger-tools.ts"; import { WebhookRequestError, WebhookRequestService } from "./webhook-requests.ts";
+import { listTriggers, parseTriggerRequest, triggerTarget } from "./trigger-tools.ts"; import { WebhookRequestError, WebhookRequestService } from "./webhook-requests.ts";
 import { appliesNow, directApply, UNDO_STALE, type DirectApply } from "./direct-apply.ts";
 import { createTeamMemoryRequests } from "./team-memory-requests.ts";
 import { createAgentCard } from "./chat-widgets.ts";
@@ -11578,6 +11578,40 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         return json(res, 200, { rooms: rooms.slice(0, 50), unpostable: unpostable.slice(0, 50) });
       }
       if (await dispatchRoutes([skillBurgerRuns.routesFor(internalCapability, req.headers.authorization)], { req, res, url, path, method, auth, json, readBody })) return;
+      if (method === "GET" && path === "/api/internal/triggers") {
+        if (!connectorThread(internalSender.id, internalCapability.threadId)) return json(res, 403, { error: "source conversation does not belong to sender" });
+        const target = triggerTarget(internalSender, url.searchParams.get("forBotId") ?? undefined, (id) => store.bot(id));
+        if ("error" in target) return json(res, target.status, { error: target.error });
+        const ownerId = target.forBot?.botId ?? internalSender.id;
+        const listing = listTriggers({
+          botId: ownerId,
+          triggerId: url.searchParams.get("triggerId") ?? undefined,
+          routines: routines!.listRoutines(),
+          webhooks: webhooks.list(),
+          runs: routines!.listRuns(),
+          timeZone: routineTimeZone(),
+          now: Date.now(),
+        });
+        const shown = listing.trigger;
+        if (url.searchParams.get("includeAddress") !== "1" || !shown) return json(res, 200, listing);
+        if (shown.kind !== "webhook") {
+          return json(res, 200, { ...listing, trigger: { ...shown, addressRefused: "Only an automation another app sends to (a webhook) has an address." } });
+        }
+        const owner = store.bot(ownerId);
+        const address = owner
+          ? addressFor(
+              { from: internalSender, owner, guestDriven: cloudGuestDriven(internalCapability.threadId), outsideDriven: outsideDrivenThread(internalCapability.threadId) },
+              webhooks,
+              shown.id,
+              webhookIngressStatus().baseUrl,
+            )
+          : {};
+        return json(res, 200, { ...listing, trigger: { ...shown, ...address } });
+      }
+      if (method === "GET" && path === "/api/internal/trigger-events") {
+        if (!connectorThread(internalSender.id, internalCapability.threadId)) return json(res, 403, { error: "source conversation does not belong to sender" });
+        return json(res, 200, { unavailable: "App-event automations are not available in this installation. Use a schedule or webhook automation instead." });
+      }
       if (method === "POST" && path === "/api/internal/trigger-requests") {
         const from = internalSender;
         const fromThreadId = internalCapability.threadId;

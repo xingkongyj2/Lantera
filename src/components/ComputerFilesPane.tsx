@@ -38,13 +38,29 @@ interface SharedFile {
  * Security: a digest records changes, not permission to read; reuse only a visible reply's existing file grant, with
  * its URL spelling and message id for the server to validate.
  */
+function isWindowsLikePath(path: string | null | undefined): boolean {
+  return Boolean(path && (/^[a-z]:[\\/]/i.test(path) || path.startsWith("\\\\") || path.includes("\\")));
+}
+
+function normalizedLookupKey(path: string, windows: boolean): string {
+  const slashes = path.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+  return windows ? slashes.toLowerCase() : slashes;
+}
+
+export function lookupSharedFile(references: Map<string, SharedFile>, path: string): SharedFile | undefined {
+  const exact = references.get(path);
+  if (exact) return exact;
+  const slashNorm = path.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+  return references.get(slashNorm) ?? references.get(slashNorm.toLowerCase());
+}
+
 export function sharedFileReferences(bot: Bot): Map<string, SharedFile> {
   const references = new Map<string, SharedFile>();
   const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
   const cwd = task?.cwd === undefined ? bot.cwd : task.cwd;
-  const windows = cwd && (/^[a-z]:[\\/]/i.test(cwd) || cwd.startsWith("\\\\"));
-  const spelling = (path: string) => windows ? path.replace(/\\/g, "/") : path;
-  const prefix = typeof cwd === "string" ? `${spelling(cwd).replace(/\/+$/, "")}/` : undefined;
+  const windowsCwd = isWindowsLikePath(cwd);
+  const spelling = (path: string, win: boolean) => win ? path.replace(/\\/g, "/") : path;
+  const prefix = typeof cwd === "string" ? `${spelling(cwd, windowsCwd).replace(/\/+$/, "")}/` : undefined;
   for (const message of [...visibleMessages(bot)].reverse()) {
     if (message.role !== "bot" || message.kind !== "text") continue;
     const attached = splitMessageAttachments(message.attachments);
@@ -59,13 +75,19 @@ export function sharedFileReferences(bot: Bot): Map<string, SharedFile> {
         message: { threadId: bot.threadId, messageId: message.id },
       };
       // Security: only an absolute link beneath that exact folder matches; never guess by basename.
-      const path = spelling(identity);
+      const win = windowsCwd || isWindowsLikePath(identity);
+      const path = spelling(identity, win);
       // Windows drive and UNC prefixes are case-insensitive.
-      const inFolder = prefix && (windows
+      const inFolder = prefix && (win
         ? path.slice(0, prefix.length).toLowerCase() === prefix.toLowerCase()
         : path.startsWith(prefix));
-      const keys = [identity, ...(inFolder ? [path.slice(prefix.length)] : [])];
-      if (identity.startsWith("./")) keys.push(identity.replace(/^(\.\/)+/, ""));
+      const relative = inFolder ? path.slice(prefix.length) : undefined;
+      const keys = [identity, ...(relative ? [relative] : [])];
+      if (identity.startsWith("./") || identity.startsWith(".\\")) keys.push(identity.replace(/^(\.[\\/])+/, ""));
+      if (win) {
+        keys.push(normalizedLookupKey(identity, true));
+        if (relative) keys.push(normalizedLookupKey(relative, true));
+      }
       for (const key of keys) if (!references.has(key)) references.set(key, reference);
     }
   }
@@ -74,7 +96,10 @@ export function sharedFileReferences(bot: Bot): Map<string, SharedFile> {
 
 function splitPath(path: string): { name: string; folder: string } {
   const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-  return cut < 0 ? { name: path, folder: "" } : { name: path.slice(cut + 1), folder: path.slice(0, cut) };
+  if (cut < 0) return { name: path, folder: "" };
+  const rawFolder = path.slice(0, cut);
+  const folder = /^[a-zA-Z]:$/.test(rawFolder) ? path.slice(0, cut + 1) : rawFolder;
+  return { name: path.slice(cut + 1), folder };
 }
 
 export function ComputerFilesPane({ bot }: { bot: Bot }) {
@@ -135,7 +160,7 @@ export function ComputerFilesPane({ bot }: { bot: Bot }) {
           <ul className="computer-surface-card flex flex-col divide-y divide-ink/[0.05] rounded-xl p-1.5">
             {files.map((path) => {
               const { name, folder } = splitPath(path);
-              const reference = shared.get(path);
+              const reference = lookupSharedFile(shared, path);
               return (
                 <li key={path} className="min-w-0 py-1 first:pt-0.5 last:pb-0.5" title={path}>
                   {reference ? (

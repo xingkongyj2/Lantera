@@ -139,27 +139,25 @@ function desktopCapabilities({
 } = {}) {
   const hostPlatform = normalizedPlatform(platform);
   const isMac = hostPlatform === "darwin";
+  const isWindows = hostPlatform === "win32";
   const hostSession = linuxSession(hostPlatform, env);
   const linuxPreview = hostPlatform === "linux" && hostSession !== "headless";
   const localAvailable = localComputerReady(hostPlatform, localConnection);
   const localStatus = localAvailable ? "ready" :
     UNAVAILABLE_LOCAL_STATUSES.has(localConnection?.status) ? localConnection.status : "unavailable";
   const screenPreview = {
-    available: isMac || linuxPreview,
+    available: isMac || isWindows || linuxPreview,
     interaction:
-      isMac || hostSession === "x11"
+      isMac || isWindows || hostSession === "x11"
         ? "direct"
         : hostSession === "wayland"
           ? "portal-picker"
           : "none",
   };
-  if (!(isMac || linuxPreview)) {
+  if (!(isMac || isWindows || linuxPreview)) {
     screenPreview.reasonCode =
       hostPlatform === "linux" ? "headless-session" : "unsupported-platform";
   }
-  // Windows listens through its own recognizer (speech-helper-windows.ps1). On Linux the page listens itself and Fish
-  // Audio turns each clip into text (src/lib/fish-speech.ts).
-  const isWindows = hostPlatform === "win32";
   const fishListening = hostPlatform === "linux";
   const dictation = {
     available: isMac || isWindows || fishListening,
@@ -251,7 +249,7 @@ function desktopCapabilities({
       homeDir: remote ? "" : homeDir,
     },
     windowChrome:
-      isMac ? "mac-inset" : hostPlatform === "win32" && frame === true ? "win-caption" : "native",
+      isMac ? "mac-inset" : isWindows ? "win-caption" : "native",
     windowFrame: frame === true,
     windowFullScreen: fullScreen === true,
     screenPreview,

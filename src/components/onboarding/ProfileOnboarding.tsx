@@ -14,6 +14,7 @@ import { ArrowRight, Camera, Loader2, RefreshCw } from "lucide-react";
 import { usePrefersReducedMotion } from "@/components/mascot-clock";
 import { profilePhotoFileProblem, profilePhotoSizeProblem } from "@/components/ProfileSettings";
 import { LanteraMark, LanteraWordmark } from "@/components/SidebarSimpleTop";
+import { WindowOverlayChrome } from "@/components/WindowCaptionButtons";
 import { cn } from "@/lib/cn";
 import { imageAttachmentFromFile } from "@/lib/composer-attachments";
 import { t } from "@/lib/i18n";
@@ -269,6 +270,7 @@ export function ProfileOnboarding({ onComplete }: { onComplete: () => void }) {
         leaving && "pointer-events-none",
       )}
     >
+      <WindowOverlayChrome />
       {/* Animated drifting aurora behind vertical fluted glass */}
       <div aria-hidden="true" data-profile-onboarding-backdrop="" className="pointer-events-none fixed inset-0 overflow-hidden">
         <div className="onboarding-ribbon onboarding-ribbon-a" />

@@ -3,12 +3,14 @@ import { describe, expect, it } from "vitest";
 import { windowBackground, windowChromeOptions } from "./window-chrome.mjs";
 
 describe("window chrome", () => {
-  it("opens macOS unframed by default with traffic lights inset into the sidebar header, and leaves Windows/Linux native", () => {
+  it("opens macOS and Windows unframed by default with integrated top bars, and leaves Linux native", () => {
     expect(windowChromeOptions("darwin")).toEqual({
       titleBarStyle: "hiddenInset",
       trafficLightPosition: { x: 14, y: 12 },
     });
-    expect(windowChromeOptions("win32")).toEqual({});
+    expect(windowChromeOptions("win32")).toEqual({
+      titleBarStyle: "hidden",
+    });
     expect(windowChromeOptions("linux")).toEqual({});
   });
 

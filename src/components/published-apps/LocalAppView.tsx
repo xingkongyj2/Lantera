@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { AppWindowMac, Check, ChevronDown, Loader2, MessageSquare, MoreHorizontal } from "lucide-react";
+import { AppWindow, AppWindowMac, Check, ChevronDown, Loader2, MessageSquare, MoreHorizontal } from "lucide-react";
+import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 
 import type { AppDocument } from "../../../shared/app";
 import type { LocalApp } from "../../../shared/local-apps";
@@ -122,7 +123,7 @@ export function LocalAppView({ id, botOf, onBack, onGoToChat, onOpenWindow }: {
             {!goToChat && !app.chat && !app.sample && <span className="sr-only">{t("localApps.view.chatGone")}</span>}
             {onOpenWindow && (
               <button type="button" className="ui-icon-button hover:bg-ink/[0.06] hover:text-ink" onClick={onOpenWindow}
-                aria-label={t("localApps.card.openWindow")} title={t("localApps.card.openWindow")}><AppWindowMac size={16} /></button>
+                aria-label={t("localApps.card.openWindow")} title={t("localApps.card.openWindow")}>{isMacPlatform() ? <AppWindowMac size={16} /> : <AppWindow size={16} />}</button>
             )}
             {installOne && (
               <SidebarPopoverMenu items={installItems(installOne)} ariaLabel={t("localApps.card.more", { name: app.name })} placement="below" align="end"

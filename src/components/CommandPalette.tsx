@@ -17,6 +17,7 @@ import { landOnSearchHit } from "@/lib/focus-message";
 import { imeComposing } from "@/lib/send-key";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { hasConversationContent, shortChatTime } from "./sidebar-bot-chats";
+import { Layer } from "./Layer";
 
 type SearchTab = "all" | "bots" | "threads" | "rooms" | "messages";
 
@@ -313,6 +314,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
   };
 
   return (
+    <Layer modal>
     <div
       data-search-backdrop=""
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-5 backdrop-blur-[6px] sm:p-10 [:root[data-skin=midnight]_&]:bg-black/60"
@@ -529,5 +531,6 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
         </div>
       </div>
     </div>
+    </Layer>
   );
 });

@@ -4,6 +4,7 @@ import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { TuanziLoader } from "./tuanzi";
+import { WindowOverlayChrome } from "./WindowCaptionButtons";
 import type { AutoUpdaterInstallStage } from "../../electron/auto-updater.mjs";
 
 const STAGE_ORDER: AutoUpdaterInstallStage[] = ["extracting", "closing", "relaunching"];
@@ -30,6 +31,7 @@ export function UpdateTransitionOverlay() {
       data-update-transition-overlay=""
       className="update-overlay-in fixed inset-0 z-[100] flex items-center justify-center bg-app/92 backdrop-blur-xl select-none"
     >
+      <WindowOverlayChrome />
       <div className="relative flex w-full max-w-[360px] flex-col items-center px-6 text-center">
         {/* Concentric Lantera orbital rings framing the bouncing 小团子 mascot */}
         <div className="relative flex size-[156px] items-center justify-center">

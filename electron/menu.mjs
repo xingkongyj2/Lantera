@@ -58,8 +58,7 @@ function roleMenus(t, isMac) {
     label: t("native.role.window"),
     submenu: [
       role(t, "minimize", "native.role.minimize"),
-      role(t, "zoom", "native.role.zoom"),
-      ...(isMac ? [{ type: "separator" }, role(t, "front", "native.role.front")] : [role(t, "close", "native.role.close")]),
+      ...(isMac ? [role(t, "zoom", "native.role.zoom"), { type: "separator" }, role(t, "front", "native.role.front")] : [role(t, "close", "native.role.close")]),
     ],
   };
   return { file, edit, view, window };
@@ -109,12 +108,13 @@ export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFr
   const checkUpdates = typeof onCheckForUpdates === "function" ? [{ id: "check-for-updates", label: t("native.menu.checkForUpdates"), click: () => onCheckForUpdates() }] : [];
   const roles = roleMenus(t, isMac);
   const appName = t("native.appName");
+  const settingsItem = { label: t("native.menu.settings"), accelerator: "CmdOrCtrl+,", click: () => onOpenSettings() };
   const appMenu = {
     label: appName || app.name,
     submenu: [
       role(t, "about", "native.role.about", { app: appName || app.name }),
       ...checkUpdates,
-      { label: t("native.menu.settings"), accelerator: "CmdOrCtrl+,", click: () => onOpenSettings() },
+      settingsItem,
       ...atLogin,
       { type: "separator" },
       role(t, "hide", "native.role.hide", { app: appName || app.name }),
@@ -124,10 +124,11 @@ export function buildApplicationMenu({ environments, activeId, onSwitch, onAddFr
       role(t, "quit", "native.role.quitApp", { app: appName || app.name }),
     ],
   };
-  const nonMacFilePrefix = [...checkUpdates, ...atLogin];
+  const nonMacFilePrefix = [settingsItem, ...checkUpdates, ...atLogin];
+  const nonMacQuit = role(t, "quit", process.platform === "win32" ? "native.role.exit" : "native.role.quit");
   const template = [
     ...(isMac ? [appMenu] : []),
-    !isMac && nonMacFilePrefix.length ? { ...roles.file, submenu: [...nonMacFilePrefix, { type: "separator" }, role(t, "quit", "native.role.quit")] } : roles.file,
+    !isMac && nonMacFilePrefix.length ? { ...roles.file, submenu: [...nonMacFilePrefix, { type: "separator" }, nonMacQuit] } : roles.file,
     roles.edit,
     server,
     roles.view,

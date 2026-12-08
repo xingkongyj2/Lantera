@@ -6,9 +6,8 @@ import type { WindowFrameState } from "../../electron/desktop-prefs.mjs";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { SettingRow, Switch } from "./SettingsPrimitives";
 
-/** Settings' switch for the window's own frame, on macOS and Windows: this desktop's choice. macOS changes at once;
- * Windows draws its own title bar only from the next start, which the row says, with a way to restart where this page
- * may. */
+/** Settings' switch for the window's own frame, on macOS and Windows: this desktop's choice. Both platforms apply it
+ * live; if a host reports `restart`, the row still explains and offers a restart action where this page may. */
 export function WindowFrameRow() {
   const { capabilities } = useDesktopCapabilities();
   const bridge = typeof window === "undefined" ? undefined : window.ogb?.windowFrame;

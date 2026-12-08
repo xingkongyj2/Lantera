@@ -33,7 +33,9 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
   const live = useRef(false);
   const { capabilities } = useDesktopCapabilities();
   const { dragProps, noDragStyle } = useCaptionChrome();
-  const macInset = capabilities.windowChrome === "mac-inset" && !useWindowFullScreen(capabilities.windowFullScreen);
+  const windowFullScreen = useWindowFullScreen(capabilities.windowFullScreen);
+  const macInset = capabilities.windowChrome === "mac-inset" && !windowFullScreen;
+  const winInset = capabilities.windowChrome === "win-caption" && !windowFullScreen;
   const unreachable = useRef(onUnreachable);
   unreachable.current = onUnreachable;
 
@@ -94,7 +96,7 @@ export function LiveDesktop({ target, threadId, name, poster, expanded, onExpand
       }}
     >
       {expanded && (
-        <header {...dragProps} className={cn("flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline/40 bg-panel px-3 py-2", macInset && "pl-[86px]")}>
+        <header {...dragProps} className={cn("flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline/40 bg-panel px-3 py-2", macInset && "pl-[86px]", winInset && "pr-[140px]")}>
           <span className="min-w-0 truncate text-[13px] font-medium text-ink">{label}</span>
           {pill}
           <form
