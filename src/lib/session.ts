@@ -109,16 +109,6 @@ export function takePairingCodeFromLocation(): string | null {
   return decodeURIComponent(m[1]);
 }
 
-/** A single-use sign-in credential: taken off the address bar and out of history before anything renders, never shown. */
-export function takeBrowserSignInFromLocation(): string | null {
-  if (!/[#&]signin=/.test(location.hash)) return null;
-  const m = /[#&]signin=(omb_pair_[A-Za-z0-9_-]{43})(?:&|$)/.exec(location.hash);
-  history.replaceState(history.state ?? null, "", location.pathname + location.search);
-  return m ? m[1] : null;
-}
-
-export const BROWSER_SIGN_IN_FAILED = "This sign-in link has expired or was already used. On My Cloud, choose “Use in your browser” again.";
-
 /** Never trusted on its own; the one-time code still goes to the address itself. */
 export function takeInvitedEmailFromLocation(): string | null {
   const params = new URLSearchParams(location.search);
@@ -166,31 +156,6 @@ export async function pairWithCode(
   const body: unknown = await res.json().catch(() => ({}));
   if (res.ok) return { ok: true };
   return { ok: false, error: refusalText(body, res) };
-}
-
-export async function previewBrowserSignIn(credential: string, fetchImpl: typeof serverFetch = serverFetch): Promise<{ owner: string; team?: string } | null> {
-  try {
-    const res = await fetchImpl("/api/auth/pair", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: credential, browser: true, preview: true }),
-    });
-    const body = Object(await res.json().catch(() => ({})));
-    const owner: unknown = Reflect.get(body, "owner"), team: unknown = Reflect.get(body, "team");
-    return res.ok && typeof owner === "string" && owner ? { owner, ...(typeof team === "string" && team.trim() ? { team: team.trim() } : {}) } : null;
-  } catch {
-    return null;
-  }
-}
-
-export function signInWithBrowserGrant(credential: string, attemptId: string, fetchImpl: typeof serverFetch = serverFetch): Promise<{ ok: true } | { ok: false; error: string }> {
-  return pairWithCode({ code: credential, label: defaultDeviceLabel(), attemptId, browser: true }, fetchImpl);
-}
-
-export function cloudOwnerOf(session: unknown): string | null {
-  const record = Object(session) as { cloudHome?: unknown; owner?: unknown };
-  return record.cloudHome === true && typeof record.owner === "string" && record.owner ? record.owner : null;
 }
 
 async function postAuth(path: string, body: Record<string, unknown>, fetchImpl: typeof serverFetch): Promise<{ ok: true } | { ok: false; error: string }> {
