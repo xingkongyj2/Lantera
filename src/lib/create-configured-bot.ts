@@ -29,11 +29,15 @@ export async function createConfiguredBot(
   if (!profile.name?.trim()) throw new Error(t("newBot.nameRequired"));
   const preset = draft.preset;
   const chosenAi = modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
+  const initialSettings: Record<string, unknown> = {
+    ...(Object.hasOwn(template.profile, "toolScope") ? { toolScope } : {}),
+    ...(profile.soul?.trim() ? { soul: profile.soul } : {}),
+  };
   const response = await request<{ bot: Bot; paused?: true }>("/api/bots", {
     method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
       description: profile.description, ...chosenAi, section: profile.section,
       useDefaults: false,
-      ...(Object.hasOwn(template.profile, "toolScope") ? { settings: { toolScope } } : {}),
+      ...(Object.keys(initialSettings).length ? { settings: initialSettings } : {}),
       ...(preset ? { preset: preset.id } : {}) }),
   });
   let bot = response.bot;

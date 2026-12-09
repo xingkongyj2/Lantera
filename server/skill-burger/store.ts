@@ -20,9 +20,9 @@ export type { SavedWorkflow };
 const PROMPT_MAX_SKILLS = 20;
 const PROMPT_MAX_BYTES = 2_000;
 
-/** Skill Burgers are on unless `features.skillBurger` is false; off, saved ones stay where they are. */
+/** Skill Burgers are off unless `features.skillBurger` is true; off, saved ones stay where they are. */
 export function skillBurgerEnabled(cfg: { features?: { skillBurger?: boolean } }): boolean {
-  return cfg.features?.skillBurger !== false;
+  return cfg.features?.skillBurger === true;
 }
 
 /** Where a saved burger is: the shared library, or (saved before burgers were for every chat, until moved) one bot's own. */

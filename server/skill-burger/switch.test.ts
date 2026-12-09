@@ -1,4 +1,4 @@
-// Settings → Features → Skill Burger, as the server sees it: on unless config.json says false, and off it takes the run
+// Settings → Features → Skill Burger, as the server sees it: off unless config.json says true, and off it takes the run
 // and edit tools out of every conversation's list.
 import { describe, expect, it } from "vitest";
 
@@ -15,27 +15,27 @@ const listedFor = (host: AgentsConversation["host"]) =>
     .map((tool) => tool.name);
 
 describe("the Skill Burger switch on the server", () => {
-  it("is on unless config.json says false", () => {
-    expect(skillBurgerEnabled({})).toBe(true);
-    expect(skillBurgerEnabled({ features: {} })).toBe(true);
+  it("is off unless config.json says true", () => {
+    expect(skillBurgerEnabled({})).toBe(false);
+    expect(skillBurgerEnabled({ features: {} })).toBe(false);
     expect(skillBurgerEnabled({ features: { skillBurger: true } })).toBe(true);
     expect(skillBurgerEnabled({ features: { skillBurger: false } })).toBe(false);
   });
 
   it("is a config.json field Settings can patch, with thread tabs beside it", () => {
-    const patch = parseConfigPatch({ features: { skillBurger: false, threadTabs: true, roomFeed: false } });
-    expect(patch).toMatchObject({ features: { skillBurger: false, threadTabs: true } });
+    const patch = parseConfigPatch({ features: { skillBurger: true, threadTabs: true, roomFeed: false } });
+    expect(patch).toMatchObject({ features: { skillBurger: true, threadTabs: true } });
     // The room feed's retired switch, from an older client, is dropped rather than refused.
     expect(patch.features).not.toHaveProperty("roomFeed");
   });
 
-  it("offers the run and edit tools while on, and neither once off", () => {
+  it("offers the run and edit tools while on, and neither while off", () => {
     for (const name of WORKFLOW_TOOL_NAMES) {
-      expect(listedFor(HOST)).toContain(name);
-      expect(listedFor({ ...HOST, skillBurger: true })).toContain(name);
+      expect(listedFor(HOST)).not.toContain(name);
       expect(listedFor({ ...HOST, skillBurger: false })).not.toContain(name);
+      expect(listedFor({ ...HOST, skillBurger: true })).toContain(name);
     }
-    expect(listedFor({ ...HOST, skillBurger: false })).toEqual(listedFor(HOST).filter((name) => !WORKFLOW_TOOL_NAMES.has(name)));
+    expect(listedFor({ ...HOST, skillBurger: false })).toEqual(listedFor({ ...HOST, skillBurger: true }).filter((name) => !WORKFLOW_TOOL_NAMES.has(name)));
   });
 
   it("keeps the tools for an agents server started without the switch", () => {

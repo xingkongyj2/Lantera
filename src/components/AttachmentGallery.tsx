@@ -79,7 +79,7 @@ export function isAudioAttachment(path: string): boolean {
   return /\.(?:mp3|m4a|aac|wav|ogg|oga|opus|flac)$/i.test(fileIdentity(path));
 }
 
-type MessageAttachmentEntry = { path: string; kind?: string; name?: string; source?: string };
+type MessageAttachmentEntry = { path: string; kind?: string; name?: string; source?: string; fromTool?: true };
 /** A bot's attach-file copy path -> the original it was copied from, for the desktop app's Show in Finder / folder. */
 export type AttachmentOriginals = Readonly<Record<string, string>>;
 const originalOf = (originals: AttachmentOriginals | undefined, path: string) => originals && Object.hasOwn(originals, path) ? originals[path] : undefined;
@@ -90,6 +90,7 @@ export function splitMessageAttachments(attachments: readonly MessageAttachmentE
   const files: GalleryFile[] = [];
   const originals: Record<string, string> = {};
   for (const attachment of attachments) {
+    if (attachment.fromTool) continue;
     if (attachment.source && (attachment.kind === "file" || attachment.kind === "image")) originals[attachment.path] = attachment.source;
     if (attachment.kind === "file") files.push({ path: attachment.path, name: attachment.name || attachmentBasename(attachment.path), private: true });
     else if (attachment.kind === "image" || attachment.kind === undefined) images.push(attachment.path);

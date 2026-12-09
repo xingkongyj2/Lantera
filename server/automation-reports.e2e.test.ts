@@ -501,7 +501,7 @@ it("leaves the images a run's tools returned in the run, and reports the files i
   await expect.poll(async () => (await run())?.report?.state, { timeout: 30_000 }).toBe("posted");
   const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[];
   const inRun = (await messages((await run()).threadId)).flatMap((message) => message.attachments ?? []);
-  expect(inRun).toEqual(expect.arrayContaining([expect.objectContaining({ kind: "image", fromTool: true }), expect.objectContaining({ kind: "file", name: "brief.pdf" })]));
+  expect(inRun).toEqual([expect.objectContaining({ kind: "file", name: "brief.pdf" })]);
   const report = (await messages(bot.activeTaskId)).filter((message) => message.automation);
   expect(report).toEqual([expect.objectContaining({ attachments: [expect.objectContaining({ kind: "file", name: "brief.pdf" })] })]);
 }, 120_000);

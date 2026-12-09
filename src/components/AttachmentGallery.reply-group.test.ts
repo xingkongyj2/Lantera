@@ -37,6 +37,16 @@ describe("files under a reply", () => {
     expect(group.images).toEqual(["/store/aaaa.png"]);
     expect(group.files.map((file) => file.name)).toEqual(["demo.mp4"]);
   });
+
+  it("hides intermediate tool screenshots (fromTool) while keeping real images and files", () => {
+    const group = replyAttachmentGroup("Done.", [
+      { kind: "image", path: "/store/browser-shot.png", fromTool: true },
+      { kind: "image", path: "/store/generated.png" },
+      deliver("report.pdf"),
+    ]);
+    expect(group.images).toEqual(["/store/generated.png"]);
+    expect(group.files.map((file) => file.name)).toEqual(["report.pdf"]);
+  });
 });
 
 describe("the group beneath a reply", () => {

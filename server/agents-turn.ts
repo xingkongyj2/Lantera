@@ -42,7 +42,7 @@ export function agentsServerEnv(conversation: AgentsConversation, turn: AgentsTu
     OMB_THREAD_ID: conversation.threadId,
     OMB_COMMS_TOKEN: bearer(turn),
     OMB_SKILL_AUTHORING_ENABLED: flag(host.skillAuthoring),
-    OMB_SKILL_BURGER: flag(host.skillBurger !== false),
+    OMB_SKILL_BURGER: flag(host.skillBurger === true),
     OMB_MEMORY_ENABLED: flag(bot.memoryEnabled !== false),
     OMB_SHARED_COMPUTERS_ENABLED: flag(host.sharedComputers),
     OMB_CLOUD_HOME: flag(host.cloudHome), OMB_TEAM_PEOPLE: flag(host.team), OMB_TEAM_BOARD: flag(host.board === true), OMB_ROOM: flag(conversation.room),

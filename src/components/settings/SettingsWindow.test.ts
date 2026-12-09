@@ -284,23 +284,23 @@ describe("the outer menu", () => {
 describe("Settings → Features", () => {
   const featureSwitches = () => Object.fromEntries(fixture.switches.map((props) => [(props as { "data-feature-switch"?: string })["data-feature-switch"], props.checked]).filter(([name]) => name));
 
-  it("is in Simple mode's list, with Skill Burger on and thread tabs off by default, and no switch for the room feed", () => {
-    fixture.config = { features: { skillBurger: true, threadTabs: false, roomFeed: true } };
+  it("is in Simple mode's list, with Skill Burger and thread tabs off by default, and no switch for the room feed", () => {
+    fixture.config = { features: { skillBurger: false, threadTabs: false, roomFeed: true } };
     const html = render("features");
     expect(navPages(html)).toContain("features");
     expect(html).toContain("Skill Burger");
     expect(html).toContain("Save a bot&#x27;s run as steps you can run again");
     expect(html).not.toContain("Saved in");
-    expect(featureSwitches()).toEqual({ skillBurger: true, threadTabs: false });
+    expect(featureSwitches()).toEqual({ skillBurger: false, threadTabs: false });
     expect(html).not.toContain("Room feed");
   });
 
-  it("saves Skill Burger off in the place's config.json", async () => {
+  it("saves Skill Burger on in the place's config.json", async () => {
     const { api } = await import("@/state/store");
-    fixture.config = { features: { skillBurger: true, threadTabs: false } };
+    fixture.config = { features: { skillBurger: false, threadTabs: false } };
     render("features");
     fixture.switches.find((props) => (props as { "data-feature-switch"?: string })["data-feature-switch"] === "skillBurger")!.onClick!({} as never);
-    expect(api).toHaveBeenCalledWith("/api/config", { method: "PATCH", body: JSON.stringify({ features: { skillBurger: false } }) });
+    expect(api).toHaveBeenCalledWith("/api/config", { method: "PATCH", body: JSON.stringify({ features: { skillBurger: true } }) });
   });
 
   it("shows Suggested replies on by default, says it uses a little of the plan, and saves it off", async () => {

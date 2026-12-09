@@ -10,7 +10,7 @@ import { CHAT_REPLY_BOX } from "./chat-card";
 
 /** The files a hand-off passed to a teammate, or a teammate returned with its result, under the row that says so. */
 function HandoffFiles({ message, threadId }: { message: Message; threadId?: string }) {
-  if (!threadId || !message.attachments?.some((attachment) => attachment.kind !== "audio")) return null;
+  if (!threadId || !message.attachments?.some((attachment) => attachment.kind !== "audio" && !(attachment.kind === "image" && attachment.fromTool))) return null;
   return <div data-handoff-files className="max-w-[min(38rem,100%)] px-1"><MessageAttachmentGallery text="" attachments={message.attachments} message={{ threadId, messageId: message.id }} className="mb-0" /></div>;
 }
 

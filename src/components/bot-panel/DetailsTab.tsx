@@ -1,7 +1,9 @@
-import { ChevronRight, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, FileText, Sparkles } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { firstSentence } from "@/lib/soul";
 import { currentTaskBot, type Bot } from "@/state/store";
 import { useChatMoreItems } from "../ChatMoreMenu";
 import { EffortRow, ModelPicker } from "../ModelPicker";
@@ -9,9 +11,10 @@ import type { SidebarMenuItem } from "../SidebarPopoverMenu";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { BotKeeps } from "./Keeps";
 import type { SimplePageId } from "./page-registry";
+import { SoulEditorModal } from "./SoulEditorModal";
 import { TryAsking } from "./TryAsking";
 import { CardLabel, RowIcon, rowCls, RowText } from "./rows";
-import { useStoreSelector } from "@/state/store-select";
+import { useStoreActions, useStoreSelector } from "@/state/store-select";
 import { newChatBot } from "@/state/new-chat";
 import { approvalModeFor, modelSwitchNeedsAsk } from "../../../shared/approval-mode";
 
@@ -48,7 +51,22 @@ export function DetailsTab({ bot, derived, onOpen }: {
   derived: Derived;
   onOpen: (page: SimplePageId) => void;
 }) {
+  const { flushBotPatches } = useStoreActions();
   const { items } = useChatMoreItems(bot);
+  const [roleOpen, setRoleOpen] = useState(false);
+  const roleBtnRef = useRef<HTMLButtonElement>(null);
+  const refocusRole = useRef(false);
+  const closeRole = () => {
+    refocusRole.current = true;
+    void flushBotPatches(bot.id);
+    setRoleOpen(false);
+  };
+  useEffect(() => {
+    if (roleOpen || !refocusRole.current) return;
+    refocusRole.current = false;
+    roleBtnRef.current?.focus();
+  }, [roleOpen]);
+  const roleSummary = firstSentence(bot.soul ?? "");
   // While a blank chat is open the chat shows it, not the conversation it covers: the Model and Reasoning rows show and
   // set the blank chat's choices, which the first send applies to the conversation it makes.
   const newChat = useStoreSelector((state) => state.newChat);
@@ -85,6 +103,26 @@ export function DetailsTab({ bot, derived, onOpen }: {
         />
       </section>
 
+      <section data-panel-card="role-instructions">
+        <button
+          ref={roleBtnRef}
+          type="button"
+          data-panel-edit="role"
+          aria-label={`${t("botSettings.simple.edit")}: ${t("newBot.setup.instructionsLabel")}`}
+          onClick={() => setRoleOpen(true)}
+          className={cn(rowCls, "w-full rounded-[8px] text-left transition-colors hover:bg-ink/[0.04]")}
+        >
+          <RowIcon icon={FileText} />
+          <RowText
+            title={t("newBot.setup.instructionsLabel")}
+            hint={roleSummary ? <span dir="auto" className="line-clamp-2 text-[12.5px] leading-[1.45] text-ink-tertiary">{roleSummary}</span> : undefined}
+          />
+          {!roleSummary && <span className="shrink-0 text-[13px] text-ink-tertiary">{t("botPanel.none")}</span>}
+          {bot.soulDrift && <span className="size-2 shrink-0 rounded-full bg-warning" aria-hidden="true" />}
+          <ChevronRight size={15} className="shrink-0 text-ink-tertiary rtl:-scale-x-100" aria-hidden="true" />
+        </button>
+      </section>
+
       <BotKeeps bot={bot} routines={derived.botRoutines} onOpen={onOpen} />
 
       <TryAsking bot={bot} />
@@ -94,6 +132,14 @@ export function DetailsTab({ bot, derived, onOpen }: {
           <CardLabel>{t("botPanel.section.conversation")}</CardLabel>
           {conversationItems.map((item) => <ItemRow key={item.key} item={item} />)}
         </section>
+      )}
+      {roleOpen && (
+        <SoulEditorModal
+          bot={bot}
+          title={t("newBot.setup.instructionsLabel")}
+          onPatch={derived.patch}
+          onClose={closeRole}
+        />
       )}
     </div>
   );

@@ -26,6 +26,14 @@ it("discards a goal coordinator's images and keeps its voice notes", () => {
   });
 });
 
+it("discards intermediate tool screenshots (fromTool) while keeping real generated images", () => {
+  const toolShot = { kind: "image" as const, path: "/a/shot.png", mime: "image/png", fromTool: true as const };
+  expect(settleParkedFiles([toolShot, image], redact)).toEqual({
+    land: [image],
+    discard: [toolShot],
+  });
+});
+
 function thread(rows: Array<Partial<Message>>) {
   const path = rows.map((row, index) => ({ id: `m${index}`, at: index, role: "bot", kind: "text", ...row }) as Message);
   const store = {

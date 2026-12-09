@@ -16,7 +16,7 @@ export function settleParkedFiles(
   const land: ParkedTurnAttachment[] = [];
   const discard: ParkedTurnAttachment[] = [];
   for (const file of parked) {
-    if (file.kind === "image" && coordinator) discard.push(file);
+    if (file.kind === "image" && (coordinator || file.fromTool)) discard.push(file);
     else if (file.kind !== "audio") land.push(file);
     else land.push({ kind: "audio", path: file.path, mime: file.mime, ...(file.text?.trim() ? { text: redact(file.text.trim()) } : {}) });
   }

@@ -89,12 +89,14 @@ export async function createNewBotFromProfile(
       body: JSON.stringify({
         name,
         ...(title ? { title } : {}),
-        ...(soul ? { soul } : {}),
-        ...(input.color ? { color: input.color } : {}),
-        ...(input.mascotBody ? { mascotBody: input.mascotBody } : {}),
-        avatarCrop: usesPhoto ? crop : "mascot",
-        ...(avatarUrl ? { avatarUrl, avatarZoom: input.avatarZoom, avatarFocusX: input.avatarFocusX, avatarFocusY: input.avatarFocusY } : {}),
         ...(action.section === undefined ? {} : { section: action.section }),
+        settings: {
+          ...(soul ? { soul } : {}),
+          ...(input.color ? { color: input.color } : {}),
+          ...(input.mascotBody ? { mascotBody: input.mascotBody } : {}),
+          avatarCrop: usesPhoto ? crop : "mascot",
+          ...(avatarUrl ? { avatarUrl, avatarZoom: input.avatarZoom, avatarFocusX: input.avatarFocusX, avatarFocusY: input.avatarFocusY } : {}),
+        },
       }),
     });
     made = { bot, warnings: [], startsOnAsk: false };

@@ -99,7 +99,7 @@ export function usbPhoneTakeoverEnabled(config: FeatureFlagConfig | null | undef
 }
 
 export function skillBurgerEnabled(config: FeatureFlagConfig | null | undefined): boolean {
-  return config?.features?.skillBurger !== false;
+  return config?.features?.skillBurger === true;
 }
 
 /** A faded next-line suggestion in an empty composer after a bot replies. The server reports it on unless switched off; a
