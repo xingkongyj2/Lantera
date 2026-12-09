@@ -259,7 +259,12 @@ export async function publishRelease({
         const text = await client.getObjectText(manifestKey);
         if (text) existing = JSON.parse(text);
       } catch (error) {
-        log(`Note: could not read existing ${manifestKey} (${error?.message ?? error}); creating a fresh manifest.`);
+        const remoteExisting = await readExistingPublicManifest(`${feedUrl}/latest.json`, fetchFn);
+        if (remoteExisting) {
+          existing = remoteExisting;
+        } else {
+          log(`Note: could not read existing ${manifestKey} (${error?.message ?? error}); creating a fresh manifest.`);
+        }
       }
     } else if (manifestOnly) {
       const localManifestPath = path.join(releaseDir, "latest.json");
