@@ -42,7 +42,22 @@ const TITLE_PROMPT: Record<ThreadTitleSource, { ask: string; label: string }> = 
   call: { ask: "Name the voice call below by what was asked on it.", label: "Requests:" },
 };
 
-export function threadTitlePrompt(text: string, source: ThreadTitleSource = "first-message"): string {
+const ZH_TITLE_PROMPT: Record<ThreadTitleSource, { ask: string; label: string }> = {
+  "first-message": { ask: "请根据下面这条消息为对话生成一个简短标题。", label: "消息内容：" },
+  conversation: { ask: "请根据下面这段对话内容生成一个简短标题。", label: "对话内容：" },
+  call: { ask: "请根据下面这段语音通话的诉求生成一个简短标题。", label: "通话内容：" },
+};
+
+export function threadTitlePrompt(text: string, source: ThreadTitleSource = "first-message", language?: string): string {
+  if (language && /^zh(?:-|$)/i.test(language.trim())) {
+    const { ask, label } = ZH_TITLE_PROMPT[source];
+    return [
+      ask,
+      "只回复一个简短标题本身。请使用简体中文（除非内容完全为其他语言），不超过 24 个字，纯文本，不要加引号、书名号或句末标点。",
+      label,
+      text.trim().slice(0, TITLE_INPUT_MAX_CHARS),
+    ].join("\n");
+  }
   const { ask, label } = TITLE_PROMPT[source];
   return [
     ask,

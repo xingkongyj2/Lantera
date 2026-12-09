@@ -7,7 +7,7 @@ import { api, type Action, type Bot, type ModelSelection } from "@/state/store";
 import { BotCreationDraft } from "./bot-creation-draft";
 import { imageAttachmentFromFile } from "./composer-attachments";
 import { createConfiguredBot } from "./create-configured-bot";
-import { t } from "./i18n";
+import { activeLocale, t } from "./i18n";
 
 export interface BotDefaultsAnswer { defaults: NewBotDefaults; modelSelection: ModelSelection; suggestedName: string }
 
@@ -90,7 +90,7 @@ export async function createNewBotFromProfile(
         name,
         ...(title ? { title } : {}),
         ...(action.section === undefined ? {} : { section: action.section }),
-        ...(soul || title ? { initialGreeting: "auto" } : {}),
+        ...(soul || title ? { initialGreeting: "auto", language: activeLocale() } : {}),
         settings: {
           ...(soul ? { soul } : {}),
           ...(input.color ? { color: input.color } : {}),

@@ -16,7 +16,7 @@ describe("initial kickoff", () => {
     expect(hasPresetRoleInfo({ soul: "每天早上 8:00 汇总科技新闻" })).toBe(true);
   });
 
-  it("instructs bots with trigger tools to proactively create schedules from standing instructions", () => {
+  it("instructs bots with trigger tools in Chinese when language is zh", () => {
     const prompt = initialKickoffPrompt(
       { name: "早报君", title: "每日早报助手", soul: "每天早上8点汇总AI新闻" },
       { language: "zh", person: "小明", hasTriggerTool: true },
@@ -25,7 +25,20 @@ describe("initial kickoff", () => {
     expect(prompt).toContain("小明");
     expect(prompt).toContain("`trigger`");
     expect(prompt).toContain("`trigger_info`");
-    expect(prompt).toContain("Chinese");
+    expect(prompt).toContain("简体中文");
+    expect(prompt).toContain("不要凭空编造任务");
+    expect(prompt).toContain("你希望我帮你做什么");
+  });
+
+  it("instructs bots in English when language is en", () => {
+    const prompt = initialKickoffPrompt(
+      { name: "Scout", title: "Daily Briefing", soul: "Summarize AI news every morning at 8am." },
+      { language: "en", person: "Alex", hasTriggerTool: true },
+    );
+    expect(prompt).toContain("Scout");
+    expect(prompt).toContain("Alex");
+    expect(prompt).toContain("`trigger`");
+    expect(prompt).toContain("English");
     expect(prompt).toContain("do not invent tasks or call tools unnecessarily");
     expect(prompt).toContain("concrete task, question, deliverable");
     expect(prompt).toContain("What would you like me to do?");

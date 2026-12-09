@@ -128,6 +128,12 @@ describe("threadTitlePrompt", () => {
     expect(instruction).toContain("at most 48 characters");
     expect(instruction).not.toContain("3 to 6 words");
   });
+
+  it("uses a Chinese title prompt when the thread language is zh", () => {
+    const prompt = threadTitlePrompt("通用助手\n每天上午10点提醒我干活", "first-message", "zh");
+    expect(prompt).toContain("简体中文");
+    expect(prompt).toContain("通用助手\n每天上午10点提醒我干活");
+  });
 });
 
 describe("a Live call's title", () => {

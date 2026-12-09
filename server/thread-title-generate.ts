@@ -16,8 +16,9 @@ export async function generateThreadTitle(
   text: string,
   source: ThreadTitleSource = "first-message",
   slots: JobSlots = backgroundTextSlots,
+  language?: string,
 ): Promise<string | null> {
-  const prompt = threadTitlePrompt(text, source);
+  const prompt = threadTitlePrompt(text, source, language);
   const regenerate = source === "conversation";
   const timeoutMs = regenerate ? THREAD_TITLE_REGENERATE_TIMEOUT_MS : THREAD_TITLE_TIMEOUT_MS;
   return new Promise<string | null>((answer) => {

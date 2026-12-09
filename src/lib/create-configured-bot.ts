@@ -3,7 +3,7 @@ import type { Routine } from "./routines";
 import type { BotCreationDraft } from "./bot-creation-draft";
 import { imageAttachmentFromFile } from "./composer-attachments";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 
 export async function preparedBotTemplate(draft: BotCreationDraft) {
   const template = draft.export();
@@ -121,7 +121,7 @@ export async function createConfiguredBot(
     try {
       const greeted = await request<{ started?: boolean; bot?: Bot }>(`/api/bots/${bot.id}/greet`, {
         method: "POST",
-        body: JSON.stringify({}),
+        body: JSON.stringify({ language: activeLocale() }),
       });
       if (greeted?.bot) bot = { ...bot, ...greeted.bot };
     } catch {

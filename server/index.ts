@@ -6626,7 +6626,7 @@ async function beginTurn(
     const titled = store.titleTaskFromFirstMessage(bot.id, resolvedImages.text, threadId);
     const snippet = titled?.title, titleGate = titled && snippet && !titled.openedBy?.botId ? threadTitleGate(bot) : null;
     if (snippet && titleGate?.ok) {
-      void generateThreadTitle(titleGate.instance, resolvedImages.text)
+      void generateThreadTitle(titleGate.instance, resolvedImages.text, "first-message", undefined, threadLanguage(threadId) ?? personLanguages.forPlace())
         .then((title) => {
           if (title) store.retitleTask(bot.id, threadId, snippet, title);
         })
@@ -9499,7 +9499,7 @@ function startGroupTurn(
     // An engine the organisation or the hosted plan disallows, or a workspace at its spend cap, never sends the text, even for a title.
     const titleGate = titled && snippet && titleText.trim() ? threadTitleGate(titleBot) : null;
     if (snippet && titleGate?.ok) {
-      void generateThreadTitle(titleGate.instance, titleText)
+      void generateThreadTitle(titleGate.instance, titleText, "first-message", undefined, threadLanguage(threadId) ?? personLanguages.forPlace())
         .then((title) => {
           if (title) store.retitleGroupTask(group.id, threadId, snippet, title);
         })
@@ -10604,6 +10604,7 @@ ROUTES.push(createThreadRoutes({
 async function startInitialGreetingForBot(
   bot: BotRecord,
   auth: RequestAuth,
+  requestedLanguage?: string,
 ): Promise<{ started: boolean; fallback?: boolean; reason?: string }> {
   const current = store.bot(bot.id);
   if (!current) return { started: false, reason: "no such bot" };
@@ -10611,10 +10612,11 @@ async function startInitialGreetingForBot(
   if (store.messagesFor(threadId).length > 0 || threadBusy(current.id, threadId)) {
     return { started: false };
   }
+  const language = requestedLanguage ?? threadLanguage(threadId) ?? personLanguages.forPlace();
   const seedFallback = (offerSetup: boolean) => {
     if (store.messagesFor(threadId).length > 0) return;
     store.appendMessage(threadId, {
-      ...initialGreetingMessage(current.name, () => threadLanguage(threadId) ?? appLanguage() ?? "en", offerSetup, cfg.profile?.name),
+      ...initialGreetingMessage(current.name, () => language, offerSetup, cfg.profile?.name),
       at: current.createdAt,
     });
     if (offerSetup) setupSuggestions.personalise(current.id);
@@ -10631,7 +10633,7 @@ async function startInitialGreetingForBot(
   const hasTriggerTool = instance.adapter.capabilities.agentsMcp === true
     && allowsTool(current.toolScope, { kind: "mcp", server: "agents", name: "trigger" }, { action: "create" });
   const prompt = initialKickoffPrompt(current, {
-    language: threadLanguage(threadId),
+    language,
     person: cfg.profile?.name,
     hasTriggerTool,
   });
@@ -10649,7 +10651,7 @@ async function startInitialGreetingForBot(
     const titleGate = snippet ? threadTitleGate(current) : null;
     const titleInput = initialKickoffTitleInput(current);
     if (snippet && titleInput && titleGate?.ok) {
-      void generateThreadTitle(titleGate.instance, titleInput)
+      void generateThreadTitle(titleGate.instance, titleInput, "first-message", undefined, language)
         .then((title) => {
           if (title) store.retitleTask(current.id, threadId, snippet, title);
         })
@@ -10671,7 +10673,7 @@ ROUTES.push(createBotCreateRoutes({
   routines: () => routines,
   storedAvatarExists, defaultSelection, checkedModelSelection, wireBot,
   personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id),
-  startInitialGreeting: (bot, auth) => startInitialGreetingForBot(bot, auth),
+  startInitialGreeting: (bot, auth, language) => startInitialGreetingForBot(bot, auth, language),
   chiefChanged: (changed) => chiefRooms.moved(changed),
 }));
 ROUTES.push(createBotSettingsRoutes({
@@ -10801,7 +10803,8 @@ const taskRoutes = createTaskRoutes({
   checkedModelSelection,
   checkedTaskModelSwitch,
   threadTitleGate,
-  generateThreadTitle,
+  generateThreadTitle: (provider, text, source, threadId) =>
+    generateThreadTitle(provider, text, source, undefined, (threadId ? threadLanguage(threadId) : undefined) ?? personLanguages.forPlace()),
   settleDirectFollowup,
   clearTurnDigestState,
   revokeInternalCapabilitiesForThread,

@@ -44,7 +44,7 @@ export interface BotCreateRouteDeps {
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   wireBot(bot: BotRecord): WireBot;
   personaliseSetupCard?(bot: BotRecord): void;
-  startInitialGreeting?(bot: BotRecord, auth: RequestAuth): Promise<InitialGreetingOutcome>;
+  startInitialGreeting?(bot: BotRecord, auth: RequestAuth, language?: string): Promise<InitialGreetingOutcome>;
   chiefChanged?(changed: readonly BotRecord[]): void;
 }
 
@@ -66,7 +66,7 @@ export function keptBotIds(body: Record<string, unknown>, store: Pick<Store, "bo
 }
 
 function askedSettings(body: Record<string, unknown>): Record<string, unknown> {
-  const { id: _id, threadId: _threadId, useDefaults: _useDefaults, initialGreeting: _initialGreeting, settings, ...asked } = body;
+  const { id: _id, threadId: _threadId, useDefaults: _useDefaults, initialGreeting: _initialGreeting, language: _language, settings, ...asked } = body;
   return { ...(settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {}), ...asked };
 }
 
@@ -233,8 +233,9 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         try { routines!.update(routine.id, { enabled: true }); }
         catch { warnings.push(`Bot created; routine ${routine.id} could not be activated.`); }
       }
+      const requestedLanguage = typeof body.language === "string" && body.language.trim() ? body.language.trim() : undefined;
       if (initialGreeting === "auto" && deps.startInitialGreeting) {
-        await deps.startInitialGreeting(bot, auth);
+        await deps.startInitialGreeting(bot, auth, requestedLanguage);
       } else if (initialGreeting !== "defer") {
         deps.personaliseSetupCard?.(bot);
       }
@@ -255,8 +256,17 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       const bot = store.bot(greetMatch[1]!);
       if (!bot) return json(res, 404, { error: "no such bot" });
+      let requestedLanguage: string | undefined;
+      try {
+        const greetBody = await readBody(req);
+        if (greetBody && typeof greetBody === "object" && !Array.isArray(greetBody) && typeof greetBody.language === "string" && greetBody.language.trim()) {
+          requestedLanguage = greetBody.language.trim();
+        }
+      } catch {
+        // An empty body is valid for /greet.
+      }
       const outcome = deps.startInitialGreeting
-        ? await deps.startInitialGreeting(bot, auth)
+        ? await deps.startInitialGreeting(bot, auth, requestedLanguage)
         : { started: false };
       const latest = store.bot(bot.id) ?? bot;
       return json(res, outcome.started ? 202 : 200, {
