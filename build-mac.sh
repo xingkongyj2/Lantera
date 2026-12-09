@@ -281,7 +281,6 @@ run_step "编译前端与类型（pnpm build）" "${PNPM_CMD[@]}" build
 run_step "构建后端服务包（pnpm build:server）" "${PNPM_CMD[@]}" build:server
 run_step "构建 Companion Sidecar（pnpm build:companion）" "${PNPM_CMD[@]}" build:companion
 run_step "准备 Android Platform Tools（pnpm build:android-tools）" "${PNPM_CMD[@]}" build:android-tools
-run_step "准备 cloudflared（pnpm build:cloudflared）" "${PNPM_CMD[@]}" build:cloudflared
 
 if [ "$ARCH" = "all" ]; then
   run_step "准备内置浏览器引擎（arm64 + x64）" "${PNPM_CMD[@]}" build:browser

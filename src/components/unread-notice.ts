@@ -5,9 +5,7 @@ import { nextUnreadHold, unreadSinceByBot, type UnreadHold } from "@/lib/sidebar
 import { newChatThreadId } from "@/state/new-chat";
 import type { Bot } from "@/state/store";
 
-import { EFFECTS } from "./CursorAvatar";
-
-export const UNREAD_NOTICE_MS = 2 * EFFECTS.notifying!.glyph!.period;
+export const UNREAD_NOTICE_MS = 8400;
 
 /** True for UNREAD_NOTICE_MS after `unread` turns on while the row is shown; a bot unread when its row appears holds still. */
 export function useUnreadNotice(unread: boolean): boolean {

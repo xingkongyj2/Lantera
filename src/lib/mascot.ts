@@ -1,4 +1,3 @@
-import { CURSOR_STATES, type CursorState } from "@/components/CursorAvatar";
 import { botShowsUnread } from "./bot-unread";
 import { lastNonReceipt } from "./receipts";
 import type { MausColor } from "../../shared/wire";
@@ -6,8 +5,30 @@ import type { LocaleKey } from "@/locales";
 
 export { MAUS_COLOR_NAMES, type MausColor } from "../../shared/wire";
 
+export interface CursorAvatarHandle {
+  blink: () => void;
+  spin: (durationMs?: number) => void;
+  setExpression: (index: number) => void;
+}
+
+export const CURSOR_STATES = [
+  "sleeping", "waking", "idle", "listening", "thinking", "searching", "working",
+  "excited", "surprised", "suspicious", "angry", "drowsy", "happy", "curious", "confused",
+  "bored", "proud", "shy", "sad", "laughing", "scared", "playful", "celebrate",
+  "orbit", "radar", "progress",
+  "spawning", "humming", "loading", "dictating", "writing", "sending", "receiving",
+  "uploading", "notifying", "alerting", "dragging", "bouncing", "powering-down",
+] as const;
+
+export type CursorState = (typeof CURSOR_STATES)[number];
 export type MausState = CursorState;
-export const MAUS_STATES = CURSOR_STATES;
+export const MAUS_STATES: readonly MausState[] = CURSOR_STATES;
+
+export const ACTIVE_STATES: ReadonlySet<CursorState> = new Set<CursorState>([
+  "waking", "listening", "thinking", "searching", "working", "surprised", "celebrate", "orbit", "radar", "progress",
+  "spawning", "loading", "dictating", "writing", "sending", "receiving", "uploading", "notifying", "alerting",
+  "dragging", "bouncing", "powering-down",
+]);
 
 /** CursorAvatar ships French group labels; these mirror its STATE_GROUPS memberships exactly. */
 export const STATE_GROUPS = {

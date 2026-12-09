@@ -142,9 +142,6 @@ const { RoutineEditor } = await import("./RoutinesPage");
 const { SignedInSites } = await import("./SignedInSites");
 const { AvatarImageGenerator } = await import("./AvatarImageGenerator");
 const { AvatarFraming } = await import("./avatar-editing");
-const { MascotFaceColorPicker } = await import("./MascotFaceColorPicker");
-const { MascotMaterialPicker } = await import("./MascotMaterialPicker");
-const { MascotBodyColorSwatch } = await import("./MascotBodyColorSwatch");
 const { AdvancedSettingsRow } = await import("./bot-panel/AdvancedSettingsRow");
 
 afterAll(() => vi.unstubAllGlobals());
@@ -558,63 +555,6 @@ describe("the avatar editor", () => {
   it("resets the mascot as the Advanced card does", () => {
     click(find(editor(makeBot()), "data-avatar-reset"));
     expect(patch).toHaveBeenLastCalledWith({ avatarCrop: "mascot", color: "green", mascotExpression: null, mascotBody: "cursor", mascotFaceColor: null, mascotBodyColor: null, mascotMaterial: null });
-  });
-
-  it("picks a custom body color after the swatches, and a named swatch clears it", () => {
-    const plain = ofType(editor(makeBot()), MascotBodyColorSwatch)!.props as Parameters<typeof MascotBodyColorSwatch>[0];
-    const unset = capture(() => MascotBodyColorSwatch(plain));
-    const ring = find(unset, "data-avatar-body-color");
-    expect(ring.props["aria-pressed"]).toBe(false);
-    expect(ring.props["aria-label"]).toBe("Pick a custom body color");
-    const input = find(unset, "type", "color");
-    expect(input.props.value).toBe("#009957");
-    (input.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: "#12AB9F" } });
-    expect(patch).toHaveBeenLastCalledWith({ mascotBodyColor: "#12ab9f" });
-
-    fresh();
-    const tinted = editor(makeBot({ mascotBodyColor: "#12ab9f" }));
-    expect(find(tinted, "aria-label", "Use green mascot color").props["aria-pressed"]).toBe(false);
-    const set = capture(() => MascotBodyColorSwatch(ofType(tinted, MascotBodyColorSwatch)!.props as Parameters<typeof MascotBodyColorSwatch>[0]));
-    expect(find(set, "data-avatar-body-color").props["aria-pressed"]).toBe(true);
-    expect(find(set, "type", "color").props.value).toBe("#12ab9f");
-    click(find(tinted, "aria-label", "Use green mascot color"));
-    expect(patch).toHaveBeenLastCalledWith({ color: "green", mascotBodyColor: null });
-  });
-
-  it("edits facial feature color without changing body color or expression", () => {
-    const props = ofType(editor(makeBot({ mascotFaceColor: "black" })), MascotFaceColorPicker)!.props;
-    const choices = segment(capture(() => MascotFaceColorPicker(props as Parameters<typeof MascotFaceColorPicker>[0])), "data-avatar-face-color");
-    expect(choices.value).toBe("black");
-    expect(choices.options.map((option) => option.value)).toEqual(["white", "black"]);
-    choices.onChange("white");
-    expect(patch).toHaveBeenLastCalledWith({ mascotFaceColor: "white" });
-  });
-
-  it("offers the finishes only on an engine-drawn body, and Flat clears one", () => {
-    const fur = (bot: Bot) => {
-      const props = ofType(editor(bot), MascotMaterialPicker)!.props as Parameters<typeof MascotMaterialPicker>[0];
-      return capture(() => MascotMaterialPicker(props));
-    };
-    expect(fur(makeBot()).html).toBe("");
-    fresh();
-    expect(fur(makeBot({ mascotBody: "cursor" })).html).toBe("");
-    fresh();
-    const bare = fur(makeBot({ mascotBody: "blob" }));
-    expect(bare.html).toContain(">Finish<");
-    const choices = segment(bare, "data-avatar-material");
-    expect(choices.value).toBe("off");
-    expect(choices.options.map((option) => [option.value, option.label])).toEqual([
-      ["off", "Flat"], ["matte", "Matte"], ["metallic", "Metallic"], ["fluffy", "Fluffy"],
-    ]);
-    for (const finish of ["matte", "metallic", "fluffy"]) {
-      choices.onChange(finish);
-      expect(patch).toHaveBeenLastCalledWith({ mascotMaterial: finish });
-    }
-    fresh();
-    const furred = segment(fur(makeBot({ mascotBody: "obj-mug", mascotMaterial: "fluffy" })), "data-avatar-material");
-    expect(furred.value).toBe("fluffy");
-    furred.onChange("off");
-    expect(patch).toHaveBeenLastCalledWith({ mascotMaterial: null });
   });
 
   it("generates with the shared generator, and uploads with shape and framing", () => {

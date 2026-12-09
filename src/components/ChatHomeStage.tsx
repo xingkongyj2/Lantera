@@ -4,12 +4,9 @@ import { useId, type CSSProperties, type ReactNode } from "react";
 import { brandStatus, productName } from "@/lib/brand";
 import { DEFAULT_BOT_NAME } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
-import { MAUS_COLORS } from "@/lib/mascot";
 import { firstSentence } from "@/lib/soul";
 import type { Bot } from "@/state/store";
 import { mascotBodyColorSchema } from "../../shared/bot-avatar";
-import { isCarvedBody, isTuanziBody } from "../../shared/bot-body";
-import { engineBody } from "../../shared/object-bodies";
 import { tuanziVariantFromBodyId } from "../../shared/tuanzi-bodies";
 import { BotAvatar } from "./Avatar";
 import { HomeCausticsBackdrop } from "./HomeCausticsBackdrop";
@@ -84,15 +81,6 @@ export function mascotHomePalette(bot: Pick<Bot, "mascotBody" | "mascotBodyColor
 } {
   const bodyId = bot.mascotBody ?? undefined;
   const custom = mascotBodyColorSchema.safeParse(bot.mascotBodyColor).data;
-
-  if (isCarvedBody(bodyId) || (!isTuanziBody(bodyId) && engineBody(bodyId))) {
-    const fill = custom ?? MAUS_COLORS[bot.color] ?? MAUS_COLORS.green;
-    const [, s, l] = hexToHsl(fill);
-    if (s < 0.14 || l < 0.12 || l > 0.92) {
-      return { primary: "#7c8596", secondary: "#aeb7c6" };
-    }
-    return silkPairFromHue(fill);
-  }
 
   const variant = tuanziVariantFromBodyId(bodyId);
   const style = variant ? mascotStyle(variant) : tuanziStyleForColor(bot.color, custom);

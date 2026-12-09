@@ -1,19 +1,32 @@
-/** Every body a bot can wear: the gradient catalog, the festival bodies and the object avatars. */
+/** Every body ID a bot can hold: the active Tuanzi catalog plus legacy body IDs accepted from older saved state. */
 
 import { z } from "zod";
 
-import { DEFAULT_MASCOT_BODY, MASCOT_BODY_IDS } from "./mascot-bodies.ts";
-import { CARVED_BODY_IDS, DIWALI_BODY_IDS, HALLOWEEN_BODY_IDS, type CarvedBodyId } from "./carved-bodies.ts";
-import { OBJECT_BODY_IDS, type ObjectBodyId } from "./object-bodies.ts";
 import { isTuanziBody, TUANZI_BODY_IDS, type TuanziBodyId } from "./tuanzi-bodies.ts";
 import type { MausColor } from "./wire.ts";
+
+export const MASCOT_BODY_IDS = ["cursor", "blob", "circle", "squircle", "capsule", "drop", "shield", "hexagon", "diamond", "star"] as const;
+export type MascotBodyId = (typeof MASCOT_BODY_IDS)[number];
+export const DEFAULT_MASCOT_BODY: MascotBodyId = "cursor";
+
+export const HALLOWEEN_BODY_IDS = ["pumpkin", "ghost", "witch", "bat", "cat", "skull", "monster", "mummy", "vampire", "spider"] as const;
+export const DIWALI_BODY_IDS = ["rocket", "anaar", "chakri", "sparkler", "bomb", "laddu", "chakli", "jalebi", "katli", "karanji"] as const;
+export const CARVED_BODY_IDS = [...HALLOWEEN_BODY_IDS, ...DIWALI_BODY_IDS] as const;
+export type CarvedBodyId = (typeof CARVED_BODY_IDS)[number];
+
+export const OBJECT_BODY_IDS = [
+  "obj-controller", "obj-barbell", "obj-mug", "obj-lightbulb", "obj-chat", "obj-sprout",
+  "obj-watering-can", "obj-book", "obj-brain", "obj-bull", "obj-bunny", "obj-camera",
+  "obj-cat", "obj-cloud", "obj-egg", "obj-ghost", "obj-magnifier", "obj-paint-brush",
+  "obj-palette", "obj-rocket", "obj-witch-hat",
+] as const;
+export type ObjectBodyId = (typeof OBJECT_BODY_IDS)[number];
 
 export const BOT_BODY_IDS = [...TUANZI_BODY_IDS, ...MASCOT_BODY_IDS, ...CARVED_BODY_IDS, ...OBJECT_BODY_IDS] as const;
 
 export type BotBodyId = (typeof BOT_BODY_IDS)[number];
 export { isTuanziBody, TUANZI_BODY_IDS, type TuanziBodyId };
 
-/** The bodies a look picker always offers, in its order: the shapes, then the objects. */
 export const EVERYDAY_BODY_IDS = [...MASCOT_BODY_IDS, ...OBJECT_BODY_IDS] as const;
 
 export const botBodySchema = z.enum(BOT_BODY_IDS);
@@ -33,10 +46,8 @@ export function isObjectBody(value: unknown): value is ObjectBodyId {
 
 export type CostumeColor = Exclude<MausColor, "silver" | "chrome">;
 
-/** A festival skin's own bodies, and the costume each bot colour wears while "Dress my bots up" is on with it. */
 const festival = <Id extends CarvedBodyId>(bodies: readonly Id[], costumes: Record<CostumeColor, NoInfer<Id>>) => ({ bodies, costumes });
 
-/** Keyed by the skin id that turns each festival on. */
 export const FESTIVALS = {
   halloween: festival(HALLOWEEN_BODY_IDS, {
     orange: "pumpkin",

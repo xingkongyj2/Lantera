@@ -1,5 +1,5 @@
 import React, { forwardRef, useImperativeHandle, useMemo, useRef, useState } from "react";
-import type { CursorAvatarHandle, CursorState } from "../CursorAvatar";
+import type { CursorAvatarHandle, CursorState } from "@/lib/mascot";
 import { usePrefersReducedMotion } from "../mascot-clock";
 import { mascotStyle, tuanziStyleForColor, type Accessory, type CustomFace, type MascotFace, type MascotStyle } from "./mascots";
 import { useGlobalPointer } from "./useGlobalPointer";

@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 const PROGRAMS = new Set([
   "sysctl", "ioreg", "scutil", "codesign", "spctl", "security", "open", "defaults", "osascript", "ps", "lsof", "launchctl", "sw_vers", "which", "where",
   "reg", "wmic", "powershell", "cmd", "tasklist", "xdg-mime", "xdg-settings", "gsettings", "dbus-send", "loginctl", "getent", "id",
-  "cua-driver", "cloudflared", "owjdxb", "jdxb", "git", "node", "claude", "codex", "opencode", "grok", "gemini", "pi", "cursor-agent",
+  "cua-driver", "owjdxb", "jdxb", "git", "node", "claude", "codex", "opencode", "grok", "gemini", "pi", "cursor-agent",
 ]);
 const STARTERS = /^(?:spawn|exec|execFile|fork)(?:Sync)?$/;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"]);

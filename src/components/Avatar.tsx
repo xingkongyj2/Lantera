@@ -9,17 +9,12 @@ import {
 } from "react";
 import { cn } from "@/lib/cn";
 import { avatarMarks, type AvatarKind } from "@/lib/avatar-marks";
-import { MAUS_COLORS, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
-import type { CursorAvatarHandle } from "./CursorAvatar";
-import { ACTIVE_STATES } from "./mascot-motion";
+import { ACTIVE_STATES, type CursorAvatarHandle, type MausColor, type MausMotion, type MausState } from "@/lib/mascot";
 import { MOTION_FACE, useBeatState } from "./mascot-beat";
-import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotBodyColorSchema, mascotMaterialSchema, type BotAvatarCrop, type MascotFaceColor, type MascotMaterial } from "../../shared/bot-avatar";
-import { isCarvedBody, isTuanziBody, type BotBodyId } from "../../shared/bot-body";
+import { avatarCropRadius, botAvatarProfile, clampAvatarFocus, clampAvatarZoom, mascotBodyColorSchema, type BotAvatarCrop, type MascotFaceColor, type MascotMaterial } from "../../shared/bot-avatar";
+import type { BotBodyId } from "../../shared/bot-body";
 import { tuanziVariantFromBodyId } from "../../shared/tuanzi-bodies";
-import { engineBody } from "../../shared/object-bodies";
 import { t } from "@/lib/i18n";
-import { CarvedAvatar, vivid } from "./CarvedAvatar";
-import { ObjectAvatar } from "./ObjectAvatar";
 import { TuanziMascot } from "./tuanzi";
 
 export const EYE_SCALE = 1.12;
@@ -73,45 +68,6 @@ export type MausAvatarProps = {
 };
 
 function MausAvatarComponent(props: MausAvatarProps, ref: React.Ref<MausAvatarHandle>) {
-  const { bodyId, color, size, state, motion, motionKey, gaze, trackPointer, animated, label, kind } = props;
-  if (isCarvedBody(bodyId)) {
-    return (
-      <CarvedAvatar
-        ref={ref}
-        body={bodyId}
-        color={color}
-        faceColor={props.faceColor}
-        size={size}
-        state={state}
-        motion={motion}
-        motionKey={motionKey}
-        gaze={gaze}
-        trackPointer={trackPointer}
-        animated={animated}
-        label={label}
-        kind={kind}
-      />
-    );
-  }
-  if (!isTuanziBody(bodyId)) {
-    const definition = engineBody(bodyId);
-    if (definition) {
-      return (
-        <ObjectAvatar
-          definition={definition}
-          fill={customFill(props.bodyColor) ?? vivid(MAUS_COLORS[color] ?? MAUS_COLORS.green)}
-          material={mascotMaterialSchema.safeParse(props.material).data}
-          faceColor={props.faceColor}
-          size={size}
-          state={state}
-          trackPointer={trackPointer}
-          animated={animated}
-          label={label}
-          kind={kind}
-        />
-      );
-    }
-  }
   return <TuanziAvatar ref={ref} {...props} />;
 }
 
