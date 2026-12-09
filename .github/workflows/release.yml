@@ -139,6 +139,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -154,11 +156,25 @@ jobs:
 
       - name: Verify collected artifacts
         id: meta
+        env:
+          INPUT_NOTES: ${{ github.event.inputs.notes || '' }}
         shell: bash
         run: |
           VERSION="$(node -p "require('./package.json').version")"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          NOTES="$INPUT_NOTES"
+          if [ -z "$NOTES" ] && [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            # Annotated tags carry release notes; lightweight tags return the commit subject, so check object type first.
+            if [ "$(git cat-file -t "refs/tags/${GITHUB_REF_NAME}" 2>/dev/null || true)" = "tag" ]; then
+              NOTES="$(git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" | sed -e 's/[[:space:]]*$//')"
+            fi
+          fi
+          {
+            echo "notes<<__LANTERA_RELEASE_NOTES__"
+            printf "%s\n" "$NOTES"
+            echo "__LANTERA_RELEASE_NOTES__"
+          } >> "$GITHUB_OUTPUT"
           ls -lh release/
           for f in \
             "release/Lantera-${VERSION}-arm64.dmg" \
@@ -182,7 +198,7 @@ jobs:
           BITIFUL_BUCKET: ${{ vars.BITIFUL_BUCKET || 'mayjfiles' }}
           BITIFUL_PREFIX: ${{ vars.BITIFUL_PREFIX || 'lantera/releases' }}
           BITIFUL_PUBLIC_URL: ${{ vars.BITIFUL_PUBLIC_URL || 'https://mayjfiles.s3.bitiful.net' }}
-          RELEASE_NOTES: ${{ github.event.inputs.notes || '' }}
+          RELEASE_NOTES: ${{ steps.meta.outputs.notes }}
         shell: bash
         run: |
           ARGS=()
@@ -202,7 +218,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
           VERSION: ${{ steps.meta.outputs.version }}
-          RELEASE_NOTES: ${{ github.event.inputs.notes || '' }}
+          RELEASE_NOTES: ${{ steps.meta.outputs.notes }}
         shell: bash
         run: |
           FILES=(
