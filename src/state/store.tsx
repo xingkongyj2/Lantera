@@ -2009,6 +2009,47 @@ function restoreBotSettingsSection(state: AppState): AppState {
   return section ? { ...state, botSettingsSection: section, botSettingsSectionStored: true } : state;
 }
 
+function StoreSideEffects({
+  store,
+  dispatch,
+  showThreads,
+  clearChatError,
+}: {
+  store: { subscribe: (fn: () => void) => () => void; getState: () => AppState };
+  dispatch: (action: Action) => void;
+  showThreads: boolean;
+  clearChatError: () => void;
+}) {
+  const error = useSyncExternalStore(store.subscribe, () => store.getState().error, () => store.getState().error);
+  const selectedId = useSyncExternalStore(store.subscribe, () => store.getState().selectedId, () => store.getState().selectedId);
+  const settingsOpen = useSyncExternalStore(store.subscribe, () => store.getState().settingsOpen, () => store.getState().settingsOpen);
+  const expandAccordion = useSyncExternalStore(store.subscribe, () => store.getState().botSettingsExpandAccordion, () => store.getState().botSettingsExpandAccordion);
+  const botSettingsSection = useSyncExternalStore(store.subscribe, () => store.getState().botSettingsSection, () => store.getState().botSettingsSection);
+  const readyForLaunch = useSyncExternalStore(
+    store.subscribe,
+    () => Boolean(store.getState().hydrated && store.getState().config),
+    () => Boolean(store.getState().hydrated && store.getState().config),
+  );
+  useChatErrorClear(error, clearChatError);
+  useEffect(() => {
+    if (selectedId) rememberConversation(selectedId);
+  }, [selectedId]);
+  useEffect(() => {
+    if (settingsOpen && expandAccordion) rememberBotSection(botSettingsSection);
+  }, [settingsOpen, expandAccordion, botSettingsSection]);
+  const launched = useRef(false);
+  useEffect(() => {
+    if (!readyForLaunch || launched.current) return;
+    launched.current = true;
+    const current = store.getState();
+    const bot = current.bots.find((candidate) => candidate.id === current.selectedId);
+    if (bot && current.activeView === "chat" && botOpensTo(bot, showThreads) !== bot.threadId) {
+      launchNavigation(() => openBot(dispatch, bot, showThreads));
+    }
+  }, [readyForLaunch, store, showThreads, dispatch]);
+  return null;
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const taskWrites = useRef(new Map<string, { botId: string; updatesDefault: boolean; promise: Promise<BotAnnouncement>; execution: Promise<unknown>; patch: TaskUpdatePatch }>()).current;
   const withTaskWrites = (bot: BotAnnouncement): BotAnnouncement => ({
@@ -2016,22 +2057,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     tasks: bot.tasks?.map((task) => ({ ...task, ...taskPatchFields(taskWrites.get(task.threadId)?.patch ?? {}) })),
   });
   const [store] = useState(() => createAppStore<AppState, Action, ServerFrame>(reducer, withRememberedTrayPin(restoreBotSettingsSection(initialState))));
-  const rawDispatch = store.dispatch, state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
-  const stateRef = useRef(state), selectionRevision = useRef(0);
-  stateRef.current = state;
+  const rawDispatch = store.dispatch;
+  const stateRef = useRef(store.getState()), selectionRevision = useRef(0);
+  stateRef.current = store.getState();
+  useEffect(() => store.subscribe(() => {
+    stateRef.current = store.getState();
+  }), [store]);
   const showThreads = useShowThreads();
   const showThreadsRef = useRef(showThreads);
   showThreadsRef.current = showThreads;
   const clearChatError = useCallback(() => {
     rawDispatch({ type: "error", message: null });
-  }, []);
-  useChatErrorClear(state.error, clearChatError);
-  useEffect(() => {
-    if (state.selectedId) rememberConversation(state.selectedId);
-  }, [state.selectedId]);
-  useEffect(() => {
-    if (state.settingsOpen && state.botSettingsExpandAccordion) rememberBotSection(state.botSettingsSection);
-  }, [state.settingsOpen, state.botSettingsExpandAccordion, state.botSettingsSection]);
+  }, [rawDispatch]);
   const botPatchQueue = useMemo(
     () =>
       createBotPatchQueue({
@@ -2822,14 +2859,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [botPatchQueue]);
   useEffect(() => followHeldTails(store, dispatch), [store, dispatch]);
 
-  const launched = useRef(false);
-  useEffect(() => {
-    if (!state.hydrated || !state.config || launched.current) return;
-    launched.current = true;
-    const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
-    if (bot && state.activeView === "chat" && botOpensTo(bot, showThreads) !== bot.threadId) launchNavigation(() => openBot(dispatch, bot, showThreads));
-  }, [state.hydrated, state.config, state.bots, state.selectedId, state.activeView, showThreads, dispatch]);
-
   useEffect(() => {
     let alive = true;
     type PeripheralKey = "instances" | "config" | "routines" | "webhooks" | "notifications";
@@ -2964,8 +2993,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return alive && chatReady;
     };
 
-    // Hydrate only after the stream's hello; queue frames during the REST snapshot and apply them on top.
+    // Kick off the initial REST snapshot immediately in parallel with SSE /api/events so startup
+    // doesn't stall behind the SSE handshake + hello round-trip; queue frames until hydrated.
     let hydrated = false;
+    let initialSnapshotStarted = false;
+    let initialHelloConsumed = false;
     let hydrationPromise: Promise<boolean> | null = null;
     let rehydrateRequested = false;
     const pendingFrames: ServerFrame[] = [];
@@ -2992,7 +3024,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       return hydrationPromise;
     };
-    const hydrationFallback = setTimeout(hydrate, 1_000);
+    initialSnapshotStarted = true;
+    void hydrate();
 
     // One read per conversation at a time, covering its newest message (the task's updatedAt). An unread frame meanwhile
     // with a newer message asks for exactly one more once it finishes; one re-announcing what the read covers does not.
@@ -3153,7 +3186,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       onError: () => { forgetSharedSession(); rawDispatch({ type: "connected", value: false }); },
       onSnapshotRequired: () => {
         forgetSharedSession(); store.flushFrames(); // the old stream's waiting frames go first, so forgetLiveTurns() below has the last word
-        clearTimeout(hydrationFallback);
+        if (!initialHelloConsumed && initialSnapshotStarted) {
+          initialHelloConsumed = true;
+          if (hydrationPromise) return hydrationPromise;
+          if (hydrated) return Promise.resolve(true);
+        }
+        initialHelloConsumed = true;
         publishMissedFrames();
         // Frames buffered before a non-resumable stream belong to an abandoned generation, and so do the turns they named.
         pendingFrames.splice(0);
@@ -3168,7 +3206,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       alive = false;
-      clearTimeout(hydrationFallback);
       for (const refresh of peripheralRefresh.values()) {
         if (refresh.timer) clearTimeout(refresh.timer);
       }
@@ -3216,18 +3253,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     (botId: string) => botPatchQueue.flush(botId),
     [botPatchQueue],
   );
-  const value = useMemo(
-    () => ({ state, dispatch, flushBotPatches, refreshInstances, refreshModels }),
-    [state, dispatch, flushBotPatches, refreshInstances, refreshModels],
+  const ref = useMemo(() => ({ dispatch, state: () => store.getState() }), [dispatch, store]);
+  const source = useMemo(
+    () => ({ getState: store.getState, subscribe: store.subscribe, dispatch, flushBotPatches, refreshInstances, refreshModels }),
+    [store, dispatch, flushBotPatches, refreshInstances, refreshModels],
   );
-  const ref = useMemo(() => ({ dispatch, state: () => stateRef.current }), [dispatch]), source = useMemo(() => ({ getState: store.getState, subscribe: store.subscribe, dispatch, flushBotPatches, refreshInstances, refreshModels }), [store, dispatch, flushBotPatches, refreshInstances, refreshModels]);
-  return <StoreRefContext value={ref}><StoreSourceContext value={source}><StoreContext.Provider value={value}>{children}</StoreContext.Provider></StoreSourceContext></StoreRefContext>;
+  return (
+    <StoreRefContext value={ref}>
+      <StoreSourceContext value={source}>
+        <StoreContext.Provider value={null}>
+          <StoreSideEffects store={store} dispatch={dispatch} showThreads={showThreads} clearChatError={clearChatError} />
+          {children}
+        </StoreContext.Provider>
+      </StoreSourceContext>
+    </StoreRefContext>
+  );
 }
 
+const NOOP_SUBSCRIBE = () => () => {};
+
 export function useStore() {
-  const ctx = use(StoreContext);
-  if (!ctx) throw new Error("useStore outside provider");
-  return ctx;
+  const override = use(StoreContext);
+  const source = use(StoreSourceContext);
+  const subscribe = source?.subscribe ?? NOOP_SUBSCRIBE;
+  const getState = source?.getState ?? (() => initialState);
+  const liveState = useSyncExternalStore(subscribe, getState, getState);
+  const fromSource = useMemo(
+    () =>
+      source
+        ? {
+            state: liveState,
+            dispatch: source.dispatch,
+            flushBotPatches: source.flushBotPatches,
+            refreshInstances: source.refreshInstances,
+            refreshModels: source.refreshModels,
+          }
+        : null,
+    [liveState, source],
+  );
+  if (fromSource) return fromSource;
+  if (!override) throw new Error("useStore outside provider");
+  return override;
 }
 
 export function BotEditorStore({ value, children }: { value: ReturnType<typeof useStore>; children: ReactNode }) {

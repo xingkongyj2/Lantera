@@ -1,36 +1,10 @@
 import { useEffect, useState } from "react";
 import { clearWelcomeDraft } from "@/lib/welcome-draft";
-import { LOCAL_VIEWER, welcomeDue, welcomeViewer, type WelcomeViewer } from "@/lib/onboarding";
-import { api, useStore } from "@/state/store";
+import { welcomeDue, type WelcomeViewer } from "@/lib/onboarding";
+import { useStore } from "@/state/store";
 import { WelcomeFlow } from "./WelcomeFlow";
 
-/**
- * Security: a remote page the desktop app loads gets a reduced but truthy window.ogb without remoteClient, and is no
- * more the owner than a browser.
- */
-export function localDesktopPage(): boolean {
-  return window.ogb?.remoteClient !== undefined;
-}
-
-export function useWelcomeViewer(): WelcomeViewer | null {
-  const local = localDesktopPage();
-  const [viewer, setViewer] = useState<WelcomeViewer | null>(local ? LOCAL_VIEWER : null);
-  useEffect(() => {
-    if (local) return;
-    let active = true;
-    void api("/api/auth/session", { timeoutMs: 10_000 })
-      .then((session) => {
-        if (active) setViewer(welcomeViewer(session));
-      })
-      .catch(() => {
-        if (active) setViewer(LOCAL_VIEWER);
-      });
-    return () => {
-      active = false;
-    };
-  }, [local]);
-  return viewer;
-}
+export { localDesktopPage, useWelcomeViewer } from "@/lib/welcome-viewer";
 
 export function WelcomeGate({ viewer, blocked = false }: { viewer: WelcomeViewer | null; blocked?: boolean }) {
   const { state, dispatch } = useStore();

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { en, type LocaleKey } from "@/locales";
+import en from "@/locales/en.json";
+import type { LocaleKey } from "@/locales";
 import { activityText, noticeText, routineLineText } from "./activity-text";
 import { setLocale, t } from "./i18n";
 import { serverErrorText } from "./server-error";

@@ -2,7 +2,6 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ChromeRail } from "./components/ChromeRail";
 import { PageBoundary } from "./components/PageBoundary";
-import { bootstrapBrand } from "./lib/brand";
 import { applyFont, readFont } from "./lib/fonts";
 import { settleInterfaceMode } from "./lib/new-look";
 import { loadPageLanguage } from "./lib/language-preference";
@@ -20,7 +19,7 @@ if (window.ogb?.rail?.expand) {
   applyFont(readFont());
   startTheme();
   document.documentElement.style.background = document.body.style.background = "transparent";
-  void Promise.all([bootstrapBrand(), loadPageLanguage(), loadTheme()]).then(() => {
+  void Promise.all([loadPageLanguage(), loadTheme()]).then(() => {
     createRoot(document.getElementById("root")!).render(<StrictMode><PageBoundary><ChromeRail /></PageBoundary></StrictMode>);
   });
 } else {

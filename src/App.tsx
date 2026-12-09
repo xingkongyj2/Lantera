@@ -1,32 +1,28 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Menu } from "lucide-react";
 import { openBot, StoreProvider, useStore } from "@/state/store";
+import { useStoreRef } from "@/state/store-ref";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { useWelcomeViewer, WelcomeGate } from "@/components/onboarding/WelcomeGate";
-import { ProfileOnboardingGate } from "@/components/onboarding/ProfileOnboarding";
-import { LanteraWelcome } from "@/components/LanteraWelcome";
+import { useWelcomeViewer } from "@/lib/welcome-viewer";
 import { NewBotNameHost } from "@/components/NewBotName";
-import { noEnginesDue, spotlightsQuiet, type WelcomeViewer } from "@/lib/onboarding";
+import { noEnginesDue, spotlightsQuiet, welcomeDue, type WelcomeViewer } from "@/lib/onboarding";
 import { profileOnboardingDue } from "@/lib/profile-onboarding";
-import { FirstConversationTour } from "@/components/onboarding/FirstConversationTour";
-import { GuidedTour } from "@/components/onboarding/GuidedTour";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
 import { parseComputerHelp } from "@/lib/computer-control";
 import { viewerClosedRelease } from "@/components/computer-takeover";
 import { Sidebar } from "@/components/Sidebar";
 import { ChatView } from "@/components/ChatView";
 import { HandoffExchangeHost } from "@/components/HandoffExchange";
-import { GroupView } from "@/components/GroupView";
-import { ForkPanel } from "@/components/ForkPanel";
-import { RoomFeedView } from "@/components/room-feed/RoomFeedView";
 import { useRoomFeed } from "@/components/room-feed/use-room-feed";
 import { useFeedThreadFull } from "@/components/room-feed/feed-fit";
 import { PHONE_LAYOUT, SIDEBAR_AND_BOT_PANEL_FIT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
 import { anySidePanel, botPanelFloats, panelsMovingSidebar, type OpenSidePanels } from "@/lib/sidebar-fold";
 import {
-  ActivityPanel, BotSettingsDialog, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
-  McpServersModal, preloadScreens, PublishedAppsPage, RemoteAgentSettingsPanel, SkillBurgersPage, RemoteDesktopPanel, RoomPanel, SettingsModal, TeamMapPage, TriggersPage,
+  ActivityPanel, AppPreviewPanel, BotSettingsDialog, ComputerPanel, EmptyChatShell, FilePreviewPanel, FirstConversationTour, ForkPanel,
+  GroupView, GuidedTour, InboxPanel, InspectorPanel, KeyboardShortcutsModal, LanteraWelcome, McpServersModal, NoEngines, NotificationRail,
+  NotificationsPanel, preloadScreens, ProfileOnboardingGate, PublishedAppsPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomFeedView,
+  RoomPanel, SettingsModal, SkillBurgersPage, TeamMapPage, TriggersPage, WebPanelPage, WelcomeGate,
 } from "@/components/lazy-screens";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { closeRoomPanel, useRoomPanelShown } from "@/lib/room-panel";
@@ -35,7 +31,6 @@ import { closeFilePreview, useFilePreview } from "@/lib/file-preview";
 import { WorkspaceBackupRecovery } from "@/components/WorkspaceBackupRecovery";
 import { AutoUpdateBanner } from "@/components/AutoUpdateBanner";
 import { UpdateTransitionOverlay } from "@/components/UpdateTransitionOverlay";
-import { NotificationRail, NotificationsPanel } from "@/components/NotificationsPanel";
 import { useNotificationFeed } from "@/lib/notification-preferences";
 import { CliLoginCard } from "@/components/CliLoginCard";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
@@ -51,9 +46,7 @@ import { WindowFrameBar } from "@/components/WindowFrameBar";
 import { AppTopBar } from "@/components/AppTopBar";
 import { navigateBack, navigateForward, useNavigationHistoryTracker } from "@/lib/navigation-history";
 import { cn } from "@/lib/cn";
-import { NoEngines } from "@/components/NoEngines";
 import { PublishTemplateHost } from "@/components/publish-template";
-import { EmptyChatShell } from "@/components/onboarding/EmptyChatShell";
 import { CommandPalette } from "@/components/CommandPalette";
 import { openCreateHub } from "@/components/CreateHubModal";
 import { t } from "@/lib/i18n";
@@ -82,15 +75,12 @@ import { useAiSwitchKeeper } from "@/lib/ai-switch";
 import { DEFAULT_BOT_NAME, myDefaultBot, useChiefStepOpen, useViewerEmail } from "@/lib/default-bot";
 import { useSessionEnded } from "@/lib/session-ended";
 import { PairPage } from "./pair/PairPage";
-import { WebPanelPage } from "@/components/WebPanelPage";
-import { AppPreviewPanel } from "@/components/published-apps/AppPreviewPanel";
-import { FilePreviewPanel } from "@/components/FilePreviewPanel";
 import { serverFetch } from "@/lib/relay-server";
 import { replaceUrl } from "@/lib/replace-url";
 
 function Shell() {
   const { state, dispatch } = useStore();
-  useInboxLoader(inboxVersion(state.bots) ?? "");
+  useInboxLoader(state.hydrated ? (inboxVersion(state.bots) ?? "") : null);
   const inboxReady = useInboxReady();
   const inboxSupport = useInboxSupport();
   const inboxPanel = useInboxPanel();
@@ -265,9 +255,11 @@ function Shell() {
 
   const noEngines = noEnginesDue(state);
 
+  const storeRef = useStoreRef();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.isComposing || state.shortcutsOpen) return;
+      const current = storeRef.state();
+      if (e.defaultPrevented || e.isComposing || current.shortcutsOpen) return;
       if (shouldOpenKeyboardShortcuts(e)) {
         e.preventDefault();
         dispatch({ type: "toggleShortcuts", open: true });
@@ -287,13 +279,13 @@ function Shell() {
 
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
-      const bots = shortcutBots(state.bots.filter((b) => !b.hidden), shownBotIds(document.querySelector("[data-sidebar-root]")));
+      const bots = shortcutBots(current.bots.filter((b) => !b.hidden), shownBotIds(document.querySelector("[data-sidebar-root]")));
       const step = e.shiftKey ? botCycleStep(e) : null;
       const newThreadKey = e.key.toLowerCase() === "t" && !e.shiftKey && !e.altKey;
       if ((e.key.toLowerCase() === "n" || newThreadKey) && !e.altKey) {
         e.preventDefault();
         if (e.shiftKey || newThreadKey) {
-          const selected = state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden);
+          const selected = current.bots.find((bot) => bot.id === current.selectedId && !bot.hidden);
           if (!e.repeat && selected) dispatch({ type: "newTask", botId: selected.id });
         } else if (unifiedTopBar) {
           openCreateHub();
@@ -307,7 +299,7 @@ function Shell() {
           openBot(dispatch, target, showThreads);
         }
       } else if (step !== null) {
-        const next = nextShortcutBot(bots, state.selectedId, step);
+        const next = nextShortcutBot(bots, current.selectedId, step);
         if (next) {
           e.preventDefault();
           openBot(dispatch, next, showThreads);
@@ -323,7 +315,7 @@ function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [state.bots, state.selectedId, state.shortcutsOpen, showThreads, dispatch, advanced, phoneLayout, remoteClient, unifiedTopBar]);
+  }, [storeRef, showThreads, dispatch, unifiedTopBar]);
 
   useThreadCycleKeys();
   useReadShownChatOnFocus();
@@ -519,8 +511,8 @@ function Shell() {
           />
         )
       )}
-      {!inboxFullPage && <AppPreviewPanel />}
-      {!inboxFullPage && <FilePreviewPanel threadId={group?.threadId ?? chatBot?.threadId ?? bot?.threadId} />}
+      {!inboxFullPage && appPreview !== null && <AppPreviewPanel />}
+      {!inboxFullPage && filePreview !== null && <FilePreviewPanel threadId={group?.threadId ?? chatBot?.threadId ?? bot?.threadId} />}
       {!inboxFullPage && state.forkPanel && sidebarInline && !feedThreadFull && <ForkPanel />}
       {!inboxFullPage && !state.forkPanel && !state.settingsOpen && roomPanelOpen && group && (
         <RoomPanel key={`room:${group.id}`} group={group} overlay={notificationFeed && state.notificationsOpen && !twoSidePanelsFit} />
@@ -556,15 +548,38 @@ function Shell() {
   );
 }
 
-function WelcomeGateHost({ viewer }: { viewer: WelcomeViewer | null }) {
+function OnboardingHosts({ viewer }: { viewer: WelcomeViewer | null }) {
   const { state } = useStore();
+  const advanced = useAdvancedMode();
+  const viewerEmail = useViewerEmail();
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  const blocked = profileOnboardingDue(state.config, {
+  const profileDue = profileOnboardingDue(state.config, {
     viewer,
     remoteClient,
     welcomeOpen: state.welcomeOpen,
   });
-  return <WelcomeGate viewer={viewer} blocked={blocked} />;
+  const welcomeNeeded = state.welcomeOpen || Boolean(
+    viewer && !profileDue && welcomeDue(state.config, {
+      remoteClient,
+      legacyDone: false,
+      hosted: viewer.hosted,
+      canSave: viewer.canSave,
+      cloudHome: viewer.cloudHome,
+    }),
+  );
+  const defaultBot = myDefaultBot(state.bots, viewerEmail);
+  const lanteraWelcomeNeeded = Boolean(defaultBot && !defaultBot.welcomed && !defaultBot.hidden);
+  const tourNeeded = Boolean(state.tourOpen);
+  const firstChatNeeded = Boolean(advanced && !remoteClient && state.config?.onboarding?.completedAt && !spotlightsQuiet(viewer));
+  return (
+    <>
+      {welcomeNeeded && <WelcomeGate viewer={viewer} blocked={profileDue} />}
+      {profileDue && <ProfileOnboardingGate viewer={viewer} />}
+      {lanteraWelcomeNeeded && <LanteraWelcome viewer={viewer} />}
+      {tourNeeded && <GuidedTour />}
+      {firstChatNeeded && <FirstConversationTour quiet={spotlightsQuiet(viewer)} />}
+    </>
+  );
 }
 
 function Application() {
@@ -574,12 +589,8 @@ function Application() {
       <ThreadRefsProvider>
         <Shell />
       </ThreadRefsProvider>
-      <WelcomeGateHost viewer={viewer} />
-      <ProfileOnboardingGate viewer={viewer} />
-      <LanteraWelcome viewer={viewer} />
+      <OnboardingHosts viewer={viewer} />
       <NewBotNameHost />
-      <GuidedTour />
-      <FirstConversationTour quiet={spotlightsQuiet(viewer)} />
       <AutoUpdateBanner />
       <UpdateTransitionOverlay />
     </StoreProvider>

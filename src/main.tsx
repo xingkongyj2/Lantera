@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import {
   previewBrowserSignIn, readSessionState, takeBrowserSignInFromLocation, takePairingCodeFromLocation, takeInvitedEmailFromLocation,
 } from "./lib/session";
-import { bootstrapBrand, productName } from "./lib/brand";
+import { productName } from "./lib/brand";
 import { t } from "./lib/i18n";
 import { loadPageLanguage } from "./lib/language-preference";
 import { applySkinChoice, migrateDefaultBrandSkin, readSkinChoice } from "./lib/skins";
@@ -69,6 +69,6 @@ async function chooseRoot(): Promise<React.ReactNode> {
 }
 
 document.title = productName();
-void Promise.all([bootstrapBrand(), chooseRoot(), pageLanguage]).then(([, root]) => {
+void Promise.all([chooseRoot(), pageLanguage]).then(([root]) => {
   createRoot(document.getElementById("root")!).render(<StrictMode><PageBoundary>{root}</PageBoundary></StrictMode>);
 });

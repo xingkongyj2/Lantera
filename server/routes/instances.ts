@@ -117,9 +117,11 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       return json(res, 200, { instances: hidden.map(([instanceId, entry]) => ({ instanceId, driverKind: entry.driver, displayName: entry.displayName ?? BUILT_IN_DRIVERS.find((driver) => driver.driverKind === entry.driver)?.metadata.displayName ?? instanceId })) });
     }
     if (method === "GET" && path === "/api/instances") {
-      // Rescan PATH: Windows never pushes PATH changes into a live process, so a CLI installed since launch stays invisible.
-      resetPathCache();
-      if (url.searchParams.get("fresh") === "1") registry.forgetSnapshots();
+      if (url.searchParams.get("fresh") === "1") {
+        // Rescan PATH on explicit refresh so a CLI installed since launch becomes visible.
+        resetPathCache();
+        registry.forgetSnapshots();
+      }
       // Whatever this download brings shows on the next open; the answer does not wait for it.
       void modelManifest().refreshOnDemand().catch(() => {});
       return json(res, 200, { instances: await describeInstances() });

@@ -1,17 +1,15 @@
-import { chmod, lstat, readFile, readdir } from "node:fs/promises";
-import { spawnSync } from "node:child_process";
+import { chmod, lstat, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { LICENSE_FILES } from "./cua-linux-release.mjs";
-import {
-  executableTarget,
-  verifyCloudflaredExecutable,
-} from "./prepare-cloudflared.mjs";
 import { fileURLToPath } from "node:url";
 import { verifyBrowserBundle } from "./prepare-browser.mjs";
 import { pinnedDuckdbVersion, pinnedResvgVersion, verifyDuckdbTree } from "./prepare-duckdb.mjs";
 import { LIPO_ARCH, isMachO, writeThinMachO } from "./mac-thin.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+const KEPT_MAC_LPROJ = new Set(["en.lproj", "en_US.lproj", "zh_CN.lproj", "zh_TW.lproj", "Base.lproj"]);
+const KEPT_PAK_LOCALES = new Set(["en-US.pak", "zh-CN.pak", "zh-TW.pak"]);
 
 async function requireRealDirectory(directory, mode = 0o755) {
   const details = await lstat(directory);
@@ -29,52 +27,45 @@ async function requireRegularFile(file, mode) {
   if (mode !== undefined) await chmod(file, mode);
 }
 
-async function validateCloudflared(resources, platform, required) {
-  const root = path.join(resources, "cloudflared");
+// Electron ships ~55 Chromium locales (~47 MB on macOS). Lantera only ships en + zh,
+// so strip unused .lproj directories / .pak files before signing and archiving.
+async function pruneElectronLocales(appOutDir, platform) {
+  if (platform === "darwin") {
+    const appDir = path.join(appOutDir, "Lantera.app");
+    const dirs = [
+      path.join(appDir, "Contents", "Resources"),
+      path.join(appDir, "Contents", "Frameworks", "Electron Framework.framework", "Versions", "A", "Resources"),
+    ];
+    for (const dir of dirs) {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch (error) {
+        if (error?.code === "ENOENT") continue;
+        throw error;
+      }
+      for (const entry of entries) {
+        if (entry.isDirectory() && entry.name.endsWith(".lproj") && !KEPT_MAC_LPROJ.has(entry.name)) {
+          await rm(path.join(dir, entry.name), { recursive: true, force: true });
+        }
+      }
+    }
+    return;
+  }
+
+  const localesDir = path.join(appOutDir, "locales");
+  let entries;
   try {
-    await lstat(root);
+    entries = await readdir(localesDir, { withFileTypes: true });
   } catch (error) {
-    // Unit fixtures for the older CUA-only hook do not carry every packaged
-    // resource. A real electron-builder context must fail closed because its
-    // copier only warns when an extraResources `from` path is missing.
-    if (error?.code === "ENOENT" && !required) return;
+    if (error?.code === "ENOENT") return;
     throw error;
   }
-
-  const unixMode = platform === "win32" ? undefined : 0o755;
-  await requireRealDirectory(root, unixMode);
-  const executable = path.join(root, platform === "win32" ? "cloudflared.exe" : "cloudflared");
-  if (JSON.stringify(await readdir(root)) !== JSON.stringify([path.basename(executable)])) {
-    throw new Error(`Unexpected entries in packaged cloudflared resource: ${root}`);
+  for (const entry of entries) {
+    if (entry.isFile() && entry.name.endsWith(".pak") && !KEPT_PAK_LOCALES.has(entry.name)) {
+      await rm(path.join(localesDir, entry.name), { force: true });
+    }
   }
-  await requireRegularFile(executable, unixMode);
-  const target = executableTarget(await readFile(executable));
-  const allowed = {
-    darwin: new Set(["darwin-arm64", "darwin-x64"]),
-    linux: new Set(["linux-x64"]),
-    win32: new Set(["win32-x64"]),
-  }[platform];
-  if (!allowed?.has(target)) {
-    throw new Error(`Packaged ${platform} app contains the wrong cloudflared target: ${target}`);
-  }
-  // A freshly copied binary can miss the 10 s version check while macOS assesses
-  // it for the first time. One long-timeout run here absorbs that delay; the
-  // real check below stays unchanged.
-  if (target === `${process.platform}-${process.arch}`) {
-    spawnSync(executable, ["version"], { timeout: 30_000, stdio: "ignore" });
-  }
-  verifyCloudflaredExecutable(executable, target);
-
-  const licenses = path.join(resources, "licenses");
-  await requireRealDirectory(licenses, unixMode);
-  await requireRegularFile(
-    path.join(licenses, "cloudflared-LICENSE.txt"),
-    platform === "win32" ? undefined : 0o644,
-  );
-  await requireRegularFile(
-    path.join(licenses, "cloudflared-README.md"),
-    platform === "win32" ? undefined : 0o644,
-  );
 }
 
 // The DuckDB binding the server requires at runtime (server/data/engine.ts):
@@ -94,14 +85,13 @@ async function validateDuckdb(resources, platform, arch, required) {
   await verifyDuckdbTree(duckdb, platform, arch, pinnedDuckdbVersion(root), pinnedResvgVersion(root));
 }
 
-// Google ships macOS Platform Tools universal, and the shared top-level
-// extraResources entry copies that tree into both single-arch apps. Keep only
-// this app's slice, before electron-builder signs the nested code.
+// Google ships macOS Platform Tools universal, so keep only this app's slice
+// before electron-builder signs the nested code.
 async function thinMacPlatformTools(resources, arch) {
-  const root = path.join(resources, "android-platform-tools", "darwin");
+  const dir = path.join(resources, "android-platform-tools", "darwin");
   let entries;
   try {
-    entries = await readdir(root, { recursive: true, withFileTypes: true });
+    entries = await readdir(dir, { recursive: true, withFileTypes: true });
   } catch (error) {
     if (error?.code === "ENOENT") return;
     throw error;
@@ -123,7 +113,7 @@ export default async function afterPack(context) {
       ? path.join(context.appOutDir, "Lantera.app", "Contents", "Resources")
       : path.join(context.appOutDir, "resources")
   );
-  await validateCloudflared(resources, context.electronPlatformName, Boolean(context.packager));
+  await pruneElectronLocales(context.appOutDir, context.electronPlatformName);
   const browserRoot = path.join(resources, "browser-engine");
   const hasBrowser = await lstat(browserRoot).then(() => true, (error) => {
     if (error?.code === "ENOENT") return false;

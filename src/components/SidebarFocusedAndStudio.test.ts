@@ -118,8 +118,7 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(botChatGroups(bot, {}).open.map((task) => task.threadId)).toEqual(["t-newest", "t-mid", "t-old-main"]);
   });
 
-  it("uses 首席助手, 我的助手, 工作空间, 天枢 default name, and 2-4 char random bot names", () => {
-    expect(zh["sidebar.section.manager"]).toBe("首席助手");
+  it("uses 我的助手, 工作空间, 天枢 default name, and 2-4 char random bot names", () => {
     expect(zh["sidebar.section.myBots"]).toBe("我的助手");
     expect(zh["sidebar.section.channels"]).toBe("工作空间");
     expect(zh["composer.placeholder.bot"]).toBe("有什么想法，告诉{name}…");

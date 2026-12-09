@@ -1,5 +1,6 @@
 import { SKIN_IDS } from "../../shared/app-settings";
 import { syncBrowserChrome } from "./browser-chrome";
+import { ensureGeistFont } from "./fonts";
 import { hasPriorRun } from "./prior-run";
 import { windowPrefChanged } from "./window-pref-changes";
 
@@ -102,6 +103,7 @@ export function subscribeSkin(listener: () => void): () => void {
 
 function paintSkin(id: SkinId): void {
   document.documentElement.dataset.skin = id;
+  if (id === "midnight") ensureGeistFont();
   syncBrowserChrome();
   for (const listener of listeners) listener();
   // On Windows the caption buttons sit in a native overlay the main process paints, out of CSS's reach.
@@ -131,6 +133,7 @@ function followSystem(follow: boolean): void {
 export function wearSkin(value: unknown): void {
   if (!isSkinId(value)) return;
   document.documentElement.dataset.skin = value;
+  if (value === "midnight") ensureGeistFont();
   syncBrowserChrome();
   for (const listener of listeners) listener();
 }

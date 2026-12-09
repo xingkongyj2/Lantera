@@ -98,10 +98,29 @@ export const PhoneAppDialog = lazyScreen("PhoneAppDialog", async () => (await im
 export const ShareTemplateDialog = lazyScreen("ShareTemplateDialog", async () => (await import("./ShareTemplateDialog")).ShareTemplateDialog);
 export const ImportDialog = lazyScreen("ImportDialog", async () => (await import("./ImportDialog")).ImportDialog);
 
+// Secondary views, previews, onboarding flows, and rich message cards split out of App.js
+export const GroupView = lazyScreen("GroupView", async () => (await import("./GroupView")).GroupView);
+export const RoomFeedView = lazyScreen("RoomFeedView", async () => (await import("./room-feed/RoomFeedView")).RoomFeedView);
+export const ForkPanel = lazyScreen("ForkPanel", async () => (await import("./ForkPanel")).ForkPanel);
+export const WebPanelPage = lazyScreen("WebPanelPage", async () => (await import("./WebPanelPage")).WebPanelPage);
+export const AppPreviewPanel = lazyScreen("AppPreviewPanel", async () => (await import("./published-apps/AppPreviewPanel")).AppPreviewPanel);
+export const FilePreviewPanel = lazyScreen("FilePreviewPanel", async () => (await import("./FilePreviewPanel")).FilePreviewPanel);
+export const NotificationsPanel = lazyScreen("NotificationsPanel", async () => (await import("./NotificationsPanel")).NotificationsPanel);
+export const NotificationRail = lazyScreen("NotificationRail", async () => (await import("./NotificationsPanel")).NotificationRail);
+export const NoEngines = lazyScreen("NoEngines", async () => (await import("./NoEngines")).NoEngines);
+export const EngineSetup = lazyScreen("EngineSetup", async () => (await import("./EngineSetup")).EngineSetup);
+export const EmptyChatShell = lazyScreen("EmptyChatShell", async () => (await import("./onboarding/EmptyChatShell")).EmptyChatShell);
+export const WelcomeGate = lazyScreen("WelcomeGate", async () => (await import("./onboarding/WelcomeGate")).WelcomeGate);
+export const ProfileOnboardingGate = lazyScreen("ProfileOnboardingGate", async () => (await import("./onboarding/ProfileOnboarding")).ProfileOnboardingGate);
+export const LanteraWelcome = lazyScreen("LanteraWelcome", async () => (await import("./LanteraWelcome")).LanteraWelcome);
+export const GuidedTour = lazyScreen("GuidedTour", async () => (await import("./onboarding/GuidedTour")).GuidedTour);
+export const FirstConversationTour = lazyScreen("FirstConversationTour", async () => (await import("./onboarding/FirstConversationTour")).FirstConversationTour);
+export const TemplateChatCard = lazyScreen("TemplateChatCard", async () => (await import("./TemplateCard")).TemplateChatCard);
+export const WidgetMessage = lazyScreen("WidgetMessage", async () => (await import("./widget/WidgetMessage")).WidgetMessage);
+export const AppMessage = lazyScreen("AppMessage", async () => (await import("./app/AppMessage")).AppMessage);
+
 const SCREENS = [
-  SettingsModal, BotSettingsDialog, McpServersModal, ComputerPanel, TriggersPage, ActivityPanel, InspectorPanel, KeyboardShortcutsModal,
-  NewBotDialog, RemoteAgentSettingsPanel, RemoteDesktopPanel, RoomPanel, TeamMapPage, PublishedAppsPage, SkillBurgersPage, InboxPanel,
-  TeamDialog, TraceDialog, CommandAllowlistDialog,
+  SettingsModal, BotSettingsDialog, ComputerPanel, InboxPanel,
 ];
 
 if (typeof location !== "undefined" && new URLSearchParams(location.search).has("desktop-settings")) {

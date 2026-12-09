@@ -69,7 +69,6 @@ describe("Connect your phone in the account menu", () => {
     const member = { kind: "session" as const, id: "s", label: "Desktop", scopes: ["client"], expiresAt: 1, team: { id: "team-acme-1", name: "Acme", role: "member" } };
     const entry = connectPhoneEntry("cloud", access(member, false));
     expect(entry).toMatchObject({ target: "cloud", team: "Acme" });
-    expect(t("sidebar.menu.connectPhone.team", { team: entry!.team! })).toBe("to Acme");
     expect(phoneDestinations(entry, null)).toEqual([{ ...entry, id: "here" }]);
   });
 

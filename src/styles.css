@@ -1,6 +1,4 @@
 @import "tailwindcss";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 @import "@fontsource-variable/outfit";
 
@@ -2007,7 +2005,6 @@ body {
   from { transform: translateY(4px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
-}
 .reply-bubble {
   width: fit-content;
   max-width: min(100%, 36rem);
@@ -2068,8 +2065,6 @@ body {
 @keyframes rise {
   from { transform: translateY(10px); opacity: 0; }
   to { transform: none; opacity: 1; }
-}
-  30% { transform: translateY(-3px); opacity: 1; }
 }
 @keyframes ripple {
   from { box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-accent) 55%, transparent); }
@@ -3803,8 +3798,6 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
 @keyframes home-silk-b {
   0%, 100% { transform: translate3d(7%, 3%, 0) scale(1.03); }
   50% { transform: translate3d(-6%, -3%, 0) scale(0.96); }
-}
-  50% { transform: translate3d(-8%, -7%, 0) scale(1.15); }
 }
 
 .home-silk-backdrop {

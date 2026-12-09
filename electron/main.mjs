@@ -2620,7 +2620,7 @@ app.whenReady().then(async () => {
     onFinished: () => { startupScreen = null; },
   });
   bootHeadStart.start();
-  await startupScreen?.ready;
+  // Let the splash window finish its own renderer boot in parallel with lease acquisition and server fork.
   if (desktopShutdownStarted) return;
   session.defaultSession.on("will-download", (_event, item) => {
     if (mediaDownloads.claim(item)) return;
@@ -2666,7 +2666,7 @@ app.whenReady().then(async () => {
     ownerToken: () => (app.isPackaged && serverReady ? desktopMutationToken : null),
   });
   if (app.isPackaged) app.setAsDefaultProtocolClient("lantera");
-  if (process.platform === "darwin") app.dock.setIcon(APP_ICON);
+  if (process.platform === "darwin" && !app.isPackaged) app.dock.setIcon(APP_ICON);
 
   secureCredentials = await bootHeadStart.take("credentials");
   launchRecord.mark("keysRead");
@@ -2752,13 +2752,15 @@ app.whenReady().then(async () => {
     page: (event) => (senderIsLocal(event) ? "local" : (workspaceSenderAllowed(event, mainWindow?.webContents, environmentsState, rendererOrigin()) ? "server" : null)),
   });
 
-  cuaReady =
-    !desktopRemoteAccess && (process.platform === "darwin" || process.platform === "linux" || process.platform === "win32")
-      ? startCua().catch((e) => {
-          console.error("[cua] start failed:", e);
-          return { mode: "unavailable", reason: String(e) };
-        })
-      : Promise.resolve({ mode: "unavailable", reason: "unsupported-platform" });
+  const startCuaLater = () => {
+    cuaReady =
+      !desktopRemoteAccess && (process.platform === "darwin" || process.platform === "linux" || process.platform === "win32")
+        ? startCua().catch((e) => {
+            console.error("[cua] start failed:", e);
+            return { mode: "unavailable", reason: String(e) };
+          })
+        : Promise.resolve({ mode: "unavailable", reason: "unsupported-platform" });
+  };
 
   if (desktopRemoteAccess) {
     try {
@@ -2833,6 +2835,7 @@ app.whenReady().then(async () => {
   });
 
   if (!hiddenStart) createWindow();
+  startCuaLater();
   alwaysOnHome.start(powerMonitor);
   autoUpdater.start();
   refreshApplicationMenu();

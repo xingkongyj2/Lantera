@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { describe, expect, it } from "vitest";
-import { en } from "@/locales";
+import en from "@/locales/en.json";
 import { SETTINGS_PLACES, type SettingsPlace } from "../../../shared/settings-places";
 import { SETTINGS_INDEX, SETTINGS_PAGES } from "./settings-index";
 import { buildSettingsPlaces, settingsPlacesFile } from "./settings-places";

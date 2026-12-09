@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { applyBrand, DEFAULT_BRAND } from "./brand";
 import { activePackComplete, documentLanguage, intlLocale, resolveLocale, setLocale, t, tFromServer } from "./i18n";
-import { en, localeChoices, locales } from "@/locales";
+import en from "@/locales/en.json";
+import { localeChoices, locales } from "@/locales";
 
 afterEach(() => {
   setLocale("en");
@@ -95,10 +96,10 @@ describe("t", () => {
     }
   });
 
-  it("ships translated model and trusted-access help for threads", () => {
+  it("ships translated settings and model keys for non-English packs", () => {
     for (const [code, pack] of Object.entries(locales)) {
       if (code === "en") continue;
-      for (const key of ["model.threadBusy", "model.chooseThreadHint", "approvalMode.threadTrustedNotice"] as const) {
+      for (const key of ["settings.page.bots", "settings.page.devices", "settings.section.appearance"] as const) {
         expect(pack[key], `${code}: ${key}`).toBeTruthy();
         expect(pack[key], `${code}: ${key}`).not.toBe(en[key]);
       }

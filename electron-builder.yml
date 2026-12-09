@@ -13,28 +13,22 @@ directories:
 # electron-builder makes copied directories group-writable by default. The
 # Linux CUA trust boundary requires root-owned package ancestors to be 0755.
 afterPack: ./scripts/after-pack.mjs
+publish: null
 
 # The app is three self-contained pieces, none needing node_modules at
 # runtime: the Electron main/preload (plain .mjs/.cjs), the built UI
-# (Vite → ui/), and the compiled harness server (tsc → server/), both
+# (Vite → ui/), and the compiled harness server (esbuild → server/), both
 # shipped in Resources and run on Electron's own Node via
-# ELECTRON_RUN_AS_NODE (the agentcal-hq pattern).
+# ELECTRON_RUN_AS_NODE.
 files:
   - electron/**
   - "!electron/**/*.test.*"
-  - "!electron/resources/speech-helper"
-  - "!electron/resources/speech-helper.swift"
-  - "!electron/resources/speech-helper-Info.plist"
-  - "!electron/resources/Lantera Speech.app/**"
-  # The Teach a skill recorder is gone, but a machine that once ran
-  # `pnpm build:recorder` may still hold its helper build; never ship it.
-  - "!electron/resources/recorder-helper"
-  - "!electron/resources/recorder-helper.swift"
-  - "!electron/resources/recorder-helper-Info.plist"
-  - "!electron/resources/Lantera Recorder.app/**"
+  - "!electron/**/*.node-test.*"
+  - "!electron/**/*.d.mts"
+  - "!electron/fixtures/**"
+  - "!electron/*-test-fixture.*"
+  - "!electron/bridge-contract.json"
   - "!**/node_modules/**"
-  - src/locales/*.json
-  - "!src/locales/source-hashes.json"
   - package.json
 
 asar: true
@@ -45,20 +39,10 @@ extraResources:
     to: licenses/Lantera-LICENSE.txt
   - from: NOTICE
     to: licenses/Lantera-NOTICE.txt
-  # cloudflared is distributed under Apache-2.0 as a separate executable.
-  # Lantera itself uses the same full license text; ship another named
-  # copy so the third-party executable's terms remain unambiguous.
-  - from: LICENSE
-    to: licenses/cloudflared-LICENSE.txt
-  - from: third_party/cloudflared/README.md
-    to: licenses/cloudflared-README.md
   - from: third_party/hpke-js/core-LICENSE.txt
     to: licenses/hpke-core-LICENSE.txt
   - from: third_party/hpke-js/common-LICENSE.txt
     to: licenses/hpke-common-LICENSE.txt
-  # The model provider catalog: models.dev data and OpenCode's refresh logic.
-  - from: third_party/models-dev/LICENSE
-    to: licenses/models-dev-LICENSE.txt
   - from: third_party/opencode/LICENSE
     to: licenses/opencode-LICENSE.txt
   # Orca (MIT): the Google cookies a sign-in import never copies.
@@ -77,8 +61,6 @@ extraResources:
     to: companion
   - from: skills
     to: skills
-  - from: dist-native/android-platform-tools
-    to: android-platform-tools
 
 mac:
   # Two single-arch artifacts rather than one universal binary: the app is
@@ -104,8 +86,8 @@ mac:
       to: cua-driver
     - from: dist-native/${arch}/cua-sdk
       to: cua-sdk
-    - from: dist-native/cloudflared/darwin-${arch}/cloudflared
-      to: cloudflared/cloudflared
+    - from: dist-native/android-platform-tools/darwin
+      to: android-platform-tools/darwin
     - from: dist-native/browser/darwin-${arch}
       to: browser-engine
     # The Data engine's native modules (DuckDB, resvg; server/data/engine.ts)
@@ -120,12 +102,10 @@ mac:
     NSRemindersFullAccessUsageDescription: Lantera lets your bots read and create Reminders on this Mac with your approval.
     # macOS 13 and older still read the legacy Reminders key.
     NSRemindersUsageDescription: Lantera lets your bots read and create Reminders on this Mac with your approval.
-    NSLocalNetworkUsageDescription: Lantera connects to your phones and your other computers on this network and on Tailscale.
+    NSLocalNetworkUsageDescription: Lantera connects to your phones and your other computers on this network.
     NSBonjourServices:
       - _lantera._tcp
-      - _lantera._tcp
     NSScreenCaptureUsageDescription: Lantera uses Screen Recording so bots can see this Mac before acting.
-    NSDownloadsFolderUsageDescription: Lantera looks in Downloads for the file your Grok Bot saved when you move it here.
   # Notarization runs manually after the build (notarytool + staple),
   # mirroring the BlueyLite ship_release.sh flow.
   notarize: false
@@ -156,8 +136,8 @@ win:
       arch: x64
   icon: build/icon.ico
   extraResources:
-    - from: dist-native/cloudflared/win32-x64/cloudflared.exe
-      to: cloudflared/cloudflared.exe
+    - from: dist-native/android-platform-tools/win32
+      to: android-platform-tools/win32
     - from: dist-native/browser/win32-x64
       to: browser-engine
     - from: dist-native/duckdb/win32-x64/node_modules
@@ -211,8 +191,8 @@ linux:
   extraResources:
     - from: dist-native/cua-linux-x64
       to: cua-linux-x64
-    - from: dist-native/cloudflared/linux-x64/cloudflared
-      to: cloudflared/cloudflared
+    - from: dist-native/android-platform-tools/linux
+      to: android-platform-tools/linux
     - from: dist-native/browser/linux-x64
       to: browser-engine
     - from: dist-native/duckdb/linux-x64/node_modules

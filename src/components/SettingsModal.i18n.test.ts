@@ -5,7 +5,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
-import { en, locales } from "@/locales";
+import en from "@/locales/en.json";
+import { locales } from "@/locales";
 import { StoreProvider } from "@/state/store";
 
 // No DOM here: the screen only asks whether the desktop bridge is there, so an empty window answers as a browser tab
@@ -33,12 +34,12 @@ afterEach(() => {
 });
 
 describe("Settings in another language", () => {
-  const NAV = ["settings.page.bots", "settings.page.desktops", "settings.page.spending", "settings.page.data", "settings.page.account",
+  const NAV = ["settings.page.bots", "settings.page.desktops", "settings.page.spending", "settings.page.data",
     "settings.page.browser", "settings.section.general", "settings.section.appearance", "settings.page.devices",
     "settings.advancedMode.title"] as const;
 
   it("renders in the language the picker selected, and re-renders in the next one", async () => {
-    for (const locale of ["pt-br", "ja"] as const) {
+    for (const locale of ["zh", "en"] as const) {
       setLocale(locale);
       const html = await renderSettings();
       for (const key of NAV) {
@@ -46,7 +47,7 @@ describe("Settings in another language", () => {
         expect(html, `${locale} ${key}`).toContain(locales[locale][key]!.replaceAll("&", "&amp;"));
       }
     }
-    expect(await renderSettings()).not.toContain(locales["pt-br"]["settings.page.bots"]!);
+    expect(await renderSettings()).not.toContain(locales.zh["settings.page.bots"]!);
   });
 
   it("stays English when no language is picked", async () => {

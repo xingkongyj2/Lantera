@@ -1,5 +1,5 @@
 import { productName, setBrandLocale } from "@/lib/brand";
-import { en, loadLocalePack, localeChoices, localePacks, locales, type LocaleKey, type LocalePack } from "@/locales";
+import { loadLocalePack, localeChoices, localePacks, locales, type LocaleKey, type LocalePack } from "@/locales";
 
 export function resolveLocale(tag: string | undefined, available: ReadonlySet<string>): string {
   if (!tag) return "en";
@@ -36,9 +36,14 @@ export async function loadLocale(tag: string | undefined): Promise<string> {
 
 const DEFAULT_BRAND_TITLES = new Set(["", "Lantera", "兰台", "MausBot"]);
 
+function fallbackPack(): LocalePack {
+  return locales.en ?? {};
+}
+
 function show(resolved: string): string {
-  const changed = resolved !== active || (locales[resolved] ?? en) !== activePack;
-  activePack = locales[resolved] ?? en;
+  const nextPack = locales[resolved] ?? fallbackPack();
+  const changed = resolved !== active || nextPack !== activePack;
+  activePack = nextPack;
   active = resolved;
   setBrandLocale(resolved);
   // Screen readers choose pronunciation from <html lang>, and index.html ships "en".
@@ -93,25 +98,38 @@ export function intlLocale(system: string | undefined = globalThis.navigator?.la
 }
 
 let active = "en";
-let activePack: LocalePack = en;
+let activePack: LocalePack = {};
 let switches = 0;
+
+function currentPack(): LocalePack {
+  return Object.keys(activePack).length > 0 ? activePack : (locales[active] ?? fallbackPack());
+}
+
+export function hasLocaleKey(key: string): key is LocaleKey {
+  const pack = currentPack();
+  return Object.hasOwn(pack, key) || Object.hasOwn(fallbackPack(), key);
+}
 
 export function tFromServer(key: string | undefined, fallback: string, params?: Record<string, string | number>): string;
 export function tFromServer(key: string | undefined, fallback: string | undefined, params?: Record<string, string | number>): string | undefined;
 export function tFromServer(key: string | undefined, fallback: string | undefined, params?: Record<string, string | number>): string | undefined {
-  if (!key || !Object.hasOwn(en, key)) return fallback;
-  const template = activePack[key as LocaleKey] ?? en[key as LocaleKey];
+  if (!key || !hasLocaleKey(key)) return fallback;
+  const template = currentPack()[key as LocaleKey] ?? fallbackPack()[key as LocaleKey];
+  if (template === undefined) return fallback;
   const unfilled = [...template.matchAll(/\{(\w+)\}/g)].some(([, name]) => !params || !Object.hasOwn(params, name!));
   return unfilled ? fallback : t(key as LocaleKey, params);
 }
 
 export function activePackComplete(): boolean {
-  return activePack !== en && Object.keys(en).every((key) => Object.hasOwn(activePack, key));
+  const enPack = locales.en;
+  const pack = currentPack();
+  if (!enPack) return active !== "en" && Object.keys(pack).length > 0;
+  return pack !== enPack && Object.keys(enPack).every((key) => Object.hasOwn(pack, key));
 }
 
 /** `{app}` is the product's name as a person reads it (productName) unless `params` names it. */
 export function t(key: LocaleKey, params?: Record<string, string | number>): string {
-  const template = activePack[key] ?? en[key];
+  const template = currentPack()[key] ?? fallbackPack()[key] ?? key;
   if (!params && !template.includes("{app}")) return template;
   return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     params && name in params ? String(params[name]) : name === "app" ? productName() : match,

@@ -60,6 +60,9 @@ export async function evictStartupCacheOnce({
     }
     log?.(`startup HTTP cache cleared (${decision.reason}: ${persistedVersion ?? "unknown"} -> ${currentVersion})`);
   }
+  if (decision.reason === "same-version") {
+    return { ...decision, cleared: false, remembered: true };
+  }
   const remembered = rememberVersion(userData, currentVersion);
   if (!remembered) log?.("could not record the last-run version; the startup cache clear will repeat next launch");
   return { ...decision, cleared: decision.evict, remembered };

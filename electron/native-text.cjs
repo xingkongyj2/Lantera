@@ -2,15 +2,32 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const LOCALES_DIR = path.join(__dirname, "..", "src", "locales");
+const PREBUILT_FILE = path.join(__dirname, "native-locales.json");
 const LOCALE_FILE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*\.json$/;
 const SOURCE_HASHES = "source-hashes.json";
 const ENGLISH = "en";
 const LOCALE_ALIASES = Object.freeze({ "zh-cn": "zh", "zh-hans": "zh", "zh-sg": "zh", "zh-hant": "zh", "zh-hk": "zh", "zh-mo": "zh", "zh-tw": "zh" });
-const SHARED_KEYS = new Set(["place.local", "rail.thisComputer", "rail.thisMac", "rail.thisPc", "rail.remove", "cloudHome.tryAgain", "computer.windows.start", "mcp.turnOn", "cloudSetup.myCloud", "computer.badge.local", "room.aBot"]);
+const SHARED_KEYS = new Set(["place.local", "rail.thisComputer", "rail.thisMac", "rail.thisPc", "rail.remove", "computer.windows.start", "mcp.turnOn", "computer.badge.local", "room.aBot"]);
 const kept = (key) => key.startsWith("native.") || key.startsWith("teamMove.") || SHARED_KEYS.has(key);
+
+let prebuiltCache;
+function loadPrebuilt(files) {
+  if (files !== fs) return null;
+  if (prebuiltCache !== undefined) return prebuiltCache;
+  try {
+    prebuiltCache = JSON.parse(fs.readFileSync(PREBUILT_FILE, "utf8"));
+  } catch {
+    prebuiltCache = null;
+  }
+  return prebuiltCache;
+}
 
 /** Security: a language is only ever a pack file listed here; a code from a page never reaches a path unchecked. */
 function localeCodes(dir = LOCALES_DIR, files = fs) {
+  if (dir === LOCALES_DIR) {
+    const prebuilt = loadPrebuilt(files);
+    if (prebuilt) return new Set(Object.keys(prebuilt));
+  }
   try {
     return new Set(files.readdirSync(dir).filter((name) => LOCALE_FILE.test(name) && name !== SOURCE_HASHES).map((name) => name.slice(0, -".json".length)));
   } catch {
@@ -32,6 +49,10 @@ function resolveLanguage(tag, codes) {
 }
 
 function readPack(dir, code, files) {
+  if (dir === LOCALES_DIR) {
+    const prebuilt = loadPrebuilt(files);
+    if (prebuilt && Object.hasOwn(prebuilt, code)) return prebuilt[code];
+  }
   try {
     const all = JSON.parse(files.readFileSync(path.join(dir, `${code}.json`), "utf8"));
     return Object.fromEntries(Object.entries(all).filter(([key, value]) => kept(key) && typeof value === "string"));

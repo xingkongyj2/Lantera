@@ -76,9 +76,9 @@ export function refreshInbox(): Promise<void> {
 
 /** Keeps the list in step with what it depends on, and catches up when the window comes back. A server without an inbox is
  * not asked again. */
-export function useInboxLoader(version: string): void {
+export function useInboxLoader(version: string | null): void {
   useEffect(() => {
-    if (support.get() !== "no") void refreshInbox();
+    if (version !== null && support.get() !== "no") void refreshInbox();
   }, [version]);
   useEffect(() => {
     const again = () => { if (support.get() !== "no") void refreshInbox(); };

@@ -29,9 +29,25 @@ export function readFont(): FontId {
   }
 }
 
+let interLoaded = false;
+let geistLoaded = false;
+
+export function ensureGeistFont(): void {
+  if (geistLoaded || typeof document === "undefined") return;
+  geistLoaded = true;
+  void import("@fontsource-variable/geist").catch(() => { geistLoaded = false; });
+}
+
+function ensureInterFont(): void {
+  if (interLoaded || typeof document === "undefined") return;
+  interLoaded = true;
+  void import("@fontsource-variable/inter").catch(() => { interLoaded = false; });
+}
+
 export function applyFont(id: FontId): void {
   if (id === DEFAULT_FONT) delete document.documentElement.dataset.font;
   else document.documentElement.dataset.font = id;
+  if (id === "inter") ensureInterFont();
   try {
     getStore()?.setItem(FONT_KEY, id);
   } catch {

@@ -56,10 +56,18 @@ try {
 
   const adb = join(staged, process.platform === "win32" ? "adb.exe" : "adb");
   if (!existsSync(adb)) throw new Error("Downloaded Android Platform Tools do not contain adb");
+  // Keep only adb and its runtime shared libraries (+ NOTICE.txt), stripping unused tools (fastboot, sqlite3, mke2fs, etc.).
+  const keep = process.platform === "win32"
+    ? ["adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "NOTICE.txt"]
+    : ["adb", "lib64", "NOTICE.txt"];
   mkdirSync(dirname(finalDir), { recursive: true });
   rmSync(finalDir, { recursive: true, force: true });
-  cpSync(staged, finalDir, { recursive: true });
-  console.log(`staged Android Platform Tools at ${finalDir}`);
+  mkdirSync(finalDir, { recursive: true });
+  for (const entry of keep) {
+    const src = join(staged, entry);
+    if (existsSync(src)) cpSync(src, join(finalDir, entry), { recursive: true });
+  }
+  console.log(`staged minimal Android Platform Tools (adb) at ${finalDir}`);
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }

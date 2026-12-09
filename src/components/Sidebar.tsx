@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type Dispatch } from "react";
 import { createPortal } from "react-dom";
 import { Archive, Check, ChevronRight, ClipboardCopy, Crown, FolderPlus, Loader2, MoreHorizontal, Pencil, Plus, Search, SquarePlus, TextQuote, Trash2, X } from "lucide-react";
-import { botPendingQueued, botRoutineRuns, sameBotRowProps, sidebarState } from "./sidebar-state"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
+import { botPendingQueued, botRoutineRuns, sameBotRowProps, sameSidebarState, sidebarState } from "./sidebar-state"; import { useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
 import { api, visibleMessages, currentTaskBot, botOpensTo, openBot, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { approvalModeFor } from "../../shared/approval-mode";
 import { liveActivityLabel, sidebarMessage } from "@/lib/live-activity";
@@ -929,7 +929,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
   besidePanel?: boolean; topBar?: boolean; searchOpen?: boolean; inboxPage?: boolean;
 }) {
   useActiveLocale();
-  const state = useStoreSelector(sidebarState, sameFields), dispatch = useStoreDispatch();
+  const state = useStoreSelector(sidebarState, sameSidebarState), dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const threadTabs = useFeature("threadTabs");
   const remoteClient = window.ogb?.remoteClient?.active === true;

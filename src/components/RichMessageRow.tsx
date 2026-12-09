@@ -1,13 +1,12 @@
 import { AppWindow, Crosshair } from "lucide-react";
 import type { Message } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { AppMessage } from "./app/AppMessage";
 import { BurstCard } from "./BurstCard";
 import { GoalRunRow } from "./GoalRunCard";
 import { HelperKeySuggestion } from "./HelperKeySuggestion";
+import { AppMessage, WidgetMessage } from "./lazy-screens";
 import { MessageBoundary } from "./MessageBoundary";
 import { SettingsCard } from "./SettingsCard";
-import { WidgetMessage } from "./widget/WidgetMessage";
 
 export function richRowKind(message: Message): Message["kind"] {
   if (message.helperFollowup) return "options";
