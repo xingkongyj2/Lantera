@@ -126,7 +126,7 @@ $ExitCode = 0
 
 function Get-NodeVersion {
     param([string]$ExePath)
-    if (-not $ExePath -or -not (Test-Path -LiteralPath $ExePath)) { return $null }
+    if (-not (Test-PathSafe $ExePath)) { return $null }
     try {
         $verText = (& $ExePath -p 'process.versions.node' 2>$null | Select-Object -First 1)
         if ($verText -and ($verText.Trim() -match '^\d+\.\d+\.\d+')) {
@@ -136,6 +136,16 @@ function Get-NodeVersion {
     return $null
 }
 
+function Test-PathSafe {
+    param([string]$PathValue)
+    if ([string]::IsNullOrWhiteSpace($PathValue)) { return $false }
+    try {
+        return ([System.IO.File]::Exists($PathValue) -or [System.IO.Directory]::Exists($PathValue))
+    } catch {
+        return $false
+    }
+}
+
 function Get-CondaEnvDirs {
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $dirs = New-Object 'System.Collections.Generic.List[string]'
@@ -143,7 +153,7 @@ function Get-CondaEnvDirs {
         param([string]$PathValue)
         if ([string]::IsNullOrWhiteSpace($PathValue)) { return }
         $clean = $PathValue.Trim().TrimEnd('\', '/')
-        if ($clean -and (Test-Path -LiteralPath $clean) -and $seen.Add($clean)) {
+        if ($clean -and (Test-PathSafe $clean) -and $seen.Add($clean)) {
             $dirs.Add($clean)
         }
     }
@@ -151,8 +161,8 @@ function Get-CondaEnvDirs {
     if ($env:CONDA_PREFIX) { & $addDir $env:CONDA_PREFIX }
 
     if ($env:USERPROFILE) {
-        $envTxt = Join-Path $env:USERPROFILE '.conda\environments.txt'
-        if (Test-Path -LiteralPath $envTxt) {
+        $envTxt = [System.IO.Path]::Combine($env:USERPROFILE, '.conda', 'environments.txt')
+        if (Test-PathSafe $envTxt) {
             foreach ($line in (Get-Content -LiteralPath $envTxt -ErrorAction SilentlyContinue)) {
                 & $addDir $line
             }
@@ -160,22 +170,32 @@ function Get-CondaEnvDirs {
     }
 
     $condaRoots = New-Object 'System.Collections.Generic.List[string]'
-    if ($env:CONDA_EXE -and (Test-Path -LiteralPath $env:CONDA_EXE)) {
+    if ($env:CONDA_EXE -and (Test-PathSafe $env:CONDA_EXE)) {
         $scriptsDir = Split-Path -Parent $env:CONDA_EXE
         $condaRoots.Add((Split-Path -Parent $scriptsDir))
     }
-    foreach ($base in @($env:USERPROFILE, $env:LOCALAPPDATA, 'C:\ProgramData', 'C:\', 'D:\', 'E:\')) {
-        if (-not $base) { continue }
+    $scanBases = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($b in @($env:USERPROFILE, $env:LOCALAPPDATA, 'C:\ProgramData')) {
+        if ($b -and (Test-PathSafe $b)) { $scanBases.Add($b) }
+    }
+    try {
+        foreach ($drv in [System.IO.DriveInfo]::GetDrives()) {
+            if ($drv.DriveType -eq [System.IO.DriveType]::Fixed -and $drv.IsReady) {
+                $scanBases.Add($drv.Name)
+            }
+        }
+    } catch {}
+    foreach ($base in $scanBases) {
         foreach ($name in @('miniconda3', 'anaconda3', 'miniforge3', 'mambaforge', 'Miniconda3', 'Anaconda3', 'Miniforge3', '.conda')) {
-            $root = Join-Path $base $name
-            if (Test-Path -LiteralPath $root) { $condaRoots.Add($root) }
+            $root = [System.IO.Path]::Combine($base, $name)
+            if (Test-PathSafe $root) { $condaRoots.Add($root) }
         }
     }
     foreach ($root in $condaRoots) {
         & $addDir $root
-        $envsSub = Join-Path $root 'envs'
-        if (Test-Path -LiteralPath $envsSub) {
-            Get-ChildItem -Path $envsSub -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+        $envsSub = [System.IO.Path]::Combine($root, 'envs')
+        if (Test-PathSafe $envsSub) {
+            Get-ChildItem -LiteralPath $envsSub -Directory -ErrorAction SilentlyContinue | ForEach-Object {
                 & $addDir $_.FullName
             }
         }
@@ -187,8 +207,8 @@ function Find-NodeInDir {
     param([string]$DirPath)
     if ([string]::IsNullOrWhiteSpace($DirPath)) { return $null }
     foreach ($rel in @('node.exe', 'Library\bin\node.exe')) {
-        $p = Join-Path $DirPath $rel
-        if (Test-Path -LiteralPath $p) { return $p }
+        $p = [System.IO.Path]::Combine($DirPath, $rel)
+        if (Test-PathSafe $p) { return $p }
     }
     return $null
 }
@@ -203,22 +223,22 @@ function Add-NodeEnvToPath {
     $extraDirs = @(
         $nodeDir,
         $envRoot,
-        (Join-Path $envRoot 'Scripts'),
-        (Join-Path $envRoot 'Library\bin'),
-        (Join-Path $envRoot 'Library\usr\bin'),
-        (Join-Path $envRoot 'Library\mingw-w64\bin')
+        ([System.IO.Path]::Combine($envRoot, 'Scripts')),
+        ([System.IO.Path]::Combine($envRoot, 'Library', 'bin')),
+        ([System.IO.Path]::Combine($envRoot, 'Library', 'usr', 'bin')),
+        ([System.IO.Path]::Combine($envRoot, 'Library', 'mingw-w64', 'bin'))
     )
     $prepend = New-Object 'System.Collections.Generic.List[string]'
     $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($d in $extraDirs) {
-        if ($d -and (Test-Path -LiteralPath $d) -and $seen.Add($d)) {
+        if ($d -and (Test-PathSafe $d) -and $seen.Add($d)) {
             $prepend.Add($d)
         }
     }
     if ($prepend.Count -gt 0) {
         $env:Path = (($prepend -join ';') + ';' + $env:Path)
     }
-    if (Test-Path -LiteralPath (Join-Path $envRoot 'conda-meta')) {
+    if (Test-PathSafe ([System.IO.Path]::Combine($envRoot, 'conda-meta'))) {
         $env:CONDA_PREFIX = $envRoot
     }
 }
@@ -228,7 +248,7 @@ function Find-Node24 {
 
     if ($CondaEnvArg) {
         $matchedDir = $null
-        if (Test-Path -LiteralPath $CondaEnvArg) {
+        if (Test-PathSafe $CondaEnvArg) {
             $matchedDir = $CondaEnvArg
         } else {
             foreach ($dir in $condaEnvs) {
