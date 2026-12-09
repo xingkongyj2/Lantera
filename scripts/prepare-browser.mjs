@@ -103,6 +103,41 @@ export function verifyBrowserBundle(directory, target) {
   return manifest;
 }
 
+const CHROME_OFFICIAL_PREFIX = "https://storage.googleapis.com/chrome-for-testing-public/";
+const DEFAULT_CHROME_MIRROR_PREFIX = "https://cdn.npmmirror.com/binaries/chrome-for-testing/";
+
+export function assetDownloadUrls(asset, env = process.env) {
+  const urls = [];
+  if (asset.url.startsWith(CHROME_OFFICIAL_PREFIX)) {
+    const suffix = asset.url.slice(CHROME_OFFICIAL_PREFIX.length);
+    const custom = env.OMB_CHROME_MIRROR_URL?.trim();
+    if (custom) {
+      const base = custom.endsWith("/") ? custom : `${custom}/`;
+      urls.push(`${base}${suffix}`);
+    }
+    if (env.OMB_DISABLE_CHROME_MIRROR !== "1") {
+      urls.push(`${DEFAULT_CHROME_MIRROR_PREFIX}${suffix}`);
+    }
+  }
+  urls.push(asset.url);
+  return [...new Set(urls)];
+}
+
+async function downloadVerifiedAsset(asset, url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(600_000), redirect: "follow" });
+  if (!response.ok) throw new Error(`Could not download ${asset.asset} from ${url}: HTTP ${response.status}`);
+  const parts = [];
+  let size = 0;
+  for await (const part of response.body) {
+    size += part.length;
+    if (size > asset.bytes) throw new Error(`${asset.asset} exceeded its pinned size`);
+    parts.push(part);
+  }
+  const bytes = Buffer.concat(parts);
+  verifyAssetBytes(bytes, asset);
+  return bytes;
+}
+
 export async function releaseBytes(asset, cacheDirectory) {
   const cached = cacheDirectory && join(cacheDirectory, asset.asset);
   if (cached && existsSync(cached)) {
@@ -115,17 +150,23 @@ export async function releaseBytes(asset, cacheDirectory) {
       rmSync(cached, { force: true });
     }
   }
-  const response = await fetch(asset.url, { signal: AbortSignal.timeout(600_000), redirect: "follow" });
-  if (!response.ok) throw new Error(`Could not download ${asset.asset}: HTTP ${response.status}`);
-  const parts = [];
-  let size = 0;
-  for await (const part of response.body) {
-    size += part.length;
-    if (size > asset.bytes) throw new Error(`${asset.asset} exceeded its pinned size`);
-    parts.push(part);
+  const candidates = assetDownloadUrls(asset);
+  let bytes;
+  let lastError;
+  for (let i = 0; i < candidates.length; i += 1) {
+    const url = candidates[i];
+    try {
+      if (candidates.length > 1) console.log(`Downloading ${asset.asset} (${i + 1}/${candidates.length}): ${url}`);
+      bytes = await downloadVerifiedAsset(asset, url);
+      break;
+    } catch (error) {
+      lastError = error;
+      if (i + 1 < candidates.length) {
+        console.warn(`Mirror download failed for ${asset.asset}, trying next source: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }
-  const bytes = Buffer.concat(parts);
-  verifyAssetBytes(bytes, asset);
+  if (!bytes) throw lastError;
   if (cached) {
     mkdirSync(cacheDirectory, { recursive: true });
     // Publish the cache entry atomically: a partial write must never be

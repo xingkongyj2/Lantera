@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browserBundlePaths, browserBundleSpec, CHROME_VERSION, SUPPORTED_BROWSER_TARGETS } from "../server/browser-bundle-release.ts";
 import { resolveAgentBrowserReleaseAsset } from "../server/browser-engine-release.ts";
-import { BROWSER_LICENSE_FILES, browserExtractionCommand, bundleInventory, parsePrepareBrowserArgs, releaseBytes, stageBrowserTarget, targetsForPreparation, verifyAssetBytes, verifyBrowserBundle, verifyBundleInventory } from "./prepare-browser.mjs";
+import { assetDownloadUrls, BROWSER_LICENSE_FILES, browserExtractionCommand, bundleInventory, parsePrepareBrowserArgs, releaseBytes, stageBrowserTarget, targetsForPreparation, verifyAssetBytes, verifyBrowserBundle, verifyBundleInventory } from "./prepare-browser.mjs";
 
 const fixtures = [];
 function fixture() { const root = mkdtempSync(join(tmpdir(), "omb-browser-prepare-test-")); fixtures.push(root); return root; }
@@ -132,6 +132,38 @@ describe("pinned desktop browser preparation", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("bad")));
     await expect(stageBrowserTarget(root, "linux-x64", { cacheDirectory: cache })).rejects.toThrow(/verification/);
     expect(readFileSync(join(destination, "existing"), "utf8")).toBe("previous complete bundle");
+  });
+
+  it("prefers npmmirror for Chrome for Testing downloads and falls back to Google CDN", async () => {
+    const spec = browserBundleSpec("win32-x64");
+    expect(assetDownloadUrls(spec.chrome, {})).toEqual([
+      `https://cdn.npmmirror.com/binaries/chrome-for-testing/${CHROME_VERSION}/win64/chrome-headless-shell-win64.zip`,
+      spec.chrome.url,
+    ]);
+    expect(assetDownloadUrls(spec.chrome, { OMB_CHROME_MIRROR_URL: "https://mirror.example/cft" })).toEqual([
+      `https://mirror.example/cft/${CHROME_VERSION}/win64/chrome-headless-shell-win64.zip`,
+      `https://cdn.npmmirror.com/binaries/chrome-for-testing/${CHROME_VERSION}/win64/chrome-headless-shell-win64.zip`,
+      spec.chrome.url,
+    ]);
+    expect(assetDownloadUrls(spec.chrome, { OMB_DISABLE_CHROME_MIRROR: "1" })).toEqual([spec.chrome.url]);
+
+    const root = fixture();
+    const bytes = Buffer.from("chrome mirror payload");
+    const asset = {
+      asset: "chrome-headless-shell-win64.zip",
+      url: spec.chrome.url,
+      bytes: bytes.length,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    };
+    const fetch = vi.fn(async (url) =>
+      String(url).startsWith("https://cdn.npmmirror.com/")
+        ? new Response(bytes)
+        : new Response("unreachable", { status: 503 }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    await expect(releaseBytes(asset, root)).resolves.toEqual(bytes);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0][0])).toContain("cdn.npmmirror.com/binaries/chrome-for-testing/");
   });
 
   it("ships exact upstream engine and embedded axe notices, not the dashboard license", () => {
