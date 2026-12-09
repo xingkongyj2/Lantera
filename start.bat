@@ -175,18 +175,18 @@ function Get-CondaEnvDirs {
         $condaRoots.Add((Split-Path -Parent $scriptsDir))
     }
     $scanBases = New-Object 'System.Collections.Generic.List[string]'
+    try {
+        $readyDrives = @([System.IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq [System.IO.DriveType]::Fixed -and $_.IsReady } | ForEach-Object { $_.Name })
+        # Prefer D:\ first when present, then other non-C drives, then C:\.
+        foreach ($d in ($readyDrives | Where-Object { $_ -ieq 'D:\' })) { $scanBases.Add($d) }
+        foreach ($d in ($readyDrives | Where-Object { $_ -ine 'D:\' -and $_ -ine 'C:\' })) { $scanBases.Add($d) }
+        foreach ($d in ($readyDrives | Where-Object { $_ -ieq 'C:\' })) { $scanBases.Add($d) }
+    } catch {}
     foreach ($b in @($env:USERPROFILE, $env:LOCALAPPDATA, 'C:\ProgramData')) {
         if ($b -and (Test-PathSafe $b)) { $scanBases.Add($b) }
     }
-    try {
-        foreach ($drv in [System.IO.DriveInfo]::GetDrives()) {
-            if ($drv.DriveType -eq [System.IO.DriveType]::Fixed -and $drv.IsReady) {
-                $scanBases.Add($drv.Name)
-            }
-        }
-    } catch {}
     foreach ($base in $scanBases) {
-        foreach ($name in @('miniconda3', 'anaconda3', 'miniforge3', 'mambaforge', 'Miniconda3', 'Anaconda3', 'Miniforge3', '.conda')) {
+        foreach ($name in @('miniconda3', 'anaconda3', 'miniforge3', 'mambaforge', 'conda', 'Miniconda3', 'Anaconda3', 'Miniforge3', '.conda')) {
             $root = [System.IO.Path]::Combine($base, $name)
             if (Test-PathSafe $root) { $condaRoots.Add($root) }
         }
@@ -200,7 +200,10 @@ function Get-CondaEnvDirs {
             }
         }
     }
-    return $dirs
+    $ordered = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($d in $dirs) { if ($d -like 'D:\*') { $ordered.Add($d) } }
+    foreach ($d in $dirs) { if ($d -notlike 'D:\*') { $ordered.Add($d) } }
+    return $ordered
 }
 
 function Find-NodeInDir {
