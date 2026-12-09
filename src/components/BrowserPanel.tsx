@@ -36,6 +36,14 @@ const TAKE_RETRY_MS = 800;
 const NO_NAV: BrowserNav = { url: "", loading: false, canGoBack: false, canGoForward: false };
 const BLANK_CONTROL: PreviewStreamControl = { canOperate: true, controller: "unclaimed", generation: 0, owned: false, dialog: null };
 type PendingBlankAction = { kind: "take" } | { kind: "navigate"; url: string } | { kind: "tabNew" };
+type PendingWakeAction =
+  | { kind: "take" }
+  | { kind: "navigate"; url: string }
+  | { kind: "history"; delta: -1 | 1 }
+  | { kind: "reload" }
+  | { kind: "tabSelect"; tabId: string }
+  | { kind: "tabClose"; tabId: string }
+  | { kind: "tabNew" };
 
 /** `expand`: open the browser full size, as a handoff's Take over does. */
 export type BrowserSignIn = { url: string; site: string; nonce: number; expand?: boolean };
@@ -72,7 +80,8 @@ export function LiveBrowser({
   const [noDesktop, setNoDesktop] = useState(false);
   const desktopView = stream && state.config?.browserEngine?.desktopView === true && !noDesktop;
   // The desktop app shows this browser natively over the page area; the stream underneath shows through any overlay.
-  const paneMode = stream && state.config?.browserEngine?.pane === true && Boolean(window.ogb?.browserPane);
+  const silentSleep = Boolean(window.ogb?.browserPane);
+  const paneMode = stream && state.config?.browserEngine?.pane === true && silentSleep;
   // The page shows as a remote desktop or a native pane, not from the stream's pictures: the stream's tab list, which comes
   // once the browser runs, ends the starting state rather than a first picture.
   const pageNotFromFrames = useRef(false);
@@ -125,6 +134,7 @@ export function LiveBrowser({
   const isBlankChat = isNewChatThread(bot.threadId);
   const [startingBlank, setStartingBlank] = useState(false);
   const pendingBlankAction = useRef<PendingBlankAction | null>(null);
+  const pendingWakeAction = useRef<PendingWakeAction | null>(null);
   const rawSignInHelp = state.computerControl?.[bot.id]?.help;
   const signInOpen = !isBlankChat && rawSignInHelp?.place === "browser" && (rawSignInHelp.botId !== bot.id || rawSignInHelp.threadId === bot.threadId);
   const scopedThread = isBlankChat ? undefined : (bot.threadId?.trim() || undefined);
@@ -147,6 +157,7 @@ export function LiveBrowser({
   }
   useEffect(() => {
     pendingBlankAction.current = null;
+    pendingWakeAction.current = null;
     setStartingBlank(false);
   }, [bot.id]);
   useEffect(() => {
@@ -188,6 +199,7 @@ export function LiveBrowser({
     setGone(false);
     setNotReaching(false);
     setAsleep("");
+    pendingWakeAction.current = null;
     pageNow.current = null;
   }, [bot.id, bot.browserProfile, scopedThread, attempt, stream, controlMode]);
 
@@ -308,9 +320,18 @@ export function LiveBrowser({
   const paneHold = usePaneHold(bot.id, scopedThread ?? null, paneMode && !isBlankChat, signInOpen);
   paneHoldSet.current = paneHold.set;
   paneHoldRef.current = paneHold.held;
+  const wake = useCallback(() => {
+    if (connected && clientRef.current?.send({ type: "wake" })) setAsleep("waking");
+    else reconnect();
+  }, [connected, reconnect]);
   const takeControl = () => {
     if (isBlankChat) {
       startBlankChat({ kind: "take" });
+      return;
+    }
+    if (silentSleep && asleep) {
+      pendingWakeAction.current = { kind: "take" };
+      if (asleep === "asleep") wake();
       return;
     }
     setKept(true); browserControl.current?.keep(true); browserControl.current?.takeControl(); paneHold.set(true);
@@ -373,6 +394,33 @@ export function LiveBrowser({
     else if (action.kind === "tabNew") interact({ type: "tabNew" });
   }, [isBlankChat, connected, control, asleep, starting, interact]);
 
+  useEffect(() => {
+    if (!silentSleep || isBlankChat || !connected || control === null || asleep || starting) return;
+    const action = pendingWakeAction.current;
+    if (!action) return;
+    pendingWakeAction.current = null;
+    if (action.kind === "tabSelect") {
+      if (controlRef.current?.controller === "you") interact({ type: "tabSelect", tabId: action.tabId });
+      else if (controlRef.current?.controller === "unclaimed") clientRef.current?.send({ type: "tabSelect", tabId: action.tabId });
+      return;
+    }
+    latest.current.takeControl();
+    if (action.kind === "navigate") interact({ type: "navigate", url: action.url });
+    else if (action.kind === "history") interact({ type: "history", delta: action.delta });
+    else if (action.kind === "reload") interact({ type: "reload" });
+    else if (action.kind === "tabClose") interact({ type: "tabClose", tabId: action.tabId });
+    else if (action.kind === "tabNew") interact({ type: "tabNew" });
+  }, [silentSleep, isBlankChat, connected, control, asleep, starting, interact]);
+
+  useEffect(() => {
+    if (!silentSleep || isBlankChat || !connected || asleep !== "asleep") return;
+    const wakeOnActivate = () => {
+      if (document.visibilityState === "visible") wake();
+    };
+    window.addEventListener("focus", wakeOnActivate);
+    return () => window.removeEventListener("focus", wakeOnActivate);
+  }, [silentSleep, isBlankChat, connected, asleep, wake]);
+
   // A new tab, so whatever the bot has open stays as it was; a sleeping browser is woken first.
   useEffect(() => {
     if (!page || pageHandled.current === page.nonce) return;
@@ -411,10 +459,6 @@ export function LiveBrowser({
     setError("");
     if (!clientRef.current?.send({ type: "restart" })) setError(t("browser.panel.notConnected"));
   };
-  const wake = () => {
-    if (connected && clientRef.current?.send({ type: "wake" })) setAsleep("waking");
-    else reconnect();
-  };
   const togglePip = () => {
     if (floating === bot.id) { closeBrowserPictureInPicture(); return; }
     void openBrowserPictureInPicture({ botId: bot.id, threadId: scopedThread, seed: surface.current?.canvas() ?? null }).catch(() => setError(t("browser.panel.pipUnavailable")));
@@ -446,7 +490,8 @@ export function LiveBrowser({
   const conversationActive = !isBlankChat && ((bot.busy === true && bot.activity !== "waiting-on-you") || control?.controller === "agent");
   const aiControlling = aiHasControl && conversationActive && hasPageContent && !asleep && !gone && !starting;
   const expanded = maximized;
-  const statusOverlayShown = isBlankChat ? startingBlank : Boolean(asleep || heldElsewhere || gone || !connected || starting);
+  const showAsleepOverlay = Boolean(asleep) && !silentSleep;
+  const statusOverlayShown = isBlankChat ? startingBlank : Boolean(showAsleepOverlay || heldElsewhere || gone || !connected || starting);
   const takingControl = takeStatus === "pending" || takeStatus === "slow" || startingBlank;
   const showFloatingPill = !isBlankChat && expanded && connected && control !== null && !asleep && !heldElsewhere && !gone && !starting;
   const floatingVariant: "ai" | "user" = userControlling ? "user" : "ai";
@@ -501,7 +546,7 @@ export function LiveBrowser({
   const [paneUp, setPaneUp] = useState(false);
   const covered = paneVisible && paneUp;
   const showingBlankEmpty = (isBlankChat && !startingBlank) || (blankPage && !covered && !aiControlling);
-  const hideSurfaceCanvas = showingBlankEmpty || statusOverlayShown;
+  const hideSurfaceCanvas = showingBlankEmpty || statusOverlayShown || (silentSleep && Boolean(asleep));
   const shownConnected = isBlankChat ? !startingBlank : connected;
   const shownControl = isBlankChat ? (startingBlank ? null : BLANK_CONTROL) : control;
   const shownTakeStatus: BrowserTakeStatus = isBlankChat ? (startingBlank ? "pending" : "") : takeStatus;
@@ -555,7 +600,8 @@ export function LiveBrowser({
     };
   }, [paneMode, bot.id, bot.browserProfile, scopedThread, isBlankChat]);
   // A pane the app makes after the panel asked (as after a server restart) is shown once its tab is listed.
-  useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, tabs, zoom, expanded, aiControlling, showFloatingPill, floatingVariant, floatingTitle, floatingActionLabel, floatingActionDisabled]);
+  const activeTabId = tabs.find((tab) => tab.active)?.tabId ?? "";
+  useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, activeTabId, zoom, expanded, aiControlling, showFloatingPill, floatingVariant, floatingTitle, floatingActionLabel, floatingActionDisabled]);
   const pipSupported = stream && supportsBrowserPictureInPicture();
   const passkeyWall = passkeyWallAt(nav.url);
   const controlHint = t(kept || signInOpen ? "browser.control.keptHint" : "browser.control.yoursHint", { name: bot.name });
@@ -573,17 +619,35 @@ export function LiveBrowser({
       if (command.type === "tabNew") startBlankChat({ kind: "tabNew" });
       return;
     }
+    if (silentSleep && asleep) {
+      pendingWakeAction.current = command.type === "navigate"
+        ? { kind: "navigate", url: command.url }
+        : command.type === "history"
+          ? { kind: "history", delta: command.delta }
+          : command.type === "reload"
+            ? { kind: "reload" }
+            : command.type === "tabSelect"
+              ? { kind: "tabSelect", tabId: command.tabId }
+              : command.type === "tabClose"
+                ? { kind: "tabClose", tabId: command.tabId }
+                : { kind: "tabNew" };
+      if (asleep === "asleep") wake();
+      return;
+    }
     if (command.type === "tabSelect") {
       selectTab(command.tabId);
       return;
     }
     interact(command);
-  }, [interact, isBlankChat, selectTab, startBlankChat]);
+  }, [asleep, interact, isBlankChat, selectTab, silentSleep, startBlankChat, wake]);
   return <div ref={panel} className={maximized
     ? "fixed inset-0 z-50 flex flex-col overflow-hidden bg-app text-ink"
     : "flex shrink-0 flex-col gap-3 text-ink"} data-browser-transport={stream ? "stream" : "live"}>
     <div
       data-browser-card
+      onPointerDown={() => {
+        if (silentSleep && asleep === "asleep") wake();
+      }}
       className={expanded
         ? "flex min-h-0 flex-1 flex-col overflow-hidden bg-app"
         : "computer-surface-card flex shrink-0 flex-col overflow-hidden rounded-[14px]"}
@@ -609,6 +673,13 @@ export function LiveBrowser({
           if (isBlankChat) {
             if (url) startBlankChat({ kind: "navigate", url });
             else if (text.trim()) setError(t("browser.panel.enterAddress"));
+            return;
+          }
+          if (silentSleep && asleep) {
+            if (url) {
+              pendingWakeAction.current = { kind: "navigate", url };
+              if (asleep === "asleep") wake();
+            } else if (text.trim()) setError(t("browser.panel.enterAddress"));
             return;
           }
           if (commandsReady && url) interact({ type: "navigate", url });
@@ -710,9 +781,9 @@ export function LiveBrowser({
         ) : null}
         {statusOverlayShown ? (
           <div className="computer-browser-overlay absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 p-6 text-center text-[12.5px] text-ink-secondary">
-            {asleep ? <Moon size={22} /> : heldElsewhere ? <Hand size={22} /> : gone ? <BrowserWindowIcon size={24} /> : <Loader2 size={20} className="animate-spin" />}
-            <span className="max-w-[240px] leading-[18px]">{asleep ? t("browser.panel.asleep") : heldElsewhere ? BROWSER_HELD_ELSEWHERE : gone ? t("browser.panel.disconnected") : !starting ? t("browser.panel.opening") : stream ? t("browser.panel.starting") : t("browser.live.botBusy", { name: bot.name })}</span>
-            {asleep ? <button type="button" disabled={asleep === "waking"} className="computer-screen-cta inline-flex h-[30px] items-center rounded-full px-3.5 text-[12px] font-medium disabled:opacity-60" onClick={wake}>{t(asleep === "waking" ? "browser.panel.waking" : "browser.panel.wake")}</button>
+            {showAsleepOverlay ? <Moon size={22} /> : heldElsewhere ? <Hand size={22} /> : gone ? <BrowserWindowIcon size={24} /> : <Loader2 size={20} className="animate-spin" />}
+            <span className="max-w-[240px] leading-[18px]">{showAsleepOverlay ? t("browser.panel.asleep") : heldElsewhere ? BROWSER_HELD_ELSEWHERE : gone ? t("browser.panel.disconnected") : !starting ? t("browser.panel.opening") : stream ? t("browser.panel.starting") : t("browser.live.botBusy", { name: bot.name })}</span>
+            {showAsleepOverlay ? <button type="button" disabled={asleep === "waking"} className="computer-screen-cta inline-flex h-[30px] items-center rounded-full px-3.5 text-[12px] font-medium disabled:opacity-60" onClick={wake}>{t(asleep === "waking" ? "browser.panel.waking" : "browser.panel.wake")}</button>
               : gone ? <button type="button" className="computer-screen-cta inline-flex h-[30px] items-center rounded-full px-3.5 text-[12px] font-medium" onClick={reconnect}>{t("browser.panel.reconnect")}</button> : null}
           </div>
         ) : null}

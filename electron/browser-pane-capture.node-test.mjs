@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { captureUndrawn, windowDraws } from "./browser-pane-capture.mjs";
+import { captureUndrawn, captureVisible, windowDraws } from "./browser-pane-capture.mjs";
 
 function fakeImage(width, height, label, calls) {
   return {
@@ -97,4 +97,20 @@ test("knows a minimised or hidden window draws nothing", () => {
   assert.equal(windowDraws(win(true, true)), false);
   assert.equal(windowDraws(win(false, false)), false);
   assert.equal(windowDraws(null), false);
+});
+
+test("captures a visible pane in a single capturePage readback without invalidate or sleep, returning null when out of viewport", async () => {
+  const contents = fakeContents({ pageRatio: 2, screen: 2, zoom: 0.5 });
+  const answer = await captureVisible(contents, {
+    format: "png",
+    clip: { x: 0, y: 400 * 0.5, width: 365 * 0.5, height: 576 * 0.5, scale: 1 / (2 * 0.5) },
+  });
+  assert.equal(text(answer), "png 365x576 before");
+  assert.deepEqual(
+    contents.calls.map(([name]) => name).filter((name) => name === "capturePage" || name === "invalidate"),
+    ["capturePage"],
+  );
+  assert.equal(await captureVisible(fakeContents(), { captureBeyondViewport: true }), null);
+  assert.equal(await captureVisible(fakeContents(), { clip: { x: 0, y: 0, width: 100, height: 100, scale: 1 } }), null);
+  assert.equal(await captureVisible(fakeContents({ empty: true }), {}), null);
 });

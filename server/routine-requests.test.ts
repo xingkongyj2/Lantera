@@ -303,12 +303,37 @@ describe("RoutineRequestService", () => {
     expect(store.messagesFor("thread-a")[0]?.card).toMatchObject({ dismissed: true, options: [] });
   });
 
-  it("writes a cron schedule in the conversation person's language", async () => {
-    setConversationLanguage((threadId) => threadId === "thread-a" ? "pt-br" : undefined);
-    const { service, store } = harness();
+  it("writes routine card details in the conversation person's language", async () => {
+    setConversationLanguage((threadId) => threadId === "thread-a" ? "zh" : undefined);
+    const { service, store, routines } = harness();
     const schedule = { type: "cron" as const, expression: "0 9 * * 6#L", timeZone: "UTC" };
     await service.propose({ botId: "bot-a", threadId: "thread-a", proposal: createProposal({ schedule }) });
-    expect(store.messagesFor("thread-a")[0]!.card?.subtitle).toContain("Schedule: Todo mês no último sábado às 09:00 UTC · Cron: 0 9 * * 6#L");
+    expect(store.messagesFor("thread-a")[0]!.card?.subtitle).toContain("计划：每月最后一个星期六 09:00 UTC · Cron: 0 9 * * 6#L");
+
+    const existing = routines.create({
+      name: "每天上午 10:00 提醒我做事",
+      prompt: "提醒我开始干活",
+      botId: "bot-b",
+      runOn: "maus",
+      enabled: true,
+      schedule: { type: "daily", time: "10:00", weekdays: [0, 1, 2, 3, 4, 5, 6] },
+      durationMinutes: 15,
+    });
+    const del = await service.propose({
+      botId: "bot-a",
+      threadId: "thread-a",
+      proposal: { action: "delete", routineId: existing.id, forBot: { botId: "bot-b", name: "听雨" } },
+    });
+    expect(del.detail).toContain("操作：删除自动化");
+    expect(del.detail).toContain("名称：每天上午 10:00 提醒我做事");
+    expect(del.detail).toContain("针对：@听雨 — 每次运行均使用该机器人的 AI 和权限");
+    expect(del.detail).toContain("计划：每天 10:00 印度时间");
+    expect(del.detail).toContain("下次运行：无 — 此自动化将被删除");
+    expect(del.detail).toContain("运行环境：机器人当前模型，在其常用工作位置运行");
+    expect(del.detail).toContain("运行上限：无限制");
+    expect(del.detail).toContain("上下文连续性：每次运行全新开始");
+    expect(del.detail).toContain("忙碌时处理：跳过重叠的计划运行");
+    expect(del.detail).toContain("指令：\n提醒我开始干活");
   });
 
   it("keeps a monthly cron rule and its own timezone through confirmation, update, pause and resume", async () => {

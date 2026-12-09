@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { createBrowserPanes, fromAppWindow } from "./browser-pane-main.mjs";
+import { createBrowserPaneOverlay } from "./browser-pane-overlay.mjs";
 import { PANE_TABS_PER_BROWSER } from "./browser-pane-wire.mjs";
 
 const PARTITION = "persist:omb-pane-0123456789abcdef01234567";
@@ -174,14 +175,14 @@ function fakeWindow() {
   return window;
 }
 
-function setup({ captureMs, keepsRunning = false, hints = null, quitting = () => false, cookieDir = null } = {}) {
+function setup({ captureMs, keepsRunning = false, hints = null, quitting = () => false, cookieDir = null, platform, overlay = null } = {}) {
   const electron = fakeElectron(hints);
   let clock = 0;
   const logged = [];
   const parkings = [];
   const createParking = () => { const window = fakeWindow(); parkings.push(window); return window; };
   electron.windowsMade = () => parkings.length + electron.popups.length + electron.views.length;
-  const panes = createBrowserPanes({ createView: electron.createView, createPopup: electron.createPopup, createParking, keepsRunning: () => keepsRunning, quitting, fromPartition: electron.fromPartition, owner: () => (electron.window.destroyed ? null : electron.window), chromeVersion: "146.0.7680.0", now: () => clock, log: (line) => logged.push(line), ...(captureMs ? { captureMs } : {}), ...(cookieDir ? { cookieDir } : {}) });
+  const panes = createBrowserPanes({ createView: electron.createView, createPopup: electron.createPopup, createParking, keepsRunning: () => keepsRunning, quitting, fromPartition: electron.fromPartition, owner: () => (electron.window.destroyed ? null : electron.window), chromeVersion: "146.0.7680.0", now: () => clock, log: (line) => logged.push(line), ...(overlay ? { overlay } : {}), ...(platform ? { platform } : {}), ...(captureMs ? { captureMs } : {}), ...(cookieDir ? { cookieDir } : {}) });
   electron.parkings = parkings;
   const posted = [];
   const server = { postMessage: (message) => posted.push(message) };
@@ -1120,4 +1121,137 @@ test("answers get-cookies and clear-cookies requests for signed-in sites and CK 
   } finally {
     fs.rmSync(cookieDir, { recursive: true, force: true });
   }
+});
+
+test("Windows anti-flicker: skips redundant view setters, uses non-flashing capturePage, and avoids overlay z-order churn", async () => {
+  const overlayOps = [];
+  const overlayViews = [];
+  const overlay = createBrowserPaneOverlay({
+    createView: (options) => {
+      const contents = Object.assign(new EventEmitter(), {
+        sent: [],
+        destroyed: false,
+        isDestroyed() { return this.destroyed; },
+        close() { this.destroyed = true; },
+        loadURL() { return Promise.resolve(); },
+        send(channel, payload) { this.sent.push({ channel, payload }); },
+      });
+      const view = {
+        options,
+        webContents: contents,
+        bounds: null,
+        visible: null,
+        radius: null,
+        setBackgroundColor() {},
+        setBounds(b) { overlayOps.push(["bounds", b]); this.bounds = b; },
+        setVisible(v) { overlayOps.push(["visible", v]); this.visible = v; },
+        setBorderRadius(r) { overlayOps.push(["radius", r]); this.radius = r; },
+      };
+      overlayViews.push(view);
+      return view;
+    },
+    preload: "/tmp/preload.cjs",
+    url: () => "http://127.0.0.1:4100/browser-overlay",
+  });
+
+  const { send, panes, posted, last, electron } = setup({ platform: "win32", overlay });
+  // Track contentView add/remove calls on the host window.
+  const childOps = [];
+  const origAdd = electron.window.contentView.addChildView;
+  const origRemove = electron.window.contentView.removeChildView;
+  electron.window.contentView.addChildView = (v) => { childOps.push(["add", v]); origAdd(v); };
+  electron.window.contentView.removeChildView = (v) => { childOps.push(["remove", v]); origRemove(v); };
+  // Provide children getter on contentView matching Electron's real WebContentsView API.
+  Object.defineProperty(electron.window.contentView, "children", { get: () => electron.window.children });
+
+  send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+  await tick();
+  send({ op: "create", browser: "bot:a", req: 1, url: "https://example.com/" });
+  await tick();
+  const [paneView] = electron.views;
+  const paneOps = [];
+  const origSetBounds = paneView.setBounds.bind(paneView);
+  const origSetVisible = paneView.setVisible.bind(paneView);
+  const origSetZoom = paneView.webContents.setZoomFactor.bind(paneView.webContents);
+  paneView.setBounds = (b) => { paneOps.push(["bounds", b]); origSetBounds(b); };
+  paneView.setVisible = (v) => { paneOps.push(["visible", v]); origSetVisible(v); };
+  paneView.setBorderRadius = (r) => { paneOps.push(["radius", r]); };
+  paneView.setBackgroundColor = (c) => { paneOps.push(["bg", c]); };
+  paneView.webContents.setZoomFactor = (z) => { paneOps.push(["zoom", z]); origSetZoom(z); };
+
+  const activeOverlay = { active: true, showParticles: true, showBanner: false, variant: "ai", title: "Bot", subtitle: "", stopLabel: "Take", stopDisabled: false };
+  const showing = panes.show({ botId: "a", threadId: null, bounds: { x: 300, y: 120, width: 900, height: 700 }, visible: true, borderRadius: 10, overlay: activeOverlay });
+  send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+  await showing;
+
+  // Overlay stays hidden until did-finish-load so Windows never flashes an unrendered overlay surface.
+  assert.equal(overlayViews.length, 1);
+  assert.equal(overlayViews[0].visible, false);
+  overlayViews[0].webContents.emit("did-finish-load");
+  assert.equal(overlayViews[0].visible, true);
+
+  // Repeated identical show() and redundant front on already-active tab must not mutate pane or overlay views.
+  paneOps.length = 0;
+  overlayOps.length = 0;
+  childOps.length = 0;
+  await panes.show({ botId: "a", threadId: null, bounds: { x: 300, y: 120, width: 900, height: 700 }, visible: true, borderRadius: 10, overlay: activeOverlay });
+  send({ op: "front", browser: "bot:a", tab: "p1" });
+  assert.deepEqual(paneOps, []);
+  assert.deepEqual(overlayOps, []);
+  assert.deepEqual(childOps, []);
+
+  // Toggling overlay state off and back on hides in-place without removeChildView/addChildView tear-down.
+  await panes.show({ botId: "a", threadId: null, bounds: { x: 300, y: 120, width: 900, height: 700 }, visible: true, borderRadius: 10, overlay: null });
+  assert.equal(overlayViews[0].visible, false);
+  assert.deepEqual(childOps, []);
+  await panes.show({ botId: "a", threadId: null, bounds: { x: 300, y: 120, width: 900, height: 700 }, visible: true, borderRadius: 10, overlay: activeOverlay });
+  assert.equal(overlayViews[0].visible, true);
+  assert.deepEqual(childOps, []);
+
+  // Visible clipped screenshot on Windows uses capturePage readback instead of CDP Page.captureScreenshot.
+  const makeFakeImage = (w, h) => ({
+    isEmpty: () => false,
+    getSize: () => ({ width: w, height: h }),
+    resize: ({ width, height }) => makeFakeImage(width, height),
+    toPNG: () => Buffer.from(`png:${w}x${h}`),
+    toJPEG: () => Buffer.from(`jpeg:${w}x${h}`),
+  });
+  paneView.webContents.capturePage = async (rect) => {
+    paneView.webContents.captured++;
+    return makeFakeImage(rect?.width ?? 900, rect?.height ?? 700);
+  };
+  const origSendCmd = paneView.webContents.debugger.sendCommand.bind(paneView.webContents.debugger);
+  paneView.webContents.debugger.sendCommand = async (method, params, sessionId) => {
+    if (method === "Page.getLayoutMetrics") {
+      return {
+        cssVisualViewport: { pageX: 0, pageY: 0, clientWidth: 1280, clientHeight: 800, zoom: paneView.webContents.zoomFactor },
+        visualViewport: { clientWidth: 1280 * paneView.webContents.zoomFactor, clientHeight: 800 * paneView.webContents.zoomFactor },
+      };
+    }
+    if (method === "Runtime.evaluate") return { result: { value: paneView.webContents.zoomFactor } };
+    return origSendCmd(method, params, sessionId);
+  };
+  const cdpShotsBefore = paneView.webContents.debugger.sent.filter((c) => c.method === "Page.captureScreenshot").length;
+  send({ op: "cdp", browser: "bot:a", req: 90, tab: "p1", method: "Page.captureScreenshot", params: { format: "png", clip: { x: 0, y: 0, width: 100, height: 100, scale: 1 } } });
+  await tick();
+  await tick();
+  assert.equal(last("answer")?.req, 90);
+  assert.equal(paneView.webContents.captured, 1);
+  assert.equal(paneView.webContents.debugger.sent.filter((c) => c.method === "Page.captureScreenshot").length, cdpShotsBefore);
+
+  // Hiding with changed size on Windows hides BEFORE resizing (never flashes at the bottom-right corner).
+  paneOps.length = 0;
+  await panes.show({ botId: "a", threadId: null, bounds: null, visible: false });
+  const hideIdx = paneOps.findIndex(([kind, val]) => kind === "visible" && val === false);
+  const resizeIdx = paneOps.findIndex(([kind]) => kind === "bounds");
+  assert.ok(hideIdx >= 0 && resizeIdx > hideIdx, `expected hide before resize on Windows, got ${JSON.stringify(paneOps)}`);
+
+  // Hidden screenshot on Windows uses capturePage without making the hidden view visible.
+  let showedDuringHiddenShot = false;
+  paneView.setVisible = (v) => { if (v) showedDuringHiddenShot = true; origSetVisible(v); };
+  send({ op: "cdp", browser: "bot:a", req: 91, tab: "p1", method: "Page.captureScreenshot", params: { format: "png" } });
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(last("answer")?.req, 91);
+  assert.equal(showedDuringHiddenShot, false);
+  assert.equal(paneView.visible, false);
 });

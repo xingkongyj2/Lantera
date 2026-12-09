@@ -7,6 +7,7 @@ import { instructionsUpdateRefusal } from "./automation-instructions.ts";
 import { newId } from "./contracts.ts";
 import { UNDO_STALE } from "./direct-apply.ts";
 import { redactSecretsInText } from "./redact.ts";
+import { conversationLanguage, serverLine, type ServerLineKey } from "./server-lines.ts";
 import type { WebhookManager, WebhookTrigger } from "./webhooks.ts";
 
 export interface WebhookRequestCard {
@@ -104,21 +105,28 @@ function managerInput(definition: Partial<WebhookRequestDefinition>) {
 }
 
 /** What the card and the tool result say the trigger does, credential-scrubbed. */
-export function webhookTriggerSentence(webhook: Pick<WebhookTrigger, "prompt" | "eventTypes" | "payloadFilter">, botName: string): string {
+export function webhookTriggerSentence(
+  webhook: Pick<WebhookTrigger, "prompt" | "eventTypes" | "payloadFilter">,
+  botName: string,
+  language?: string,
+): string {
   const instructions = redactSecretsInText(webhook.prompt).trim();
-  const fields = Object.entries(webhook.payloadFilter ?? {}).map(([field, value]) => `${field} is ${redactSecretsInText(value)}`);
+  const fields = Object.entries(webhook.payloadFilter ?? {}).map(([field, value]) =>
+    serverLine(language, "server.webhooks.card.fieldIs", { field, value: redactSecretsInText(value) }));
   const only = [...(webhook.eventTypes ?? []), ...fields];
-  const events = only.length ? ` (only ${only.join(", ")})` : "";
-  return `When another app sends something${events}, ${botName} ${instructions ? `follows: ${instructions.slice(0, 400)}` : "does what it is asked"}`;
+  const events = only.length ? serverLine(language, "server.webhooks.card.onlyFilter", { filters: only.join(", ") }) : "";
+  return instructions
+    ? serverLine(language, "server.webhooks.card.sentenceFollows", { events, bot: botName, instructions: instructions.slice(0, 400) })
+    : serverLine(language, "server.webhooks.card.sentenceDefault", { events, bot: botName });
 }
 
-const ACTION_TITLE: Record<WebhookRequestOperation["action"], string> = {
-  create: "Automation set up",
-  update: "Automation changed",
-  pause: "Automation paused",
-  resume: "Automation resumed",
-  run_now: "Automation ran once",
-  delete: "Automation deleted",
+const ACTION_TITLE: Record<WebhookRequestOperation["action"], ServerLineKey> = {
+  create: "server.webhooks.card.action.create",
+  update: "server.webhooks.card.action.update",
+  pause: "server.webhooks.card.action.pause",
+  resume: "server.webhooks.card.action.resume",
+  run_now: "server.webhooks.card.action.run_now",
+  delete: "server.webhooks.card.action.delete",
 };
 
 interface WebhookRequestServiceOptions {
@@ -196,7 +204,8 @@ export class WebhookRequestService {
     const subject = after ?? before!;
     const resultId = subject.id;
     const botName = this.options.botName(owner);
-    const summary = webhookTriggerSentence(subject, botName);
+    const language = conversationLanguage(args.threadId);
+    const summary = webhookTriggerSentence(subject, botName, language);
     const requestId = newId();
     const payload: WebhookRequestCardData = {
       version: 1,
@@ -216,7 +225,10 @@ export class WebhookRequestService {
       role: "bot",
       kind: "options",
       card: {
-        title: `${ACTION_TITLE[operation.action]}: ${redactSecretsInText(subject.name)}`,
+        title: serverLine(language, "server.webhooks.card.title", {
+          action: serverLine(language, ACTION_TITLE[operation.action]),
+          name: redactSecretsInText(subject.name),
+        }),
         subtitle: summary,
         options: [],
         answered: "allow",

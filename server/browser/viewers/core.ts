@@ -110,7 +110,7 @@ export interface HubHost {
   hasSavedPages?(threadId: string | null): boolean;
   running(): Promise<void>;
   /** A person used the browser: its idle time starts again. */
-  used(): void;
+  used(threadId?: string | null): void;
   /** The largest page the browser's windows may show on its screen; null when nothing limits it. */
   pageLimit(): { width: number; height: number } | null;
   take(owner: string): Promise<TakeResult>;
@@ -549,7 +549,7 @@ export class ViewerHub {
     const size = options.size ? requestedSize(options.size.width, options.size.height) : null;
     if (size && options.canOperate && this.host.control.owner === null) viewer.requested = { ...size, order: ++this.#order };
     this.viewers.add(viewer);
-    this.host.used();
+    this.host.used(viewer.options.threadId);
     this.#hold.opened(viewer);
     try {
       viewer.push({ type: "starting" });
@@ -854,11 +854,25 @@ export class ViewerHub {
 
   async input(viewer: Viewer, message: Record<string, unknown>): Promise<void> {
     const control = this.host.control;
-    if (message.type !== "resize" && message.type !== "frameCap") this.host.used();
+    if (message.type !== "resize" && message.type !== "frameCap") this.host.used(viewer.options.threadId);
     switch (message.type) {
-      case "wake":
-        await this.host.running().catch(() => viewer.push({ type: "asleep" }));
+      case "wake": {
+        try {
+          await this.host.running();
+          if (viewer.closed) return;
+          if (viewer.options.threadId !== null && !this.#activeFor(viewer)) {
+            await this.host.ensureTab?.(viewer.options.threadId, viewer.options.canOperate ? "person" : "restored");
+            if (viewer.closed) return;
+          }
+          const active = this.#activeFor(viewer);
+          if (active && viewer.options.canOperate && this.host.control.owner === null && this.host.control.agents === 0 && this.host.browser()?.activePage !== active.page) {
+            await this.host.showTab(active, viewer.options.threadId).catch(() => undefined);
+          }
+        } catch {
+          viewer.push({ type: "asleep" });
+        }
         return;
+      }
       case "takeControl": {
         const taking = this.host.take(viewer.options.person);
         this.broadcastControl();

@@ -57,6 +57,10 @@ export function pillOverlayBounds(bounds) {
   return { x, y, width, height };
 }
 
+function sameBounds(a, b) {
+  return Boolean(a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+}
+
 /**
  * `createView(options)`: a WebContentsView.
  * `preload`: path to `browser-overlay-preload.cjs`.
@@ -69,12 +73,34 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
   let loaded = false;
   let currentUrl = null;
   let state = EMPTY_STATE;
+  let wantVisible = false;
+  let viewVisible = false;
+  let lastBounds = null;
+  let lastRadius = null;
 
   const pushState = () => {
     if (!view || !loaded || view.webContents.isDestroyed()) return;
     try {
       view.webContents.send("browser-overlay:state", state);
     } catch {}
+  };
+
+  const setViewVisible = (target, next) => {
+    if (viewVisible === next) return;
+    viewVisible = next;
+    try { target.setVisible?.(next); } catch {}
+  };
+
+  const ensureTopmost = (win, activeView) => {
+    const children = win.contentView.children;
+    const isTop = Array.isArray(children) ? children.at(-1) === activeView : false;
+    if (attached && hostWindow === win && isTop) return;
+    if (attached && hostWindow === win && Array.isArray(children) && children.includes(activeView)) {
+      try { win.contentView.removeChildView(activeView); } catch {}
+    }
+    win.contentView.addChildView(activeView);
+    hostWindow = win;
+    attached = true;
   };
 
   const ensureView = () => {
@@ -84,6 +110,7 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
       if (currentUrl !== targetUrl) {
         currentUrl = targetUrl;
         loaded = false;
+        setViewVisible(view, false);
         void view.webContents.loadURL(targetUrl).catch((error) => log(`browser overlay: ${error?.message ?? error}`));
       }
       return view;
@@ -98,6 +125,10 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
       },
     });
     view.setBackgroundColor?.("#00000000");
+    try { view.setVisible?.(false); } catch {}
+    viewVisible = false;
+    lastBounds = null;
+    lastRadius = null;
     loaded = false;
     currentUrl = targetUrl;
     const contents = view.webContents;
@@ -105,23 +136,37 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
     contents.on("did-finish-load", () => {
       loaded = true;
       pushState();
+      if (wantVisible && view && !view.webContents.isDestroyed() && attached && hostWindow && !hostWindow.isDestroyed()) {
+        ensureTopmost(hostWindow, view);
+        setViewVisible(view, true);
+      }
     });
     contents.on("render-process-gone", () => {
       loaded = false;
+      if (view) setViewVisible(view, false);
       if (currentUrl) void contents.loadURL(currentUrl).catch(() => {});
     });
     void contents.loadURL(targetUrl).catch((error) => log(`browser overlay: ${error?.message ?? error}`));
     return view;
   };
 
-  const detach = () => {
+  const hideInPlace = () => {
+    wantVisible = false;
     if (!view) return;
-    try { view.setVisible?.(false); } catch {}
+    setViewVisible(view, false);
+  };
+
+  const detach = () => {
+    wantVisible = false;
+    if (!view) return;
+    setViewVisible(view, false);
     if (attached && hostWindow && !hostWindow.isDestroyed()) {
       try { hostWindow.contentView.removeChildView(view); } catch {}
     }
     attached = false;
     hostWindow = null;
+    lastBounds = null;
+    lastRadius = null;
   };
 
   return {
@@ -137,7 +182,8 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
 
       if (!shouldShow) {
         if (changed) pushState();
-        detach();
+        if (!win || win.isDestroyed() || (hostWindow && hostWindow !== win)) detach();
+        else hideInPlace();
         return;
       }
 
@@ -149,24 +195,30 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
       if (hostWindow && hostWindow !== win && !hostWindow.isDestroyed()) {
         try { hostWindow.contentView.removeChildView(activeView); } catch {}
         attached = false;
+        lastBounds = null;
+        lastRadius = null;
       }
       const pillOnly = !nextState.showParticles && nextState.showBanner;
       const targetBounds = pillOnly ? pillOverlayBounds(bounds) : bounds;
       if (!targetBounds) {
-        detach();
+        hideInPlace();
         return;
       }
-      activeView.setBorderRadius?.(pillOnly ? 0 : Math.max(0, Math.round(borderRadius)));
-      activeView.setBounds(targetBounds);
-      // Re-adding places the overlay above the browser pane view in contentView z-order.
-      if (attached && win.contentView.children?.includes(activeView)) {
-        try { win.contentView.removeChildView(activeView); } catch {}
+      wantVisible = true;
+      const nextRadius = pillOnly ? 0 : Math.max(0, Math.round(borderRadius));
+      if (lastRadius !== nextRadius) {
+        lastRadius = nextRadius;
+        activeView.setBorderRadius?.(nextRadius);
       }
-      win.contentView.addChildView(activeView);
-      activeView.setVisible?.(true);
-      hostWindow = win;
-      attached = true;
+      if (!sameBounds(lastBounds, targetBounds)) {
+        lastBounds = { ...targetBounds };
+        activeView.setBounds(targetBounds);
+      }
+      // Re-add only when not already topmost in contentView z-order; detaching/re-adding on every sync flickers on Windows.
+      ensureTopmost(win, activeView);
       if (changed) pushState();
+      // Reveal only after the transparent overlay document finished loading to prevent an initial opaque flash on Windows.
+      if (loaded) setViewVisible(activeView, true);
     },
 
     hide() {

@@ -39,25 +39,23 @@ async function pageRatio(contents, css, device, zoom) {
   return css > 0 && device > 0 ? (device / css) / zoom : 1;
 }
 
-/** CDP's Page.captureScreenshot answer, `{ data }` in base64, for a pane that is not drawing. */
-export async function captureUndrawn(contents, params = {}, { wait = sleep } = {}) {
-  if (params.captureBeyondViewport) throw new Error("A whole-page screenshot needs the browser shown in the app window. Take a screenshot of the visible part instead.");
-  const metrics = await contents.debugger.sendCommand("Page.getLayoutMetrics");
-  const view = metrics?.cssVisualViewport ?? {};
-  const zoom = pageZoom(view);
+function captureRegion(view, zoom, clip) {
   const css = Number(view.clientWidth);
-  const ratio = await pageRatio(contents, css, Number(metrics?.visualViewport?.clientWidth), zoom);
-  const clip = params.clip;
-  const region = clip
-    ? { x: Math.round(clip.x - (view.pageX ?? 0) * zoom), y: Math.round(clip.y - (view.pageY ?? 0) * zoom), width: Math.max(1, Math.round(clip.width)), height: Math.max(1, Math.round(clip.height)) }
-    : css > 0 && Number(view.clientHeight) > 0 ? { x: 0, y: 0, width: Math.max(1, Math.round(css * zoom)), height: Math.max(1, Math.round(Number(view.clientHeight) * zoom)) } : null;
-  const rect = clip ? region : undefined;
-  // The first capture makes the page visible and may hold the frame it drew before; the page then draws a fresh one.
-  await contents.capturePage(rect);
-  contents.invalidate?.();
-  await wait(FRESH_FRAME_MS);
-  let image = await contents.capturePage(rect);
-  if (image.isEmpty()) throw new Error("The page did not draw, so no screenshot was taken.");
+  const cssHeight = Number(view.clientHeight);
+  if (clip) {
+    return {
+      x: Math.round(clip.x - (view.pageX ?? 0) * zoom),
+      y: Math.round(clip.y - (view.pageY ?? 0) * zoom),
+      width: Math.max(1, Math.round(clip.width)),
+      height: Math.max(1, Math.round(clip.height)),
+    };
+  }
+  return css > 0 && cssHeight > 0
+    ? { x: 0, y: 0, width: Math.max(1, Math.round(css * zoom)), height: Math.max(1, Math.round(cssHeight * zoom)) }
+    : null;
+}
+
+function encodeCapturedImage(image, region, clip, ratio, params) {
   if (region) {
     const scale = clip && Number(clip.scale) > 0 ? Number(clip.scale) : 1;
     const baseWidth = clip ? clip.width : region.width;
@@ -70,4 +68,52 @@ export async function captureUndrawn(contents, params = {}, { wait = sleep } = {
   const jpeg = params.format === "jpeg";
   const bytes = jpeg ? image.toJPEG(Math.min(100, Math.max(1, Math.round(Number(params.quality) || 80)))) : image.toPNG();
   return { data: bytes.toString("base64") };
+}
+
+/**
+ * Single compositor readback for a visible pane without CDP's clipped-capture device-metrics override,
+ * avoiding single-frame viewport/compositor flashes on Windows. Returns null when the clip extends outside
+ * the visible viewport or the surface cannot be read back, so callers can fall back to CDP.
+ */
+export async function captureVisible(contents, params = {}) {
+  if (params.captureBeyondViewport) return null;
+  const metrics = await contents.debugger.sendCommand("Page.getLayoutMetrics");
+  const view = metrics?.cssVisualViewport ?? {};
+  const zoom = pageZoom(view);
+  const css = Number(view.clientWidth);
+  const cssHeight = Number(view.clientHeight);
+  const clip = params.clip;
+  const region = captureRegion(view, zoom, clip);
+  if (clip && region) {
+    const viewW = Math.ceil(css * zoom) + 2;
+    const viewH = Math.ceil(cssHeight * zoom) + 2;
+    if (region.x < 0 || region.y < 0 || (css > 0 && region.x + region.width > viewW) || (cssHeight > 0 && region.y + region.height > viewH)) {
+      return null;
+    }
+  }
+  const rect = clip ? region : undefined;
+  const image = await contents.capturePage(rect);
+  if (image.isEmpty()) return null;
+  const ratio = await pageRatio(contents, css, Number(metrics?.visualViewport?.clientWidth), zoom);
+  return encodeCapturedImage(image, region, clip, ratio, params);
+}
+
+/** CDP's Page.captureScreenshot answer, `{ data }` in base64, for a pane that is not drawing. */
+export async function captureUndrawn(contents, params = {}, { wait = sleep } = {}) {
+  if (params.captureBeyondViewport) throw new Error("A whole-page screenshot needs the browser shown in the app window. Take a screenshot of the visible part instead.");
+  const metrics = await contents.debugger.sendCommand("Page.getLayoutMetrics");
+  const view = metrics?.cssVisualViewport ?? {};
+  const zoom = pageZoom(view);
+  const css = Number(view.clientWidth);
+  const ratio = await pageRatio(contents, css, Number(metrics?.visualViewport?.clientWidth), zoom);
+  const clip = params.clip;
+  const region = captureRegion(view, zoom, clip);
+  const rect = clip ? region : undefined;
+  // The first capture makes the page visible and may hold the frame it drew before; the page then draws a fresh one.
+  await contents.capturePage(rect);
+  contents.invalidate?.();
+  await wait(FRESH_FRAME_MS);
+  const image = await contents.capturePage(rect);
+  if (image.isEmpty()) throw new Error("The page did not draw, so no screenshot was taken.");
+  return encodeCapturedImage(image, region, clip, ratio, params);
 }

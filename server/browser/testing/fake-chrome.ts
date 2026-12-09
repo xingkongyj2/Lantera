@@ -447,7 +447,7 @@ const FAKE_CAPS: BackendCaps = { persistentProfile: true, window: false, egressG
 /** Opens a FakeChrome per start; `chromes` keeps each one, newest last. With `pageLimit`, its screen fits only that page. */
 export class FakeBackend implements Backend {
   readonly kind = "local" as const;
-  readonly caps = FAKE_CAPS;
+  readonly caps: BackendCaps = { ...FAKE_CAPS };
   readonly chromes: FakeChrome[] = [];
   readonly opened: OpenRequest[] = [];
   readonly #make: (request: OpenRequest) => FakeChrome;

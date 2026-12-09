@@ -342,4 +342,47 @@ describe("the browser panel's native pane", () => {
     await settle();
     expect(streamed).toContainEqual({ type: "navigate", url: "https://example.com/" });
   });
+
+  it("hibernates silently on desktop without any asleep prompt and wakes automatically on focus or interaction", async () => {
+    engine.pane = true;
+    streamed.length = 0;
+    flushSync(() => root.render(createElement(LiveBrowser, { bot })));
+    await settle();
+    await act(async () => {
+      surface.props!.onControl?.({ canOperate: true, controller: "unclaimed", owned: false, dialog: null });
+      surface.props!.onMessage?.(REAL_TABS);
+    });
+    await settle();
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: true });
+
+    // Background hibernation hides the native pane silently with zero asleep UI prompt or Wake button.
+    await act(async () => surface.props!.onMessage?.({ type: "asleep" }));
+    await settle();
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: false });
+    expect(host.textContent).not.toContain("closed after it sat unused");
+    expect(host.querySelector("[data-browser-empty]")).toBeNull();
+    expect(streamed).not.toContainEqual({ type: "wake" });
+
+    // Focusing the desktop window silently wakes the hibernated browser.
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    await settle();
+    expect(streamed).toContainEqual({ type: "wake" });
+
+    // Once awake with the remembered tab restored, the native pane shows again seamlessly.
+    await act(async () => {
+      surface.props!.onMessage?.({ type: "awake" });
+      surface.props!.onMessage?.(REAL_TABS);
+    });
+    await settle();
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: true });
+
+    // Clicking the browser card directly while silently hibernated also wakes immediately.
+    streamed.length = 0;
+    await act(async () => surface.props!.onMessage?.({ type: "asleep" }));
+    await settle();
+    const card = host.querySelector<HTMLElement>("[data-browser-card]")!;
+    await act(async () => { card.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); });
+    await settle();
+    expect(streamed).toContainEqual({ type: "wake" });
+  });
 });

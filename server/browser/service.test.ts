@@ -800,4 +800,64 @@ describe("browsers on one computer", () => {
     await peekViewer.close();
     await secondService.closeAll();
   });
+
+  it("restores a scoped thread's remembered page immediately when waking from silent idle hibernation", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-browser-wake-restore-"));
+    folders.push(dir);
+    const { service, target, backend } = setup({ dataDir: dir });
+    await service.agentRpc(target, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/form" } }, undefined, "thread-1");
+    const outputs: Array<{ type: string; tabs?: Array<{ url: string; active: boolean }> }> = [];
+    const viewer = await service.attachViewer(target, { owner: "local-owner", threadId: "thread-1", canOperate: true, maxWidth: 1280, maxHeight: 800 }, (output) => {
+      if (output.type === "frame") { output.ack(); return; }
+      if (output.type === "tabs") outputs.push({ type: "tabs", tabs: output.tabs.map((t) => ({ url: t.url, active: t.active })) });
+      else if (output.type === "asleep" || output.type === "awake") outputs.push({ type: output.type });
+    });
+    await sleep(25);
+    expect(await service.closeIdle(20)).toEqual(["bot:a"]);
+    await sleep(20);
+    expect(outputs.some((o) => o.type === "asleep")).toBe(true);
+    expect(backend.chromes).toHaveLength(1);
+
+    outputs.length = 0;
+    await viewer.input({ type: "wake" });
+    await sleep(25);
+    expect(backend.chromes).toHaveLength(2);
+    expect(outputs.some((o) => o.type === "awake")).toBe(true);
+    const tabsAfterWake = outputs.filter((o) => o.type === "tabs").at(-1)?.tabs ?? [];
+    expect(tabsAfterWake.some((tab) => tab.url === "https://example.com/form" && tab.active)).toBe(true);
+
+    await viewer.close();
+    await service.closeAll();
+  });
+
+  it("hibernates idle unwatched background thread tabs inside an active profile and reloads them on re-activation", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-browser-thread-hibernate-"));
+    folders.push(dir);
+    const { service, target } = setup({ dataDir: dir });
+    await service.agentRpc(target, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/form" } }, undefined, "thread-bg");
+    await sleep(30);
+    // Keep thread-active busy/watched while thread-bg sits idle.
+    const activeViewer = await service.attachViewer(target, { owner: "local-owner", threadId: "thread-active", canOperate: true, maxWidth: 1280, maxHeight: 800 }, (output) => {
+      if (output.type === "frame") output.ack();
+    });
+    await service.agentRpc(target, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/other" } }, undefined, "thread-active");
+    expect(service.profiles()[0]!.tabsFor("thread-bg")).toHaveLength(1);
+
+    // Idle sweep keeps the active profile open (active thread was just used) but unloads the idle background thread tab.
+    expect(await service.closeIdle(25)).toEqual([]);
+    expect(service.profiles()[0]!.tabsFor("thread-bg")).toHaveLength(0);
+    expect(service.profiles()[0]!.tabsFor("thread-active")).toHaveLength(1);
+
+    // Re-activating thread-bg silently reloads its remembered page.
+    let restoredUrl = "";
+    const bgViewer = await service.attachViewer(target, { owner: "local-owner", threadId: "thread-bg", canOperate: true, maxWidth: 1280, maxHeight: 800 }, (output) => {
+      if (output.type === "frame") output.ack();
+      if (output.type === "tabs") restoredUrl = output.tabs.find((t) => t.active)?.url ?? "";
+    });
+    expect(restoredUrl).toBe("https://example.com/form");
+
+    await bgViewer.close();
+    await activeViewer.close();
+    await service.closeAll();
+  });
 });

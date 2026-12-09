@@ -2,9 +2,9 @@ import { instructionsUpdateRefusal } from "./automation-instructions.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { routineRunLimits } from "./routine-run-limits.ts";
-import { formatInstant, routineCronText } from "./routine-cron-text.ts";
-import { conversationLanguage, serverLine } from "./server-lines.ts";
-import { plainClock, plainTimeZone, plainWeekdays } from "../shared/plain-time-zone.ts";
+import { formatInstant, lineLocale, routineCronText } from "./routine-cron-text.ts";
+import { conversationLanguage, serverLine, type ServerLineKey } from "./server-lines.ts";
+import { plainClock, plainTimeZone } from "../shared/plain-time-zone.ts";
 import { normalizeCronSchedule, nextCronRuns } from "../shared/routine-schedule.ts";
 import { newId } from "./contracts.ts";
 import { UNDO_STALE, type DirectApply, type DirectApplyCheck } from "./direct-apply.ts";
@@ -52,13 +52,13 @@ const WEEKDAY_NUMBER = {
 const RFC3339_WITH_OFFSET =
   /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](\d{2}):(\d{2}))$/i;
 const ACTION_COPY = {
-  create: { title: "Schedule", detail: "Create routine" },
-  update: { title: "Update", detail: "Update routine" },
-  pause: { title: "Pause", detail: "Pause routine" },
-  resume: { title: "Resume", detail: "Resume routine" },
-  run_now: { title: "Run now", detail: "Run routine now" },
-  delete: { title: "Delete", detail: "Delete routine" },
-} as const satisfies Record<RoutineRequestOperation["action"], { title: string; detail: string }>;
+  create: { title: "server.routines.card.action.create.title", detail: "server.routines.card.action.create.detail" },
+  update: { title: "server.routines.card.action.update.title", detail: "server.routines.card.action.update.detail" },
+  pause: { title: "server.routines.card.action.pause.title", detail: "server.routines.card.action.pause.detail" },
+  resume: { title: "server.routines.card.action.resume.title", detail: "server.routines.card.action.resume.detail" },
+  run_now: { title: "server.routines.card.action.run_now.title", detail: "server.routines.card.action.run_now.detail" },
+  delete: { title: "server.routines.card.action.delete.title", detail: "server.routines.card.action.delete.detail" },
+} as const satisfies Record<RoutineRequestOperation["action"], { title: ServerLineKey; detail: ServerLineKey }>;
 const ROUTINE_REQUEST_FINGERPRINT_VERSION = 1 as const;
 
 export type { RoutineProposalInput, RoutineToolChangesInput, RoutineToolDefinitionInput, RoutineToolScheduleInput } from "./routine-request-schemas.ts";
@@ -547,53 +547,79 @@ function nextForOperation(operation: RoutineRequestOperation, manager: RoutineMa
   return nextOccurrence(schedule, now);
 }
 
+function localizedWeekdays(weekdays: readonly number[], language: string | undefined): string {
+  const days = [...new Set(weekdays)].sort((a, b) => a - b);
+  const joined = days.join(",");
+  if (joined === "0,1,2,3,4,5,6") return serverLine(language, "server.routines.card.everyDay");
+  if (joined === "1,2,3,4,5") return serverLine(language, "server.routines.card.weekdays");
+  const formatter = new Intl.DateTimeFormat(lineLocale(language), { weekday: "long", timeZone: "UTC" });
+  return days.map((day) => formatter.format(Date.UTC(2023, 0, 1 + day))).join(serverLine(language, "server.routines.card.weekdaySeparator"));
+}
+
 export function scheduleText(schedule: RoutineRequestSchedule, timeZone: string, engines?: LimitResetEngines, language?: string): string {
   if (schedule.type === "cron") return `${routineCronText(schedule, language)} · Cron: ${schedule.expression}`;
   if (schedule.type === "limit_reset") {
     const name = engines?.name(schedule.engine) ?? schedule.engine;
-    return schedule.repeat === "every_reset" ? `Each time ${name}'s usage limit resets` : `When ${name}'s usage limit resets`;
+    return serverLine(language, schedule.repeat === "every_reset" ? "server.routines.card.limitResetEvery" : "server.routines.card.limitResetOnce", { name });
   }
-  const zone = plainTimeZone(timeZone);
-  if (schedule.type === "once") return `${formatInstant(schedule.at, timeZone)} ${zone}`;
+  const zone = plainTimeZone(timeZone, lineLocale(language));
+  if (schedule.type === "once") return `${formatInstant(schedule.at, timeZone, language)} ${zone}`;
   if (schedule.type === "interval") {
     const restricted = intervalHasRestrictions(schedule);
     const cadence = schedule.anchorAt === undefined
-      ? restricted
-        ? `Every ${schedule.everyMinutes} minutes, cadence starting at confirmation; first run is the next allowed time`
-        : `Every ${schedule.everyMinutes} minutes, starting one interval after confirmation`
-      : `Every ${schedule.everyMinutes} minutes, anchored at ${formatInstant(schedule.anchorAt, timeZone)} ${zone}`;
+      ? serverLine(language, restricted ? "server.routines.card.intervalDeferredRestricted" : "server.routines.card.intervalDeferred", { minutes: schedule.everyMinutes })
+      : serverLine(language, "server.routines.card.intervalAnchored", { minutes: schedule.everyMinutes, at: formatInstant(schedule.anchorAt, timeZone, language), zone });
     const restrictions = [
       schedule.weekdays?.length
-        ? `on ${plainWeekdays(schedule.weekdays)} (${zone})`
+        ? serverLine(language, "server.routines.card.intervalOnWeekdays", { weekdays: localizedWeekdays(schedule.weekdays, language), zone })
         : null,
-      schedule.window ? `during ${plainClock(schedule.window.start)}–${plainClock(schedule.window.end)} ${zone}` : null,
-      schedule.endsAt !== undefined ? `until ${formatInstant(schedule.endsAt, timeZone)} ${zone}` : null,
+      schedule.window
+        ? serverLine(language, "server.routines.card.intervalDuringWindow", { start: plainClock(schedule.window.start), end: plainClock(schedule.window.end), zone })
+        : null,
+      schedule.endsAt !== undefined
+        ? serverLine(language, "server.routines.card.intervalUntil", { at: formatInstant(schedule.endsAt, timeZone, language), zone })
+        : null,
     ].filter((part): part is string => part !== null);
     return restrictions.length ? `${cadence} · ${restrictions.join(" · ")}` : cadence;
   }
-  return `${plainWeekdays(schedule.weekdays)} at ${plainClock(schedule.time)} ${zone}`;
+  return serverLine(language, "server.routines.card.dailyAt", { weekdays: localizedWeekdays(schedule.weekdays, language), time: plainClock(schedule.time), zone });
 }
 
 export function consequenceLine(schedule: RoutineRequestSchedule, continuity = false, sameConversation = false, language?: string): string {
-  const session = sameConversation ? serverLine(language, "server.routines.card.sessionContinues") : continuity ? "each run starts a fresh session with the previous run's report" : "each run starts a fresh session";
-  if (schedule.type === "cron") return `Will run at matching calendar times, ${plainTimeZone(schedule.timeZone)}; ${session}.`;
-  if (schedule.type === "once") return sameConversation ? serverLine(language, "server.routines.card.onceContinues") : "Will run once; that run starts a fresh session.";
+  const session = serverLine(
+    language,
+    sameConversation
+      ? "server.routines.card.sessionContinues"
+      : continuity
+        ? "server.routines.card.sessionWithReport"
+        : "server.routines.card.sessionFresh",
+  );
+  if (schedule.type === "cron") {
+    return serverLine(language, "server.routines.card.willRunCron", { zone: plainTimeZone(schedule.timeZone, lineLocale(language)), session });
+  }
+  if (schedule.type === "once") {
+    return serverLine(language, sameConversation ? "server.routines.card.onceContinues" : "server.routines.card.onceFresh");
+  }
   if (schedule.type === "limit_reset") {
-    return schedule.repeat === "every_reset"
-      ? "Will run a minute after each time that usage limit resets, in this conversation."
-      : "Will run once, a minute after that usage limit resets, and continue in this conversation.";
+    return serverLine(language, schedule.repeat === "every_reset" ? "server.routines.card.willRunLimitResetEvery" : "server.routines.card.willRunLimitResetOnce");
   }
   if (schedule.type === "interval") {
     if (intervalHasRestrictions(schedule)) {
-      return `Will run every ${schedule.everyMinutes} minutes when its day, time, and end restrictions allow; ${session}.`;
+      return serverLine(language, "server.routines.card.willRunIntervalRestricted", { minutes: schedule.everyMinutes, session });
     }
     const runsPerDay = Math.round(1440 / schedule.everyMinutes);
-    const cadence = runsPerDay <= 1 ? "about once a day" : `about ${runsPerDay} times a day`;
-    return `Will run ${cadence}; ${session}.`;
+    const cadence = runsPerDay <= 1
+      ? serverLine(language, "server.routines.card.cadenceOnceADay")
+      : serverLine(language, "server.routines.card.cadenceTimesADay", { count: runsPerDay });
+    return serverLine(language, "server.routines.card.willRunCadence", { cadence, session });
   }
   const days = schedule.weekdays.length;
-  const cadence = days === 7 ? "every day" : days === 1 ? "one day a week" : `${days} days a week`;
-  return `Will run ${cadence}; ${session}.`;
+  const cadence = days === 7
+    ? serverLine(language, "server.routines.card.everyDay")
+    : days === 1
+      ? serverLine(language, "server.routines.card.cadenceOneDayAWeek")
+      : serverLine(language, "server.routines.card.cadenceDaysAWeek", { days });
+  return serverLine(language, "server.routines.card.willRunCadence", { cadence, session });
 }
 
 function effectiveDefinition(operation: RoutineRequestOperation, manager: RoutineManager): RoutineRequestDefinition | null {
@@ -634,24 +660,29 @@ function cardCopy(
 ): RoutineCardCopy {
   const definition = effectiveDefinition(operation, manager);
   const actionCopy = ACTION_COPY[operation.action];
-  const actionLabel = actionCopy.title;
-  const name = redactSecretsInText(definition?.name ?? "routine");
+  const actionLabel = serverLine(language, actionCopy.title);
+  const actionDetail = serverLine(language, actionCopy.detail);
+  const name = redactSecretsInText(definition?.name ?? serverLine(language, "server.routines.card.defaultName"));
   const forBot = operation.forBot;
-  const forSuffix = forBot ? ` for @${redactSecretsInText(forBot.name)}` : "";
-  const title = `${actionLabel} “${name}”${forSuffix}?`;
+  const forSuffix = forBot ? serverLine(language, "server.routines.card.forSuffix", { name: redactSecretsInText(forBot.name) }) : "";
+  const title = serverLine(language, "server.routines.card.title", { action: actionLabel, name, forSuffix });
   if (!definition) {
     return {
       title,
       summary: title,
-      detail: `Action: ${actionCopy.detail}\nName: ${name}`,
+      detail: [
+        serverLine(language, "server.routines.card.actionLine", { action: actionDetail }),
+        serverLine(language, "server.routines.card.nameLine", { name }),
+      ].join("\n"),
       nextRunAt: null,
       tool: "manage_routine",
     };
   }
   const nextRunAt = nextForOperation(operation, manager, now, engines);
   const scheduleTimeZone = definition.schedule.type === "cron" ? definition.schedule.timeZone : timeZone;
-  const when = operation.action === "run_now" ? "Now" : scheduleText(definition.schedule, timeZone, engines, language);
-  const destination = definition.runOn === "cloud" ? "Bot’s current model on its cloud desktop" : "Bot’s current model, where it usually works";
+  const locale = lineLocale(language);
+  const when = operation.action === "run_now" ? serverLine(language, "server.routines.card.now") : scheduleText(definition.schedule, timeZone, engines, language);
+  const destination = serverLine(language, definition.runOn === "cloud" ? "server.routines.card.destinationCloud" : "server.routines.card.destinationDefault");
   const current = operation.action === "create"
     ? null
     : manager.listRoutines().find((routine) => routine.id === operation.routineId) ?? null;
@@ -661,48 +692,66 @@ function cardCopy(
     definition.schedule.type === "interval" &&
     intervalHasRestrictions(definition.schedule);
   const nextDescription = remainsPaused
-    ? "None — this routine remains paused"
+    ? serverLine(language, "server.routines.card.nextRemainsPaused")
     : deferredInterval
       ? deferredRestrictedInterval
-        ? `Next allowed time after confirmation (${plainTimeZone(timeZone)})`
-        : "One interval after confirmation"
+        ? serverLine(language, "server.routines.card.nextDeferredRestricted", { zone: plainTimeZone(timeZone, locale) })
+        : serverLine(language, "server.routines.card.nextDeferred")
       : nextRunAt !== null
-        ? formatInstant(nextRunAt, scheduleTimeZone)
+        ? formatInstant(nextRunAt, scheduleTimeZone, language)
         : operation.action === "pause"
-          ? "None — this routine will be paused"
+          ? serverLine(language, "server.routines.card.nextWillPause")
           : operation.action === "delete"
-            ? "None — this routine will be deleted"
-            : definition.schedule.type === "limit_reset" ? "When that limit resets (the time is not known yet)" : "None";
-  const status = remainsPaused ? " · Remains paused" : "";
+            ? serverLine(language, "server.routines.card.nextWillDelete")
+            : definition.schedule.type === "limit_reset"
+              ? serverLine(language, "server.routines.card.nextLimitResetUnknown")
+              : serverLine(language, "server.routines.card.none");
+  const status = remainsPaused ? serverLine(language, "server.routines.card.statusRemainsPaused") : "";
   // Credential-shaped values never travel back through the bot's MCP response or into the transcript.
   const visibleInstructions = redactSecretsInText(definition.instructions);
   const runLimit = definition.timeoutMinutes === undefined
-    ? `default run limit (${routineRunLimits().runMinutes / 60} hours of work)`
-    : `${definition.timeoutMinutes} min limit`;
+    ? serverLine(language, "server.routines.card.summaryDefaultLimit", { hours: routineRunLimits().runMinutes / 60 })
+    : serverLine(language, "server.routines.card.summaryMinutesLimit", { minutes: definition.timeoutMinutes });
+  const detailRunLimit = definition.timeoutMinutes === undefined
+    ? serverLine(language, "server.routines.card.noLimit")
+    : serverLine(language, "server.routines.card.minutesLimit", { minutes: definition.timeoutMinutes });
+  const continuity = serverLine(
+    language,
+    definition.sameConversation
+      ? "server.routines.card.conversationKept"
+      : definition.continuity
+        ? "server.routines.card.continuityReport"
+        : "server.routines.card.continuityFresh",
+  );
+  const overlap = serverLine(language, definition.overlap === "queue" ? "server.routines.card.overlapQueue" : "server.routines.card.overlapSkip");
+  const startup = serverLine(language, definition.runOnStartup ? "server.routines.card.startupYes" : "server.routines.card.startupNo");
   return {
     title,
     summary: `${actionLabel} “${name}”${forSuffix} · ${when} · ${destination} · ${runLimit}${status}`,
     detail: [
-      `Action: ${actionCopy.detail}`,
-      `Name: ${name}`,
-      ...(forBot ? [`For: @${redactSecretsInText(forBot.name)} — each run uses that bot's AI and permissions`] : []),
-      `Schedule: ${when}`,
-      `Next run: ${nextDescription}`,
+      serverLine(language, "server.routines.card.actionLine", { action: actionDetail }),
+      serverLine(language, "server.routines.card.nameLine", { name }),
+      ...(forBot ? [serverLine(language, "server.routines.card.forLine", { name: redactSecretsInText(forBot.name) })] : []),
+      serverLine(language, "server.routines.card.scheduleLine", { when }),
+      serverLine(language, "server.routines.card.nextRunLine", { next: nextDescription }),
       ...(definition.schedule.type === "cron" && nextRunAt !== null && operation.action !== "run_now"
-        ? [`Next 3 runs (${plainTimeZone(scheduleTimeZone)}): ${nextCronRuns(definition.schedule, now, 3).map((at) => formatInstant(at, scheduleTimeZone)).join(" · ")}`]
+        ? [serverLine(language, "server.routines.card.nextThreeRunsLine", {
+          zone: plainTimeZone(scheduleTimeZone, locale),
+          runs: nextCronRuns(definition.schedule, now, 3).map((at) => formatInstant(at, scheduleTimeZone, language)).join(" · "),
+        })]
         : []),
-      `Runs on: ${destination}`,
-      `Run limit: ${definition.timeoutMinutes === undefined ? "No limit" : `${definition.timeoutMinutes} minutes`}`,
-      `Continuity: ${definition.sameConversation ? serverLine(language, "server.routines.card.conversationKept") : definition.continuity ? "Carries the previous run's report into the next run" : "Each run starts fresh"}`,
-      `While busy: ${definition.overlap === "queue" ? "Queue one scheduled run; skip further occurrences until it starts" : "Skip overlapping scheduled occurrences"}`,
+      serverLine(language, "server.routines.card.runsOnLine", { destination }),
+      serverLine(language, "server.routines.card.runLimitLine", { limit: detailRunLimit }),
+      serverLine(language, "server.routines.card.continuityLine", { continuity }),
+      serverLine(language, "server.routines.card.whileBusyLine", { overlap }),
       ...(definition.runOnStartup || (operation.action === "update" && operation.changes.runOnStartup !== undefined)
-        ? [`On startup: ${definition.runOnStartup ? "Also runs once each time Lantera starts" : "Runs only on its schedule"}`]
+        ? [serverLine(language, "server.routines.card.onStartupLine", { startup })]
         : []),
       ...(operation.action === "create" || operation.action === "update"
         ? [consequenceLine(definition.schedule, Boolean(definition.continuity), Boolean(definition.sameConversation), language)]
         : []),
       "",
-      "Instructions:",
+      serverLine(language, "server.routines.card.instructionsHeader"),
       visibleInstructions,
     ].join("\n"),
     nextRunAt,

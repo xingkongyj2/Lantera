@@ -7,6 +7,7 @@ import { activeLocale, t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { SkillRequestPreview } from "@/components/SkillRequestPreview";
 import { approvalDetailText, composioActionPhrase, outboundSummary } from "@/lib/approval-summary";
+import { localizeRoutineCardDetail, localizeWebhookCardDetail } from "@/lib/routine-card-detail";
 import { niceDate, niceTime, scheduleLabel } from "@/lib/schedule-label";
 import { cronPresetText, cronText } from "@/lib/cron-text";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/profile-request";
@@ -344,7 +345,13 @@ function AppliedChangeLine({
           aria-label={t("approval.aria.appliedDetails")}
           className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-inset px-3.5 py-2.5 font-mono text-[12px] leading-relaxed text-ink"
         >
-          {activeLocale() !== "en" && card.waitRequest ? t("approval.applied.waitFollowUp", { name: originalName ?? name, followUp: card.waitRequest.followUp ?? "" }) : card.subtitle}
+          {activeLocale() !== "en" && card.waitRequest
+            ? t("approval.applied.waitFollowUp", { name: originalName ?? name, followUp: card.waitRequest.followUp ?? "" })
+            : card.routineRequest
+              ? localizeRoutineCardDetail(card.subtitle)
+              : card.webhookRequest
+                ? localizeWebhookCardDetail(card.subtitle)
+                : card.subtitle}
         </pre>
       )}
     </div>
@@ -574,7 +581,7 @@ export function ApprovalCard({
           }
           className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-[12px] bg-ink/[0.04] px-3.5 py-2.5 font-mono text-[12px] leading-relaxed text-ink"
         >
-          {approvalDetailText(card)}
+          {isRoutineRequest ? localizeRoutineCardDetail(approvalDetailText(card)) : approvalDetailText(card)}
         </pre>
 
         {card.skillRequest && <SkillRequestPreview request={card.skillRequest} />}

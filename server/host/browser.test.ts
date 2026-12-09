@@ -241,13 +241,13 @@ describe("what the memory guard sees of a bot's browser", () => {
 });
 
 describe("how long an unused browser stays open", () => {
-  it("stays open on desktop by default, sleeps after three minutes on a Cloud home, and respects explicit idleTimeoutMinutes", () => {
+  it("hibernates after ten minutes on desktop and server by default, three minutes on a Cloud home, and respects explicit idleTimeoutMinutes", () => {
     const cloud = setup(undefined, { cloudHome: true });
     expect(cloud.host.browserIdleMs()).toBe(3 * 60_000);
     cloud.cfg.browserEngine = { idleTimeoutMinutes: 20 };
     expect(cloud.host.browserIdleMs()).toBe(20 * 60_000);
     const desktop = setup(undefined);
-    expect(desktop.host.browserIdleMs()).toBe(0);
+    expect(desktop.host.browserIdleMs()).toBe(10 * 60_000);
     desktop.cfg.browserEngine = { idleTimeoutMinutes: 15 };
     expect(desktop.host.browserIdleMs()).toBe(15 * 60_000);
     expect(setup(undefined, { server: true }).host.browserIdleMs()).toBe(10 * 60_000);

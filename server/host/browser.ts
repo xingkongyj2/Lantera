@@ -166,7 +166,6 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     url: (port) => relay(port, { action: "cdp_url" }, { timeoutMs: 5_000, maxBytes: 65_536 }).then((answer) => answer.data?.cdpUrl),
   } });
   const host: HostKind = DESKTOP_MANAGED ? "desktop" : CLOUD_HOME || existsSync("/.dockerenv") ? "container" : "server";
-  // On local desktop (packaged or dev Electron bridge), keep browsers open on their final page unless idleTimeoutMinutes is explicitly configured.
   const paneLink = DESKTOP_MANAGED
     ? desktopPaneLink(true)
     : deps.devPane
@@ -174,7 +173,6 @@ export function createBrowserHost(deps: BrowserHostDeps) {
       : null;
   const desktopPaneActive = () => (DESKTOP_MANAGED ? Boolean(paneLink) : Boolean(paneLink && (deps.devPane?.connected() || paneLink.available)));
   const idleMs = () => {
-    if ((DESKTOP_MANAGED || desktopPaneActive()) && cfg.browserEngine?.idleTimeoutMinutes === undefined) return 0;
     const configured = browserIdleMs(cfg, { cloudHome: Boolean(CLOUD_HOME) });
     return idleAfter(configured, Math.min(configured, BROWSER_IDLE_FLOOR_MS), deps.engineMemory?.roomFactor?.() ?? 1);
   };
