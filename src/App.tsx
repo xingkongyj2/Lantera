@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Menu } from "lucide-react";
-import { openBot, StoreProvider, useStore } from "@/state/store";
+import { openBot, StoreProvider, useStore, type AppState } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useStoreRef } from "@/state/store-ref";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -78,57 +79,27 @@ import { PairPage } from "./pair/PairPage";
 import { serverFetch } from "@/lib/relay-server";
 import { replaceUrl } from "@/lib/replace-url";
 
-function Shell() {
+/** Side-effect-only host: renders null so streaming state deltas never re-render the visible Shell tree. */
+const ShellEffects = memo(function ShellEffects({
+  sidebarInline,
+  remoteClient,
+  advanced,
+  chiefStep,
+  viewerEmail,
+  inboxFullPage,
+  inboxReading,
+}: {
+  sidebarInline: boolean;
+  remoteClient: boolean;
+  advanced: boolean;
+  chiefStep: boolean;
+  viewerEmail: string | null | undefined;
+  inboxFullPage: boolean;
+  inboxReading: string | null;
+}) {
   const { state, dispatch } = useStore();
-  useInboxLoader(state.hydrated ? (inboxVersion(state.bots) ?? "") : null);
-  const inboxReady = useInboxReady();
-  const inboxSupport = useInboxSupport();
-  const inboxPanel = useInboxPanel();
-  const inboxShown = inboxPanel.open && inboxReady;
   useAiSwitchKeeper({ bots: state.bots, dispatch });
-  const showThreads = useShowThreads();
-  const { capabilities } = useDesktopCapabilities();
-  const captionChrome = useCaptionChrome();
-  const unreadCount =
-    state.bots.filter((bot) => !bot.hidden).reduce((sum, bot) => sum + botUnreadCount(bot), 0) +
-    state.groups.filter((group) => group.unread).length;
-  const remoteClient = window.ogb?.remoteClient?.active === true;
-  const twoSidePanelsFit = useMediaQuery(TWO_SIDE_PANELS_FIT, true);
-  const sidebarAndPanelFit = useMediaQuery(SIDEBAR_AND_PANEL_FIT, true);
-  const sidebarAndBotPanelFit = useMediaQuery(SIDEBAR_AND_BOT_PANEL_FIT, true);
-  const sidebarInline = useMediaQuery(SIDEBAR_INLINE, false);
-  useEffect(() => {
-    if (!sidebarInline && state.forkPanel) dispatch({ type: "closeForkPanel" });
-  }, [sidebarInline, state.forkPanel, dispatch]);
   useRememberedSidePanel(state, dispatch, { enabled: sidebarInline, inspector: !remoteClient });
-  useEffect(() => {
-    if (!window.ogb?.environments) return;
-    const open = (computerId?: string | null) => {
-      if (computerId) {
-        const target = new URL(window.location.href);
-        target.searchParams.set("share-computer", computerId);
-        replaceUrl(`${target.pathname}${target.search}${target.hash}`);
-      }
-      dispatch({ type: "toggleAppSettings", open: true, section: "desktopWorkspaces" });
-    };
-    const url = new URL(window.location.href);
-    const requestedSettings = url.searchParams.get("desktop-settings");
-    if (requestedSettings === "workspaces") {
-      url.searchParams.delete("desktop-settings");
-      replaceUrl(`${url.pathname}${url.search}${url.hash}`);
-      open();
-    }
-    return window.ogb.environments.onOpenSettings?.(open);
-  }, [dispatch]);
-  useEffect(() => {
-    const rest = takePhonePairingRequest(window.location.href);
-    if (rest === null) return;
-    replaceUrl(rest);
-    dispatch(phonePairingSettingsAction());
-  }, [dispatch]);
-  const advanced = useAdvancedMode();
-  const chiefStep = useChiefStepOpen();
-  const viewerEmail = useViewerEmail();
   const homeLandedRef = useRef(false);
   const legacyChiefRenamedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -162,47 +133,260 @@ function Shell() {
   useExternalChatLinks(state, dispatch);
   useDesktopNotificationOpens(state, dispatch);
   usePresence(state, dispatch);
-  usePageLanguage(effectiveLanguage(useLanguageChoice(), state.config?.language), true);
+  useNavigationHistoryTracker({
+    state,
+    inboxFullPage,
+    inboxReading,
+    dispatch,
+  });
+  return null;
+});
+
+const ShellTopBar = memo(function ShellTopBar({
+  botId,
+  groupId,
+  activeView,
+  inboxOpen,
+  roomPanelOpen,
+  notifications,
+}: {
+  botId: string | undefined;
+  groupId: string | undefined;
+  activeView: AppState["activeView"];
+  inboxOpen: boolean;
+  roomPanelOpen: boolean;
+  notifications: boolean;
+}) {
+  const { bot, newChat, group } = useStoreSelector((s) => ({
+    bot: botId ? s.bots.find((b) => b.id === botId) : undefined,
+    newChat: s.newChat,
+    group: groupId ? s.groups.find((g) => g.id === groupId) : undefined,
+  }), sameFields);
+  const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
+  return (
+    <AppTopBar
+      bot={chatBot ?? bot}
+      group={group}
+      activeView={activeView}
+      inboxOpen={inboxOpen}
+      roomPanelOpen={roomPanelOpen}
+      notifications={notifications}
+    />
+  );
+});
+
+const SelectedBotView = memo(function SelectedBotView({ botId, topBar }: { botId: string; topBar: boolean }) {
+  const { bot, newChat } = useStoreSelector((s) => ({
+    bot: s.bots.find((b) => b.id === botId),
+    newChat: s.newChat,
+  }), sameFields);
+  const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
+  if (!bot) return null;
+  const active = chatBot ?? bot;
+  return <HandoffExchangeHost bot={active}><ChatView bot={active} topBar={topBar} /></HandoffExchangeHost>;
+});
+
+const SelectedGroupView = memo(function SelectedGroupView({ groupId, roomFeed, feedThreadFull, topBar }: { groupId: string; roomFeed: boolean; feedThreadFull: boolean; topBar: boolean }) {
+  const group = useStoreSelector((s) => s.groups.find((g) => g.id === groupId));
+  if (!group) return null;
+  if (roomFeed) return feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} topBar={topBar} />;
+  return <GroupView key={group.id} group={group} topBar={topBar} />;
+});
+
+const SelectedBotSettings = memo(function SelectedBotSettings({
+  botId,
+  remoteClient,
+  remoteOverlay,
+  dialogOverlay,
+}: {
+  botId: string;
+  remoteClient: boolean;
+  remoteOverlay: boolean;
+  dialogOverlay: boolean;
+}) {
+  const bot = useStoreSelector((s) => s.bots.find((b) => b.id === botId));
+  if (!bot) return null;
+  return remoteClient
+    ? <RemoteAgentSettingsPanel bot={bot} overlay={remoteOverlay} />
+    : <BotSettingsDialog key={`settings:${bot.id}`} bot={bot} overlay={dialogOverlay} />;
+});
+
+const SelectedComputerView = memo(function SelectedComputerView({ botId, remoteClient }: { botId: string; remoteClient: boolean }) {
+  const { bot, newChat } = useStoreSelector((s) => ({
+    bot: s.bots.find((b) => b.id === botId),
+    newChat: s.newChat,
+  }), sameFields);
+  const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
+  if (!bot) return null;
+  const active = chatBot ?? bot;
+  return remoteClient
+    ? <RemoteDesktopPanel key={`computer:${bot.id}`} bot={active} />
+    : <ComputerPanel key={`computer:${bot.id}`} bot={active} />;
+});
+
+const SelectedRoomPanel = memo(function SelectedRoomPanel({ groupId, overlay }: { groupId: string; overlay: boolean }) {
+  const group = useStoreSelector((s) => s.groups.find((g) => g.id === groupId));
+  if (!group) return null;
+  return <RoomPanel key={`room:${group.id}`} group={group} overlay={overlay} />;
+});
+
+const SelectedInspectorView = memo(function SelectedInspectorView({ botId }: { botId: string }) {
+  const { bot, newChat } = useStoreSelector((s) => ({
+    bot: s.bots.find((b) => b.id === botId),
+    newChat: s.newChat,
+  }), sameFields);
+  const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
+  if (!bot) return null;
+  const active = chatBot ?? bot;
+  return <InspectorPanel key={active.threadId} bot={active} />;
+});
+
+const SelectedActivityView = memo(function SelectedActivityView({ botId }: { botId: string }) {
+  const { bot, newChat } = useStoreSelector((s) => ({
+    bot: s.bots.find((b) => b.id === botId),
+    newChat: s.newChat,
+  }), sameFields);
+  const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
+  if (!bot) return null;
+  return <ActivityPanel key={`activity:${bot.id}`} bot={chatBot ?? bot} />;
+});
+
+function Shell() {
+  const dispatch = useStoreDispatch();
+  const storeRef = useStoreRef();
+  const advanced = useAdvancedMode();
+  const chiefStep = useChiefStepOpen();
+  const viewerEmail = useViewerEmail();
+  const remoteClient = window.ogb?.remoteClient?.active === true;
+
+  const shell = useStoreSelector((s) => {
+    const group = s.groups.find((g) => g.id === s.selectedId);
+    const bot = group || chiefStep ? undefined : (s.bots.find((b) => b.id === s.selectedId) ?? s.bots[0]);
+    const settingsBot = s.settingsBotId
+      ? s.bots.find((b) => b.id === s.settingsBotId && !b.hidden)
+      : bot;
+    const activeBotThreadId = bot ? (s.newChat?.botId === bot.id ? `new:${bot.id}:${s.newChat.session}` : bot.threadId) : undefined;
+    let unreadCount = 0;
+    for (const b of s.bots) if (!b.hidden) unreadCount += botUnreadCount(b);
+    for (const g of s.groups) if (g.unread) unreadCount += 1;
+    return {
+      connected: s.connected,
+      hydrated: s.hydrated === true,
+      notice: s.notice,
+      activeView: s.activeView,
+      selectedId: s.selectedId,
+      newChatBotId: s.newChat?.botId,
+      webPanelId: s.webPanelId,
+      routinesFocusView: s.routinesFocus.view,
+      routinesFocusBotId: s.routinesFocus.botId,
+      forkPanel: s.forkPanel,
+      settingsOpen: s.settingsOpen,
+      computerOpen: s.computerOpen,
+      inspectorOpen: s.inspectorOpen,
+      activityOpen: s.activityOpen,
+      notificationsOpen: s.notificationsOpen,
+      notificationsPinned: s.notificationsPinned,
+      appSettingsOpen: s.appSettingsOpen,
+      mcpServersOpen: s.mcpServersOpen,
+      shortcutsOpen: s.shortcutsOpen,
+      signInRequestId: s.signInFocus && !s.signInFocus.consumed ? s.signInFocus.requestId : null,
+      configLanguage: s.config?.language,
+      unreadCount,
+      inboxVer: s.hydrated ? (inboxVersion(s.bots) ?? "") : null,
+      noEngines: noEnginesDue(s),
+      groupId: group?.id,
+      groupDm: group?.dm,
+      groupThreadId: group?.threadId,
+      botId: bot?.id,
+      botThreadId: activeBotThreadId,
+      settingsBotId: settingsBot?.id,
+    };
+  }, sameFields);
+
+  useInboxLoader(shell.inboxVer);
+  const inboxReady = useInboxReady();
+  const inboxSupport = useInboxSupport();
+  const inboxPanel = useInboxPanel();
+  const inboxShown = inboxPanel.open && inboxReady;
+  const showThreads = useShowThreads();
+  const { capabilities } = useDesktopCapabilities();
+  const captionChrome = useCaptionChrome();
+  const twoSidePanelsFit = useMediaQuery(TWO_SIDE_PANELS_FIT, true);
+  const sidebarAndPanelFit = useMediaQuery(SIDEBAR_AND_PANEL_FIT, true);
+  const sidebarAndBotPanelFit = useMediaQuery(SIDEBAR_AND_BOT_PANEL_FIT, true);
+  const sidebarInline = useMediaQuery(SIDEBAR_INLINE, false);
+  useEffect(() => {
+    if (!sidebarInline && shell.forkPanel) dispatch({ type: "closeForkPanel" });
+  }, [sidebarInline, shell.forkPanel, dispatch]);
+  useEffect(() => {
+    if (!window.ogb?.environments) return;
+    const open = (computerId?: string | null) => {
+      if (computerId) {
+        const target = new URL(window.location.href);
+        target.searchParams.set("share-computer", computerId);
+        replaceUrl(`${target.pathname}${target.search}${target.hash}`);
+      }
+      dispatch({ type: "toggleAppSettings", open: true, section: "desktopWorkspaces" });
+    };
+    const url = new URL(window.location.href);
+    const requestedSettings = url.searchParams.get("desktop-settings");
+    if (requestedSettings === "workspaces") {
+      url.searchParams.delete("desktop-settings");
+      replaceUrl(`${url.pathname}${url.search}${url.hash}`);
+      open();
+    }
+    return window.ogb.environments.onOpenSettings?.(open);
+  }, [dispatch]);
+  useEffect(() => {
+    const rest = takePhonePairingRequest(window.location.href);
+    if (rest === null) return;
+    replaceUrl(rest);
+    dispatch(phonePairingSettingsAction());
+  }, [dispatch]);
+  usePageLanguage(effectiveLanguage(useLanguageChoice(), shell.configLanguage), true);
   const activeLocaleTag = useActiveLocale();
   useEffect(() => {
     if (brandStatus().source === "default") document.title = productName();
   }, [activeLocaleTag]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const previousViewRef = useRef(state.activeView);
+  const previousViewRef = useRef(shell.activeView);
   const calendarOriginRef = useRef<"chat" | "team-map" | "web-panel">("chat");
-  const loading = loadingLine({ connected: state.connected, hydrated: state.hydrated === true, developer: import.meta.env.DEV });
-  const group = state.groups.find((g) => g.id === state.selectedId);
-  const bot = group || chiefStep ? undefined : (state.bots.find((b) => b.id === state.selectedId) ?? state.bots[0]);
-  const settingsBot = state.settingsBotId
-    ? state.bots.find((b) => b.id === state.settingsBotId && !b.hidden)
-    : bot;
-  const chatBot = useMemo(() => bot && newChatBot(bot, state.newChat), [bot, state.newChat]);
+  const loading = loadingLine({ connected: shell.connected, hydrated: shell.hydrated, developer: import.meta.env.DEV });
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction, back: drawerBack, backSteps: drawerBackSteps } = useBotListDrawer({
-    selectedId: state.selectedId,
-    botThread: chatBot?.threadId,
-    groupThread: group?.threadId,
-    view: state.activeView,
-    mcpServersOpen: state.mcpServersOpen,
-    settingsOpen: state.settingsOpen,
+    selectedId: shell.selectedId,
+    botThread: shell.botThreadId,
+    groupThread: shell.groupThreadId,
+    view: shell.activeView,
+    mcpServersOpen: shell.mcpServersOpen,
+    settingsOpen: shell.settingsOpen,
   });
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
   const notificationFeed = useNotificationFeed() && !remoteClient;
-  const skillBurger = useFeature("skillBurger"), roomFeed = useRoomFeed(group);
-  const feedThreadFull = useFeedThreadFull(group && roomFeed && sidebarInline && state.forkPanel?.kind === "group" && state.forkPanel.ownerId === group.id ? state.forkPanel.threadId : null);
-  const roomPanelOpen = useRoomPanelShown({ group, state, simple: !remoteClient });
+  const skillBurger = useFeature("skillBurger");
+  const groupStub = useMemo(
+    () => (shell.groupId ? { id: shell.groupId, dm: shell.groupDm } : undefined),
+    [shell.groupId, shell.groupDm],
+  );
+  const roomFeed = useRoomFeed(groupStub);
+  const feedThreadFull = useFeedThreadFull(
+    shell.groupId && roomFeed && sidebarInline && shell.forkPanel?.kind === "group" && shell.forkPanel.ownerId === shell.groupId
+      ? shell.forkPanel.threadId
+      : null,
+  );
+  const roomPanelOpen = useRoomPanelShown({ group: groupStub, state: shell, simple: !remoteClient });
   const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);
-  const calendarFocus = state.activeView === "routines" && state.routinesFocus.view === "calendar";
+  const calendarFocus = shell.activeView === "routines" && shell.routinesFocusView === "calendar";
   const framed = windowFramed(capabilities);
   const unifiedTopBar = !phoneLayout && !calendarFocus && !remoteClient;
   const inboxFullPage = unifiedTopBar && inboxPanel.open && inboxSupport !== "no";
   const appPreview = useAppPreview();
   const filePreview = useFilePreview();
-  const preview = state.activeView === "chat" && (appPreview !== null || filePreview !== null);
+  const preview = shell.activeView === "chat" && (appPreview !== null || filePreview !== null);
   const sidePanels: OpenSidePanels = {
-    simple: !advanced, remoteClient, bot: !inboxFullPage && Boolean(settingsBot) && state.settingsOpen, room: !inboxFullPage && roomPanelOpen, inbox: inboxShown && !inboxFullPage, inboxWide: inboxPanel.wide === true,
-    notifications: notificationFeed && state.notificationsOpen,
-    wide: (!inboxFullPage && Boolean(bot) && (state.computerOpen || state.inspectorOpen || state.activityOpen)) || Boolean(state.forkPanel) || (!inboxFullPage && preview),
+    simple: !advanced, remoteClient, bot: !inboxFullPage && Boolean(shell.settingsBotId) && shell.settingsOpen, room: !inboxFullPage && roomPanelOpen, inbox: inboxShown && !inboxFullPage, inboxWide: inboxPanel.wide === true,
+    notifications: notificationFeed && shell.notificationsOpen,
+    wide: (!inboxFullPage && Boolean(shell.botId) && (shell.computerOpen || shell.inspectorOpen || shell.activityOpen)) || Boolean(shell.forkPanel) || (!inboxFullPage && preview),
   };
   const panelOpen = anySidePanel(sidePanels);
   const closeRightPanels = useCallback(() => {
@@ -216,13 +400,13 @@ function Shell() {
   }, [dispatch]);
   const rightSidePanelOpen = Boolean(
     !inboxFullPage && (
-      state.settingsOpen ||
-      state.computerOpen ||
-      state.inspectorOpen ||
-      state.activityOpen ||
-      state.forkPanel ||
+      shell.settingsOpen ||
+      shell.computerOpen ||
+      shell.inspectorOpen ||
+      shell.activityOpen ||
+      shell.forkPanel ||
       roomPanelOpen ||
-      (notificationFeed && state.notificationsOpen && !state.notificationsPinned)
+      (notificationFeed && shell.notificationsOpen && !shell.notificationsPinned)
     ),
   );
   const dockedInboxOpen = inboxShown && !inboxFullPage;
@@ -242,10 +426,10 @@ function Shell() {
       closeFilePreview();
     }
   }, [rightSidePanelOpen, dockedInboxOpen, dispatch]);
-  const backPlace = { calendar: calendarFocus, drawerOpen, panelOpen, preview, mcpOpen: state.mcpServersOpen, drawerSteps: drawerBackSteps };
+  const backPlace = { calendar: calendarFocus, drawerOpen, panelOpen, preview, mcpOpen: shell.mcpServersOpen, drawerSteps: drawerBackSteps };
   usePhoneBack(phoneLayout, phoneBackSteps(backPlace), () => {
     const step = phoneBackStep(backPlace);
-    if (step === "calendar") return dispatch({ type: "showRoutines", view: "list", botId: state.routinesFocus.botId });
+    if (step === "calendar") return dispatch({ type: "showRoutines", view: "list", botId: shell.routinesFocusBotId });
     if (step === "mcp") dispatch({ type: "toggleMcpServers", open: false });
     if (step !== "panels") return drawerBack();
     closeRightPanels();
@@ -253,9 +437,6 @@ function Shell() {
   const sidebarBesidePanel = anySidePanel(panelsMovingSidebar(sidePanels)) && !sidebarAndPanelFit;
   const notificationTray = notificationFeed && !calendarFocus;
 
-  const noEngines = noEnginesDue(state);
-
-  const storeRef = useStoreRef();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const current = storeRef.state();
@@ -320,30 +501,30 @@ function Shell() {
   useThreadCycleKeys();
   useReadShownChatOnFocus();
   useEffect(() => {
-    if (window.ogb?.setUnreadCount) window.ogb.setUnreadCount(unreadCount);
-    else showBrowserUnread(unreadCount);
-  }, [unreadCount]);
+    if (window.ogb?.setUnreadCount) window.ogb.setUnreadCount(shell.unreadCount);
+    else showBrowserUnread(shell.unreadCount);
+  }, [shell.unreadCount]);
 
   useEffect(() => preloadScreens(), []);
 
   useEffect(() => {
-    if (state.activeView === "routines" && previousViewRef.current !== "routines") {
+    if (shell.activeView === "routines" && previousViewRef.current !== "routines") {
       calendarOriginRef.current = previousViewRef.current === "team-map" || previousViewRef.current === "web-panel" ? previousViewRef.current : "chat";
     }
-    previousViewRef.current = state.activeView;
-  }, [state.activeView]);
+    previousViewRef.current = shell.activeView;
+  }, [shell.activeView]);
 
   const closeCalendar = useCallback(() => {
     if (calendarOriginRef.current === "team-map") {
       dispatch({ type: "showTeamMap" });
       return;
     }
-    if (calendarOriginRef.current === "web-panel" && state.webPanelId) {
-      dispatch({ type: "showWebPanel", id: state.webPanelId });
+    if (calendarOriginRef.current === "web-panel" && shell.webPanelId) {
+      dispatch({ type: "showWebPanel", id: shell.webPanelId });
       return;
     }
-    dispatch({ type: "select", id: state.selectedId });
-  }, [dispatch, state.selectedId, state.webPanelId]);
+    dispatch({ type: "select", id: shell.selectedId });
+  }, [dispatch, shell.selectedId, shell.webPanelId]);
   const openCalendarRoom = useCallback((id: string) => {
     dispatch({ type: "select", id });
   }, [dispatch]);
@@ -376,13 +557,12 @@ function Shell() {
     });
   }, [dispatch]);
 
-  const navKey = `${state.activeView}:${state.selectedId ?? ""}:${state.newChat?.botId ?? ""}:${bot?.threadId ?? ""}:${group?.threadId ?? ""}`;
+  const navKey = `${shell.activeView}:${shell.selectedId ?? ""}:${shell.newChatBotId ?? ""}:${shell.botThreadId ?? ""}:${shell.groupThreadId ?? ""}`;
   const inboxNavKeyRef = useRef<string | null>(null);
-  const signInRequestId = state.signInFocus && !state.signInFocus.consumed ? state.signInFocus.requestId : null;
   const handledSignInRef = useRef<number | null>(null);
   useEffect(() => {
-    if (signInRequestId !== null && handledSignInRef.current !== signInRequestId) {
-      handledSignInRef.current = signInRequestId;
+    if (shell.signInRequestId !== null && handledSignInRef.current !== shell.signInRequestId) {
+      handledSignInRef.current = shell.signInRequestId;
       if (inboxPanel.open) {
         inboxNavKeyRef.current = null;
         closeInbox();
@@ -401,23 +581,27 @@ function Shell() {
       inboxNavKeyRef.current = null;
       closeInbox();
     }
-  }, [inboxFullPage, inboxPanel.open, navKey, signInRequestId]);
+  }, [inboxFullPage, inboxPanel.open, navKey, shell.signInRequestId]);
 
-  useNavigationHistoryTracker({
-    state,
-    inboxFullPage,
-    inboxReading: inboxPanel.reading,
-    dispatch,
-  });
+  const activeThreadId = shell.groupThreadId ?? shell.botThreadId;
 
   return (
     <div data-look="app" data-app-shell={unifiedTopBar ? "unified" : undefined} className={cn("relative flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
+      <ShellEffects
+        sidebarInline={sidebarInline}
+        remoteClient={remoteClient}
+        advanced={advanced}
+        chiefStep={chiefStep}
+        viewerEmail={viewerEmail}
+        inboxFullPage={inboxFullPage}
+        inboxReading={inboxPanel.reading}
+      />
       <PlaceTint />
       {unifiedTopBar ? (
-        <AppTopBar
-          bot={chatBot ?? bot}
-          group={group}
-          activeView={state.activeView}
+        <ShellTopBar
+          botId={shell.botId}
+          groupId={shell.groupId}
+          activeView={shell.activeView}
           inboxOpen={inboxFullPage}
           roomPanelOpen={roomPanelOpen}
           notifications={notificationTray}
@@ -460,33 +644,31 @@ function Shell() {
         searchOpen={paletteOpen}
         inboxPage={inboxFullPage}
       />}
-      <LiveConnectionStrip connected={state.connected} hydrated={state.hydrated === true} />
+      <LiveConnectionStrip connected={shell.connected} hydrated={shell.hydrated} />
       {inboxFullPage ? (
         <InboxPanel fullPage />
-      ) : state.activeView === "team-map" ? (
+      ) : shell.activeView === "team-map" ? (
         <TeamMapPage />
-      ) : state.activeView === "web-panel" ? (
+      ) : shell.activeView === "web-panel" ? (
         <WebPanelPage />
-      ) : state.activeView === "skill-burgers" && skillBurger ? (
+      ) : shell.activeView === "skill-burgers" && skillBurger ? (
         <SkillBurgersPage />
-      ) : state.activeView === "published-apps" ? (
+      ) : shell.activeView === "published-apps" ? (
         <PublishedAppsPage />
-      ) : state.activeView === "routines" ? (
+      ) : shell.activeView === "routines" ? (
         <TriggersPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
       ) : chiefStep ? (
         <EmptyChatShell />
-      ) : group && roomFeed ? (
-        feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} topBar={unifiedTopBar} />
-      ) : group ? (
-        <GroupView key={group.id} group={group} topBar={unifiedTopBar} />
-      ) : bot ? (
-        <HandoffExchangeHost bot={chatBot ?? bot}><ChatView bot={chatBot ?? bot} topBar={unifiedTopBar} /></HandoffExchangeHost>
-      ) : noEngines ? (
+      ) : shell.groupId ? (
+        <SelectedGroupView groupId={shell.groupId} roomFeed={roomFeed} feedThreadFull={feedThreadFull} topBar={unifiedTopBar} />
+      ) : shell.botId ? (
+        <SelectedBotView botId={shell.botId} topBar={unifiedTopBar} />
+      ) : shell.noEngines ? (
         <NoEngines />
       ) : (
         <main data-app-loading={loading.text} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
           {!unifiedTopBar && !framed && capabilities.windowChrome !== "win-caption" && <WindowDragStrip />}
-          <div className="w-full max-w-md"><ChatNotice notice={state.notice} /></div>
+          <div className="w-full max-w-md"><ChatNotice notice={shell.notice} /></div>
           {loading.busy && <TuanziLoader size="md" />}
           <div className="text-[14px]">{t(loading.text)}</div>
           {loading.command && (
@@ -496,39 +678,39 @@ function Shell() {
           )}
         </main>
       )}
-      {!inboxFullPage && state.settingsOpen && settingsBot && (
-        remoteClient
-          ? <RemoteAgentSettingsPanel bot={settingsBot} overlay={state.computerOpen && !twoSidePanelsFit} />
-          : <BotSettingsDialog key={`settings:${settingsBot.id}`} bot={settingsBot} overlay={((state.inspectorOpen || state.computerOpen || (notificationFeed && state.notificationsOpen)) && !twoSidePanelsFit) || botPanelFloats(sidePanels, sidebarAndBotPanelFit)} />
+      {!inboxFullPage && shell.settingsOpen && shell.settingsBotId && (
+        <SelectedBotSettings
+          botId={shell.settingsBotId}
+          remoteClient={remoteClient}
+          remoteOverlay={shell.computerOpen && !twoSidePanelsFit}
+          dialogOverlay={((shell.inspectorOpen || shell.computerOpen || (notificationFeed && shell.notificationsOpen)) && !twoSidePanelsFit) || botPanelFloats(sidePanels, sidebarAndBotPanelFit)}
+        />
       )}
-      {!inboxFullPage && state.computerOpen && bot && (
-        remoteClient ? (
-          <RemoteDesktopPanel key={`computer:${bot.id}`} bot={chatBot ?? bot} />
-        ) : (
-          <ComputerPanel
-            key={`computer:${bot.id}`}
-            bot={chatBot ?? bot}
-          />
-        )
+      {!inboxFullPage && shell.computerOpen && shell.botId && (
+        <SelectedComputerView botId={shell.botId} remoteClient={remoteClient} />
       )}
       {!inboxFullPage && appPreview !== null && <AppPreviewPanel />}
-      {!inboxFullPage && filePreview !== null && <FilePreviewPanel threadId={group?.threadId ?? chatBot?.threadId ?? bot?.threadId} />}
-      {!inboxFullPage && state.forkPanel && sidebarInline && !feedThreadFull && <ForkPanel />}
-      {!inboxFullPage && !state.forkPanel && !state.settingsOpen && roomPanelOpen && group && (
-        <RoomPanel key={`room:${group.id}`} group={group} overlay={notificationFeed && state.notificationsOpen && !twoSidePanelsFit} />
+      {!inboxFullPage && filePreview !== null && <FilePreviewPanel threadId={activeThreadId} />}
+      {!inboxFullPage && shell.forkPanel && sidebarInline && !feedThreadFull && <ForkPanel />}
+      {!inboxFullPage && !shell.forkPanel && !shell.settingsOpen && roomPanelOpen && shell.groupId && (
+        <SelectedRoomPanel groupId={shell.groupId} overlay={notificationFeed && shell.notificationsOpen && !twoSidePanelsFit} />
       )}
-      {!inboxFullPage && !remoteClient && !state.forkPanel && state.inspectorOpen && bot && <InspectorPanel key={(chatBot ?? bot).threadId} bot={chatBot ?? bot} />}
-      {!inboxFullPage && !remoteClient && state.activityOpen && bot && <ActivityPanel key={`activity:${bot.id}`} bot={chatBot ?? bot} />}
+      {!inboxFullPage && !remoteClient && !shell.forkPanel && shell.inspectorOpen && shell.botId && (
+        <SelectedInspectorView botId={shell.botId} />
+      )}
+      {!inboxFullPage && !remoteClient && shell.activityOpen && shell.botId && (
+        <SelectedActivityView botId={shell.botId} />
+      )}
       {!inboxFullPage && inboxShown && <InboxPanel />}
-      {notificationTray && state.notificationsOpen && <NotificationsPanel />}
+      {notificationTray && shell.notificationsOpen && <NotificationsPanel />}
       {notificationTray && !framed && <NotificationRail />}
       </div>
       </div>
-      {state.appSettingsOpen && <SettingsModal />}
-      {state.mcpServersOpen && <McpServersModal />}
-      {state.shortcutsOpen && (
+      {shell.appSettingsOpen && <SettingsModal />}
+      {shell.mcpServersOpen && <McpServersModal />}
+      {shell.shortcutsOpen && (
         <KeyboardShortcutsModal
-          open={state.shortcutsOpen}
+          open={shell.shortcutsOpen}
           onClose={() => dispatch({ type: "toggleShortcuts", open: false })}
         />
       )}
@@ -548,39 +730,42 @@ function Shell() {
   );
 }
 
-function OnboardingHosts({ viewer }: { viewer: WelcomeViewer | null }) {
-  const { state } = useStore();
+const OnboardingHosts = memo(function OnboardingHosts({ viewer }: { viewer: WelcomeViewer | null }) {
   const advanced = useAdvancedMode();
   const viewerEmail = useViewerEmail();
   const remoteClient = window.ogb?.remoteClient?.active === true;
-  const profileDue = profileOnboardingDue(state.config, {
-    viewer,
-    remoteClient,
-    welcomeOpen: state.welcomeOpen,
-  });
-  const welcomeNeeded = state.welcomeOpen || Boolean(
-    viewer && !profileDue && welcomeDue(state.config, {
+  const flags = useStoreSelector((s) => {
+    const profileDue = profileOnboardingDue(s.config, {
+      viewer,
       remoteClient,
-      legacyDone: false,
-      hosted: viewer.hosted,
-      canSave: viewer.canSave,
-      cloudHome: viewer.cloudHome,
-    }),
-  );
-  const defaultBot = myDefaultBot(state.bots, viewerEmail);
-  const lanteraWelcomeNeeded = Boolean(defaultBot && !defaultBot.welcomed && !defaultBot.hidden);
-  const tourNeeded = Boolean(state.tourOpen);
-  const firstChatNeeded = Boolean(advanced && !remoteClient && state.config?.onboarding?.completedAt && !spotlightsQuiet(viewer));
+      welcomeOpen: s.welcomeOpen,
+    });
+    const welcomeNeeded = s.welcomeOpen || Boolean(
+      viewer && !profileDue && welcomeDue(s.config, {
+        remoteClient,
+        legacyDone: false,
+        hosted: viewer.hosted,
+        canSave: viewer.canSave,
+        cloudHome: viewer.cloudHome,
+      }),
+    );
+    const defaultBot = myDefaultBot(s.bots, viewerEmail);
+    const lanteraWelcomeNeeded = Boolean(defaultBot && !defaultBot.welcomed && !defaultBot.hidden);
+    const tourNeeded = Boolean(s.tourOpen);
+    const firstChatNeeded = Boolean(advanced && !remoteClient && s.config?.onboarding?.completedAt && !spotlightsQuiet(viewer));
+    return { profileDue, welcomeNeeded, lanteraWelcomeNeeded, tourNeeded, firstChatNeeded };
+  }, sameFields);
+
   return (
     <>
-      {welcomeNeeded && <WelcomeGate viewer={viewer} blocked={profileDue} />}
-      {profileDue && <ProfileOnboardingGate viewer={viewer} />}
-      {lanteraWelcomeNeeded && <LanteraWelcome viewer={viewer} />}
-      {tourNeeded && <GuidedTour />}
-      {firstChatNeeded && <FirstConversationTour quiet={spotlightsQuiet(viewer)} />}
+      {flags.welcomeNeeded && <WelcomeGate viewer={viewer} blocked={flags.profileDue} />}
+      {flags.profileDue && <ProfileOnboardingGate viewer={viewer} />}
+      {flags.lanteraWelcomeNeeded && <LanteraWelcome viewer={viewer} />}
+      {flags.tourNeeded && <GuidedTour />}
+      {flags.firstChatNeeded && <FirstConversationTour quiet={spotlightsQuiet(viewer)} />}
     </>
   );
-}
+});
 
 function Application() {
   const viewer: WelcomeViewer | null = useWelcomeViewer();

@@ -85,7 +85,7 @@ import { isSystemDrive } from "./shared-drives.mjs";
 import { installServerLending } from "./server-lending.mjs";
 import { ownEnvironmentIds } from "./lent-mcp.mjs";
 import { createHostScreenLease } from "./host-screen-lease.mjs";
-import { acquireDataDirLease } from "./data-dir-lease.mjs";
+import { acquireDataDirLease, warmHostIdentity } from "./data-dir-lease.mjs";
 import { reviveAfterFailedSwitch, switchLocalEnvironment } from "./environment-switch.mjs";
 import { dotIcons, unreadBadgeIcon } from "./color-dot.mjs";
 import { createDesktopText, DESKTOP_PORTS, registerDesktopPrefs, relabelDesktop } from "./desktop-prefs.mjs";
@@ -319,6 +319,7 @@ const systemProxy = createSystemProxyCache();
 const bootHeadStart = createBootHeadStart({
   credentials: () => launchRecord.span("keychain", () => loadSecureCredentials()),
   proxy: () => systemProxy.refresh(),
+  hostIdentity: () => warmHostIdentity(),
 });
 launchRecord.mark("mainImported");
 
@@ -2642,6 +2643,7 @@ app.whenReady().then(async () => {
   if (app.isPackaged) {
     try {
       launchRecord.begin("lease");
+      await bootHeadStart.take("hostIdentity");
       desktopDataDirLease = acquireDataDirLease(bootDataDir, {
         t: nativeT,
         legacyDataDir: legacyDesktopDataDirs(),
@@ -2762,6 +2764,8 @@ app.whenReady().then(async () => {
         : Promise.resolve({ mode: "unavailable", reason: "unsupported-platform" });
   };
 
+  const precreatedPort = SERVER_PORT;
+  let precreatedWindow = null;
   if (desktopRemoteAccess) {
     try {
       desktopCompanionRelay = await startDesktopCompanionRelay({
@@ -2775,6 +2779,10 @@ app.whenReady().then(async () => {
       slog(`desktop companion relay failed: ${error?.message ?? error}`);
     }
   } else if (app.isPackaged) {
+    if (!hiddenStart && !activeRemote(environmentsState)) {
+      // Spin up the hidden BrowserWindow (renderer + GPU) in parallel with the server boot.
+      precreatedWindow = createWindow({ deferNavigation: true });
+    }
     const booted = await startServerPackaged();
     if (!booted && !desktopShutdownStarted && bootDataDir !== desktopDataDir()) {
       slog(`boot environment ${bootDataDir} did not start; falling back to the default data dir`);
@@ -2834,7 +2842,23 @@ app.whenReady().then(async () => {
     sharingController().start({ maintainer: allowed });
   });
 
-  if (!hiddenStart) createWindow();
+  if (!hiddenStart) {
+    if (precreatedWindow && !precreatedWindow.isDestroyed()) {
+      if (SERVER_PORT === precreatedPort) {
+        if (serverReady) serverUnavailableWindows.delete(precreatedWindow);
+        precreatedWindow.loadURL(
+          serverReady
+            ? `http://127.0.0.1:${SERVER_PORT}`
+            : buildErrorPage({ allPortsOccupied: serverStartConflictOnly, logDir: LOG_DIR, keepTrying: alwaysOnHome.on() }, nativeText),
+        );
+      } else {
+        precreatedWindow.destroy();
+        createWindow();
+      }
+    } else {
+      createWindow();
+    }
+  }
   startCuaLater();
   alwaysOnHome.start(powerMonitor);
   autoUpdater.start();

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, hostname, uptime } from "node:os";
@@ -166,6 +166,61 @@ function commandOutput(file, args, timeout = 5_000) {
   return execFileSync(file, args, { encoding: "utf8", timeout, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
 }
 
+function commandOutputAsync(file, args, timeout = 5_000) {
+  return new Promise((resolve) => {
+    execFile(file, args, { encoding: "utf8", timeout, windowsHide: true }, (error, stdout) => {
+      resolve(error ? null : String(stdout ?? ""));
+    });
+  });
+}
+
+function hashMachineId(raw) {
+  return raw === null
+    ? null
+    : createHash("sha256").update(`lantera-machine:${raw.toLowerCase()}`).digest("hex").slice(0, 32);
+}
+
+/** Pre-warms bootSession + machineId asynchronously off the main thread so acquireDataDirLease() never blocks on execFileSync. */
+export async function warmHostIdentity() {
+  const tasks = [];
+  if (cachedBootSession === undefined) {
+    if (process.platform === "darwin") {
+      tasks.push(
+        commandOutputAsync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"]).then((out) => {
+          if (cachedBootSession === undefined) cachedBootSession = out ? normalizeBootId(out) : null;
+        }),
+      );
+    } else {
+      cachedBootSession = readBootSession();
+    }
+  }
+  if (cachedMachineId === undefined) {
+    if (process.platform === "darwin") {
+      tasks.push(
+        commandOutputAsync("/usr/sbin/ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"]).then((out) => {
+          if (cachedMachineId === undefined) {
+            const raw = out ? (/"IOPlatformUUID"\s*=\s*"([0-9A-Fa-f-]{32,36})"/.exec(out)?.[1] ?? null) : null;
+            cachedMachineId = hashMachineId(raw);
+          }
+        }),
+      );
+    } else if (process.platform === "win32") {
+      const reg = join(process.env.SystemRoot || "C:\\Windows", "System32", "reg.exe");
+      tasks.push(
+        commandOutputAsync(reg, ["query", "HKLM\\SOFTWARE\\Microsoft\\Cryptography", "/v", "MachineGuid", "/reg:64"]).then((out) => {
+          if (cachedMachineId === undefined) {
+            const raw = out ? (/MachineGuid\s+REG_SZ\s+([0-9A-Fa-f-]{32,36})\s*$/m.exec(out)?.[1] ?? null) : null;
+            cachedMachineId = hashMachineId(raw);
+          }
+        }),
+      );
+    } else {
+      cachedMachineId = hashMachineId(readRawMachineId());
+    }
+  }
+  if (tasks.length > 0) await Promise.all(tasks);
+}
+
 function linuxInstallHasOwnMachineId() {
   // systemd writes /run/systemd/container inside LXC, nspawn and other containers it detects.
   if (["/.dockerenv", "/run/.containerenv", "/run/systemd/container"].some((marker) => existsSync(marker))) return false;
@@ -203,10 +258,7 @@ function readRawMachineId() {
 
 function machineId() {
   if (cachedMachineId === undefined) {
-    const raw = readRawMachineId();
-    cachedMachineId = raw === null
-      ? null
-      : createHash("sha256").update(`lantera-machine:${raw.toLowerCase()}`).digest("hex").slice(0, 32);
+    cachedMachineId = hashMachineId(readRawMachineId());
   }
   return cachedMachineId;
 }

@@ -118,6 +118,10 @@ export const FirstConversationTour = lazyScreen("FirstConversationTour", async (
 export const TemplateChatCard = lazyScreen("TemplateChatCard", async () => (await import("./TemplateCard")).TemplateChatCard);
 export const WidgetMessage = lazyScreen("WidgetMessage", async () => (await import("./widget/WidgetMessage")).WidgetMessage);
 export const AppMessage = lazyScreen("AppMessage", async () => (await import("./app/AppMessage")).AppMessage);
+export const SkillBurgerSlot = lazyScreen("SkillBurgerSlot", async () => (await import("./skill-burger/SkillBurgerSlot")).SkillBurgerSlot);
+export const InboxCardSlot = lazyScreen("InboxCardSlot", async () => (await import("./inbox/InboxCard")).InboxCardSlot);
+export const RichTable = lazyScreen("RichTable", async () => (await import("./RichTable")).RichTable);
+export const MarkdownImagePreview = lazyScreen("MarkdownImagePreview", async () => (await import("./AttachmentPreview")).MarkdownImagePreview);
 
 const SCREENS = [
   SettingsModal, BotSettingsDialog, ComputerPanel, InboxPanel,

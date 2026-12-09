@@ -16,16 +16,9 @@ export { installCommandFor };
 import { keyEntry, keyForInstance, type KeyId } from "./keys/key-catalog";
 import { openKeySettings } from "./keys/key-focus";
 import { KeyRow, SavedKeyLine } from "./keys/KeyRow";
-import { keyOnlyEngine } from "../../shared/engine-sign-in";
+import { apiKeySetup, hasSavedApiKey, isApiKeyEngine, needsSignIn, offersSignIn } from "@/lib/engine-sign-in";
 
-export function needsSignIn(instance: InstanceInfo | undefined): boolean {
-  return instance?.snapshot.state === "available" && instance.snapshot.authenticated === false;
-}
-
-export function offersSignIn(instance: InstanceInfo | undefined): boolean {
-  return Boolean(instance && needsSignIn(instance) && instance.install
-    && !instance.snapshot.authenticationUnavailableReason && !apiKeySetup(instance));
-}
+export { hasSavedApiKey, isApiKeyEngine, needsSignIn, offersSignIn };
 
 export function needsCli(instance: InstanceInfo | undefined): boolean {
   return instance?.snapshot.state !== "available";
@@ -521,20 +514,6 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
         className="ui-button ui-button-md aria-disabled:opacity-50">{t("common.cancel")}</button>}
     </div>
   );
-}
-
-export function isApiKeyEngine(instance: InstanceInfo | undefined): boolean {
-  return Boolean(instance && keyOnlyEngine(instance));
-}
-
-export function hasSavedApiKey(instance: InstanceInfo): boolean {
-  return isApiKeyEngine(instance) && instance.snapshot.authenticated === true;
-}
-
-function apiKeySetup(instance: InstanceInfo): boolean {
-  if (!(isApiKeyEngine(instance) || instance.install?.settings === "connections") || instance.snapshot.authenticationUnavailableReason) return false;
-  if (instance.snapshot.state !== "available") return !installCommandFor(instance.install);
-  return instance.snapshot.authenticated === false;
 }
 
 function inlineKey(instance: InstanceInfo): KeyId | undefined {

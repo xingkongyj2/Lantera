@@ -1,4 +1,4 @@
-import { offersSignIn } from "@/components/EngineSetup";
+import { offersSignIn } from "@/lib/engine-sign-in";
 import { t } from "@/lib/i18n";
 import { formatCallListForLocale, localizeTurnError } from "@/lib/localized-turn-error";
 import { plainErrorLine } from "@/lib/plain-error";

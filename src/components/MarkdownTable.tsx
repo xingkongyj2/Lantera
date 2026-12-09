@@ -1,5 +1,6 @@
 import { Children, cloneElement, isValidElement, useMemo, type ReactElement, type ReactNode } from "react";
-import { RichTable, type TableCell, type TableColumn } from "./RichTable";
+import type { TableCell, TableColumn } from "./RichTable";
+import { RichTable } from "./lazy-screens";
 
 type Element = ReactElement<{ children?: ReactNode; align?: string; alt?: string }>;
 const elements = (children: ReactNode): Element[] => Children.toArray(children).filter(isValidElement) as Element[];

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Crosshair, Download, Loader2, Maximize2, Pin, PinOff, X } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -216,7 +216,7 @@ function fullScreenLabel({ open, pane }: PageToolsProps["fullScreen"]): string {
   return open ? t("chat.preview.exitFullScreen") : t("chat.preview.fullScreen");
 }
 
-export const PagePaneContext = createContext<HTMLElement | null>(null);
+export { PagePaneContext } from "./page-pane-context";
 export const PAGE_PREVIEW_HEIGHT = 296;
 
 function typing(target: EventTarget | null): boolean {
