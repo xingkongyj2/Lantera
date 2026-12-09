@@ -37,6 +37,7 @@ export const CHAT_WIDTH_IDS = ["standard", "wide", "full"] as const;
 /** The Enter-adds-a-line modes are for input methods that confirm a conversion with Enter (Japanese). */
 export const SEND_KEYS = ["enter", "shift-enter", "mod-enter"] as const;
 export const PLACE_SWATCHES = ["blue", "green", "amber", "rose", "violet", "slate"] as const;
+export const ASSISTANT_BACKDROP_STYLES = ["contours", "inkwash", "dotwave", "horizon"] as const;
 const pinnedPage = z.object({ name: z.string().trim().min(1).max(40), url: z.string().trim().max(2048).regex(/^https?:\/\/\S+$/, "an http(s) address") }).strict();
 
 /** Preferences kept in the window or behind the desktop app's own bridge, by setting id; the renderer applies a frame with
@@ -57,6 +58,8 @@ export const WINDOW_PREFS = {
   "appearance.showComputers": z.boolean(),
   "appearance.windowFrame": z.boolean(),
   "appearance.sidebarColor": z.enum([...PLACE_SWATCHES, "none"]),
+  "appearance.tianshuBackdrop": z.enum(ASSISTANT_BACKDROP_STYLES),
+  "appearance.otherAssistantBackdrop": z.enum(ASSISTANT_BACKDROP_STYLES),
   "general.followUp": z.enum(["steer", "queue"]),
   "general.finishedNotifications": z.boolean(),
   "general.notificationFeed": z.boolean(),

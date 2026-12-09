@@ -145,7 +145,16 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(split).not.toContain('d="M11.75 9.25 14.5 12l-2.75 2.75"');
   });
 
-  it("renders concentric-ring Tianshu home stage for Tianshu and orbital mascot home stage for other bots", () => {
+  it("renders Horizon backdrop by default for Tianshu and Contours backdrop for other bots, and lets each change independently", async () => {
+    const {
+      OTHER_ASSISTANT_DEFAULT_BACKDROP,
+      TIANSHU_DEFAULT_BACKDROP,
+      setOtherAssistantBackdrop,
+      setTianshuBackdrop,
+    } = await import("@/lib/assistant-backdrop");
+    setTianshuBackdrop(TIANSHU_DEFAULT_BACKDROP);
+    setOtherAssistantBackdrop(OTHER_ASSISTANT_DEFAULT_BACKDROP);
+
     const manager = sampleBot({ id: "maus", name: DEFAULT_BOT_NAME, chiefOfStaff: true });
     const tianshuHtml = renderToStaticMarkup(
       createElement(ChatHomeStage, {
@@ -155,10 +164,10 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
       }),
     );
     expect(tianshuHtml).toContain('data-home-stage="tianshu"');
-    expect(tianshuHtml).toContain('data-home-wallpaper="tianshu"');
-    expect(tianshuHtml).toContain('data-tianshu-orbit="outer"');
-    expect(tianshuHtml).toContain('data-tianshu-orbit="mid"');
-    expect(tianshuHtml).toContain("tianshu-star-pulse");
+    expect(tianshuHtml).toContain('data-home-wallpaper="horizon"');
+    expect(tianshuHtml).toContain('data-home-backdrop="horizon"');
+    expect(tianshuHtml).toContain("max-w-[580px]");
+    expect(tianshuHtml).not.toContain('data-tianshu-orbit="outer"');
     expect(tianshuHtml).toContain("data-home-avatar");
     expect(tianshuHtml).toContain('data-sidebar-brand-icon=""');
     expect(tianshuHtml).toContain('data-sidebar-brand-title=""');
@@ -187,9 +196,10 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
       }),
     );
     expect(otherHtml).toContain('data-home-stage=""');
-    expect(otherHtml).toContain('data-home-wallpaper=""');
-    expect(otherHtml).toContain("home-caustics-backdrop");
-    expect(otherHtml).toContain('data-home-caustics=""');
+    expect(otherHtml).toContain('data-home-wallpaper="contours"');
+    expect(otherHtml).toContain('data-home-backdrop="contours"');
+    expect(otherHtml).toContain("max-w-[580px]");
+    expect(otherHtml).not.toContain("home-caustics-backdrop");
     expect(otherHtml).not.toContain("tianshu-ring-backdrop");
     expect(otherHtml).toContain("home-mascot-medallion");
     expect(otherHtml).toContain("data-home-avatar");
@@ -207,6 +217,27 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(otherHtml).not.toContain('data-sidebar-brand-title=""');
     expect(otherHtml).not.toContain("data-home-clock");
     expect(otherHtml).not.toContain("data-home-prompt");
+
+    setTianshuBackdrop("dotwave");
+    setOtherAssistantBackdrop("inkwash");
+    const overriddenTianshu = renderToStaticMarkup(
+      createElement(ChatHomeStage, {
+        bot: manager,
+        composer: createElement("div", { "data-test-composer": "" }, "composer"),
+        onOpenProfile: () => {},
+      }),
+    );
+    const overriddenOther = renderToStaticMarkup(
+      createElement(ChatHomeStage, {
+        bot: assistant,
+        composer: createElement("div", { "data-test-composer": "" }, "composer"),
+        onOpenProfile: () => {},
+      }),
+    );
+    expect(overriddenTianshu).toContain('data-home-wallpaper="dotwave"');
+    expect(overriddenOther).toContain('data-home-wallpaper="inkwash"');
+    setTianshuBackdrop(TIANSHU_DEFAULT_BACKDROP);
+    setOtherAssistantBackdrop(OTHER_ASSISTANT_DEFAULT_BACKDROP);
 
     expect(
       botHomeSummary({

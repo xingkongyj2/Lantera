@@ -1,6 +1,7 @@
 import { Crown } from "lucide-react";
-import { useId, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
+import { useAssistantBackdropForBot, type AssistantBackdropStyle } from "@/lib/assistant-backdrop";
 import { brandStatus, productName } from "@/lib/brand";
 import { DEFAULT_BOT_NAME } from "@/lib/default-bot";
 import { t } from "@/lib/i18n";
@@ -8,8 +9,8 @@ import { firstSentence } from "@/lib/soul";
 import type { Bot } from "@/state/store";
 import { mascotBodyColorSchema } from "../../shared/bot-avatar";
 import { tuanziVariantFromBodyId } from "../../shared/tuanzi-bodies";
+import { AssistantHomeBackdrop } from "./AssistantHomeBackdrop";
 import { BotAvatar } from "./Avatar";
-import { HomeCausticsBackdrop } from "./HomeCausticsBackdrop";
 import { HomeRecentSessions } from "./HomeRecentSessions";
 import { LanteraMark, LanteraWordmark } from "./SidebarSimpleTop";
 import { mascotStyle, tuanziStyleForColor } from "./tuanzi/mascots";
@@ -112,80 +113,15 @@ export function mascotHomePalette(bot: Pick<Bot, "mascotBody" | "mascotBodyColor
   return silkPairFromHue(style.body, style.blush);
 }
 
-function TianshuRingBackdrop() {
-  const uid = useId();
-  const outerGradId = `tianshu-arc-outer-${uid}`;
-  const midGradId = `tianshu-arc-mid-${uid}`;
-  const glowGradId = `tianshu-glow-${uid}`;
-
-  return (
-    <div
-      aria-hidden="true"
-      data-home-wallpaper="tianshu"
-      className="tianshu-ring-backdrop pointer-events-none absolute inset-0 z-0 flex select-none items-center justify-center overflow-hidden"
-    >
-      <svg width="820" height="820" viewBox="0 0 820 820" className="-translate-y-[9%] text-ink">
-        <defs>
-          <radialGradient id={glowGradId} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="currentColor" stopOpacity="0.065" />
-            <stop offset="55%" stopColor="currentColor" stopOpacity="0.02" />
-            <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id={outerGradId} x1="197" y1="-252.2" x2="320" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="currentColor" stopOpacity="0" />
-            <stop offset="100%" stopColor="currentColor" stopOpacity="0.24" />
-          </linearGradient>
-          <linearGradient id={midGradId} x1="120.5" y1="165.8" x2="205" y2="0" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="currentColor" stopOpacity="0" />
-            <stop offset="100%" stopColor="currentColor" stopOpacity="0.22" />
-          </linearGradient>
-        </defs>
-
-        <g transform="translate(462 358)">
-          <circle cx="0" cy="0" r="240" fill={`url(#${glowGradId})`} className="tianshu-ambient-breath" />
-        </g>
-
-        <circle cx="410" cy="410" r="320" fill="none" stroke="currentColor" strokeOpacity="0.055" strokeWidth="1" />
-        <circle cx="436" cy="384" r="205" fill="none" stroke="currentColor" strokeOpacity="0.055" strokeWidth="0.95" />
-        <circle cx="462" cy="358" r="106" fill="none" stroke="currentColor" strokeOpacity="0.055" strokeWidth="0.9" />
-
-        <g transform="translate(410 410)">
-          <g className="tianshu-orbit-outer" data-tianshu-orbit="outer">
-            <path d="M 197 -252.2 A 320 320 0 0 1 320 0" fill="none" stroke={`url(#${outerGradId})`} strokeWidth="1.25" strokeLinecap="round" />
-            <circle cx="320" cy="0" r="6" fill="currentColor" fillOpacity="0.075" />
-            <circle cx="320" cy="0" r="2.2" fill="currentColor" fillOpacity="0.34" />
-          </g>
-        </g>
-
-        <g transform="translate(436 384)">
-          <g className="tianshu-orbit-mid" data-tianshu-orbit="mid">
-            <path d="M 120.5 165.8 A 205 205 0 0 0 205 0" fill="none" stroke={`url(#${midGradId})`} strokeWidth="1.15" strokeLinecap="round" />
-            <circle cx="205" cy="0" r="1.8" fill="currentColor" fillOpacity="0.3" />
-          </g>
-        </g>
-
-        <g transform="translate(462 358)">
-          <g className="tianshu-orbit-inner" data-tianshu-orbit="inner">
-            <circle cx="0" cy="0" r="106" fill="none" stroke="currentColor" strokeOpacity="0.085" strokeWidth="0.95" strokeDasharray="1.5 12" />
-          </g>
-        </g>
-
-        <g transform="translate(484 336)">
-          <circle cx="0" cy="0" r="3.5" fill="none" stroke="currentColor" strokeWidth="0.9" className="tianshu-star-pulse" />
-          <circle cx="0" cy="0" r="3.5" fill="currentColor" fillOpacity="0.18" className="tianshu-star-core" />
-        </g>
-      </svg>
-    </div>
-  );
-}
-
 function TianshuHomeStage({
   bot,
   composer,
+  backdropStyle,
   onOpenProfile,
 }: {
   bot: Bot;
   composer: ReactNode;
+  backdropStyle: AssistantBackdropStyle;
   onOpenProfile: () => void;
 }) {
   const customBrand = brandStatus().source === "file";
@@ -198,10 +134,10 @@ function TianshuHomeStage({
       data-home-stage="tianshu"
       className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-app"
     >
-      <TianshuRingBackdrop />
+      <AssistantHomeBackdrop style={backdropStyle} />
 
       <div className="relative z-[2] flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 pb-[14vh] pt-10 sm:px-6 sm:pb-[16vh]">
-        <div className="relative flex w-full max-w-[680px] flex-col items-center">
+        <div className="relative flex w-full max-w-[580px] flex-col items-center">
           <div className="animate-rise flex flex-col items-center text-center motion-reduce:animate-none">
             <button
               type="button"
@@ -282,8 +218,18 @@ export function ChatHomeStage({
   composer: ReactNode;
   onOpenProfile: () => void;
 }) {
-  if (isTianshuHomeBot(bot)) {
-    return <TianshuHomeStage bot={bot} composer={composer} onOpenProfile={onOpenProfile} />;
+  const tianshu = isTianshuHomeBot(bot);
+  const backdropStyle = useAssistantBackdropForBot(tianshu);
+
+  if (tianshu) {
+    return (
+      <TianshuHomeStage
+        bot={bot}
+        composer={composer}
+        backdropStyle={backdropStyle}
+        onOpenProfile={onOpenProfile}
+      />
+    );
   }
 
   const { primary, secondary } = mascotHomePalette(bot);
@@ -303,10 +249,10 @@ export function ChatHomeStage({
       } as CSSProperties}
       className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-app"
     >
-      <HomeCausticsBackdrop primaryHex={primary} secondaryHex={secondary} />
+      <AssistantHomeBackdrop style={backdropStyle} />
 
       <div className="relative z-[2] flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-5 pb-[14vh] pt-10 sm:px-6 sm:pb-[16vh]">
-        <div className="relative flex w-full max-w-[680px] flex-col items-center">
+        <div className="relative flex w-full max-w-[580px] flex-col items-center">
           <div className="animate-rise flex flex-col items-center text-center motion-reduce:animate-none">
             <button
               type="button"

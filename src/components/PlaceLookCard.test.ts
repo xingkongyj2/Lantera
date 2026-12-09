@@ -28,8 +28,8 @@ async function page(start: PlaceLook | null, { answer = saved(start ?? COMPUTER)
   const workspaces = { state: vi.fn(async () => ({ local: own, name: start?.name ?? "This computer" })), look: vi.fn(async () => start), color: vi.fn(async (swatch: string | null) => answer(swatch)), onChanged: vi.fn((callback: () => void) => { heard.add(callback); return () => { heard.delete(callback); }; }) };
   // This computer's own page has its phone link (the place-name source reads it), a Cloud's page does not.
   Object.assign(window, { ogb: { app: { version: "0.1.131", ownPage: own }, workspaces, ...(own ? { companion: {} } : {}) } });
-  const { setLocale } = await import("@/lib/i18n");
-  setLocale("en");
+  const { loadLocale } = await import("@/lib/i18n");
+  await loadLocale("en");
   const { PlaceLookCard } = await import("./PlaceLookCard");
   const { PlaceTint } = await import("./PlaceTint");
   root = createRoot(host);
@@ -147,4 +147,45 @@ it("names this computer by the one place-name source: a rail entry still called 
   const words = host.querySelector("[data-sidebar-look]")!.textContent!;
   expect(words).toContain("Tints the top of the sidebar and This computer's circle.");
   expect(words).not.toContain("This Mac");
+});
+
+it("offers separate Tianshu and other assistants background animation selectors directly below Sidebar color with options B/C/D/E", async () => {
+  localStorage.clear();
+  await page(COMPUTER, { own: true });
+  const rows = [
+    ...host.querySelectorAll(
+      "[data-place-look], [data-tianshu-backdrop-setting], [data-other-assistant-backdrop-setting], [data-place-picture]",
+    ),
+  ];
+  expect(
+    rows.map((el) =>
+      el.hasAttribute("data-place-look")
+        ? "color"
+        : el.hasAttribute("data-tianshu-backdrop-setting")
+          ? "tianshu-backdrop"
+          : el.hasAttribute("data-other-assistant-backdrop-setting")
+            ? "other-backdrop"
+            : "picture",
+    ),
+  ).toEqual(["color", "tianshu-backdrop", "other-backdrop", "picture"]);
+
+  const tianshuSelect = host.querySelector("[data-tianshu-backdrop-setting] select") as HTMLSelectElement;
+  const otherSelect = host.querySelector("[data-other-assistant-backdrop-setting] select") as HTMLSelectElement;
+  expect(tianshuSelect).toBeTruthy();
+  expect(otherSelect).toBeTruthy();
+  expect([...tianshuSelect.options].map((option) => option.value)).toEqual(["contours", "inkwash", "dotwave", "horizon"]);
+  expect([...otherSelect.options].map((option) => option.value)).toEqual(["contours", "inkwash", "dotwave", "horizon"]);
+  expect(tianshuSelect.value).toBe("horizon");
+  expect(otherSelect.value).toBe("contours");
+
+  await act(async () => {
+    tianshuSelect.value = "dotwave";
+    tianshuSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    otherSelect.value = "inkwash";
+    otherSelect.dispatchEvent(new Event("change", { bubbles: true }));
+    await Promise.resolve();
+  });
+  expect(localStorage.getItem("lantera-tianshu-backdrop")).toBe("dotwave");
+  expect(localStorage.getItem("lantera-other-assistant-backdrop")).toBe("inkwash");
+  localStorage.clear();
 });

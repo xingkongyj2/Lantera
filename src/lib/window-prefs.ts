@@ -2,6 +2,12 @@
 // the preference's setter, and every setter reports the current values back so a bot can read them. Some live behind the
 // desktop app's bridge; where that bridge is absent they read as undefined, which the server takes as "not here".
 import { WINDOW_PREFS, type WindowPrefFrame, type WindowPrefId, type WindowPrefValue } from "../../shared/app-settings";
+import {
+  readOtherAssistantBackdrop,
+  readTianshuBackdrop,
+  setOtherAssistantBackdrop,
+  setTianshuBackdrop,
+} from "./assistant-backdrop";
 import { applyChatWidth, readChatWidth } from "./chat-width";
 import { companionBridge, pageIsThisComputer } from "./companion-bridge";
 import type { CompanionRoute } from "./companion-types";
@@ -72,6 +78,14 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
       return look?.change ? look.swatch ?? "none" : undefined;
     },
     write: (swatch) => choosePlaceColor(swatch === "none" ? null : swatch),
+  },
+  "appearance.tianshuBackdrop": {
+    read: () => readTianshuBackdrop(),
+    write: (style) => setTianshuBackdrop(style),
+  },
+  "appearance.otherAssistantBackdrop": {
+    read: () => readOtherAssistantBackdrop(),
+    write: (style) => setOtherAssistantBackdrop(style),
   },
   "general.followUp": { read: () => readFollowUpDefault(), write: (choice) => setFollowUpDefault(choice) },
   "general.finishedNotifications": {

@@ -1,6 +1,6 @@
 // More preferences the app window keeps, or reaches through the desktop app's bridge, each applied with Undo on a card
 // saying what it does. A window that can't apply one (a browser has no desktop bridge) refuses it.
-import { PLACE_SWATCHES, type WindowPrefId } from "../../shared/app-settings.ts";
+import { ASSISTANT_BACKDROP_STYLES, PLACE_SWATCHES, type WindowPrefId } from "../../shared/app-settings.ts";
 import { personOnly, type SettingEntry, type WindowPref } from "./registry.ts";
 
 const turn = (on: boolean, yes: string, no: string) => (on ? yes : no);
@@ -39,6 +39,12 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
       "Draw the system title bar around the window", "Draw the window without the system title bar"),
     windowPref("appearance.sidebarColor", "Sidebar colour", "This place's colour, tinting its sidebar and its circle on the rail (desktop app).", "sidebar-color", ["sidebar color", "sidebar colour", "tint", "cloud color", "place color"],
       `${PLACE_SWATCHES.join(", ")} or none`, { says: (swatch: string) => (swatch === "none" ? "Take the colour off this place's sidebar" : `Tint this place's sidebar ${swatch}`) }),
+    windowPref("appearance.tianshuBackdrop", "Tianshu background animation", "Background animation shown on Tianshu's empty chat.", "tianshu-backdrop", ["tianshu background", "background animation", "backdrop", "wallpaper", "contours", "inkwash", "dotwave", "horizon"],
+      ASSISTANT_BACKDROP_STYLES.join(", "),
+      { says: (style: string) => `Set Tianshu's background animation to ${style}` }),
+    windowPref("appearance.otherAssistantBackdrop", "Other assistants background animation", "Background animation shown on other assistants' empty chats.", "other-assistant-backdrop", ["assistant background", "other assistants background", "background animation", "backdrop", "wallpaper", "contours", "inkwash", "dotwave", "horizon"],
+      ASSISTANT_BACKDROP_STYLES.join(", "),
+      { says: (style: string) => `Set other assistants' background animation to ${style}` }),
     windowPref("general.followUp", "Follow-up while a bot works", "What sending does while a bot is busy: steer its current run, or queue the message.", "send-key", ["follow up", "steer", "queue"], "steer or queue",
       { says: (choice: "steer" | "queue") => (choice === "steer" ? "Send follow-ups into the bot's current run" : "Queue follow-ups until the bot's run ends") }),
     flag("general.finishedNotifications", "Notifications on this device", "A system notification when a bot finishes or needs you; turning it on asks the system first.", "notifications", ["notify", "system notifications", "desktop notifications"],

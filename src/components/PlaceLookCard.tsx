@@ -1,11 +1,75 @@
 import { useState } from "react";
+import {
+  ASSISTANT_BACKDROP_STYLES,
+  OTHER_ASSISTANT_DEFAULT_BACKDROP,
+  TIANSHU_DEFAULT_BACKDROP,
+  parseAssistantBackdropStyle,
+  setOtherAssistantBackdrop,
+  setTianshuBackdrop,
+  useOtherAssistantBackdrop,
+  useTianshuBackdrop,
+} from "@/lib/assistant-backdrop";
 import { t } from "@/lib/i18n";
 import { choosePlaceColor, usePlaceLook, type PlaceColorOutcome, type PlaceSwatch } from "@/lib/place-look";
 import { PlacePicture } from "./PlacePicture";
+import { Select } from "./Select";
 import { SettingRow, SettingsRows } from "./SettingsPrimitives";
 import { SwatchRadios } from "./SwatchRadios";
 import { useSettingsPlace } from "./settings/settings-place";
 import { sameFields, useStoreSelector } from "@/state/store-select";
+
+function AssistantBackdropRows() {
+  const tianshuStyle = useTianshuBackdrop();
+  const otherStyle = useOtherAssistantBackdrop();
+  return (
+    <>
+      <div data-tianshu-backdrop-setting="">
+        <SettingRow
+          title={t("placeLook.tianshuBackdrop")}
+          subtitle={t("placeLook.tianshuBackdropLine")}
+        >
+          <Select
+            size="sm"
+            className="w-full max-w-[240px]"
+            value={tianshuStyle}
+            aria-label={t("placeLook.tianshuBackdropAria")}
+            onChange={(event) =>
+              setTianshuBackdrop(parseAssistantBackdropStyle(event.target.value, TIANSHU_DEFAULT_BACKDROP))
+            }
+          >
+            {ASSISTANT_BACKDROP_STYLES.map((option) => (
+              <option key={option} value={option}>
+                {t(`placeLook.assistantBackdrop.${option}`)}
+              </option>
+            ))}
+          </Select>
+        </SettingRow>
+      </div>
+      <div data-other-assistant-backdrop-setting="">
+        <SettingRow
+          title={t("placeLook.otherAssistantBackdrop")}
+          subtitle={t("placeLook.otherAssistantBackdropLine")}
+        >
+          <Select
+            size="sm"
+            className="w-full max-w-[240px]"
+            value={otherStyle}
+            aria-label={t("placeLook.otherAssistantBackdropAria")}
+            onChange={(event) =>
+              setOtherAssistantBackdrop(parseAssistantBackdropStyle(event.target.value, OTHER_ASSISTANT_DEFAULT_BACKDROP))
+            }
+          >
+            {ASSISTANT_BACKDROP_STYLES.map((option) => (
+              <option key={option} value={option}>
+                {t(`placeLook.assistantBackdrop.${option}`)}
+              </option>
+            ))}
+          </Select>
+        </SettingRow>
+      </div>
+    </>
+  );
+}
 
 export function PlaceLookRows() {
   const look = usePlaceLook();
@@ -30,6 +94,7 @@ export function PlaceLookRows() {
           disabled={locked} offset="menu" none />
       </SettingRow>
     </div>}
+    <AssistantBackdropRows />
     <PlacePicture banner={state.config?.workspaceBanner ?? null} canChange subtitle={t("placeLook.pictureLine")} />
   </>;
 }
