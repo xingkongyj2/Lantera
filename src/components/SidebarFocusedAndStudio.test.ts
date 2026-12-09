@@ -418,4 +418,34 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(openBotChatCount(starterWithReply)).toBe(1);
     expect(botChatGroups(starterWithReply, {}).open.map((task) => task.threadId)).toEqual(["t-intro"]);
   });
+
+  it("hides a newly created bot's unstarted initial greeting thread until a real message is sent", () => {
+    const freshBot = sampleBot({
+      id: "xuenihongzhao",
+      name: "雪泥鸿爪",
+      threadId: "t-greet",
+      mainThreadId: "t-greet",
+      tasks: [
+        { threadId: "t-greet", title: "New thread", createdAt: 2000, updatedAt: 2000, lastThreadOrderAt: 2000, busy: false, activity: "idle" },
+      ],
+      messages: [
+        { id: "m-greet", role: "bot", kind: "text", at: 2000, text: "你好，我是 雪泥鸿爪。你希望我帮你做什么？" },
+      ],
+    });
+    expect(openBotChatCount(freshBot)).toBe(0);
+    expect(botChatGroups(freshBot, {}).open).toEqual([]);
+
+    const afterUserSent: Bot = {
+      ...freshBot,
+      tasks: [
+        { threadId: "t-greet", title: "New thread", createdAt: 2000, updatedAt: 2500, lastThreadOrderAt: 2500, busy: false, activity: "idle" },
+      ],
+      messages: [
+        ...freshBot.messages,
+        { id: "m-u1", role: "user" as const, kind: "text" as const, at: 2500, text: "帮我查车票" },
+      ],
+    };
+    expect(openBotChatCount(afterUserSent)).toBe(1);
+    expect(botChatGroups(afterUserSent, {}).open.map((task) => task.threadId)).toEqual(["t-greet"]);
+  });
 });

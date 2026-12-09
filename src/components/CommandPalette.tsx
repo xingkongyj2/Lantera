@@ -16,7 +16,7 @@ import type { SearchHit } from "@/lib/search-hit";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { imeComposing } from "@/lib/send-key";
 import { localizedTaskTitle } from "@/lib/task-title";
-import { hasConversationContent, shortChatTime } from "./sidebar-bot-chats";
+import { hasConversationContent, realChatMessageCount, shortChatTime } from "./sidebar-bot-chats";
 import { Layer } from "./Layer";
 
 type SearchTab = "all" | "bots" | "threads" | "rooms" | "messages";
@@ -149,7 +149,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
   const threadHits: ThreadHit[] = [];
   for (const bot of stateSnapshot.bots) {
     if (bot.hidden) continue;
-    const realMessages = visibleMessages(bot).filter((m) => !m.helperIntro && !m.helperFollowup).length;
+    const currentMessages = visibleMessages(bot);
     for (const task of bot.tasks ?? []) {
       if (task.archivedAt || task.routineRunId) continue;
       const thread = currentTaskBot(bot, task.threadId);
@@ -165,7 +165,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
           {
             isCurrent: task.threadId === bot.threadId,
             loading: Boolean(bot.awaitingThreadSnapshot || bot.switchingTo),
-            messagesLength: realMessages,
+            messagesLength: task.threadId === bot.threadId ? realChatMessageCount(currentMessages, task.createdAt) : 0,
           },
         )
       ) {

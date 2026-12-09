@@ -48,6 +48,24 @@ const previewKey = (task: { threadId: string; updatedAt?: number; createdAt?: nu
 const isRealChatMessage = (message: Pick<Message, "helperIntro" | "helperFollowup">): boolean =>
   !message.helperIntro && !message.helperFollowup;
 
+/** Excludes default-bot intro cards and a bot's lone auto-seeded initial greeting so an unstarted chat stays hidden. */
+export function realChatMessageCount(messages: readonly Message[], createdAt?: number): number {
+  const real = messages.filter(isRealChatMessage);
+  if (real.length !== 1) return real.length;
+  const only = real[0]!;
+  const isInitialGreeting =
+    only.role === "bot" &&
+    only.kind === "text" &&
+    !only.automated &&
+    !only.automation &&
+    !only.handoff &&
+    !only.relay &&
+    !only.inbox &&
+    !only.askedBy &&
+    (only.setupOffer === true || (createdAt !== undefined && createdAt > 0 && only.at === createdAt));
+  return isInitialGreeting ? 0 : 1;
+}
+
 export function hasConversationContent(
   task: Pick<Task, "threadId" | "title" | "createdAt" | "updatedAt" | "lastThreadOrderAt" | "busy" | "activity" | "unread" | "archivedAt" | "pinned"> & {
     closedBy?: unknown;
@@ -69,19 +87,22 @@ export function hasConversationContent(
   if (task.closedBy || task.archivedAt !== undefined || task.pinned === true) return true;
   const hasCustomTitle = !ignoreTitle && !UNTITLED_TITLES.has(task.title.trim());
   if (hasCustomTitle) return true;
+  const hasPostCreateOrder =
+    task.lastThreadOrderAt !== undefined &&
+    (task.createdAt <= 0 || task.lastThreadOrderAt > task.createdAt);
   if (loaded?.isCurrent) {
     return loaded.loading
-      ? loaded.messagesLength > 0 || task.lastThreadOrderAt !== undefined || (task.updatedAt !== undefined && task.updatedAt > task.createdAt)
+      ? loaded.messagesLength > 0 || hasPostCreateOrder || (task.updatedAt !== undefined && task.updatedAt > task.createdAt)
       : loaded.messagesLength > 0;
   }
-  return task.lastThreadOrderAt !== undefined;
+  return hasPostCreateOrder;
 }
 
 export function botChatGroups(
   bot: Bot,
   pendingQueued: AppState["pendingQueued"],
 ): BotChatGroups {
-  const currentMessages = visibleMessages(bot).filter(isRealChatMessage);
+  const currentMessages = visibleMessages(bot);
   const raw = bot.tasks?.length
     ? bot.tasks
     : [{ threadId: bot.threadId, title: t("task.newShort"), createdAt: 0, busy: bot.busy, activity: bot.activity } as Task];
@@ -105,7 +126,7 @@ export function botChatGroups(
         {
           isCurrent: task.threadId === bot.threadId,
           loading: Boolean(bot.awaitingThreadSnapshot || bot.switchingTo),
-          messagesLength: currentMessages.length,
+          messagesLength: task.threadId === bot.threadId ? realChatMessageCount(currentMessages, task.createdAt) : 0,
         },
         hasSyntheticOnly,
       ),
@@ -173,10 +194,10 @@ export function selectGroupDefaultChat(
 export function openBotChatCount(
   bot: Pick<Bot, "tasks" | "threadId" | "mainThreadId" | "messages" | "activeLeafId" | "awaitingThreadSnapshot" | "switchingTo" | "busy" | "activity" | "unread">,
 ): number {
-  const currentMessages = visibleMessages(bot).filter(isRealChatMessage);
+  const currentMessages = visibleMessages(bot);
   const raw = bot.tasks?.filter((task) => !task.routineRunId) ?? [];
   if (raw.length === 0) {
-    return currentMessages.length > 0 || bot.busy || bot.activity === "working" || bot.activity === "waiting-on-you" || bot.unread
+    return realChatMessageCount(currentMessages) > 0 || bot.busy || bot.activity === "working" || bot.activity === "waiting-on-you" || bot.unread
       ? 1
       : 0;
   }
@@ -185,7 +206,7 @@ export function openBotChatCount(
       hasConversationContent(task, {
         isCurrent: task.threadId === bot.threadId,
         loading: Boolean(bot.awaitingThreadSnapshot || bot.switchingTo),
-        messagesLength: currentMessages.length,
+        messagesLength: task.threadId === bot.threadId ? realChatMessageCount(currentMessages, task.createdAt) : 0,
       }),
   ).length;
 }

@@ -16,7 +16,7 @@ import { StoreContext, StoreSourceContext, type StoreActions } from "@/state/sto
 import { BotAvatar } from "./Avatar";
 import { isArchived } from "./SidebarThreadRow";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
-import { hasConversationContent } from "./sidebar-bot-chats";
+import { hasConversationContent, realChatMessageCount } from "./sidebar-bot-chats";
 
 export const MAX_HOME_RECENT_TARGETS = 3;
 
@@ -41,12 +41,16 @@ const recencyOf = (task: { lastThreadOrderAt?: number; updatedAt?: number; creat
   Math.max(task.lastThreadOrderAt ?? 0, task.updatedAt ?? 0, task.createdAt ?? 0);
 
 function botLastUsedAt(bot: Bot, pendingQueued: AppState["pendingQueued"]): number {
-  const realMessages = visibleMessages(bot).filter(isRealMessage);
-  let latest = realMessages.reduce((max, message) => Math.max(max, message.at || 0), 0);
+  const visible = visibleMessages(bot);
   const hasTasks = Boolean(bot.tasks?.length);
   const rawTasks = hasTasks
     ? bot.tasks!
     : [{ threadId: bot.threadId, title: "", createdAt: 0, busy: bot.busy, activity: bot.activity }];
+  const currentTask = rawTasks.find((task) => task.threadId === bot.threadId);
+  const currentRealCount = realChatMessageCount(visible, currentTask?.createdAt);
+  let latest = currentRealCount > 0
+    ? visible.filter(isRealMessage).reduce((max, message) => Math.max(max, message.at || 0), 0)
+    : 0;
 
   for (const task of rawTasks) {
     if (task.routineRunId || isArchived(task) || isNewChatThread(task.threadId)) continue;
@@ -64,7 +68,7 @@ function botLastUsedAt(bot: Bot, pendingQueued: AppState["pendingQueued"]): numb
         {
           isCurrent: task.threadId === bot.threadId,
           loading: Boolean(bot.awaitingThreadSnapshot || bot.switchingTo),
-          messagesLength: realMessages.length,
+          messagesLength: task.threadId === bot.threadId ? currentRealCount : 0,
         },
         !hasTasks,
       )
