@@ -1,6 +1,8 @@
-export type AvatarImageProvider = "openai" | "xai" | "custom";
-export const IMAGE_PROVIDERS = ["openai", "xai", "gemini", "openrouter", "higgsfield", "custom"] as const;
+export type AvatarImageProvider = "aliyun" | "openai" | "xai" | "custom";
+export const IMAGE_PROVIDERS = ["aliyun", "openai", "xai", "gemini", "openrouter", "higgsfield", "custom"] as const;
 export type ImageProvider = (typeof IMAGE_PROVIDERS)[number];
+
+export const ALIYUN_IMAGE_DEFAULT_BASE_URL = "https://dashscope.aliyuncs.com";
 
 export const IMAGE_MAX_PER_TURN_DEFAULT = 4;
 export const IMAGE_COMPLEXITIES = ["low", "medium", "high"] as const;
@@ -12,7 +14,7 @@ export function supportsImageComplexity(slot: { provider: ImageProvider; model: 
 }
 
 export const IMAGE_DEFAULT_MODELS: Record<ImageProvider, string> = {
-  openai: "gpt-image-2", xai: "grok-imagine-image-2.0", gemini: "gemini-2.5-flash-image", openrouter: "google/gemini-2.5-flash-image", higgsfield: "nano_banana_pro", custom: "",
+  aliyun: "wan2.6-t2i", openai: "gpt-image-2", xai: "grok-imagine-image-2.0", gemini: "gemini-2.5-flash-image", openrouter: "google/gemini-2.5-flash-image", higgsfield: "nano_banana_pro", custom: "",
 };
 
 /** What Settings' Test learns about a provider; no image is made. */
@@ -28,6 +30,12 @@ export interface ImageModelChoice {
 
 /** Offered first in Settings; OpenRouter adds the rest of its live image catalog, and any other ID can be typed. */
 export const IMAGE_MODEL_CHOICES: Record<ImageProvider, readonly ImageModelChoice[]> = {
+  aliyun: [
+    { id: "wan2.6-t2i", name: "万相 2.6 文生图 (wan2.6-t2i)" },
+    { id: "qwen-image-plus", name: "通义千问图像 Plus (qwen-image-plus)" },
+    { id: "qwen-image-max", name: "通义千问图像 Max (qwen-image-max)" },
+    { id: "qwen-image", name: "通义千问图像 (qwen-image)" },
+  ],
   openai: [
     { id: "gpt-image-2.6-sunburst", name: "GPT Image 2.6 Sunburst" },
     { id: "gpt-image-2.6-flare", name: "GPT Image 2.6 Flare" },
@@ -67,6 +75,10 @@ export interface ImageGenerationConfig {
   maxPerTurn?: number;
   /** Sent only to GPT-Image-2.6 models; they use high when it is unset. */
   complexity?: ImageComplexity;
+  /** An Alibaba Cloud DashScope key for image generation; falls back to qwenApi.key when unset. */
+  aliyunKey?: string;
+  /** Optional Alibaba Cloud DashScope base URL (e.g. regional/workspace domain); defaults to https://dashscope.aliyuncs.com. */
+  aliyunUrl?: string;
   /** An OpenAI key; never sent to another provider. */
   key?: string;
   geminiKey?: string;

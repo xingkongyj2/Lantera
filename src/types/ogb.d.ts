@@ -335,7 +335,7 @@ declare global {
       alwaysOnHome?: { state(): Promise<AlwaysOnHomeState>; set(on: boolean): Promise<AlwaysOnHomeState> };
       credentialStore?: { unreadable(): Promise<boolean>; reset(): Promise<"reset" | "cancelled" | "quitting" | "failed" | "readable"> };
       setCredential?(
-        name: "anthropicApiKey" | "deepseekApiKey" | "qwenApiKey" | "openaiCompatApiKey" | "boxToken" | "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "customDeciderKey" | "openaiImageApiKey" | "xaiImageApiKey" | "openrouterImageApiKey" | "customImageApiKey" | "openaiLiveKey" | "tregApiKey" | "geminiImageApiKey",
+        name: "anthropicApiKey" | "deepseekApiKey" | "qwenApiKey" | "openaiCompatApiKey" | "boxToken" | "ttsKey" | "fishAudioKey" | "geminiTtsKey" | "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "customDeciderKey" | "aliyunImageApiKey" | "openaiImageApiKey" | "xaiImageApiKey" | "openrouterImageApiKey" | "customImageApiKey" | "openaiLiveKey" | "tregApiKey" | "geminiImageApiKey",
         value: string,
         options?: { everyClaudeBot?: false } & Record<string, unknown>,
       ): Promise<import("../state/config-status").ConfigStatus>;

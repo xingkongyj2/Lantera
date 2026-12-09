@@ -260,7 +260,6 @@ export function createMcpConfig(deps: McpConfigDeps & { changed(): void }): McpC
         // Plain servers keep probing as they are saved; the app catalog is keyed by what actually runs.
         let cataloged: StoredMcpServer = parsed.server;
         if (!personal && deps.keys) {
-          await deps.keys.warm(name, target);
           const keyed = deps.keys.resolve(name, target, asBot?.id);
           if (!keyed.ok) return { status: 200, body: { ok: false, reason: "keys", error: keyed.why } satisfies McpProbeResult };
           if (keyed.server !== target) cataloged = target = keyed.server;

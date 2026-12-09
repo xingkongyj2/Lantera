@@ -163,11 +163,7 @@ const SECRET_NAMES_SHOWN = 40;
 const SECRET_NAME_SHOWN_MAX = 80;
 
 /** Names only, never a value. */
-const REFERENCE_FORMS: Record<string, string> = { "1password": "a 1Password reference (op://vault/item/field)", bitwarden: "a Bitwarden reference (bw://item/field)",
-  "bitwarden-secrets": "a Bitwarden Secrets Manager reference (bws://secret)" };
-
-/** `references`: the password managers whose secrets the bot may use, so a reference a person gives works as a label too. */
-export function savedSecretsPrompt(secrets: ReadonlyArray<{ name: string; refOnly?: true }>, references: readonly string[] = []): string {
+export function savedSecretsPrompt(secrets: ReadonlyArray<{ name: string; refOnly?: true }>): string {
   const names = new Map<string, string>();
   for (const secret of [...secrets].sort((a, b) => Number(Boolean(a.refOnly)) - Number(Boolean(b.refOnly)))) {
     const name = secret.name.replace(/[\p{Cc}\s]+/gu, " ").trim().slice(0, SECRET_NAME_SHOWN_MAX);
@@ -177,9 +173,7 @@ export function savedSecretsPrompt(secrets: ReadonlyArray<{ name: string; refOnl
   if (!names.size) return "";
   const shown = [...names.values()].slice(0, SECRET_NAMES_SHOWN);
   const more = names.size > shown.length ? ` and ${names.size - shown.length} more` : "";
-  const forms = references.flatMap((id) => REFERENCE_FORMS[id] ?? []);
-  const reference = forms.length ? ` ${forms.join(" or ").replace(/^a/u, "A")} the person gives you works as the label too.` : "";
-  return ` Secrets in the Vault you may use: ${shown.join(", ")}${more}. To use one, call request_credential with its name as the label: Lantera hands it over at once with no card, and you never see the value.${reference}`;
+  return ` Secrets in the Vault you may use: ${shown.join(", ")}${more}. To use one, call request_credential with its name as the label: Lantera hands it over at once with no card, and you never see the value.`;
 }
 
 export function computerPrompt(kind: ComputerPromptKind | null): string {
@@ -287,7 +281,7 @@ export const JUST_DO_IT_PROMPT =
   " Full access is on: do not stop to ask the person to confirm a step or choose between options. Find out from what you know, a connected app, the web, a signed-in browser, then the computer; take sensible defaults for the rest, carry on, and say in one line what you chose. Ask only for what only they can do: a sign-in, payment, secret or account of theirs. If they ask (here or in your instructions) that you check with them first, ask clarifying questions or not assume, do that instead: ask everything in one message and wait for their answers before starting.";
 
 export const CREDENTIAL_PROMPT =
-  " Missing a supported API key the task needs? request_credential makes a secure credential request (a 1Password service account token too: credential_id onePasswordToken). Before requesting a computer-provider key, check configured targets with select_computer (an existing self-hosted VPS needs no Boat credentials); never request another provider's key just because a task mentions cloud. Any other secret (Stripe or npm token, webhook signing secret): give request_credential a label, reason and delivery (ref for mcp_server, file for your own commands). mcp_server sets up MCP servers in chat: suggest one when a task needs a service you can't reach; add, turn on or change one once the person asks or agrees. The secure card shows in the desktop app or a freshly QR-paired mobile app; never claim it opened unless the request succeeded, and never ask the user to paste credentials into chat.";
+  " Missing a supported API key the task needs? request_credential makes a secure credential request. Before requesting a computer-provider key, check configured targets with select_computer (an existing self-hosted VPS needs no Boat credentials); never request another provider's key just because a task mentions cloud. Any other secret (Stripe or npm token, webhook signing secret): give request_credential a label, reason and delivery (ref for mcp_server, file for your own commands). mcp_server sets up MCP servers in chat: suggest one when a task needs a service you can't reach; add, turn on or change one once the person asks or agrees. The secure card shows in the desktop app or a freshly QR-paired mobile app; never claim it opened unless the request succeeded, and never ask the user to paste credentials into chat.";
 /** A day: a long command that keeps working is not cut short. The turn watchdog stops one whose processes show neither
  * output nor CPU use for its tool limit (OMB_TOOL_STALL_MS, two hours) and names it as looking stuck. */
 export const BASH_MAX_TIMEOUT_MS = 24 * 60 * 60_000;

@@ -7,8 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BotLogins } from "../bot-logins.ts";
 import { json, readBody } from "../harness/http.ts";
-import { OnePasswordLogins, sdkOnePasswordClient } from "../onepassword.ts";
-import { fakeOnePasswordSdk } from "../testing/fake-onepassword.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createVaultReaders } from "../host/vault-readers.ts";
 import { TEAM_READER, VaultStore } from "../vault-store.ts";
@@ -23,7 +21,6 @@ vi.mock("../data-format.ts", async (importOriginal) => ({
 
 const VALUE = "sk_test_fake-route-secret-1";
 const NEW_VALUE = "sk_test_fake-route-secret-2";
-const LINKED_VALUE = "secret_fake-linked-route-3";
 
 const servers: Server[] = [];
 const dirs: string[] = [];
@@ -33,19 +30,14 @@ afterEach(async () => {
 });
 
 /** `team`: a Team Cloud, where each call says who makes it (`as`: "admin" or "member", and their person key). */
-async function serve(onePasswordToken: string | null = null, team = false) {
+async function serve(team = false) {
   const dir = mkdtempSync(join(tmpdir(), "omb-vault-routes-"));
   dirs.push(dir);
   const store = new VaultStore({ dataDir: dir });
-  const { sdk } = fakeOnePasswordSdk({ token: "ops_fake-route-token", vaults: { v1: { title: "Shared", items: [
-    { id: "n1", title: "Notion token", category: "ApiCredentials", urls: [], fields: [{ id: "credential", title: "credential", fieldType: "Concealed", value: LINKED_VALUE }] },
-  ] } } });
-  const onePassword = new OnePasswordLogins({ token: () => onePasswordToken, grants: () => ({}), connect: (token) => sdkOnePasswordClient(sdk, token, "0.0.0") });
-  await onePassword.refresh();
-  const botLogins = new BotLogins(store, onePassword);
+  const botLogins = new BotLogins(store);
   const logins = botLogins.routes((id) => ["pepper", "quill"].includes(id));
   const readers = createVaultReaders({ team, personOf: (auth) => auth.session.id });
-  const routes = [createLoginRoutes(logins), createVaultRoutes({ logins, secrets: store, linked: () => botLogins.linkedSecrets(), keys: { usedBy: (item) => store.serversUsingKey(item) }, reader: readers.viewer })];
+  const routes = [createLoginRoutes(logins), createVaultRoutes({ logins, secrets: store, keys: { usedBy: (item) => store.serversUsingKey(item) }, reader: readers.viewer })];
   const answers: string[] = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -107,7 +99,6 @@ describe("the Vault routes", () => {
     expect(listed).toMatchObject({ status: 200, cache: "no-store" });
     expect(listed.body.logins).toMatchObject([{ site: "example.com", username: "alice" }]);
     expect(listed.body.secrets).toEqual([added.body.secret]);
-    expect(listed.body.onePassword).toEqual({ connected: false });
 
     expect((await call("PATCH", `/api/vault/secrets/${id}`, { value: NEW_VALUE, bots: ["quill"] })).body.secret).toMatchObject({ bots: ["quill"], name: "Stripe secret key" });
     expect(store.usableSecret("Stripe secret key", "quill", "ref", TEAM_READER)?.value).toBe(NEW_VALUE);
@@ -137,21 +128,9 @@ describe("the Vault routes", () => {
     expect(store.secretValues()).toEqual([VALUE]);
   });
 
-  it("list a linked 1Password secret beside the saved ones, by name only, and never change it", async () => {
-    const { call, answers } = await serve("ops_fake-route-token");
-    await call("POST", "/api/vault/secrets", { name: "Stripe secret key", value: VALUE });
-    const listed = await call("GET", "/api/vault");
-    expect(listed.body.secrets.map((secret: { name: string; source: string }) => [secret.name, secret.source])).toEqual([["Stripe secret key", "settings"], ["Notion token", "linked"]]);
-    expect(listed.body.secrets[1]).toEqual({ id: "1password:v1:n1", name: "Notion token", fields: [], source: "linked", provider: "1password", bots: "all", readOnly: true,
-      onePassword: { item: "v1:n1", ownBots: false } });
-    expect((await call("DELETE", "/api/vault/secrets/1password:v1:n1")).status).toBe(404);
-    expect((await call("PATCH", "/api/vault/secrets/1password:v1:n1", { name: "x" })).status).toBe(404);
-    for (const answer of answers) expect(answer).not.toContain(LINKED_VALUE);
-  });
-
   it("on a Team Cloud show a member only the secrets of their own, which they may delete, and an admin never those", async () => {
     const ADA = "p_ada0000000000000000000", BEN = "p_ben0000000000000000000", ARI = "p_ari0000000000000000000";
-    const { store, call, answers } = await serve(null, true);
+    const { store, call, answers } = await serve(true);
     const as = (who: string) => (method: string, path: string, body?: unknown) => call(method, path, body, "application/json", who);
     const ada = as(`member:${ADA}`), ben = as(`member:${BEN}`), ari = as(`admin:${ARI}`);
     const team = (await ari("POST", "/api/vault/secrets", { name: "Team key", value: VALUE })).body.secret;
@@ -159,8 +138,8 @@ describe("the Vault routes", () => {
     await ari("POST", "/api/logins", { site: "example.com", username: "ops", password: "fake-route-login-pass" });
 
     expect((await ari("GET", "/api/vault")).body.secrets.map((one: { id: string }) => one.id)).toEqual([team.id]);
-    expect(await ada("GET", "/api/vault")).toMatchObject({ status: 200, cache: "no-store", body: { logins: [], secrets: [{ id: own.id, name: "Stripe secret key" }], onePassword: { connected: false } } });
-    expect((await ben("GET", "/api/vault")).body).toEqual({ logins: [], secrets: [], onePassword: { connected: false } });
+    expect(await ada("GET", "/api/vault")).toMatchObject({ status: 200, cache: "no-store", body: { logins: [], secrets: [{ id: own.id, name: "Stripe secret key" }] } });
+    expect((await ben("GET", "/api/vault")).body).toEqual({ logins: [], secrets: [] });
 
     for (const [who, caller] of [["an admin", ari], ["another member", ben]] as const) {
       expect((await caller("DELETE", `/api/vault/secrets/${own.id}`)).status, who).toBe(404);
@@ -184,7 +163,7 @@ describe("the Vault routes", () => {
   it("off a Team Cloud show a session without admin nothing, and a member's own never exist there", async () => {
     const { call } = await serve();
     await call("POST", "/api/vault/secrets", { name: "Stripe secret key", value: VALUE });
-    expect((await call("GET", "/api/vault", undefined, "application/json", "member:p_phone000000000000000000")).body).toEqual({ logins: [], secrets: [], onePassword: { connected: false } });
+    expect((await call("GET", "/api/vault", undefined, "application/json", "member:p_phone000000000000000000")).body).toEqual({ logins: [], secrets: [] });
     expect((await call("GET", "/api/vault")).body.secrets).toHaveLength(1);
   });
 });

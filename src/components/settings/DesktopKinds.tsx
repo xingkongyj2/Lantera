@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Cloud, Server } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { computerInventoryRequest } from "@/lib/computer-requests";
-import { KEYS_ANCHOR_FOR_FOCUS, requestKeyFocus } from "../keys/key-focus";
+import { requestKeyFocus } from "../keys/key-focus";
 import { SettingRow, SettingsGroup, SettingsMark, SettingsRows, StatusDot } from "../SettingsPrimitives";
 import { useSettingsShell } from "./settings-shell";
 import { serverFetch } from "@/lib/relay-server";
@@ -32,7 +32,7 @@ export function DesktopKinds() {
     void read<{ configured: boolean; available: boolean }>("vps").then(setVps);
   }, []);
   useEffect(load, [load]);
-  const openKey = (id: "box" | "vps") => { requestKeyFocus(id); go("ai", KEYS_ANCHOR_FOR_FOCUS); };
+  const openKey = (id: "box" | "vps") => { requestKeyFocus(id); go("vault", "vault-computers"); };
   const cloudKind: Kind = cloud?.configured ? (cloud.available ? "ready" : "attention") : "none";
   const serversKind: Kind = vps?.configured ? (vps.available ? "ready" : "attention") : "none";
   const row = (kind: Kind, title: string, line: string, icon: React.ReactNode, onSetUp: () => void, data: string) => {

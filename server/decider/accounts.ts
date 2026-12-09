@@ -46,9 +46,9 @@ export function jevAccount(cfg: AppConfig, draft?: string): HelperAccount | null
 }
 
 /** The person's own gateway: a key with nowhere safe to send it is nothing. */
-export function customAccount(cfg: AppConfig, draft?: string): HelperAccount | null {
+export function customAccount(cfg: AppConfig, draft?: string, baseUrlDraft?: string): HelperAccount | null {
   const token = draft?.trim() || cfg.decider?.customKey?.trim();
-  const base = cfg.decider?.customBaseUrl?.trim();
+  const base = baseUrlDraft?.trim() || cfg.decider?.customBaseUrl?.trim();
   if (!token || !base || !customEndpoint(base, "systemone")) return null;
   return { provider: "custom", token, api: base, included: false };
 }

@@ -14,7 +14,15 @@ export const imageGenConfigSchema = z.object({
   fallback: imageSlotSchema.optional(),
   maxPerTurn: z.number().int().min(1).max(10).optional(),
   complexity: z.enum(IMAGE_COMPLEXITIES).optional(),
-  provider: z.enum(["openai", "xai", "custom"]).optional(),
+  provider: z.enum(["aliyun", "openai", "xai", "custom"]).optional(),
+  aliyunKey: z.string().optional(),
+  aliyunUrl: z.string().trim().max(2048).transform((value, ctx) => {
+    if (!value) return "";
+    try { return normalizeImageGenerationUrl(value); } catch (error) {
+      ctx.addIssue({ code: "custom", message: (error as Error).message });
+      return z.NEVER;
+    }
+  }).optional(),
   key: z.string().optional(),
   xaiKey: z.string().optional(),
   openrouterKey: z.string().optional(),
@@ -38,9 +46,10 @@ export const imageGenPatchSchema = imageGenConfigSchema.extend({ primary: savedI
     return !provider || patch.primary ? next : { ...next, primary: { provider } };
   });
 
-export type ImageGenCredentialPatch = Pick<ImageGenerationConfig, "key" | "customApiKey" | "geminiKey"> & { xaiKey?: string; openrouterKey?: string };
+export type ImageGenCredentialPatch = Pick<ImageGenerationConfig, "aliyunKey" | "key" | "customApiKey" | "geminiKey"> & { xaiKey?: string; openrouterKey?: string };
 
 const imageKeysOnly = z.object({
+  aliyunKey: z.string().optional(),
   key: z.string().optional(),
   xaiKey: z.string().optional(),
   openrouterKey: z.string().optional(),
@@ -51,7 +60,7 @@ const imageKeysOnly = z.object({
 /** Every key `imageProviderKey` reads (importing it here would loop back through config.ts). */
 function storedImageKeys(disk: Record<string, unknown>): string[] {
   const image = imageKeysOnly.parse(disk.imageGen ?? {});
-  return [image.key, image.xaiKey, image.openrouterKey, image.geminiKey, image.customApiKey]
+  return [image.aliyunKey, image.key, image.xaiKey, image.openrouterKey, image.geminiKey, image.customApiKey]
     .map((key) => key?.trim() ?? "").filter(Boolean);
 }
 

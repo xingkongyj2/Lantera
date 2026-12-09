@@ -50,7 +50,6 @@ export function VaultChoices({ kind, botId, botName, threadId, messageId }: {
             className={cn(ASK_CHIP, ASK_CHIP_IDLE)}>
             {using === choice.id ? <Loader2 size={13} className="animate-spin" /> : <KeyRound size={13} aria-hidden="true" />}
             <bdi dir="auto" className="truncate">{choice.name}</bdi>
-            {choice.provider === "1password" && <span className="text-ink-tertiary">· 1Password</span>}
           </button>
         ))}
       </div>

@@ -182,9 +182,6 @@ function dataPlacement(segments: readonly string[], directory: boolean): Placeme
     if (second.startsWith(".npm-staging-") || second.startsWith(".npm-aside-") || second.startsWith(".staging-")) return at("temp");
     // engine-install.ts npmServerHome: npm's own config files beside its download cache.
     if (second === "npm-home") return third === undefined ? at("engine_clis", false) : at(third === "cache" ? "packages" : "settings");
-    // host/bitwarden-cli.ts puts the tool in tools/bitwarden/<version>; bitwarden-vault.ts keeps the signed-in account
-    // and its encrypted copy of the vault in tools/bitwarden/account.
-    if (second === "bitwarden") return third === undefined ? at("engine_clis", false) : at(third === "account" ? "settings" : /^\d[\w.-]*$/.test(third) ? "engine_clis" : "other");
     return at(TOOL_FOLDERS[second] ?? "other");
   }
   if (first === "sync") {

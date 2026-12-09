@@ -17,7 +17,8 @@ import {
 
 const MAPPINGS: Array<[ConfigCredentialTargetId, CredentialConfig]> = [
   ["boxToken", { box: { token: "secret" } }],
-  ["openaiImageApiKey", { imageGen: { key: "secret" } }],
+  ["aliyunImageApiKey", { imageGen: { aliyunKey: "secret" } }],
+  ["anthropicApiKey", { anthropic: { key: "secret", everyClaudeBot: false } }],
   ["deepseekApiKey", { deepseek: { key: "secret" } }],
   ["qwenApiKey", { qwenApi: { key: "secret" } }],
 ];
@@ -34,7 +35,7 @@ describe("credential request allowlist", () => {
   });
 
   it("maps each id to a fixed config location", () => {
-    expect([...MAPPINGS.map(([id]) => id), "onePasswordToken"].sort()).toEqual(Object.keys(CREDENTIAL_TARGETS).sort());
+    expect(MAPPINGS.map(([id]) => id).sort()).toEqual(Object.keys(CREDENTIAL_TARGETS).sort());
     for (const [id, patch] of MAPPINGS) {
       expect(credentialConfigPatch(id, "secret")).toEqual(patch);
       expect(credentialSaveRequest(id, "secret")).toEqual({ path: "/api/config", method: "PUT", body: patch });
@@ -43,26 +44,18 @@ describe("credential request allowlist", () => {
     }
   });
 
-  // The token goes to Logins, which checks it with 1Password before keeping it; it never lands in the settings file.
-  it("saves a 1Password token through Logins and counts it once Logins holds it", () => {
-    expect(credentialSaveRequest("onePasswordToken", "ops_fake")).toEqual({ path: "/api/logins/1password", method: "POST", body: { token: "ops_fake" } });
-    expect(credentialIsConfigured({ onePassword: { connected: true } }, "onePasswordToken")).toBe(true);
-    expect(credentialIsConfigured({}, "onePasswordToken")).toBe(false);
-    expect(CREDENTIAL_TARGETS.onePasswordToken).toMatchObject({ placeholder: "ops_…", helpUrl: "https://developer.1password.com/docs/service-accounts/get-started/" });
-  });
-
   it("checks configured state without exposing values", () => {
     expect(credentialIsConfigured({ deepseek: { key: "secret" } }, "deepseekApiKey")).toBe(true);
     expect(credentialIsConfigured({ deepseek: { key: "" } }, "deepseekApiKey")).toBe(false);
     expect(credentialIsConfigured({ qwenApi: { key: "secret" } }, "qwenApiKey")).toBe(true);
     expect(credentialIsConfigured({ qwenApi: { key: "" } }, "qwenApiKey")).toBe(false);
-    expect(credentialIsConfigured({ imageGen: { key: "secret" } }, "openaiImageApiKey")).toBe(true);
-    expect(credentialIsConfigured({ imageGen: { key: "" } }, "openaiImageApiKey")).toBe(false);
+    expect(credentialIsConfigured({ imageGen: { aliyunKey: "secret" } }, "aliyunImageApiKey")).toBe(true);
+    expect(credentialIsConfigured({ imageGen: { aliyunKey: "" } }, "aliyunImageApiKey")).toBe(false);
     expect(Object.keys(CREDENTIAL_TARGETS)).toHaveLength(5);
   });
 
-  it("names the desktop slot a key is saved in, and none for the 1Password token", () => {
-    expect(Object.keys(CREDENTIAL_TARGETS).filter((id) => !desktopCredentialSlot(id as never))).toEqual(["onePasswordToken"]);
+  it("names the desktop slot a key is saved in", () => {
+    expect(Object.keys(CREDENTIAL_TARGETS).filter((id) => !desktopCredentialSlot(id as never))).toEqual([]);
     expect(desktopCredentialSlot("deepseekApiKey")).toBe("deepseekApiKey");
     expect(desktopCredentialSlot("qwenApiKey")).toBe("qwenApiKey");
   });

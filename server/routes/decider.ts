@@ -41,12 +41,14 @@ export function createDeciderRoutes(deps: DeciderRouteDeps): RouteHandler {
     }
     const model = typeof body?.model === "string" && body.model.trim() ? body.model.trim() : undefined;
     const api = body?.api === "decisions" || body?.api === "chat" || body?.api === "systemone" ? body.api : undefined;
+    const baseUrl = typeof body?.baseUrl === "string" && body.baseUrl.trim() ? body.baseUrl.trim() : undefined;
     const result = await deps.decider.testKey({
       ...(draft ? { key: draft } : {}),
       ...(provider ? { provider } : {}),
       ...(model ? { model } : {}),
       ...(api ? { api } : {}),
       ...(accountId ? { accountId } : {}),
+      ...(baseUrl ? { baseUrl } : {}),
     });
     // The saved keys also read: say whether extraction works too. A draft key is checked for decisions only.
     const read = !draft && (!provider || provider === "workersai") && deps.extractor ? await deps.extractor.testKey() : null;

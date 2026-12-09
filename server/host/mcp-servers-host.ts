@@ -124,7 +124,6 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     return { id: botId, cwd: existsSync(own) ? own : deps.dataDir };
   };
   const start: McpHealthDeps["start"] = deps.start ?? (async (name, server, botId) => {
-    await deps.keys?.warm(name, server);
     const keyedStart = deps.keys ? deps.keys.resolve(name, server) : { ok: true as const, server };
     if (!keyedStart.ok) return { ok: false, error: keyedStart.why };
     const result = await probeMcpServer({ ...keyedStart.server, enabled: true }, startCheckTimeout(server.command), undefined, { asBot: asBot(botId) });
@@ -147,7 +146,6 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     users: (name) => deps.bots().filter((bot) => started(bot).includes(name)),
     probe: async (name, server) => {
       const stored = server as StoredRemoteMcpServer;
-      await deps.keys?.warm(name, stored);
       const resolved = deps.keys ? deps.keys.resolve(name, stored) : { ok: true as const, server: stored };
       // A server whose Vault key is off is off for that reason (keyed), not checked: no answer either way.
       if (!resolved.ok || !("url" in resolved.server)) return { ok: false };
@@ -203,14 +201,8 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     grantSpecs,
     /** The servers set for this bot, started or not: who a change to one reaches. */
     given: (bot: Bot): string[] => Object.keys(configured(bot)),
-    /** Before a turn: any Vault key its servers read from a linked password manager, and the first start checks. */
+    /** Before a turn: run first start checks and grant updates. */
     prepare: async (bot: Bot): Promise<void> => {
-      if (deps.keys) {
-        for (const [name, raw] of Object.entries(deps.cfg().mcpServers ?? {})) {
-          const parsed = bot.mcpServers && !bot.mcpServers.includes(name) ? null : parseStoredMcpServer(name, raw);
-          if (parsed?.ok && parsed.server.enabled) await deps.keys.warm(name, parsed.server);
-        }
-      }
       await health.prepare(bot.id, started(bot));
       moveGrants(bot);
     },

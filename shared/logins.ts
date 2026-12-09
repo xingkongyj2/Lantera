@@ -9,9 +9,8 @@ import { browserMatesOf } from "./browser-mates.ts";
 
 export { browserMatesOf };
 
-/** Where a login came from: the sign-in card's Save, Settings, or the person's
- * 1Password, Bitwarden or Bitwarden Secrets Manager (read-only here). */
-export type LoginSource = "card" | "settings" | "1password" | "bitwarden" | "bitwarden-secrets";
+/** Where a login came from: the sign-in card's Save or Settings. */
+export type LoginSource = "card" | "settings";
 
 /** Which bots may use a login: every bot, or the ones named. */
 export type LoginBots = "all" | string[];
@@ -40,75 +39,7 @@ export interface LoginSummary extends LoginPlace {
   bots: LoginBots;
   createdAt: number;
   lastUsedAt?: number;
-  /** A 1Password login's item, and whether its bots are its own choice rather than its vault's. */
-  onePassword?: OnePasswordItemRef;
 }
-
-/** One 1Password item: `<vault id>:<item id>`, and whether it has bots of its own instead of its vault's. */
-export interface OnePasswordItemRef {
-  item: string;
-  ownBots: boolean;
-}
-
-/** A 1Password vault the service account reads, and the bots that may use its
- * logins. A vault nobody narrowed is for every bot. */
-export interface OnePasswordVault {
-  id: string;
-  title: string;
-  /** Its Login items with a website and a password. */
-  items: number;
-  bots: LoginBots;
-}
-
-/** 1Password, connected with a service account. The token itself never leaves
- * the server. */
-export interface OnePasswordStatus {
-  connected: boolean;
-  vaults?: OnePasswordVault[];
-  /** How many items have a website and a password, across every vault. */
-  items?: number;
-  error?: string;
-}
-
-/** Bitwarden, connected through its command line tool with an account's API key and master password, none of which
- * leaves the server. `server`: the Bitwarden server's host; `account`: the address the account signs in with. */
-export interface BitwardenStatus {
-  connected: boolean;
-  server?: string;
-  account?: string;
-  /** How many logins and secrets it lists. */
-  items?: number;
-  error?: string;
-}
-
-/** What an admin connects Bitwarden with: the server's https address, the account's personal API key and its master
- * password. Sent once, kept sealed on the server, never sent back. */
-export interface BitwardenCredentials {
-  serverUrl: string;
-  clientId: string;
-  clientSecret: string;
-  password: string;
-}
-
-/** Bitwarden Secrets Manager, connected with a machine account's access token, which never leaves the server.
- * `server`: the Bitwarden server's host. */
-export interface BitwardenSecretsStatus {
-  connected: boolean;
-  server?: string;
-  /** How many logins and secrets it lists. */
-  items?: number;
-  error?: string;
-}
-
-/** What an admin connects Bitwarden Secrets Manager with: the server's https address and a machine account's access
- * token. Sent once, kept sealed on the server, never sent back. */
-export interface BitwardenSecretsCredentials {
-  serverUrl: string;
-  accessToken: string;
-}
-
-/** The Bitwarden servers an admin picks from; anything else is a self-hosted (or Vaultwarden) address. */
-export const BITWARDEN_SERVERS = ["https://vault.bitwarden.com", "https://vault.bitwarden.eu"] as const;
 
 /** The longest username or password a form takes. */
 export const LOGIN_FIELD_MAX = 512;

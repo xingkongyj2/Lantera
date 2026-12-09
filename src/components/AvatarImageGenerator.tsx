@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 const INPUT_CLASS = "w-full min-w-0 rounded-xl bg-ink/[0.04] px-3 py-2 text-[13px] text-ink outline-none ring-1 ring-inset ring-ink/[0.08] placeholder:text-ink-tertiary focus:bg-composer focus:ring-ink/25 disabled:opacity-50";
-const PROVIDER_LABEL = { openai: "OpenAI", xai: "Grok (xAI)", gemini: "Gemini", openrouter: "OpenRouter", higgsfield: "Higgsfield", custom: "Custom" } as const;
+const PROVIDER_LABEL = { aliyun: "阿里云百炼", openai: "OpenAI", xai: "Grok (xAI)", gemini: "Gemini", openrouter: "OpenRouter", higgsfield: "Higgsfield", custom: "Custom" } as const;
 
 export function AvatarImageGenerator({
   botLabel,

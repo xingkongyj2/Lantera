@@ -94,7 +94,6 @@ describe("the saved logins store", () => {
     const written = JSON.parse(decryptBrowserState(readFileSync(join(dir, LOGINS_FILE)), KEY));
     expect(written.logins[0]).toMatchObject({ id: "old-1", host: "example.com", site: "example.com", hosts: ["example.com"], exactHost: false, lastUsedAt: 9 });
     expect(previousRelease.parse(written).logins.map((login) => login.host)).toEqual(["example.com", "alice.github.io", "login.example.org"]);
-    expect(new VaultStore({ dataDir: dir }).onePasswordToken()).toBe("ops_fake-token");
   });
 
   it("fills a login on its site and its sign-in hosts, for the bots allowed", () => {
@@ -144,29 +143,6 @@ describe("the saved logins store", () => {
     expect(store.update("missing", { password: "x-x-x-x" })).toBeNull();
     const wide = store.create({ ...loginPlace("example.com", ["example.com", "login.microsoftonline.com"]), username: "wide", password: "fake-wide-pass", source: "settings", bots: "all" });
     expect(store.update(wide.id, { site: "login.microsoftonline.com", password: "fake-wide-two" })).toMatchObject({ site: "example.com", hosts: ["example.com", "login.microsoftonline.com"] });
-  });
-
-  it("keeps the 1Password token in the same sealed file, and which bots each vault is for across reconnects", () => {
-    const store = new VaultStore({ dataDir: dir });
-    store.setOnePasswordToken("ops_fake-service-account-token");
-    expect(new VaultStore({ dataDir: dir }).onePasswordToken()).toBe("ops_fake-service-account-token");
-    expect(readFileSync(join(dir, LOGINS_FILE)).includes(Buffer.from("ops_fake"))).toBe(false);
-    expect(store.onePasswordGrants()).toEqual({});
-    store.setOnePasswordGrant("v1", ["pepper"]);
-    store.setOnePasswordGrant("v2", []);
-    store.setOnePasswordToken(null);
-    expect(new VaultStore({ dataDir: dir }).onePasswordToken()).toBeNull();
-    expect(new VaultStore({ dataDir: dir }).onePasswordGrants()).toEqual({ v1: ["pepper"], v2: [] });
-    store.setOnePasswordGrant("v1", "all");
-    expect(new VaultStore({ dataDir: dir }).onePasswordGrants()).toEqual({ v2: [] });
-    expect(store.onePasswordItemGrants()).toEqual({});
-    store.setOnePasswordItemGrant("v2:i1", ["pepper"]);
-    store.setOnePasswordItemGrant("v2:i2", "all");
-    expect(new VaultStore({ dataDir: dir }).onePasswordItemGrants()).toEqual({ "v2:i1": ["pepper"], "v2:i2": "all" });
-    store.setOnePasswordItemGrant("v2:i1", null);
-    store.setOnePasswordItemGrant("v2:i2", null);
-    expect(new VaultStore({ dataDir: dir }).onePasswordItemGrants()).toEqual({});
-    expect(new VaultStore({ dataDir: dir }).onePasswordGrants()).toEqual({ v2: [] });
   });
 });
 

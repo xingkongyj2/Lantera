@@ -111,6 +111,11 @@ export function describeDecider(cfg: AppConfig) {
       api: customDeciderApi(cfg),
       baseUrl: cfg.decider?.customBaseUrl?.trim() ?? "",
     } : {}),
+    customBaseUrl: cfg.decider?.customBaseUrl?.trim() ?? "",
+    customModel: cfg.decider?.customModel?.trim() ?? "",
+    customApi: customDeciderApi(cfg),
+    jevConfigured: Boolean(jevAccount(cfg)),
+    customConfigured: Boolean(customAccount(cfg)),
     configured: Boolean(account),
     ...(account?.keySource ? { keySource: account.keySource } : {}),
     ...(provider === "openrouter" && deciderSharedKeyUsable(cfg) ? { sharedKey: true as const } : {}),
@@ -164,7 +169,7 @@ export function deciderSavePatch(
   return { ok: true, patch: next };
 }
 
-export interface DeciderKeyCheck { key: string; provider: DeciderProvider; model?: string; api?: OpenRouterApi | CustomApi; accountId?: string }
+export interface DeciderKeyCheck { key: string; provider: DeciderProvider; model?: string; api?: OpenRouterApi | CustomApi; accountId?: string; baseUrl?: string }
 
 /** What Settings says when a save's key check is refused: a fixed sentence, never the vendor's body. */
 export const DECIDER_KEY_ERROR = {
@@ -194,7 +199,8 @@ export function deciderPatchKey(
   if (customKey) {
     const model = (patch.customModel ?? current?.customModel)?.trim();
     const api = customApiOf(patch.customApi ?? current?.customApi);
-    return { provider: "custom", check: { key: customKey, provider: "custom", api, ...(model ? { model } : {}) } };
+    const baseUrl = (patch.customBaseUrl ?? current?.customBaseUrl)?.trim();
+    return { provider: "custom", check: { key: customKey, provider: "custom", api, ...(model ? { model } : {}), ...(baseUrl ? { baseUrl } : {}) } };
   }
   if (jevKey) return { provider: "jev", check: { key: jevKey, provider: "jev" } };
   if (workersAiKey) {
@@ -216,13 +222,13 @@ export function deciderPatchKey(
 }
 
 /** The account a key check uses: a draft at the provider named (else the old provider choice), or the one in use. */
-function checkAccount(cfg: AppConfig, input: { key?: string; provider?: DeciderProvider; accountId?: string }): HelperAccount | null {
+function checkAccount(cfg: AppConfig, input: { key?: string; provider?: DeciderProvider; accountId?: string; baseUrl?: string }): HelperAccount | null {
   const draft = input.key?.trim();
   if (!draft && !input.provider) return deciderAccount(cfg, "keyCheck");
   const provider = input.provider ?? draftProvider(cfg);
   if (provider === "workersai") return workersAiAccount(cfg, { token: draft, accountId: input.accountId });
   if (provider === "openrouter") return openrouterAccount(cfg, draft);
-  if (provider === "custom") return customAccount(cfg, draft);
+  if (provider === "custom") return customAccount(cfg, draft, input.baseUrl);
   if (provider === "gemini") return geminiAccount(cfg);
   return jevAccount(cfg, draft) ?? includedAccount();
 }

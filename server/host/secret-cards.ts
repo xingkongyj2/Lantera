@@ -32,13 +32,11 @@ import {
   type PhoneSecretContext,
   type PhoneSecretSubmissionRegistry,
 } from "../phone-secret.ts";
-import type { BotLogins } from "../bot-logins.ts";
 import type { VaultReader, VaultStore } from "../vault-store.ts";
 import { loginUsableBy } from "../../shared/logins.ts";
 import { vaultNameKey, type VaultChoice } from "../../shared/vault.ts";
 import { fittingChoices } from "../vault/choices.ts";
 import { VAULT_VALUE_MAX_BYTES } from "../vault/value-limits.ts";
-import { linkedSecretNames } from "../vault/providers.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { serverLine } from "../server-lines.ts";
 import { phoneSecretEnvelopeSchema } from "../../shared/phone-secret-envelope.ts";
@@ -48,7 +46,6 @@ export { phoneSecretEnvelopeSchema };
 export interface SecretCardsDeps {
   store: Pick<Store, "activePath" | "appendMessage" | "patchMessage" | "messagesFor" | "botByThread" | "groupByThread" | "onChange">;
   cfg: AppConfig;
-  botLogins: Pick<BotLogins, "credentialConfig" | "linkedSecret"> & Partial<Pick<BotLogins, "linkedSecrets">>;
   /** Where a custom card's value is saved, and found again the next time the same bot asks for it by name. */
   vaultStore: Pick<VaultStore, "saveSecret" | "usableSecret" | "markUsed" | "listSecrets" | "secret" | "updateSecret" | "grantMcpKeys">;
   /** Whose saved secrets a turn in this conversation reaches: the team's, and on a Team Cloud the person's own whose
@@ -105,14 +102,14 @@ function customRequest(body: Record<string, unknown>): { label: string; reason: 
 }
 
 export function createSecretCards(deps: SecretCardsDeps) {
-  const { store, cfg, botLogins, vaultStore, phoneSecrets, phoneSecretSubmissions, connectorThread, answerCardNode } = deps;
+  const { store, cfg, vaultStore, phoneSecrets, phoneSecretSubmissions, connectorThread, answerCardNode } = deps;
   const vault = new SecretVault();
   addHeldSecretScrubber((text) => vault.scrub(text));
 
   const custom = (secret: SecretRequestCardData): boolean => secret.target === CUSTOM_SECRET_TARGET;
-  /** Saved where the card says: a named key in the settings or Logins, a custom secret behind its card. */
+  /** Saved where the card says: a named key in the settings, a custom secret behind its card. */
   const secretSaved = (secret: SecretRequestCardData): boolean =>
-    secret.target === CUSTOM_SECRET_TARGET ? secret.savedAt !== undefined : credentialIsConfigured(botLogins.credentialConfig(cfg), secret.target);
+    secret.target === CUSTOM_SECRET_TARGET ? secret.savedAt !== undefined : credentialIsConfigured(cfg, secret.target);
 
   function updateText(messageId: string, secret: SecretRequestCardData, outcome: "provided" | "dismissed"): string {
     if (!custom(secret)) return credentialUpdateText(secret.label, outcome);
@@ -206,7 +203,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
     return { status: 200, body: currentSecretState(botId, threadId, message.id) ?? { provided: true, resumed: false } };
   }
 
-  /** "Use a saved one" on a custom card: saved secrets and the bot's linked ones whose names could fit, never the one by
+  /** "Use a saved one" on a custom card: saved secrets whose names could fit, never the one by
    * this very name the bot may already use (it would have had it with no card, so the bot wants a new value). A secret
    * given only to Lantera's own tools is never offered for a file. */
   function savedChoices(botId: string, threadId: string, messageId: string): Array<VaultChoice & { use(): Promise<{ id: string; value: string }> }> {
@@ -224,13 +221,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
         vaultStore.markUsed(one.id);
         return { id: one.id, value };
       } }));
-    const linked = (botLogins.linkedSecrets?.() ?? []).filter((one) => loginUsableBy(one, botId)).flatMap((one) => linkedSecretNames(one)
-      .filter(({ name }) => fresh(name, true)).map(({ name }) => ({ id: `${one.id}#${name}`, name, provider: one.provider, use: async () => {
-        const read = await botLogins.linkedSecret(name, botId);
-        if (!read) throw new Error(`${name} is no longer in the linked password manager.`);
-        return { id: read.id, value: read.value };
-      } })));
-    return fittingChoices(card.label, [...saved, ...linked]);
+    return fittingChoices(card.label, saved);
   }
 
   /** The person picked a saved secret on the card: the bot may use it from now on, gets it as the card's delivery says,
@@ -417,7 +408,7 @@ export function createSecretCards(deps: SecretCardsDeps) {
     }
     const credentialId: CredentialTargetId = body.credentialId;
     const target = CREDENTIAL_TARGETS[credentialId];
-    if (credentialIsConfigured(botLogins.credentialConfig(cfg), credentialId)) {
+    if (credentialIsConfigured(cfg, credentialId)) {
       return { status: 200, body: { alreadyConfigured: true, label: target.label } };
     }
     if (deps.providerKeysRefused && isProviderCredentialTarget(credentialId)) return { status: 403, body: { error: HOSTED_PROVIDER_SETTINGS_ERROR } };
@@ -447,26 +438,18 @@ export function createSecretCards(deps: SecretCardsDeps) {
     return { status: 201, body: { messageId: message.id, label: target.label } };
   }
 
-  /** A secret the Vault holds for the bot by this name, saved or from a linked password manager, is handed over at once,
+  /** A secret the Vault holds for the bot by this name is handed over at once,
    * with no card; otherwise a card asks for it, replacing the bot's pending card with the same name. */
   async function requestCustomSecret(from: BotRecord, threadId: string, room: boolean, body: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {
     const asked = customRequest(body);
     if ("error" in asked) return { status: 400, body: asked };
     const reader = deps.vaultReader(threadId);
     const saved = asked.replace ? null : vaultStore.usableSecret(asked.label, from.id, asked.delivery, reader);
-    let item: { id: string; name: string; value: string } | null = saved;
-    if (!asked.replace && !item) {
-      try {
-        item = await botLogins.linkedSecret(asked.label, from.id);
-      } catch (error) {
-        return { status: 502, body: { error: `${asked.label} is in a linked password manager, but it could not be read: ${error instanceof Error ? error.message : String(error)}` } };
-      }
-    }
-    if (item) {
+    if (saved) {
       const owner = { botId: from.id, threadId };
       try {
-        const handed = asked.delivery === "file" ? { file: vault.mintFile(owner, item.id, item.value, fileHome(from.id, threadId)) } : { ref: vault.mintRef(owner, item.name, item.value, item.id) };
-        if (saved) vaultStore.markUsed(saved.id);
+        const handed = asked.delivery === "file" ? { file: vault.mintFile(owner, saved.id, saved.value, fileHome(from.id, threadId)) } : { ref: vault.mintRef(owner, saved.name, saved.value, saved.id) };
+        vaultStore.markUsed(saved.id);
         return { status: 200, body: { label: asked.label, text: savedSecretText(asked.label, handed) } };
       } catch (error) {
         console.warn(`secret card: could not hand over a saved secret: ${error instanceof Error ? error.message : String(error)}`);
@@ -506,6 +489,6 @@ export function createSecretCards(deps: SecretCardsDeps) {
     secretSaved, updateText, redeemMcpServer, useSavedSecret,
     /** Names only: what the card shows under "Use a saved one". */
     savedChoices: (botId: string, threadId: string, messageId: string): VaultChoice[] =>
-      savedChoices(botId, threadId, messageId).map(({ id, name, provider }) => ({ id, name, ...(provider ? { provider } : {}) })),
+      savedChoices(botId, threadId, messageId).map(({ id, name }) => ({ id, name })),
   };
 }

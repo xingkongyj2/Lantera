@@ -28,11 +28,11 @@ async function render(kind: "secret" | "login") {
 
 describe("Use a saved one on a secure card", () => {
   it("lists what could fit by name, and picking one answers the card with it", async () => {
-    fixture.api.mockResolvedValueOnce({ choices: [{ id: "s1", name: "STRIPE_LIVE_KEY" }, { id: "1password:v1:i1#Stripe", name: "Stripe", provider: "1password" }] }).mockResolvedValueOnce({ provided: true });
+    fixture.api.mockResolvedValueOnce({ choices: [{ id: "s1", name: "STRIPE_LIVE_KEY" }, { id: "s2", name: "Stripe" }] }).mockResolvedValueOnce({ provided: true });
     await render("secret");
     expect(fixture.api).toHaveBeenCalledWith("/api/bots/pepper/secret-cards/m1/saved?threadId=t%201");
     const box = host.querySelector('[data-vault-choices="secret"]')!;
-    expect(box.textContent).toBe("Use a saved oneSTRIPE_LIVE_KEYStripe· 1PasswordPepper can use the one you pick from now on.");
+    expect(box.textContent).toBe("Use a saved oneSTRIPE_LIVE_KEYStripePepper can use the one you pick from now on.");
     await act(async () => host.querySelector<HTMLButtonElement>('[data-vault-choice="s1"]')!.click());
     expect(fixture.api).toHaveBeenNthCalledWith(2, "/api/bots/pepper/secret-cards/m1/use", { method: "POST", body: JSON.stringify({ threadId: "t 1", itemId: "s1" }) });
   });

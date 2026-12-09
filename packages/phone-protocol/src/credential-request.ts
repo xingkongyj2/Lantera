@@ -10,17 +10,11 @@ export const CREDENTIAL_TARGETS = {
     placeholder: "e2b_… / sk_…",
     helpUrl: "https://console.aliyun.com/sandbox",
   },
-  openaiImageApiKey: {
-    label: "OpenAI API key",
-    description: "Used to generate images in chats and bot avatars when OpenAI is the image provider.",
+  aliyunImageApiKey: {
+    label: "Alibaba Cloud Image API key",
+    description: "Used to generate images in chats and bot avatars via Alibaba Cloud DashScope (Wan / Qwen-Image).",
     placeholder: "sk-…",
-    helpUrl: "https://platform.openai.com/api-keys",
-  },
-  onePasswordToken: {
-    label: "1Password service account token",
-    description: "Lets bots sign in with the website logins in the 1Password vault this token can read, the way Settings → Vault does.",
-    placeholder: "ops_…",
-    helpUrl: "https://developer.1password.com/docs/service-accounts/get-started/",
+    helpUrl: "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
   },
   anthropicApiKey: {
     label: "Anthropic API key",
@@ -43,9 +37,7 @@ export const CREDENTIAL_TARGETS = {
 } as const;
 
 export type CredentialTargetId = keyof typeof CREDENTIAL_TARGETS;
-/** Saved in the sealed login store, not the settings file. */
-export type LoginCredentialTargetId = "onePasswordToken";
-export type ConfigCredentialTargetId = Exclude<CredentialTargetId, LoginCredentialTargetId>;
+export type ConfigCredentialTargetId = CredentialTargetId;
 /** AI provider keys: refused where Admin manages the models, and typed only in the computer's own app or a desktop paired to it, never on a phone. */
 export const PROVIDER_CREDENTIAL_TARGETS = [
   "anthropicApiKey", "deepseekApiKey", "qwenApiKey",
@@ -53,12 +45,10 @@ export const PROVIDER_CREDENTIAL_TARGETS = [
 export type DesktopCredentialSlot = ConfigCredentialTargetId;
 export type CredentialConfig = {
   box?: { token?: string };
-  imageGen?: { key?: string };
+  imageGen?: { aliyunKey?: string; key?: string };
   anthropic?: { key?: string; everyClaudeBot?: boolean };
   deepseek?: { key?: string };
   qwenApi?: { key?: string };
-  /** Not in the settings file: the server fills it from its login store. */
-  onePassword?: { connected?: boolean };
 };
 
 /** A secret Lantera does not keep itself: the bot names it, and gets a one-use reference or a private file. */
@@ -72,32 +62,30 @@ export function isCredentialTargetId(value: unknown): value is CredentialTargetI
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(CREDENTIAL_TARGETS, value);
 }
 
-export function isConfigCredentialTarget(id: CredentialTargetId): id is ConfigCredentialTargetId {
-  return id !== "onePasswordToken";
+export function isConfigCredentialTarget(_id: CredentialTargetId): _id is ConfigCredentialTargetId {
+  return true;
 }
 
 export function isProviderCredentialTarget(id: CredentialTargetId): boolean {
   return (PROVIDER_CREDENTIAL_TARGETS as readonly string[]).includes(id);
 }
 
-/** The desktop's encrypted-store slot that holds this key, where Settings saves it; null for the 1Password token, which Logins keeps. */
+/** The desktop's encrypted-store slot that holds this key, where Settings saves it. */
 export function desktopCredentialSlot(id: CredentialTargetId): DesktopCredentialSlot | null {
-  return isConfigCredentialTarget(id) ? id : null;
+  return id;
 }
 
-/** Where a card saves what the person typed: the 1Password token goes to Logins, which checks it reaches 1Password. */
+/** Where a card saves what the person typed. */
 export function credentialSaveRequest(id: CredentialTargetId, value: string): { path: string; method: "PUT" | "POST"; body: object } {
-  return isConfigCredentialTarget(id)
-    ? { path: "/api/config", method: "PUT", body: credentialConfigPatch(id, value) }
-    : { path: "/api/logins/1password", method: "POST", body: { token: value } };
+  return { path: "/api/config", method: "PUT", body: credentialConfigPatch(id, value) };
 }
 
 export function credentialConfigPatch(id: ConfigCredentialTargetId, value: string): CredentialConfig {
   switch (id) {
     case "boxToken":
       return { box: { token: value } };
-    case "openaiImageApiKey":
-      return { imageGen: { key: value } };
+    case "aliyunImageApiKey":
+      return { imageGen: { aliyunKey: value } };
     case "anthropicApiKey":
       return { anthropic: { key: value, everyClaudeBot: false } };
     case "deepseekApiKey":
@@ -111,10 +99,8 @@ export function credentialIsConfigured(config: CredentialConfig, id: CredentialT
   switch (id) {
     case "boxToken":
       return Boolean(config.box?.token);
-    case "openaiImageApiKey":
-      return Boolean(config.imageGen?.key);
-    case "onePasswordToken":
-      return Boolean(config.onePassword?.connected);
+    case "aliyunImageApiKey":
+      return Boolean(config.imageGen?.aliyunKey || config.qwenApi?.key);
     case "anthropicApiKey":
       return Boolean(config.anthropic?.key);
     case "deepseekApiKey":

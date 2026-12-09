@@ -135,6 +135,12 @@ describe("testing an image provider from Settings, without making an image", () 
     expect(none).not.toHaveBeenCalled();
   });
 
+  it("sends an Aliyun image key (or shared Qwen key) to DashScope's compatible model list", async () => {
+    const fetchImpl = answers({ "https://dashscope.aliyuncs.com/compatible-mode/v1/models": () => Response.json({ data: [{ id: "qwen-plus" }] }) });
+    expect((await test({ imageGen: { aliyunKey: "sk-aliyun-key" } }, "aliyun", fetchImpl)).verdict).toEqual({ ok: true, check: "models" });
+    expect((await test({ qwenApi: { key: "sk-qwen-shared" } }, "aliyun", fetchImpl)).verdict).toEqual({ ok: true, check: "models" });
+  });
+
   it("refuses a request that names no known provider", async () => {
     const { answer } = await call(createImageSettingsRoutes({ config: () => ({}), fetch: vi.fn<typeof fetch>() }), "/api/images/test", "POST", { provider: "acme" });
     expect(answer?.status).toBe(400);

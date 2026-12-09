@@ -767,7 +767,6 @@
             "enum": [
               "boxToken",
               "openaiImageApiKey",
-              "onePasswordToken",
               "anthropicApiKey",
               "deepseekApiKey",
               "qwenApiKey"

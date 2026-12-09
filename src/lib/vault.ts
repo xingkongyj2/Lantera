@@ -1,5 +1,5 @@
-import type { BitwardenSecretsStatus, BitwardenStatus, LoginBots, LoginSummary, OnePasswordStatus } from "../../shared/logins";
-import type { LinkedSecret, VaultChoice, VaultSecret } from "../../shared/vault";
+import type { LoginBots, LoginSummary } from "../../shared/logins";
+import type { VaultChoice, VaultSecret } from "../../shared/vault";
 import type { ComputerHelpRef } from "../../shared/wire";
 import { api } from "@/state/store";
 
@@ -7,11 +7,7 @@ import { api } from "@/state/store";
 
 export interface VaultList {
   logins: LoginSummary[];
-  secrets: Array<VaultSecret | LinkedSecret>;
-  onePassword: OnePasswordStatus;
-  /** Absent from a server that does not offer Bitwarden. */
-  bitwarden?: BitwardenStatus;
-  bitwardenSecrets?: BitwardenSecretsStatus;
+  secrets: VaultSecret[];
 }
 
 export async function listVault(): Promise<VaultList> {

@@ -153,10 +153,10 @@ describe("a custom decision endpoint", () => {
 
   it("tests a saved key before keeping it, and needs a usable base URL with it", () => {
     expect(deciderPatchKey({ customKey: "new" }, ON("decisions").decider)).toEqual({
-      provider: "custom", check: { key: "new", provider: "custom", api: "decisions", model: MODEL },
+      provider: "custom", check: { key: "new", provider: "custom", api: "decisions", model: MODEL, baseUrl: BASE },
     });
-    expect(deciderPatchKey({ customKey: "new" }, ON("chat").decider)).toEqual({
-      provider: "custom", check: { key: "new", provider: "custom", api: "chat", model: MODEL },
+    expect(deciderPatchKey({ customKey: "new", customBaseUrl: "https://alt.example.com/v1" }, ON("chat").decider)).toEqual({
+      provider: "custom", check: { key: "new", provider: "custom", api: "chat", model: MODEL, baseUrl: "https://alt.example.com/v1" },
     });
     expect(describeDecider(ON("chat"))).toMatchObject({ provider: "custom", api: "chat", configured: true });
     expect(deciderSavePatch({ customKey: "new" }, { customBaseUrl: BASE })).toMatchObject({ ok: true, patch: { enabled: true } });

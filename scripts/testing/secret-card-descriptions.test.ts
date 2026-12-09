@@ -28,7 +28,6 @@ async function producedCard(target: CredentialTargetId, reason: string, language
   const cards = createSecretCards({
     store,
     cfg: loadConfig(),
-    botLogins: { credentialConfig: (config) => ({ ...config, onePassword: { connected: false } }), linkedSecret: async () => null },
     vaultStore: new VaultStore({ dataDir: DATA_DIR }),
     phoneSecrets: { provide: vi.fn(), open: vi.fn() },
     phoneSecretSubmissions: new PhoneSecretSubmissionRegistry(),

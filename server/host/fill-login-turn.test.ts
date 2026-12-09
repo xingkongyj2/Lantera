@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import { BotLogins } from "../bot-logins.ts";
 import { VaultStore } from "../vault-store.ts";
-import type { OnePasswordLogins } from "../onepassword.ts";
 
 import type { Surface } from "../../shared/wire.ts";
 import type { BotRecord } from "../store.ts";
@@ -27,7 +26,6 @@ function harness(over: Partial<FillLoginTurnDeps> & { at?: Surface | null } = {}
     claim: () => true,
     withSecretInput: (_session, _spec, fill) => fill(),
     logins: { sitesFor: () => [BANK], candidates: async () => [], markUsed: () => {} },
-    onePasswordTrouble: () => undefined,
     loginInput: () => ({ engine: async () => null, insertText: async () => {}, press: async () => {}, click: async () => {} }),
     remember: () => {},
     stepContext: () => ({ botId: "b1", botName: "Statements", threadId: "t1", generation: "g1", turnId: () => null, record: false }),
@@ -74,14 +72,13 @@ describe("fill_login outside the bot's own browser", () => {
     expect(answer.text).toContain("Call request_sign_in so the person signs in on this computer.");
   });
 
-  it("never moves when the bot has no login to fill, and says 1Password could not be read", async () => {
+  it("never moves when the bot has no login to fill", async () => {
     const { fill, moveToBrowser } = harness({
       logins: { sitesFor: () => [], candidates: async () => [], markUsed: () => {} },
-      onePasswordTrouble: () => "Could not reach 1Password. Check the internet connection and try again.",
     });
     const answer = await fill(bot, turn, undefined, undefined);
     expect(moveToBrowser).not.toHaveBeenCalled();
-    expect(answer.text).toBe("You have no saved logins to fill (1Password could not be read just now: Could not reach 1Password. Check the internet connection and try again.). Call request_sign_in so the person signs in on this computer.");
+    expect(answer.text).toBe("You have no saved logins to fill. Call request_sign_in so the person signs in on this computer.");
   });
 
   it("never moves when the bot's browser cannot be its place, and says why", async () => {
@@ -119,27 +116,13 @@ describe("fill_login in the bot's own browser", () => {
     expect(target).toHaveBeenCalledOnce();
     expect(answer).toEqual({ ok: false, text: "The browser is not available on this computer right now. Call request_sign_in instead." });
   });
-
-  it("says 1Password could not be read when no login matches the page", async () => {
-    const { fill } = harness({
-      at: "browser",
-      target: async () => ({ session: "bot-b1", spec: { command: "agent-browser", env: {} }, env: {} }),
-      loginInput: () => ({ engine: async () => ({ url: "https://bank.test/sign-in" }), insertText: async () => {}, press: async () => {}, click: async () => {} }),
-      onePasswordTrouble: () => "1Password is limiting requests right now. Try again in a few minutes.",
-    });
-    const answer = await fill(bot, turn, undefined, undefined);
-    expect(answer.ok).toBe(false);
-    expect(answer.text).toContain("No saved login for bank.test.");
-    expect(answer.text).toContain("1Password could not be read just now, so its logins may be missing: 1Password is limiting requests right now.");
-  });
 });
 
 describe("fill_login and a login kept to some bots on a shared browser", () => {
-  const onePassword = { id: "1password", label: "1Password", fresh: async () => {}, items: () => [], read: async () => ({}), markUsed: () => {} } as unknown as OnePasswordLogins;
   const logins = (bots: ReadonlyArray<{ id: string; browserProfile?: string }>) => {
     const store = new VaultStore({ dataDir: mkdtempSync(join(tmpdir(), "omb-fill-shared-")) });
     store.create({ ...BANK, password: "never-shown", source: "settings", bots: ["b1"] });
-    return new BotLogins(store, onePassword, () => bots);
+    return new BotLogins(store, () => bots);
   };
 
   it("has nothing to fill for a bot whose named profile another bot shares, and asks for a sign-in instead", async () => {

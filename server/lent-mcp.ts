@@ -287,7 +287,6 @@ export function createLentMcp(deps: LentMcpDeps) {
       const state = lentState(deps.computers, principal, server);
       if (!principal) return { status: 409, error: `${name} runs on ${server.runsOn.label}, so it is checked there the next time one of your conversations uses it.` };
       if (state.kind !== "ready") return { status: 409, error: lentLine(name, state, words) };
-      await deps.keys?.warm(name, server);
       const keyed = deps.keys ? deps.keys.resolve(name, server) : { ok: true as const, server };
       if (!keyed.ok) return { status: 200, body: { ok: false, reason: "keys", error: keyed.why } };
       try {

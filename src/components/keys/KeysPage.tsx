@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { KEY_CATALOG, KEY_SECTIONS, keyHidden, keyMatches, savedState, type KeyEntry, type KeyId, type KeySectionId } from "./key-catalog";
 import { finishKeyFocus, useKeyFocus, type KeyFocusRequest } from "./key-focus";
 import { AnthropicEveryClaudeBot, OpenAiCompatUrl } from "./KeyPanels";
+import { AliyunImagePanel, JevDeciderPanel } from "./HelperPanels";
 import { VpsConnection } from "./VpsServersPanel";
 import { KEY_CONTENT, KEY_ROW, KeyRow, MaskedKey, RowHeading, type KeyStatus } from "./KeyRow";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -17,6 +18,8 @@ const HIGHLIGHT_MS = 1600;
 
 const PANELS: Partial<Record<KeyId, (visible: boolean) => ReactNode>> = {
   vps: () => <VpsConnection />,
+  jev: () => <JevDeciderPanel />,
+  imageAliyun: () => <AliyunImagePanel />,
 };
 
 const EXTRAS: Partial<Record<KeyId, () => ReactNode>> = {
@@ -113,7 +116,7 @@ function landOn(page: HTMLElement | null, request: KeyFocusRequest, section: Key
   return true;
 }
 
-export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclude?: KeySectionId[] } = {}) {
+export function KeysPage({ bare = false, flat = false, exclude = [], only }: { bare?: boolean; flat?: boolean; exclude?: KeySectionId[]; only?: KeySectionId[] } = {}) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<ReadonlySet<KeySectionId>>(() => new Set(
@@ -127,6 +130,8 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
   useEffect(() => {
     if (!focus) return;
     const section = KEY_CATALOG.find((entry) => entry.id === focus.row)?.section ?? "ai";
+    const owns = only ? only.includes(section) : !exclude.includes(section) || section === "ai";
+    if (!owns) return;
     setQuery("");
     setOpen((current) => current.has(section) ? current : new Set([...current, section]));
     let frame = 0;
@@ -137,11 +142,13 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
     };
     frame = window.requestAnimationFrame(attempt);
     return () => window.cancelAnimationFrame(frame);
-  }, [focus]);
+  }, [focus, only, exclude]);
 
   const rows = KEY_CATALOG.filter((entry) => keyMatches(entry, q, state.config) && !keyHidden(entry.id, state.config));
   const asked = focus ? KEY_CATALOG.find((entry) => entry.id === focus.row)?.section : undefined;
-  const sections = KEY_SECTIONS.filter((section) => !exclude.includes(section.id) || section.id === asked).flatMap((section) => {
+  const sections = KEY_SECTIONS.filter((section) => (
+    only ? only.includes(section.id) : (!exclude.includes(section.id) || (section.id === asked && section.id === "ai"))
+  )).flatMap((section) => {
     const own = rows.filter((entry) => entry.section === section.id);
     return own.length > 0 ? [{ id: section.id, rows: own }] : [];
   });
@@ -152,6 +159,19 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
     else next.add(id);
     return next;
   });
+  if (bare && flat) {
+    return (
+      <div ref={pageRef} data-keys-page="">
+        <SettingsRows>
+          {sections.map(({ id, rows: sectionRows }) => (
+            <div key={id} data-keys-section={id} className="flex flex-col gap-0.5 py-1.5">
+              {sectionRows.map((entry) => <KeyCatalogRow key={entry.id} entry={entry} visible />)}
+            </div>
+          ))}
+        </SettingsRows>
+      </div>
+    );
+  }
   if (bare) {
     return (
       <div ref={pageRef} data-keys-page="">

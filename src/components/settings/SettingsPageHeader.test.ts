@@ -52,7 +52,12 @@ describe("the page's one action", () => {
       page: pageById("devices"), ctx: fullContext({ advanced: false }), place: { name: "This computer", kind: "computer", color: null, named: false }, narrow, sub,
       action: createElement("button", { type: "button", "data-test-action": "" }, "Add a device"),
     })));
-    const found = { title: host.querySelector("#settings-page-title"), action: host.querySelector("[data-test-action]"), scope: host.querySelector("[data-settings-scope]") };
+    const found = {
+      header: host.querySelector("[data-settings-header]"),
+      title: host.querySelector("#settings-page-title"),
+      action: host.querySelector("[data-test-action]"),
+      scope: host.querySelector("[data-settings-scope]"),
+    };
     return { ...found, done: () => { act(() => root.unmount()); host.remove(); } };
   };
 
@@ -62,16 +67,66 @@ describe("the page's one action", () => {
     done();
   });
 
-  it("sits beside the scope line where the window's own header holds the title", () => {
-    const { title, action, scope, done } = draw(true);
+  it("stays in the header where the window's own header holds the title", () => {
+    const { header, title, action, scope, done } = draw(true);
     expect(title).toBeNull();
-    expect(action?.closest("[data-settings-header-action]")?.parentElement).toBe(scope?.parentElement);
+    expect(scope).toBeNull();
+    expect(action?.closest("[data-settings-header]")).toBe(header);
     done();
   });
 
   it("gives way to a step's own title and way back", () => {
     const { action, done } = draw(false, { title: "Add a computer", back: "Add a device", onBack: vi.fn() });
     expect(action).toBeNull();
+    done();
+  });
+});
+
+describe("header scope and intro lines", () => {
+  const renderHeader = (pageId: Parameters<typeof pageById>[0], kind: "computer" | "server" = "computer", missing?: string) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() => root.render(createElement(SettingsPageHeader, {
+      page: pageById(pageId),
+      ctx: fullContext(),
+      place: { name: kind === "computer" ? "这台电脑" : "Server A", kind, color: null, named: false },
+      narrow: false,
+      missing,
+    })));
+    return {
+      title: host.querySelector("#settings-page-title")?.textContent,
+      scope: host.querySelector("[data-settings-scope]"),
+      intro: host.querySelector("[data-settings-intro]"),
+      status: host.querySelector('[role="status"]')?.textContent,
+      done: () => { act(() => root.unmount()); host.remove(); },
+    };
+  };
+
+  it("renders only the title without scope or intro on settings pages", () => {
+    setLocale("zh");
+    for (const id of ["vault", "bots", "desktops", "devices", "ai", "app"] as const) {
+      const { title, scope, intro, done } = renderHeader(id);
+      expect(title).toBeTruthy();
+      expect(scope, `${id} should not render scope`).toBeNull();
+      expect(intro, `${id} should not render intro`).toBeNull();
+      done();
+    }
+  });
+
+  it("keeps the running status only on a remote server overview", () => {
+    const local = renderHeader("overview", "computer");
+    expect(local.scope).toBeNull();
+    local.done();
+
+    const server = renderHeader("overview", "server");
+    expect(server.scope?.textContent).toBe("Running");
+    server.done();
+  });
+
+  it("keeps the missing-page status message", () => {
+    const { status, done } = renderHeader("overview", "computer", "AI");
+    expect(status).toContain("AI");
     done();
   });
 });

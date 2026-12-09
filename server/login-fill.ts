@@ -59,8 +59,6 @@ export interface FillLoginInput {
   submit?: boolean;
   candidates(pageHost: string): Promise<FillCandidate[]>;
   available(): Promise<Array<LoginPlace & { username: string }>>;
-  /** Why 1Password's logins may be missing just now. */
-  trouble?(): string | undefined;
 }
 
 export type FilledField = "username" | "password" | "code";
@@ -328,7 +326,7 @@ function usernames(logins: FillCandidate[]): string {
   const named = logins.filter(hasUsername).map((login) => login.username);
   const blank = logins.length - named.length;
   if (!blank) return `${named.join(", ")}.`;
-  return `${[...named, `${blank} with no username saved`].join(", ")}. A login with no username can't be chosen by name: ask the person to add its username where it is saved (Settings → Vault, or the password manager it comes from), or call request_sign_in so the person signs in.`;
+  return `${[...named, `${blank} with no username saved`].join(", ")}. A login with no username can't be chosen by name: ask the person to add its username in Settings → Vault, or call request_sign_in so the person signs in.`;
 }
 
 function joinWords(words: string[]): string {
@@ -402,9 +400,7 @@ export async function fillLogin(input: FillLoginInput, deps: FillLoginDeps): Pro
     if (await run.onlyWantsACode()) return run.run();
   }
   if (!all.length) {
-    const trouble = input.trouble?.();
-    const missing = trouble ? ` 1Password could not be read just now, so its logins may be missing: ${trouble}` : "";
-    return { ok: false, host: pageHost, text: `No saved login for ${pageHost}. A login fills on its own site and the sign-in hosts saved with it, never on another site. ${listed(await input.available())}${missing} Open that site's login page, or call request_sign_in so the person signs in.` };
+    return { ok: false, host: pageHost, text: `No saved login for ${pageHost}. A login fills on its own site and the sign-in hosts saved with it, never on another site. ${listed(await input.available())} Open that site's login page, or call request_sign_in so the person signs in.` };
   }
   let chosen = all;
   const wanted = input.username?.trim();
@@ -498,7 +494,7 @@ class LoginRun {
   }
 
   private who(): string {
-    return `${this.login.username || (this.addressOnly ? EMAIL_LOGIN : "the saved login")}${this.login.source === "1password" ? " (from 1Password)" : ""}`;
+    return this.login.username || (this.addressOnly ? EMAIL_LOGIN : "the saved login");
   }
 
   private filledWords(): string {

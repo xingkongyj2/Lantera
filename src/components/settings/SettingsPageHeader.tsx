@@ -2,25 +2,12 @@ import type { ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { productName } from "@/lib/brand";
 import { desktopAppVersion } from "@/lib/app-links";
 import { versionLine, type SettingsPlace } from "./settings-context";
 import type { SettingsContext, SettingsPage } from "./settings-index";
 import type { SettingsSub } from "./settings-shell";
-import { PlaceBadge, pageLabel } from "./SettingsNav";
+import { pageLabel } from "./SettingsNav";
 import { AdvancedSettingTag } from "./AdvancedSection";
-
-const INTRO: Partial<Record<SettingsPage["id"], Parameters<typeof t>[0]>> = {
-  bots: "settings.bots.intro",
-  desktops: "settings.desktops.intro",
-  vault: "settings.vault.intro",
-};
-
-function forPlace(place: string): ReactNode {
-  const mark = "⁣";
-  const [before = "", after = ""] = t("settings.scope.for", { place: mark }).split(mark);
-  return <>{before && <span className="text-ink-secondary">{before}</span>}<span className="text-ink">{place}</span>{after && <span className="text-ink-secondary">{after}</span>}</>;
-}
 
 export function overviewStatus(place: SettingsPlace): string {
   if (place.kind === "computer") return versionLine(desktopAppVersion());
@@ -28,9 +15,7 @@ export function overviewStatus(place: SettingsPlace): string {
 }
 
 export function ScopeLine({ page, place }: { page: SettingsPage; place: SettingsPlace }) {
-  if (page.owner === "app") return null;
-  if (page.id === "overview") {
-    if (place.kind === "computer") return null;
+  if (page.id === "overview" && place.kind !== "computer") {
     return (
       <p data-settings-scope="" className="flex items-center gap-1.5 text-[13px] leading-[18px] text-ink-secondary">
         <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-success" />
@@ -38,12 +23,7 @@ export function ScopeLine({ page, place }: { page: SettingsPage; place: Settings
       </p>
     );
   }
-  return (
-    <p data-settings-scope="" className="flex min-w-0 items-center gap-1.5 text-[13px] leading-[18px]">
-      <span className="flex size-3.5 shrink-0 items-center justify-center overflow-hidden rounded-[4px]"><PlaceBadge place={place} size={14} /></span>
-      <span className="min-w-0 truncate">{forPlace(place.name)}</span>
-    </p>
-  );
+  return null;
 }
 
 export function SettingsPageHeader({ page, ctx, place, narrow, missing, peek = false, sub = null, action = null }: {
@@ -52,10 +32,9 @@ export function SettingsPageHeader({ page, ctx, place, narrow, missing, peek = f
   peek?: boolean;
   /** A step inside the page: its title in the page's place, with the way back above it. */
   sub?: SettingsSub | null;
-  /** The page's one action: on the title's line, or beside the scope line where the window's own header holds the title. */
+  /** The page's one action: on the title's line, or below the window's own narrow header. */
   action?: ReactNode;
 }) {
-  const intro = INTRO[page.id];
   const title = pageLabel(page, place, ctx.desktop);
   const shownAction = action && !sub ? <span data-settings-header-action="" className={cn("ms-auto flex shrink-0 items-center", !narrow && "pe-4")}>{action}</span> : null;
   return (
@@ -77,7 +56,6 @@ export function SettingsPageHeader({ page, ctx, place, narrow, missing, peek = f
       {narrow && shownAction
         ? <div className="flex min-w-0 items-center gap-3"><ScopeLine page={page} place={place} />{shownAction}</div>
         : <ScopeLine page={page} place={place} />}
-      {intro && <p data-settings-intro={intro} className="text-[13px] leading-[18px] text-ink-secondary">{t(intro, { place: place.name, app: productName() })}</p>}
       {missing && <p role="status" className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.missingHere", { page: missing, place: place.name })}</p>}
     </header>
   );

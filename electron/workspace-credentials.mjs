@@ -13,6 +13,7 @@ export const WORKSPACE_CREDENTIALS = [
   { section: "decider", field: "openrouterKey", name: "openrouterDeciderKey", env: "OMB_OPENROUTER_DECIDER_KEY" },
   { section: "decider", field: "workersAiToken", name: "workersAiToken", env: "OMB_WORKERS_AI_TOKEN" },
   { section: "decider", field: "customKey", name: "customDeciderKey", env: "OMB_CUSTOM_DECIDER_KEY" },
+  { section: "imageGen", field: "aliyunKey", name: "aliyunImageApiKey", env: "OMB_ALIYUN_IMAGE_KEY" },
   { section: "imageGen", field: "key", name: "openaiImageApiKey", env: "OMB_OPENAI_IMAGE_KEY" },
   { section: "imageGen", field: "xaiKey", name: "xaiImageApiKey", env: "OMB_XAI_IMAGE_KEY" },
   { section: "imageGen", field: "openrouterKey", name: "openrouterImageApiKey", env: "OMB_OPENROUTER_IMAGE_KEY" },

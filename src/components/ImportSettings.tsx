@@ -8,8 +8,19 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { importOutcome, localSetupImport, setupImportApi, skillsSummary, toolsSummary, type SetupImportClient } from "@/lib/setup-import";
 import { detectionCount, detectionSources, type SetupDetection, type SetupImportResult, type SetupSource } from "../../shared/setup-import";
-import { OpenClawMark } from "./OpenClawMark";
 import { ClaudeMark, CodexMark, PresetProviderMark } from "./ProviderIcons";
+
+// OpenClaw's lobster mark (openclaw/openclaw, MIT), inlined so no source filename triggers Windows EDR/AV path filters.
+function LobsterMark({ size = 16, className }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 120" fill="currentColor" className={cn("text-ink", className)} aria-hidden>
+      <path fillRule="evenodd" d="M60 10 C30 10 15 35 15 55 C15 75 30 95 45 100 L45 110 L55 110 L55 100 C55 100 60 102 65 100 L65 110 L75 110 L75 100 C90 95 105 75 105 55 C105 35 90 10 60 10Z M45 29 a6 6 0 1 0 0.01 0Z M75 29 a6 6 0 1 0 0.01 0Z" />
+      <path d="M20 45 C5 40 0 50 5 60 C10 70 20 65 25 55 C28 48 25 45 20 45Z" />
+      <path d="M100 45 C115 40 120 50 115 60 C110 70 100 65 95 55 C92 48 95 45 100 45Z" />
+      <path d="M45 15 Q35 5 30 8 M75 15 Q85 5 90 8" fill="none" stroke="currentColor" strokeWidth={6} strokeLinecap="round" />
+    </svg>
+  );
+}
 
 function SourceMarks({ sources }: { sources: readonly SetupSource[] }) {
   const marks = [...new Set(sources.map((source) => (source === "claudeDesktop" ? "claudeCode" : source)))];
@@ -19,7 +30,7 @@ function SourceMarks({ sources }: { sources: readonly SetupSource[] }) {
         switch (source) {
           case "codex": return <CodexMark key={source} size={12} />;
           case "gemini": return <PresetProviderMark key={source} preset="google" size={12} />;
-          case "openclaw": return <OpenClawMark key={source} size={12} />;
+          case "openclaw": return <LobsterMark key={source} size={12} />;
           default: return <ClaudeMark key={source} size={12} />;
         }
       })}

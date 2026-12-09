@@ -19,6 +19,7 @@ export function nestedKeyStatus(cfg: AppConfig) {
     openrouterDeciderKey: keyStatus(cfg.decider?.openrouterKey),
     workersAiToken: keyStatus(cfg.decider?.workersAiToken),
     customDeciderKey: keyStatus(cfg.decider?.customKey),
+    aliyunImageApiKey: keyStatus(cfg.imageGen?.aliyunKey),
     openaiImageApiKey: keyStatus(cfg.imageGen?.key),
     xaiImageApiKey: keyStatus(cfg.imageGen?.xaiKey),
     openrouterImageApiKey: keyStatus(cfg.imageGen?.openrouterKey),

@@ -261,7 +261,7 @@ it("starts a server with its key read from the Vault, tells a bot the item keeps
   const vault = new VaultStore({ dataDir: data });
   const secret = vault.saveSecret({ name: "Stripe secret key", value: "sk_fake-mounted", source: "card", bots: ["iris"] });
   vault.grantMcpKeys("stripe", [secret.id]);
-  const keys = createMcpKeys({ store: vault, linked: { fresh: async () => {}, byId: () => null } });
+  const keys = createMcpKeys({ store: vault });
   const cfg = { mcpServers: { stripe: { command: "npx", args: ["stripe-mcp"], env: { STRIPE_KEY: `vault:${secret.id}` }, enabled: true }, plain: { command: "npx", args: ["plain-mcp"], env: { TOKEN: "plain-value" }, enabled: true } } } as unknown as AppConfig;
   const started: string[] = [];
   const told: string[] = [];
@@ -292,7 +292,7 @@ it("ties a saved grant to the server as config.json holds it: a restart or a new
   const vault = new VaultStore({ dataDir: data });
   const secret = vault.saveSecret({ name: "Stripe secret key", value: "sk_fake-first", source: "card", bots: "all" });
   vault.grantMcpKeys("stripe", [secret.id]);
-  const keys = createMcpKeys({ store: vault, linked: { fresh: async () => {}, byId: () => null } });
+  const keys = createMcpKeys({ store: vault });
   const cfg = { mcpServers: {
     stripe: { command: "npx", args: ["stripe-mcp"], env: { STRIPE_KEY: `vault:${secret.id}` }, enabled: true },
     twin: { command: "npx", args: ["stripe-mcp"], env: { STRIPE_KEY: "plain" }, enabled: true },
@@ -385,7 +385,7 @@ it("forgets which Vault items a server could read when its bot's own server goes
   dirs.push(data);
   const vault = new VaultStore({ dataDir: data });
   vault.grantMcpKeys("bot-server", ["77777777-7777-4777-8777-777777777777"]);
-  const keys = createMcpKeys({ store: vault, linked: { fresh: async () => {}, byId: () => null } });
+  const keys = createMcpKeys({ store: vault });
   const cfg = { mcpServers: { "bot-server": { command: "/bin/x", args: [], env: {}, enabled: true, bot: "iris" } } } as unknown as AppConfig;
   const host = createMcpServersHost({ dataDir: data, cfg: () => cfg, persist: (next) => { cfg.mcpServers = next; }, bots: () => [IRIS], startsServers: () => true, boxed: () => false, policy: (servers) => servers, tell: () => {}, keys });
   host.botDeleted("iris");

@@ -21,14 +21,12 @@ import { PlaceLookRows } from "../../PlaceLookCard";
 import { ProfileFields } from "../../ProfileSettings";
 import { RoomTurnTimeoutSettings } from "../../RoomTurnTimeoutSettings";
 import { SavedStepsRow } from "../../SavedStepsRow";
-import { Card, SettingsDisclosureRow, SettingsFoldRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "../../SettingsPrimitives";
-import { KEY_SECTIONS } from "../../keys/key-catalog";
+import { Card, SettingsDisclosureRow, SettingsGroup, SettingsLinkRow, SettingsRows } from "../../SettingsPrimitives";
 import { DesktopKinds } from "../DesktopKinds";
 import { SkillsSection } from "../../SkillsSection";
 import { ThreadConcurrencySettings } from "../../ThreadConcurrencySettings";
 import { usePhonePlaceState } from "../phone-status";
 import { KeysPage } from "../../keys/KeysPage";
-import { KEYS_ANCHOR_FOR_FOCUS } from "../../keys/key-focus";
 import { BrowserProfilesRow, ExperimentalFeaturesRow, NewBotEffortRow } from "../../AppSettingsRows";
 import { useSettingsShell } from "../settings-shell";
 import { AdvancedPagePart, AdvancedSection } from "../AdvancedSection";
@@ -88,13 +86,7 @@ export function OverviewPage() {
 }
 
 export function AiPage() {
-  const { ctx, anchor } = useSettingsShell();
   const [more, setMore] = useState(false);
-  const asksForKeys = anchor === "ai-keys" || anchor === KEYS_ANCHOR_FOR_FOCUS;
-  const [services, setServices] = useState(ctx.advanced || asksForKeys);
-  useEffect(() => { if (asksForKeys) setServices(true); }, [asksForKeys]);
-  const shown = ctx.advanced || services;
-  const count = KEY_SECTIONS.filter((section) => section.id !== "ai").length;
   return <>
     <div data-settings-block="providers" className="flex scroll-mt-4 flex-col gap-6">
       <EnginesSettings simple more={{ id: "ai-more", open: more, onToggle: () => setMore((open) => !open) }} />
@@ -102,18 +94,9 @@ export function AiPage() {
         <ApiProvidersPanel />
       </div>
     </div>
-    {!ctx.advanced && (
-      <SettingsGroup block="ai-keys-fold">
-        <SettingsRows>
-          <SettingsFoldRow id="ai-other-services" title={t("settings.ai.otherServices")} value={String(count)} open={shown} onToggle={() => setServices(!shown)} />
-        </SettingsRows>
-      </SettingsGroup>
-    )}
-    {shown && (
-      <SettingsGroup label={ctx.advanced ? t("settings.ai.otherServices") : undefined} block="ai-keys">
-        <KeysPage bare exclude={["ai"]} />
-      </SettingsGroup>
-    )}
+    <SettingsGroup label={t("keys.section.helpers")} block="ai-keys">
+      <KeysPage bare flat only={["helpers"]} />
+    </SettingsGroup>
     <AdvancedSection anchor="backup-model"><SettingsGroup label={t("settings.ai.backupModel")} block="backup-model"><AutomaticRecoverySettings /></SettingsGroup></AdvancedSection>
     <AdvancedSection anchor="routing"><DecisionModelSettings /></AdvancedSection>
     <AdvancedSection anchor="images"><ImageGenerationSettings /></AdvancedSection>

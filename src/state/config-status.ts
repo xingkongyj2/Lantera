@@ -7,7 +7,7 @@ import type { ModelSelection } from "./store";
 
 export interface SavedKey { configured: boolean; last4?: string }
 
-export type NestedKeyName = "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "customDeciderKey" | "openaiImageApiKey" | "customImageApiKey" | "geminiImageApiKey";
+export type NestedKeyName = "jevApiKey" | "openrouterDeciderKey" | "workersAiToken" | "customDeciderKey" | "aliyunImageApiKey" | "openaiImageApiKey" | "customImageApiKey" | "geminiImageApiKey";
 
 export interface ImageSlotStatus { provider: ImageProvider; model: string; configured: boolean }
 
@@ -54,6 +54,11 @@ export interface ConfigStatus {
     model?: string;
     api?: "chat" | "decisions" | "systemone";
     baseUrl?: string;
+    customBaseUrl?: string;
+    customModel?: string;
+    customApi?: "systemone" | "decisions" | "chat";
+    jevConfigured?: boolean;
+    customConfigured?: boolean;
     configured: boolean;
     keySource?: "own" | "shared";
     sharedKey?: boolean;
@@ -61,7 +66,7 @@ export interface ConfigStatus {
     jobs: { roomRouting: boolean; browserSelect?: boolean };
   };
   helpers?: {
-    own: { jev: boolean; workersAi: boolean; openrouter: boolean };
+    own: { jev: boolean; custom?: boolean; workersAi: boolean; openrouter: boolean };
     sharedKey?: boolean;
     workersAiAccountId?: string;
     extraction: { provider?: "jev" | "workersai" | "openrouter"; ready: boolean };
@@ -78,6 +83,9 @@ export interface ConfigStatus {
     complexity?: ImageComplexity;
     customUrl?: string;
     customModel?: string;
+    aliyunUrl?: string;
+    aliyunConfigured?: boolean;
+    aliyunSharedFromQwen?: boolean;
     openaiConfigured?: boolean;
     xaiConfigured?: boolean;
     customKeyConfigured?: boolean;

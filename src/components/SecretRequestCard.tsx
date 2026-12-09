@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { ExternalLink, KeyRound, Loader2, LockKeyhole, RefreshCw, X } from "lucide-react";
 
-import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, credentialSaveRequest, desktopCredentialSlot, isConfigCredentialTarget, isProviderCredentialTarget } from "../../shared/credential-request";
+import { CUSTOM_SECRET_TARGET, credentialResumeOutcome, credentialSaveRequest, desktopCredentialSlot, isProviderCredentialTarget } from "../../shared/credential-request";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { api, useStore, type Bot, type ConfigStatus, type Message } from "@/state/store";
@@ -124,15 +124,12 @@ export function SecretRequestCard({
       if (!savedLocally && secret.target !== CUSTOM_SECRET_TARGET) {
         const next = value.trim();
         const target = secret.target;
-        // The 1Password token goes to this server's Logins, which checks it with 1Password first, never the settings file.
         const request = credentialSaveRequest(target, next);
         const store = desktopStore(desktopCredentialSlot(target));
-        if (isConfigCredentialTarget(target)) {
-          const status: ConfigStatus = store
-            ? await store(next, target === "anthropicApiKey" ? { everyClaudeBot: false } : undefined)
-            : await api(request.path, { method: request.method, body: JSON.stringify(request.body) });
-          dispatch({ type: "configStatus", config: status });
-        } else await api(request.path, { method: request.method, body: JSON.stringify(request.body) });
+        const status: ConfigStatus = store
+          ? await store(next, target === "anthropicApiKey" ? { everyClaudeBot: false } : undefined)
+          : await api(request.path, { method: request.method, body: JSON.stringify(request.body) });
+        dispatch({ type: "configStatus", config: status });
         setValue("");
         setSavedLocally(true);
       }

@@ -1,4 +1,4 @@
-import { Fingerprint, Image, LockKeyhole, Monitor, Server, Zap, type LucideIcon } from "lucide-react";
+import { Image, Monitor, Server, Zap, type LucideIcon } from "lucide-react";
 import type { AppSettingsSection, ConfigStatus } from "@/state/store";
 import type { SavedKey } from "@/state/config-status";
 import { t } from "@/lib/i18n";
@@ -39,8 +39,8 @@ export interface KeyTarget {
 
 export type KeyId =
   | "anthropic" | "deepseek" | "qwenApi" | "openaiCompat"
-  | "box" | "vps" | "onePassword"
-  | "jev" | "openrouterHelper" | "workersAi" | "customDecider" | "imageOpenai" | "imageGemini" | "imageCustom";
+  | "box" | "vps"
+  | "jev" | "imageAliyun";
 
 export type KeyMark = { driverKind: string; preset?: ProviderIconPreset } | { icon: LucideIcon };
 
@@ -65,7 +65,6 @@ function flag(saved: SavedKey | undefined): SavedState {
   return { configured: saved?.configured === true, ...(saved?.configured && saved.last4 ? { last4: saved.last4 } : {}) };
 }
 
-const OPENAI_SHAPE = /^sk-(proj|svcacct|admin)-/;
 const provider = (driverKind: string, preset?: ProviderIconPreset): KeyMark => ({ driverKind, ...(preset ? { preset } : {}) });
 
 export const KEY_CATALOG: readonly KeyEntry[] = [
@@ -86,7 +85,7 @@ export const KEY_CATALOG: readonly KeyEntry[] = [
     words: ["custom", "openai-compatible", "openai compatible", "自定义", "base url", "api"], mark: provider("openai-compat", "custom"), kind: "key",
     target: { patch: (value) => ({ openaiCompat: { key: value } }), slot: "openaiCompatApiKey", saved: (config) => flag(config.openaiCompat),
       placeholder: "…", placeholderKey: "keys.openaiCompat.placeholder", test: "openaiCompat", testAt: (config) => config.openaiCompat?.url } },
-  { id: "box", section: "computers", labelKey: "keys.boat.label", purposeKey: "keys.purpose.box", name: "云端桌面（阿里云 / PPIO / E2B）", env: ["E2B_API_KEY", "PPIO_API_KEY"],
+  { id: "box", section: "computers", labelKey: "keys.boat.label", purposeKey: "keys.purpose.box", name: "云端桌面（阿里云 / PPIO / E2B）", env: ["BOX_TOKEN", "E2B_API_KEY", "PPIO_API_KEY"],
     words: ["e2b", "agent sandbox", "sandbox", "aliyun", "alibaba", "ppio", "派欧", "阿里云", "智能体沙箱", "极速版", "云端桌面", "云电脑", "cloud desktop", "cloud computer", "box"], mark: { icon: Monitor }, kind: "key",
     target: { patch: (value) => ({ box: { token: value } }), slot: "boxToken", verifiedOnSave: true,
       saved: (config) => flag(config.box),
@@ -94,40 +93,12 @@ export const KEY_CATALOG: readonly KeyEntry[] = [
   { id: "vps", section: "computers", labelKey: "keys.vps.ownServer", purposeKey: "keys.purpose.vps", name: "VPS", env: [],
     words: ["vps", "ssh", "server", "self-hosted", "computer", "docker"], mark: { icon: Server }, kind: "panel",
     status: (config) => ({ configured: config.vps?.configured === true }) },
-  { id: "onePassword", section: "computers", labelKey: "settings.logins.onePassword.title", purposeKey: "keys.purpose.onePassword", name: "1Password", env: [],
-    words: ["1password", "one password", "logins", "passwords", "vault", "service account"], mark: { icon: LockKeyhole }, kind: "elsewhere",
-    opens: "logins", whereKey: "keys.where.vault" },
-  { id: "jev", section: "helpers", labelKey: "decider.key.label", purposeKey: "keys.purpose.jev", name: "Jev", env: ["OMB_JEV_API_KEY"],
-    words: ["jev", "typesafe", "decisions", "extraction", "helper", "rooms"], mark: { icon: Zap }, kind: "key",
-    target: { patch: (value) => ({ decider: { key: value } }), slot: "jevApiKey", verifiedOnSave: true,
-      saved: (config) => flag(config.savedKeys?.jevApiKey ?? { configured: config.helpers?.own.jev === true }),
-      placeholder: "…", placeholderKey: "decider.key.placeholder", href: "https://typesafe.ai" } },
-  { id: "openrouterHelper", section: "helpers", labelKey: "keys.label.openrouterHelper", purposeKey: "keys.purpose.openrouterHelper", name: "OpenRouter", env: ["OMB_OPENROUTER_DECIDER_KEY"],
-    words: ["openrouter", "decisions", "helper"], mark: { icon: Zap }, kind: "key",
-    target: { patch: (value) => ({ decider: { openrouterKey: value } }), slot: "openrouterDeciderKey", verifiedOnSave: true,
-      saved: (config) => flag(config.savedKeys?.openrouterDeciderKey ?? { configured: config.helpers?.own.openrouter === true }),
-      placeholder: "sk-or-v1-…", href: "https://openrouter.ai/keys", shape: /^sk-or-/ } },
-  { id: "workersAi", section: "helpers", labelKey: "decider.workersAi.title", purposeKey: "keys.purpose.workersAi", name: "Cloudflare", env: ["OMB_WORKERS_AI_TOKEN"],
-    words: ["cloudflare", "workers ai", "clef", "clairic", "decisions", "helper"], mark: { icon: Zap }, kind: "elsewhere",
-    opens: "decisionModel", whereKey: "keys.where.decisions",
-    status: (config) => flag(config.savedKeys?.workersAiToken ?? { configured: config.helpers?.own.workersAi === true }) },
-  { id: "customDecider", section: "helpers", labelKey: "decider.custom.key.label", purposeKey: "keys.purpose.customDecider", name: "Custom endpoint", env: ["OMB_CUSTOM_DECIDER_KEY"],
-    words: ["custom", "endpoint", "gateway", "system one", "decisions", "helper"], mark: { icon: Zap }, kind: "elsewhere",
-    opens: "decisionModel", whereKey: "keys.where.decisions",
-    status: (config) => flag(config.savedKeys?.customDeciderKey ?? { configured: false }) },
-  { id: "imageOpenai", section: "helpers", labelKey: "keys.label.imageOpenai", purposeKey: "keys.purpose.imageOpenai", name: "OpenAI", env: ["OMB_OPENAI_IMAGE_KEY"],
-    words: ["openai", "image", "images", "pictures", "avatar", "gpt image"], mark: { icon: Image }, kind: "key",
-    target: { patch: (value) => ({ imageGen: { key: value } }), slot: "openaiImageApiKey",
-      saved: (config) => flag(config.savedKeys?.openaiImageApiKey ?? { configured: config.imageGen?.openaiConfigured === true }),
-      placeholder: "sk-…", href: "https://platform.openai.com/api-keys", shape: OPENAI_SHAPE } },
-  { id: "imageGemini", section: "helpers", labelKey: "keys.label.imageGemini", purposeKey: "keys.purpose.imageGemini", name: "Gemini", env: ["OMB_GEMINI_IMAGE_KEY"],
-    words: ["gemini", "google", "nano banana", "image", "images", "pictures"], mark: { icon: Image }, kind: "elsewhere",
-    opens: "imageGeneration", whereKey: "keys.where.imageGeneration",
-    status: (config) => flag(config.savedKeys?.geminiImageApiKey ?? { configured: config.imageGen?.geminiConfigured === true }) },
-  { id: "imageCustom", section: "helpers", labelKey: "keys.label.imageCustom", purposeKey: "keys.purpose.imageCustom", name: "Custom", env: ["OMB_CUSTOM_IMAGE_KEY"],
-    words: ["image", "images", "pictures", "avatar", "custom"], mark: { icon: Fingerprint }, kind: "elsewhere",
-    opens: "imageGeneration", whereKey: "keys.where.imageGeneration",
-    status: (config) => flag(config.savedKeys?.customImageApiKey ?? { configured: config.imageGen?.customKeyConfigured === true }) },
+  { id: "jev", section: "helpers", labelKey: "keys.label.jevDecider", purposeKey: "keys.purpose.jev", name: "Jev API", env: ["OMB_JEV_API_KEY", "OMB_CUSTOM_DECIDER_KEY"],
+    words: ["jev", "typesafe", "decisions", "extraction", "helper", "rooms", "custom", "endpoint", "gateway", "system one", "判断", "小助手", "自定义"], mark: { icon: Zap }, kind: "panel",
+    status: (config) => ({ configured: config.decider?.configured === true || config.helpers?.own.jev === true || config.helpers?.own.custom === true }) },
+  { id: "imageAliyun", section: "helpers", labelKey: "keys.label.imageAliyun", purposeKey: "keys.purpose.imageAliyun", name: "阿里云百炼图片", env: ["OMB_ALIYUN_IMAGE_KEY"],
+    words: ["aliyun", "alibaba", "dashscope", "wan", "wanx", "qwen-image", "百炼", "阿里云", "万相", "图片", "生图", "图像", "image", "images", "pictures", "avatar"], mark: { icon: Image }, kind: "panel",
+    status: (config) => ({ configured: config.imageGen?.aliyunConfigured === true || config.imageGen?.aliyunSharedFromQwen === true }) },
 ];
 
 export function keyEntry(id: KeyId): KeyEntry {

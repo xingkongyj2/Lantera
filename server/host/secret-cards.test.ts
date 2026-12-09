@@ -1,18 +1,14 @@
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import "../server-line-packs.ts";
 import type { BotRecord, Message } from "../store.ts";
-import { createSecretCards, type SecretCardsDeps } from "./secret-cards.ts";
+import { createSecretCards } from "./secret-cards.ts";
 import { CREDENTIAL_TARGETS } from "../../shared/credential-request.ts";
 import { redactBotAuthored } from "../message-redaction.ts";
 import { TEAM_READER, VaultStore } from "../vault-store.ts";
-import { BotLogins } from "../bot-logins.ts";
-import { OnePasswordLogins, sdkOnePasswordClient } from "../onepassword.ts";
-import { fakeOnePasswordSdk } from "../testing/fake-onepassword.ts";
-import type { LoginBots } from "../../shared/logins.ts";
 
 vi.mock("../data-format.ts", async (importOriginal) => ({
   ...await importOriginal<typeof import("../data-format.ts")>(),
@@ -23,7 +19,7 @@ const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 /** `privateTo`: a Team Cloud's private chats, by conversation, and whose each is; any other conversation is the team's. */
-function fixture(language?: string, linked?: (vaultStore: VaultStore) => SecretCardsDeps["botLogins"], privateTo: Record<string, string> = {}) {
+function fixture(language?: string, privateTo: Record<string, string> = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), "omb-secret-cards-"));
   dirs.push(dataDir);
   const lines: Message[] = [];
@@ -46,7 +42,6 @@ function fixture(language?: string, linked?: (vaultStore: VaultStore) => SecretC
   const resumed: string[] = [];
   const cards = createSecretCards({
     store: store as never, cfg: {} as never, vaultStore, vaultReader: (threadId) => ({ person: privateTo[threadId] ?? null, team: true }),
-    botLogins: linked?.(vaultStore) ?? { credentialConfig: (config) => ({ ...config, onePassword: { connected: false } }), linkedSecret: async () => null },
     phoneSecrets: { provide: async () => {}, open: () => {} } as never, phoneSecretSubmissions: { has: () => false } as never,
     connectorThread: () => ({ bot, group: undefined }), answerCardNode: (_thread, _id, text) => { resumed.push(text); return true; }, followCard: () => {}, dataDir, providerKeysRefused: false,
     layerFolder: () => dataDir, ...(language ? { threadLanguage: () => language } : {}),
@@ -192,7 +187,7 @@ describe("a secret a card saves to the Vault", () => {
 describe("on a Team Cloud, a secret typed into a card in a member's private chat", () => {
   const ADA = "p_ada0000000000000000000", BEN = "p_ben0000000000000000000";
   const KEY = "sk_test_fake-ada-own-1";
-  const team = () => fixture(undefined, undefined, { "ada-chat": ADA, "ada-routine": ADA, "ben-chat": BEN, "ben-routine": BEN });
+  const team = () => fixture(undefined, { "ada-chat": ADA, "ada-routine": ADA, "ben-chat": BEN, "ben-routine": BEN });
   const ask = (one: ReturnType<typeof fixture>, threadId: string, extra: Record<string, unknown> = {}) =>
     one.cards.requestCredential(one.bot, threadId, { label: "Stripe secret key", reason: "For test charges.", delivery: "ref", ...extra });
   async function adaSaves(one: ReturnType<typeof fixture>) {
@@ -292,81 +287,5 @@ describe("Use a saved one on a secret card", () => {
     expect(one.cards.savedChoices("ledger", "t1", replace).map((choice) => choice.name)).toEqual(["Stripe test key"]);
     expect(await one.cards.useSavedSecret("ledger", "t1", replace, "not-offered")).toMatchObject({ status: 404 });
     expect(one.resumed).toEqual([]);
-  });
-});
-
-describe("a secret a linked 1Password holds", () => {
-  const TOKEN = "ops_fake-service-account-token";
-  const NOTION = "secret_fake-notion-token-123";
-  function linked(options: { grants?: Record<string, LoginBots>; fail?: () => Error | null } = {}) {
-    const { sdk, calls } = fakeOnePasswordSdk({ token: TOKEN, fail: options.fail, vaults: { v1: { title: "Shared", items: [
-      { id: "n1", title: "Notion token", category: "ApiCredentials", urls: [], fields: [{ id: "credential", title: "credential", fieldType: "Concealed", value: NOTION }] },
-    ] } } });
-    const held: string[] = [];
-    const one = fixture(undefined, (vaultStore) => new BotLogins(vaultStore, new OnePasswordLogins({ token: () => TOKEN, grants: () => options.grants ?? {},
-      connect: (token) => sdkOnePasswordClient(sdk, token, "0.0.0") }), () => [], (value) => held.push(value)));
-    return { ...one, calls, held };
-  }
-  const ask = (one: ReturnType<typeof fixture>, extra: Record<string, unknown> = {}) =>
-    one.cards.requestCredential(one.bot, "t1", { label: "notion-token", reason: "For Notion.", delivery: "ref", ...extra });
-
-  it("is handed over by ref with no card, read from 1Password only then, and never saved or shown", async () => {
-    const one = linked();
-    const answer = await ask(one);
-    expect(answer.status).toBe(200);
-    expect(one.calls.filter((call) => call === "items.getAll v1 n1")).toHaveLength(2);
-    expect(one.held).toEqual([NOTION]);
-    const ref = /secret-ref:[0-9a-f]{32}/u.exec(String(answer.body.text))?.[0];
-    const used = one.cards.redeemMcpServer({ env: { NOTION_TOKEN: ref } }, "ledger", "t1", "stripe");
-    expect(used.ok && used.value).toEqual({ env: { NOTION_TOKEN: expect.stringMatching(/^vault:linked-[0-9a-f]{32}$/u) } });
-    expect(one.lines).toEqual([]);
-    expect(one.vaultStore.listSecrets(TEAM_READER)).toEqual([]);
-    expect(JSON.stringify(answer)).not.toContain(NOTION);
-  });
-
-  it("is written to a private file for the bot's commands", async () => {
-    const one = linked();
-    const answer = await ask(one, { delivery: "file" });
-    const file = /to the file (\S+)\. /u.exec(String(answer.body.text))?.[1];
-    expect(file?.startsWith(join(one.dataDir, ".lantera-secrets", "t1", "vault-linked-"))).toBe(true);
-    expect(readFileSync(file!, "utf8")).toBe(NOTION);
-    if (process.platform !== "win32") expect(statSync(file!).mode & 0o777).toBe(0o600);
-  });
-
-  it("is not for a bot its 1Password vault is kept from, which gets a card instead", async () => {
-    const one = linked({ grants: { v1: ["quill"] } });
-    expect(await ask(one)).toMatchObject({ status: 201 });
-    expect(one.held).toEqual([]);
-  });
-
-  it("comes after one saved in the Vault, and isn't read when the bot says it is wrong", async () => {
-    const one = linked();
-    one.vaultStore.saveSecret({ name: "Notion token", value: "secret_fake-saved", source: "settings", bots: "all" });
-    expect((await ask(one)).status).toBe(200);
-    expect(await ask(one, { replace: true })).toMatchObject({ status: 201 });
-    expect(one.held).toEqual([]);
-  });
-
-  it("is offered on a card asking under another name, read from 1Password only when picked", async () => {
-    const one = linked();
-    const id = String((await ask(one, { label: "Notion workspace key" })).body.messageId);
-    expect(one.held).toEqual([]);
-    const choices = one.cards.savedChoices("ledger", "t1", id);
-    expect(choices).toEqual([{ id: expect.any(String), name: "Notion token", provider: "1password" }]);
-    expect(await one.cards.useSavedSecret("ledger", "t1", id, choices[0]!.id)).toMatchObject({ status: 200 });
-    expect(one.held).toEqual([NOTION]);
-    const ref = /secret-ref:[0-9a-f]{32}/u.exec(one.resumed[0]!)?.[0];
-    const used = one.cards.redeemMcpServer({ env: { NOTION_TOKEN: ref } }, "ledger", "t1", "stripe");
-    expect(used.ok && used.value).toEqual({ env: { NOTION_TOKEN: expect.stringMatching(/^vault:linked-[0-9a-f]{32}$/u) } });
-    expect(one.vaultStore.listSecrets(TEAM_READER)).toEqual([]);
-  });
-
-  it("tells the bot in plain words when 1Password can't be read, with no card", async () => {
-    let failure: Error | null = null;
-    const one = linked({ fail: () => failure });
-    await ask(one);
-    failure = new Error("getaddrinfo ENOTFOUND my.1password.com");
-    expect(await ask(one)).toEqual({ status: 502, body: { error: "notion-token is in a linked password manager, but it could not be read: Could not reach 1Password. Check the internet connection and try again." } });
-    expect(one.lines).toEqual([]);
   });
 });

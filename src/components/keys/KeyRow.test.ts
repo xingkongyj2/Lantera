@@ -60,14 +60,6 @@ describe("a saved key", () => {
     expect(html).toContain('data-key-state="saved"');
   });
 
-  it("says Saved, not Connected, for a key nothing can test", () => {
-    fixture.config = { savedKeys: { openaiImageApiKey: { configured: true, last4: "9z9z" } } };
-    const html = render({ id: "imageOpenai" });
-    expect(html).toContain(">Saved<");
-    expect(html).not.toContain(">Connected<");
-    expect(html).toContain("••••••••9z9z");
-  });
-
   it("masks a saved key it has no hint for, never showing an empty field", () => {
     fixture.config = { deepseek: { configured: true } };
     const html = render({ id: "deepseek" });

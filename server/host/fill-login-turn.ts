@@ -28,8 +28,6 @@ export interface FillLoginTurnDeps {
   claim(turn: Turn, resource: string): boolean;
   withSecretInput(session: string, spec: Spec, fill: () => Promise<FillLoginOutcome>, ctx: StepContext): Promise<FillLoginOutcome>;
   logins: Pick<BotLogins, "candidates" | "sitesFor" | "markUsed">;
-  /** Why 1Password's logins may be missing just now. */
-  onePasswordTrouble(): string | undefined;
   loginInput(session: string, spec: Spec, env: NodeJS.ProcessEnv): Pick<FillLoginDeps, "engine" | "insertText" | "press" | "click">;
   remember: FillLoginDeps["remember"];
   stepContext(bot: BotRecord, turn: Turn): StepContext;
@@ -53,8 +51,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
       return { ok: false, text: where ? `${onlyInBrowser()}${notHere}, and ${why}. ${signIn}` : `fill_login works in the built-in browser, and this conversation has none. ${signIn}` };
     }
     if (!signsInByEmail && !deps.logins.sitesFor(bot.id).length) {
-      const trouble = deps.onePasswordTrouble();
-      return { ok: false, text: `You have no saved logins to fill${trouble ? ` (1Password could not be read just now: ${trouble})` : ""}. ${signIn}` };
+      return { ok: false, text: `You have no saved logins to fill. ${signIn}` };
     }
     if (!deps.moveToBrowser(turn)) {
       return { ok: false, text: `${onlyInBrowser()}${notHere}, and this run cannot move to your browser. ${signIn} For runs like this to sign in by themselves, the person can choose Browser under where this bot works.` };
@@ -86,7 +83,6 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
         submit: rawSubmit !== false,
         candidates: (host) => deps.logins.candidates(bot.id, host),
         available: async () => deps.logins.sitesFor(bot.id),
-        trouble: deps.onePasswordTrouble,
       }, {
         ...deps.loginInput(session, spec, env),
         remember: deps.remember,

@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { IMAGE_MAX_PER_TURN_DEFAULT } from "../shared/image-generation.ts";
 import {
-  customImageUrl, generateImage, IMAGE_GENERATION_TIMEOUT_MS, imageGenerationReady, imageSlotConfigured, imageSlots,
+  aliyunImageUrl, customImageUrl, generateImage, IMAGE_GENERATION_TIMEOUT_MS, imageGenerationReady, imageSlotConfigured, imageSlots,
   type GeneratedImage, type ImageCredentials, type ImageSlot,
 } from "./image-generation.ts";
 import type { BotRecord } from "./store.ts";
@@ -32,6 +32,9 @@ export function avatarImageStatus(cfg: ImageCredentials) {
     complexity: cfg.imageGen?.complexity,
     customUrl: customImageUrl(cfg),
     customModel: [primary, fallback].find((slot) => slot?.provider === "custom")?.model ?? "",
+    aliyunUrl: cfg.imageGen?.aliyunUrl?.trim() ? aliyunImageUrl(cfg) : "",
+    aliyunConfigured: Boolean(cfg.imageGen?.aliyunKey?.trim()),
+    aliyunSharedFromQwen: Boolean(!cfg.imageGen?.aliyunKey?.trim() && cfg.qwenApi?.key?.trim()),
     openaiConfigured: Boolean(cfg.imageGen?.key?.trim()),
     xaiConfigured: Boolean(cfg.imageGen?.xaiKey?.trim()),
     customKeyConfigured: Boolean(cfg.imageGen?.customApiKey?.trim()),

@@ -443,7 +443,6 @@ export function createChatAppsMcp(deps: ChatAppsMcpDeps): ChatAppsMcp {
       const stored = storedServer(name, deps.storedServers()[name]);
       if (!stored?.enabled || stored.apps === false || stored.runsOn) return;
       if (isRemoteMcpServer(stored) && deps.oauth.authState(name, stored.url) === "needs-sign-in") return;
-      await deps.keys?.warm(name, stored);
       const keyed = deps.keys ? deps.keys.resolve(name, stored) : { ok: true as const, server: stored };
       if (!keyed.ok) return;
       const target = isRemoteMcpServer(keyed.server) ? await signedIn(name, keyed.server) : keyed.server;

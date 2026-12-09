@@ -643,7 +643,7 @@ try {
     Invoke-Step -Title '准备 Android Platform Tools（pnpm build:android-tools）' -Exe $PnpmExe -Arguments ($PnpmPrefix + @('build:android-tools'))
     Invoke-Step -Title '准备 cloudflared（pnpm build:cloudflared）' -Exe $PnpmExe -Arguments ($PnpmPrefix + @('build:cloudflared'))
     Invoke-Step -Title '准备内置浏览器引擎（pnpm build:browser）' -Exe $PnpmExe -Arguments ($PnpmPrefix + @('build:browser'))
-    Invoke-Step -Title '准备 DuckDB / resvg / 1Password 原生模块（pnpm build:duckdb）' -Exe $PnpmExe -Arguments ($PnpmPrefix + @('build:duckdb'))
+    Invoke-Step -Title '准备 DuckDB / resvg 原生模块（pnpm build:duckdb）' -Exe $PnpmExe -Arguments ($PnpmPrefix + @('build:duckdb'))
     Invoke-Step -Title '准备 Windows CUA 驱动与 SDK（pnpm build:cua:win）' -Exe $PnpmExe -Arguments ($PnpmPrefix + @('build:cua:win'))
     Invoke-Step -Title 'Electron Builder 打包 NSIS 安装包与 ZIP（win32 x64）' -Exe $PnpmExe -Arguments ($PnpmPrefix + @('exec', 'electron-builder', '--win', '--publish', 'never'))
 

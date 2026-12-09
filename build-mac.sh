@@ -285,14 +285,14 @@ run_step "准备 cloudflared（pnpm build:cloudflared）" "${PNPM_CMD[@]}" build
 
 if [ "$ARCH" = "all" ]; then
   run_step "准备内置浏览器引擎（arm64 + x64）" "${PNPM_CMD[@]}" build:browser
-  run_step "准备 DuckDB / resvg / 1Password 原生模块（arm64 + x64）" "${PNPM_CMD[@]}" build:duckdb
+  run_step "准备 DuckDB / resvg 原生模块（arm64 + x64）" "${PNPM_CMD[@]}" build:duckdb
   run_step "准备 macOS CUA 驱动与 SDK（arm64 + x64）" "${PNPM_CMD[@]}" build:cua
   run_step "Electron Builder 打包 DMG / ZIP（arm64 + x64）" "${PNPM_CMD[@]}" exec electron-builder --mac --publish never
 else
   export LANTERA_CUA_ARCHES="$ARCH"
   export LANTERA_CUA_ARCHES_PARTIAL=1
   run_step "准备内置浏览器引擎（darwin-${ARCH}）" "$NODE_BIN" scripts/prepare-browser.mjs --target "darwin-${ARCH}"
-  run_step "准备 DuckDB / resvg / 1Password 原生模块（${ARCH}）" "${PNPM_CMD[@]}" build:duckdb
+  run_step "准备 DuckDB / resvg 原生模块（${ARCH}）" "${PNPM_CMD[@]}" build:duckdb
   run_step "准备 macOS CUA 驱动与 SDK（${ARCH}）" "${PNPM_CMD[@]}" build:cua
   run_step "Electron Builder 打包 DMG / ZIP（${ARCH}）" "${PNPM_CMD[@]}" exec electron-builder --mac "--${ARCH}" --publish never
 fi

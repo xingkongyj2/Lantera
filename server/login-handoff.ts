@@ -4,13 +4,12 @@
 // Nothing here is an HTTP answer, a log line or a chat message, and nothing is kept.
 import type { LoginBots } from "../shared/logins.ts";
 import type { VaultStore } from "./vault-store.ts";
-import { ONE_PASSWORD_MALFORMED, ONE_PASSWORD_REFUSED } from "./onepassword.ts";
 import type { TotpKey } from "./totp.ts";
 
 export const LOGIN_HANDOFF_REQUEST = "lantera:login-handoff";
 export const LOGIN_HANDOFF_RESULT = "lantera:login-handoff-result";
 
-export type LoginHandoffWhat = { kind: "1password" } | { kind: "login"; id: string } | { kind: "secret"; id: string } | { kind: "verify-secrets"; nonce: string };
+export type LoginHandoffWhat = { kind: "login"; id: string } | { kind: "secret"; id: string } | { kind: "verify-secrets"; nonce: string };
 /** For a move to the person's own Cloud: one connection's secrets, a code for that Cloud to act as this computer's
  * connected-apps account, or letting go of a sign-in that moved there (cloud-connections.ts). */
 export type ConnectionHandoffWhat =
@@ -46,7 +45,6 @@ export interface HandedSecret {
 }
 
 export type LoginHandoffAnswer =
-  | { ok: true; onePassword: { token: string; grants: Record<string, LoginBots>; itemGrants: Record<string, LoginBots> } }
   | { ok: true; login: HandedLogin }
   | { ok: true; secret: HandedSecret }
   | { ok: true; secrets: Record<string, string> }
@@ -72,7 +70,6 @@ function parse(raw: unknown): { requestId: string; what: Ask } | null {
   const message = raw as Record<string, unknown>;
   if (message.type !== LOGIN_HANDOFF_REQUEST || typeof message.requestId !== "string" || !REQUEST_ID.test(message.requestId)) return null;
   const what = message.what as Record<string, unknown> | null;
-  if (what?.kind === "1password") return { requestId: message.requestId, what: { kind: "1password" } };
   if (what?.kind === "login" && typeof what.id === "string" && LOGIN_ID.test(what.id)) return { requestId: message.requestId, what: { kind: "login", id: what.id } };
   if (what?.kind === "secret" && typeof what.id === "string" && LOGIN_ID.test(what.id)) return { requestId: message.requestId, what: { kind: "secret", id: what.id } };
   if (what?.kind === "connection" && typeof what.id === "string" && CONNECTION_ID.test(what.id)) return { requestId: message.requestId, what: { kind: "connection", id: what.id } };
@@ -83,21 +80,9 @@ function parse(raw: unknown): { requestId: string; what: Ask } | null {
   return null;
 }
 
-type HandoffStore = Pick<VaultStore, "changes" | "get" | "secret" | "listSecrets" | "onePasswordToken" | "onePasswordGrants" | "onePasswordItemGrants">;
-/** This computer's own 1Password problem, from its last read of the vaults (OnePasswordLogins.status().error). */
-type OnePasswordProblem = () => string | undefined;
+type HandoffStore = Pick<VaultStore, "changes" | "get" | "secret" | "listSecrets">;
 
-export const ONE_PASSWORD_DEAD_HERE = "1Password did not accept this computer's token, so it was not sent to My Cloud. Connect 1Password again in Settings → Vault with a new service account token, and it goes to My Cloud by itself.";
-
-export function answerLoginHandoff(store: HandoffStore, what: Exclude<LoginHandoffWhat, { kind: "verify-secrets" }>, onePasswordProblem: OnePasswordProblem = () => undefined): LoginHandoffAnswer {
-  if (what.kind === "1password") {
-    const token = store.onePasswordToken();
-    if (!token) return { ok: false, error: "1Password is not connected on this computer." };
-    // 1Password itself refused this token here: My Cloud would only refuse it too, in words meant for its own page.
-    const problem = onePasswordProblem();
-    if (problem === ONE_PASSWORD_REFUSED || problem === ONE_PASSWORD_MALFORMED) return { ok: false, error: ONE_PASSWORD_DEAD_HERE };
-    return { ok: true, onePassword: { token, grants: store.onePasswordGrants(), itemGrants: store.onePasswordItemGrants() } };
-  }
+export function answerLoginHandoff(store: HandoffStore, what: Exclude<LoginHandoffWhat, { kind: "verify-secrets" }>): LoginHandoffAnswer {
   if (what.kind === "secret") {
     const secret = store.secret(what.id);
     if (!secret || secret.person) return { ok: false, error: "This secret is no longer saved on this computer." };
@@ -111,7 +96,7 @@ export function answerLoginHandoff(store: HandoffStore, what: Exclude<LoginHando
 
 /** True when the message was a handoff ask, answered or refused; anything else is left for the next handler. A
  * connection's ask is answered by `connections`, once its answer is ready. */
-export function receiveLoginHandoff(raw: unknown, store: HandoffStore, post: (message: LoginHandoffResult) => boolean, onePasswordProblem?: OnePasswordProblem,
+export function receiveLoginHandoff(raw: unknown, store: HandoffStore, post: (message: LoginHandoffResult) => boolean,
   connections?: (what: ConnectionHandoffWhat) => Promise<ConnectionHandoffAnswer>): boolean {
   if ((raw as { type?: unknown } | null)?.type !== LOGIN_HANDOFF_REQUEST) return false;
   const ask = parse(raw);
@@ -127,6 +112,6 @@ export function receiveLoginHandoff(raw: unknown, store: HandoffStore, post: (me
     post({ type: LOGIN_HANDOFF_RESULT, requestId, ok: false, error: "Cloud handoff verification is unavailable." });
     return true;
   }
-  post({ type: LOGIN_HANDOFF_RESULT, requestId, ...answerLoginHandoff(store, what, onePasswordProblem) });
+  post({ type: LOGIN_HANDOFF_RESULT, requestId, ...answerLoginHandoff(store, what) });
   return true;
 }

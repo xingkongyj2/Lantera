@@ -1,4 +1,4 @@
-import type { BitwardenCredentials, BitwardenSecretsCredentials, BitwardenSecretsStatus, BitwardenStatus, LoginBots, LoginSummary, OnePasswordStatus } from "../../shared/logins";
+import type { LoginBots, LoginSummary } from "../../shared/logins";
 import type { ComputerHelpRef } from "../../shared/wire";
 import { api } from "@/state/store";
 
@@ -9,45 +9,8 @@ export interface LoginFieldsInput {
   totp: string;
 }
 
-export async function listLogins(): Promise<{ logins: LoginSummary[]; onePassword: OnePasswordStatus }> {
-  return await api<{ logins: LoginSummary[]; onePassword: OnePasswordStatus }>("/api/logins");
-}
-
-/** The server checks the token reaches 1Password before keeping it, and never sends it back. */
-export async function connectOnePassword(token: string): Promise<OnePasswordStatus> {
-  return (await api<{ onePassword: OnePasswordStatus }>("/api/logins/1password", { method: "POST", body: JSON.stringify({ token }) })).onePassword;
-}
-
-export async function refreshOnePassword(): Promise<OnePasswordStatus> {
-  return (await api<{ onePassword: OnePasswordStatus }>("/api/logins/1password/refresh", { method: "POST", body: "{}" })).onePassword;
-}
-
-export async function disconnectOnePassword(): Promise<OnePasswordStatus> {
-  return (await api<{ onePassword: OnePasswordStatus }>("/api/logins/1password", { method: "DELETE" })).onePassword;
-}
-
-export async function connectBitwarden(credentials: BitwardenCredentials): Promise<BitwardenStatus> {
-  return (await api<{ bitwarden: BitwardenStatus }>("/api/logins/bitwarden", { method: "POST", body: JSON.stringify(credentials) })).bitwarden;
-}
-
-export async function refreshBitwarden(): Promise<BitwardenStatus> {
-  return (await api<{ bitwarden: BitwardenStatus }>("/api/logins/bitwarden/refresh", { method: "POST", body: "{}" })).bitwarden;
-}
-
-export async function disconnectBitwarden(): Promise<BitwardenStatus> {
-  return (await api<{ bitwarden: BitwardenStatus }>("/api/logins/bitwarden", { method: "DELETE" })).bitwarden;
-}
-
-export async function connectBitwardenSecrets(credentials: BitwardenSecretsCredentials): Promise<BitwardenSecretsStatus> {
-  return (await api<{ bitwardenSecrets: BitwardenSecretsStatus }>("/api/logins/bitwarden-secrets", { method: "POST", body: JSON.stringify(credentials) })).bitwardenSecrets;
-}
-
-export async function refreshBitwardenSecrets(): Promise<BitwardenSecretsStatus> {
-  return (await api<{ bitwardenSecrets: BitwardenSecretsStatus }>("/api/logins/bitwarden-secrets/refresh", { method: "POST", body: "{}" })).bitwardenSecrets;
-}
-
-export async function disconnectBitwardenSecrets(): Promise<BitwardenSecretsStatus> {
-  return (await api<{ bitwardenSecrets: BitwardenSecretsStatus }>("/api/logins/bitwarden-secrets", { method: "DELETE" })).bitwardenSecrets;
+export async function listLogins(): Promise<{ logins: LoginSummary[] }> {
+  return await api<{ logins: LoginSummary[] }>("/api/logins");
 }
 
 export async function addLogin(site: string, fields: LoginFieldsInput, bots: LoginBots, exactHost = false): Promise<LoginSummary> {
@@ -68,23 +31,6 @@ export async function changeLogin(id: string, change: { site?: string; password?
       ...(change.exactHost === undefined ? {} : { exactHost: change.exactHost }),
     }),
   })).login;
-}
-
-/** Which bots may use the logins in one 1Password vault. */
-export async function grantVault(vaultId: string, bots: LoginBots): Promise<OnePasswordStatus> {
-  return (await api<{ onePassword: OnePasswordStatus }>(`/api/logins/1password/vaults/${encodeURIComponent(vaultId)}`, {
-    method: "PATCH",
-    body: JSON.stringify({ bots }),
-  })).onePassword;
-}
-
-/** Bots for one 1Password item (`<vault id>:<item id>`) ahead of its vault's; null hands it back to the vault's choice. */
-export async function grantOnePasswordItem(item: string, bots: LoginBots | null): Promise<void> {
-  const [vaultId = "", itemId = ""] = item.split(":");
-  await api(`/api/logins/1password/items/${encodeURIComponent(vaultId)}/${encodeURIComponent(itemId)}`, {
-    method: "PATCH",
-    body: JSON.stringify({ bots }),
-  });
 }
 
 export async function deleteLogin(id: string): Promise<void> {

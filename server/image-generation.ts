@@ -1,8 +1,9 @@
 import type { ReadableStreamReadResult } from "node:stream/web";
 import { z } from "zod";
 
-import { IMAGE_DEFAULT_MODELS, IMAGE_PROVIDERS, looksLikeApiKey, supportsImageComplexity, normalizeImageGenerationUrl, type ImageGenerationConfig, type ImageProvider } from "../shared/image-generation.ts";
-import { decodeGeneratedImage } from "./generated-image.ts";
+import { ALIYUN_IMAGE_DEFAULT_BASE_URL, IMAGE_DEFAULT_MODELS, IMAGE_PROVIDERS, looksLikeApiKey, supportsImageComplexity, normalizeImageGenerationUrl, type ImageGenerationConfig, type ImageProvider } from "../shared/image-generation.ts";
+import { IMAGE_MAX_BYTES } from "./attachments.ts";
+import { decodeGeneratedImage, sniffRaster } from "./generated-image.ts";
 import { generateHiggsfieldImage, higgsfieldReady } from "./higgsfield-mcp.ts";
 
 export const IMAGE_GENERATION_TIMEOUT_MS = 120_000;
@@ -15,6 +16,7 @@ const imagesApiResponseSchema = z.object({
 
 export interface ImageCredentials {
   imageGen?: ImageGenerationConfig & { xaiKey?: string; openrouterKey?: string };
+  qwenApi?: { key?: string };
 }
 
 export interface ImageSlot {
@@ -73,6 +75,16 @@ export interface GeneratedSlotImage extends GeneratedImage, ImageSlot {
 }
 
 const OPENAI_SIZES: Record<ImageAspect, string> = { "1:1": "1024x1024", "16:9": "1536x1024", "9:16": "1024x1536" };
+const ALIYUN_SIZES: Record<ImageAspect, string> = { "1:1": "1024*1024", "16:9": "1280*720", "9:16": "720*1280" };
+
+export function aliyunImageUrl(cfg: ImageCredentials): string {
+  try {
+    if (cfg.imageGen?.aliyunUrl?.trim()) return normalizeImageGenerationUrl(cfg.imageGen.aliyunUrl);
+  } catch {
+    // Fall back to default endpoint when a manually edited URL is invalid.
+  }
+  return ALIYUN_IMAGE_DEFAULT_BASE_URL;
+}
 
 const PROVIDERS: Record<ImageProvider, {
   name: string;
@@ -82,6 +94,23 @@ const PROVIDERS: Record<ImageProvider, {
   editUrl?: string;
   body: (request: ImageRequest) => Record<string, unknown>;
 }> = {
+  aliyun: {
+    name: "阿里云百炼",
+    missing: "请先在「设置 → 大模型 → 小助手与图片」配置阿里云百炼 API 密钥",
+    key: (cfg) => cfg.imageGen?.aliyunKey?.trim() || cfg.qwenApi?.key?.trim(),
+    url: (cfg) => `${aliyunImageUrl(cfg).replace(/\/api\/v1.*$/u, "")}/api/v1/services/aigc/multimodal-generation/generation`,
+    body: (request) => ({
+      input: {
+        messages: [{ role: "user", content: [{ text: request.prompt }] }],
+      },
+      parameters: {
+        size: ALIYUN_SIZES[request.aspect ?? "1:1"],
+        n: 1,
+        prompt_extend: true,
+        watermark: false,
+      },
+    }),
+  },
   openai: {
     name: "OpenAI",
     missing: "Add an OpenAI image API key first",
@@ -170,7 +199,7 @@ export function imageSlots(cfg: ImageCredentials): { primary: ImageSlot; fallbac
     model: usable(model) || (provider === "custom" ? usable(cfg.imageGen?.customModel) : "") || IMAGE_DEFAULT_MODELS[provider],
   });
   const saved = cfg.imageGen?.primary;
-  const primary = saved ? resolveSlot(saved.provider, saved.model) : resolveSlot(cfg.imageGen?.provider ?? "openai");
+  const primary = saved ? resolveSlot(saved.provider, saved.model) : resolveSlot(cfg.imageGen?.provider ?? "aliyun");
   const backup = cfg.imageGen?.fallback;
   const fallback = backup ? resolveSlot(backup.provider, backup.model) : null;
   const same = fallback && fallback.provider === primary.provider && fallback.model === primary.model;
@@ -234,6 +263,59 @@ function unreached(error: unknown): boolean {
   return typeof code === "string" && UNREACHED_CODES.has(code);
 }
 
+async function boundedResponseBytes(response: Response): Promise<Buffer> {
+  const advertised = Number(response.headers.get("content-length"));
+  if (Number.isFinite(advertised) && advertised > IMAGE_MAX_BYTES) {
+    await response.body?.cancel().catch(() => {});
+    fail("Generated image exceeded the size limit", 502);
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return Buffer.alloc(0);
+  const chunks: Buffer[] = [];
+  let received = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > IMAGE_MAX_BYTES) {
+        await reader.cancel().catch(() => {});
+        fail("Generated image exceeded the size limit", 502);
+      }
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks, received);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function extractAliyunImageUrl(parsedJson: unknown): string | null {
+  if (!parsedJson || typeof parsedJson !== "object") return null;
+  const output = (parsedJson as { output?: unknown }).output;
+  if (!output || typeof output !== "object") return null;
+  const choices = (output as { choices?: unknown }).choices;
+  if (Array.isArray(choices)) {
+    for (const choice of choices) {
+      const content = (choice as { message?: { content?: unknown } })?.message?.content;
+      if (Array.isArray(content)) {
+        for (const item of content) {
+          const image = (item as { image?: unknown })?.image;
+          if (typeof image === "string" && image.trim()) return image.trim();
+        }
+      }
+    }
+  }
+  const results = (output as { results?: unknown }).results;
+  if (Array.isArray(results)) {
+    for (const item of results) {
+      const url = (item as { url?: unknown })?.url;
+      if (typeof url === "string" && url.trim()) return url.trim();
+    }
+  }
+  return null;
+}
+
 export async function generateImageWith(
   cfg: ImageCredentials,
   slot: ImageSlot,
@@ -263,10 +345,12 @@ export async function generateImageWith(
   if (edit && !(gpt26 && provider.editUrl)) fail("Editing an image needs a GPT-Image-2.6 model (Sunburst or Flare) on OpenAI", 409, true);
   const { size: generatedSize, ...params } = provider.body(request);
   const url = (edit && provider.editUrl) || provider.url(cfg);
-  const body = {
-    model: slot.model, prompt: request.prompt, ...(edit ? params : { ...params, size: generatedSize }),
-    ...(complexity && { complexity }), ...gif,
-  };
+  const body = slot.provider === "aliyun"
+    ? { model: slot.model, ...params }
+    : {
+      model: slot.model, prompt: request.prompt, ...(edit ? params : { ...params, size: generatedSize }),
+      ...(complexity && { complexity }), ...gif,
+    };
   const multipart = (fields: Record<string, unknown>, { image, markup }: NonNullable<typeof edit>) => {
     const form = new FormData();
     for (const [key, value] of Object.entries(fields)) form.append(key, String(value));
@@ -331,6 +415,40 @@ export async function generateImageWith(
     parsedJson = JSON.parse(text);
   } catch {
     fail(`${provider.name} returned an invalid image response`, 502);
+  }
+  if (slot.provider === "aliyun") {
+    const imageUrl = extractAliyunImageUrl(parsedJson);
+    if (!imageUrl) fail(`${provider.name} returned no generated image`, 502);
+    if (imageUrl.startsWith("data:")) {
+      const image = decodeGeneratedImage(imageUrl);
+      if (image.mime === "image/gif" && !request.gif) fail(`${provider.name} returned unsupported image format`, 502);
+      return { bytes: image.bytes, mime: image.mime };
+    }
+    let downloadUrl: URL;
+    try { downloadUrl = new URL(imageUrl); } catch { fail(`${provider.name} returned an invalid image URL`, 502); }
+    if (downloadUrl.protocol !== "https:") fail(`${provider.name} image URL must use HTTPS`, 502);
+    let imgResponse: Response;
+    try {
+      imgResponse = await fetchImpl(downloadUrl, {
+        method: "GET",
+        redirect: "error",
+        signal: cancel ? AbortSignal.any([timeoutSignal, cancel]) : timeoutSignal,
+      });
+    } catch (error) {
+      if (cancelled()) fail("Image generation was cancelled", 409);
+      if (timeoutSignal.aborted || (error instanceof Error && error.name === "TimeoutError")) fail("Image download timed out", 502);
+      fail(`Could not download generated image from ${provider.name}`, 502);
+    }
+    if (!imgResponse.ok) {
+      await imgResponse.body?.cancel().catch(() => undefined);
+      fail(`Could not download generated image from ${provider.name} (HTTP ${imgResponse.status})`, 502);
+    }
+    const bytes = await boundedResponseBytes(imgResponse);
+    const mime = sniffRaster(bytes);
+    if (!mime || (mime === "image/gif" && !request.gif)) {
+      fail(`${provider.name} returned invalid or unsupported image data`, 502);
+    }
+    return { bytes, mime };
   }
   const parsed = imagesApiResponseSchema.safeParse(parsedJson);
   if (!parsed.success) fail(`${provider.name} returned no generated image`, 502);

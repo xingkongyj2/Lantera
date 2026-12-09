@@ -12,6 +12,7 @@ export const CREDENTIAL_PATCH = {
   openrouterDeciderKey: (value) => ({ decider: { openrouterKey: value } }),
   workersAiToken: (value) => ({ decider: { workersAiToken: value } }),
   customDeciderKey: (value) => ({ decider: { customKey: value } }),
+  aliyunImageApiKey: (value) => ({ imageGen: { aliyunKey: value } }),
   openaiImageApiKey: (value) => ({ imageGen: { key: value } }),
   xaiImageApiKey: (value) => ({ imageGen: { xaiKey: value } }),
   openrouterImageApiKey: (value) => ({ imageGen: { openrouterKey: value } }),

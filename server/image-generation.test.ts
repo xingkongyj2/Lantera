@@ -22,7 +22,7 @@ describe("image slots", () => {
     expect(imageSlots({ imageGen: { provider: "custom", customModel: "local/image" } })).toEqual({
       primary: { provider: "custom", model: "local/image" }, fallback: null,
     });
-    expect(imageSlots({})).toEqual({ primary: { provider: "openai", model: "gpt-image-2" }, fallback: null });
+    expect(imageSlots({})).toEqual({ primary: { provider: "aliyun", model: "wan2.6-t2i" }, fallback: null });
   });
 
   it("prefers the saved base over the older provider field and fills each provider's default model", () => {
@@ -339,7 +339,63 @@ describe("a Custom gateway that accepts only size auto", () => {
 
   it("never retries other providers with size auto", async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response("{}", { status: 502 }));
-    await expect(generateImage({ imageGen: { key: "openai-secret" } }, { prompt: "owl" }, { fetchImpl: fetchMock })).rejects.toThrow("HTTP 502");
+    await expect(generateImage({ imageGen: { key: "openai-secret", primary: { provider: "openai" } } }, { prompt: "owl" }, { fetchImpl: fetchMock })).rejects.toThrow("HTTP 502");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+});
+
+describe("Alibaba Cloud DashScope image generation", () => {
+  const dashscopeResponse = (imageUrl: string) =>
+    new Response(JSON.stringify({ output: { choices: [{ message: { content: [{ image: imageUrl }] } }] } }), { status: 200 });
+
+  it("calls DashScope multimodal-generation with wan2.6-t2i by default and downloads the HTTPS image", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).includes("/api/v1/services/aigc/multimodal-generation/generation")) {
+        return dashscopeResponse("https://dashscope-result.oss-cn-beijing.aliyuncs.com/out.png");
+      }
+      return new Response(PNG, { status: 200, headers: { "content-type": "image/png" } });
+    });
+    const image = await generateImage(
+      { imageGen: { aliyunKey: "sk-aliyun-secret" } },
+      { prompt: "a cute ink mascot", aspect: "16:9" },
+      { fetchImpl: fetchMock },
+    );
+    expect(image.provider).toBe("aliyun");
+    expect(image.model).toBe("wan2.6-t2i");
+    expect(image.mime).toBe("image/png");
+    expect(image.bytes.equals(PNG)).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [genUrl, genInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(genUrl).toBe("https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation");
+    expect((genInit.headers as Record<string, string>).authorization).toBe("Bearer sk-aliyun-secret");
+    expect(JSON.parse(String(genInit.body))).toEqual({
+      model: "wan2.6-t2i",
+      input: { messages: [{ role: "user", content: [{ text: "a cute ink mascot" }] }] },
+      parameters: { size: "1280*720", n: 1, prompt_extend: true, watermark: false },
+    });
+  });
+
+  it("reuses the Qwen API key automatically when no separate Aliyun image key is set", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).includes("multimodal-generation")) return dashscopeResponse("https://cdn.aliyuncs.com/a.png");
+      return new Response(PNG, { status: 200 });
+    });
+    expect(imageGenerationReady({ qwenApi: { key: "sk-qwen-shared" } })).toBe(true);
+    await generateImage({ qwenApi: { key: "sk-qwen-shared" } }, { prompt: "bamboo" }, { fetchImpl: fetchMock });
+    const [, genInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((genInit.headers as Record<string, string>).authorization).toBe("Bearer sk-qwen-shared");
+  });
+
+  it("supports a custom DashScope base URL and refuses non-HTTPS image download URLs", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => dashscopeResponse("http://insecure.example.com/out.png"));
+    await expect(
+      generateImage(
+        { imageGen: { aliyunKey: "sk-aliyun", aliyunUrl: "https://dashscope-intl.aliyuncs.com", primary: { provider: "aliyun", model: "qwen-image-plus" } } },
+        { prompt: "lantern" },
+        { fetchImpl: fetchMock },
+      ),
+    ).rejects.toThrow(/image URL/);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe("https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation");
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 });

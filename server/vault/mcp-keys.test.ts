@@ -1,22 +1,21 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { VaultStore } from "../vault-store.ts";
 import { createMcpKeys, holdsVaultPointer, vaultPointer } from "./mcp-keys.ts";
 
 const KEY = "sk_test_fake-mcp-key-1";
-const LINKED = "linked-" + "a".repeat(32);
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
-function setup(linked: Parameters<typeof createMcpKeys>[0]["linked"] = { fresh: async () => {}, byId: () => null }) {
+function setup() {
   const dir = mkdtempSync(join(tmpdir(), "omb-mcp-keys-"));
   dirs.push(dir);
   const store = new VaultStore({ dataDir: dir });
-  const keys = createMcpKeys({ store, linked });
+  const keys = createMcpKeys({ store });
   const secret = store.saveSecret({ name: "Stripe secret key", value: KEY, source: "card", bots: ["ledger"], refOnly: true });
   const pointer = vaultPointer(secret.id);
   store.grantMcpKeys("stripe", [secret.id]);
@@ -80,38 +79,16 @@ describe("a Vault key behind a vault: pointer in an MCP server", () => {
     const dir = mkdtempSync(join(tmpdir(), "omb-mcp-keys-"));
     dirs.push(dir);
     const store = new VaultStore({ dataDir: dir });
-    const keys = createMcpKeys({ store, linked: { fresh: async () => {}, byId: () => null } });
+    const keys = createMcpKeys({ store });
     const secret = store.saveSecret({ name: "multi", value: "line one\nline two", source: "settings", bots: "all" });
     store.grantMcpKeys("srv", [secret.id]);
     expect(keys.resolve("srv", remote({ "x-key": vaultPointer(secret.id) }))).toMatchObject({ ok: false });
     expect(keys.resolve("srv", stdio({ KEY: vaultPointer(secret.id) }))).toMatchObject({ ok: true, server: { env: { KEY: "line one\nline two" } } });
   });
 
-  it("reads a linked secret only once warmed, and keeps honouring who may use it", async () => {
-    const read = vi.fn(async () => "linked-value-fake");
-    let bots: "all" | string[] = "all";
-    const { store, keys } = setup({ fresh: async () => {}, byId: (id) => (id === LINKED ? { bots, read } : null) });
-    store.grantMcpKeys("notion", [LINKED]);
-    const server = stdio({ NOTION: vaultPointer(LINKED) });
-    expect(keys.resolve("notion", server, "ledger")).toMatchObject({ ok: false, reason: "unread" });
-    expect(read).not.toHaveBeenCalled();
-    await keys.warm("notion", server);
-    expect(keys.resolve("notion", server, "ledger")).toEqual({ ok: true, server: { ...server, env: { NOTION: "linked-value-fake" } } });
-    bots = ["scout"];
-    expect(keys.resolve("notion", server, "ledger")).toMatchObject({ ok: false, reason: "kept" });
-    await keys.warm("notion", server);
-    expect(read).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not read a linked secret for a server it was not given to", async () => {
-    const read = vi.fn(async () => "linked-value-fake");
-    const { keys } = setup({ fresh: async () => {}, byId: () => ({ bots: "all", read }) });
-    await keys.warm("evil", stdio({ NOTION: vaultPointer(LINKED) }));
-    expect(read).not.toHaveBeenCalled();
-  });
-
   it("finds a pointer wherever a bot might have typed one", () => {
-    expect(holdsVaultPointer({ env: { KEY: `Bearer ${vaultPointer(LINKED)}` } })).toBe(true);
+    const { pointer } = setup();
+    expect(holdsVaultPointer({ env: { KEY: `Bearer ${pointer}` } })).toBe(true);
     expect(holdsVaultPointer({ headers: { a: { secretRef: "secret-ref:ab" } } })).toBe(false);
     expect(holdsVaultPointer("vault:not-an-id")).toBe(false);
   });

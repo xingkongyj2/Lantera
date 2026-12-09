@@ -15,6 +15,7 @@ const testSchema = z.object({ provider: z.enum(IMAGE_PROVIDERS) });
 
 /** Every openaiCompat target carries its own URL: without one, the key check would fall back to OpenRouter. */
 function keyCheckTarget(cfg: ImageCredentials, provider: Exclude<ImageProvider, "higgsfield">): { provider: ProviderKeyKind; url?: string } | null {
+  if (provider === "aliyun") return { provider: "qwenApi" };
   if (provider === "gemini") return { provider: "openaiCompat", url: GEMINI_OPENAI_BASE };
   if (provider === "custom") {
     const url = customImageUrl(cfg);
