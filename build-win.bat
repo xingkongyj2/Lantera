@@ -8,6 +8,7 @@ set "LANTERA_BUILD_PUBLISH=0"
 set "LANTERA_BUILD_NOTES="
 set "LANTERA_BUILD_PROXY="
 set "LANTERA_BUILD_NO_PROXY=0"
+set "LANTERA_BUILD_CONDA_ENV="
 set "LANTERA_BUILD_NO_PAUSE=0"
 set "LANTERA_BUILD_HELP=0"
 
@@ -71,6 +72,26 @@ if /i "%~1"=="-Proxy" (
   shift
   goto :parse_args
 )
+if /i "%~1"=="--conda-env" (
+  if "%~2"=="" (
+    echo Error: --conda-env requires an environment name or path. 1>&2
+    exit /b 2
+  )
+  set "LANTERA_BUILD_CONDA_ENV=%~2"
+  shift
+  shift
+  goto :parse_args
+)
+if /i "%~1"=="-CondaEnv" (
+  if "%~2"=="" (
+    echo Error: -CondaEnv requires an environment name or path. 1>&2
+    exit /b 2
+  )
+  set "LANTERA_BUILD_CONDA_ENV=%~2"
+  shift
+  shift
+  goto :parse_args
+)
 echo Unknown argument: "%~1" 1>&2
 echo Run "build-win.bat --help" for usage. 1>&2
 exit /b 2
@@ -92,6 +113,7 @@ $Publish = ($env:LANTERA_BUILD_PUBLISH -eq '1')
 $Notes = $env:LANTERA_BUILD_NOTES
 $ProxyUrl = $env:LANTERA_BUILD_PROXY
 $NoProxyAuto = ($env:LANTERA_BUILD_NO_PROXY -eq '1')
+$CondaEnvArg = if ($env:LANTERA_BUILD_CONDA_ENV) { $env:LANTERA_BUILD_CONDA_ENV } elseif ($env:LANTERA_CONDA_ENV) { $env:LANTERA_CONDA_ENV } else { '' }
 $NoPause = ($env:LANTERA_BUILD_NO_PAUSE -eq '1')
 $Help = ($env:LANTERA_BUILD_HELP -eq '1')
 
@@ -108,6 +130,7 @@ if ($Help) {
   --notes <文本>   写入 release\latest.json 的更新说明
   --proxy <URL>    显式指定 HTTP/HTTPS 代理（如 http://127.0.0.1:7890）
   --no-proxy       不自动继承 Windows 系统代理
+  --conda-env <名> 指定 Conda 环境名或路径（如 --conda-env nodejs，默认自动扫描 Conda 环境）
   --no-pause       双击运行时结束后不暂停等待按键
   --help, -h       显示此帮助信息
 '@
@@ -162,7 +185,125 @@ function Get-NodeVersion {
     return $null
 }
 
+function Get-CondaEnvDirs {
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $dirs = New-Object 'System.Collections.Generic.List[string]'
+    $addDir = {
+        param([string]$PathValue)
+        if ([string]::IsNullOrWhiteSpace($PathValue)) { return }
+        $clean = $PathValue.Trim().TrimEnd('\', '/')
+        if ($clean -and (Test-Path -LiteralPath $clean) -and $seen.Add($clean)) {
+            $dirs.Add($clean)
+        }
+    }
+
+    if ($env:CONDA_PREFIX) { & $addDir $env:CONDA_PREFIX }
+
+    if ($env:USERPROFILE) {
+        $envTxt = Join-Path $env:USERPROFILE '.conda\environments.txt'
+        if (Test-Path -LiteralPath $envTxt) {
+            foreach ($line in (Get-Content -LiteralPath $envTxt -ErrorAction SilentlyContinue)) {
+                & $addDir $line
+            }
+        }
+    }
+
+    $condaRoots = New-Object 'System.Collections.Generic.List[string]'
+    if ($env:CONDA_EXE -and (Test-Path -LiteralPath $env:CONDA_EXE)) {
+        $scriptsDir = Split-Path -Parent $env:CONDA_EXE
+        $condaRoots.Add((Split-Path -Parent $scriptsDir))
+    }
+    foreach ($base in @($env:USERPROFILE, $env:LOCALAPPDATA, 'C:\ProgramData', 'C:\', 'D:\', 'E:\')) {
+        if (-not $base) { continue }
+        foreach ($name in @('miniconda3', 'anaconda3', 'miniforge3', 'mambaforge', 'Miniconda3', 'Anaconda3', 'Miniforge3', '.conda')) {
+            $root = Join-Path $base $name
+            if (Test-Path -LiteralPath $root) { $condaRoots.Add($root) }
+        }
+    }
+    foreach ($root in $condaRoots) {
+        & $addDir $root
+        $envsSub = Join-Path $root 'envs'
+        if (Test-Path -LiteralPath $envsSub) {
+            Get-ChildItem -Path $envsSub -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+                & $addDir $_.FullName
+            }
+        }
+    }
+    return $dirs
+}
+
+function Find-NodeInDir {
+    param([string]$DirPath)
+    if ([string]::IsNullOrWhiteSpace($DirPath)) { return $null }
+    foreach ($rel in @('node.exe', 'Library\bin\node.exe')) {
+        $p = Join-Path $DirPath $rel
+        if (Test-Path -LiteralPath $p) { return $p }
+    }
+    return $null
+}
+
+function Add-NodeEnvToPath {
+    param([string]$NodePath)
+    $nodeDir = Split-Path -Parent $NodePath
+    $envRoot = $nodeDir
+    if ($nodeDir -match '[\\/]Library[\\/]bin$') {
+        $envRoot = Split-Path -Parent (Split-Path -Parent $nodeDir)
+    }
+    $extraDirs = @(
+        $nodeDir,
+        $envRoot,
+        (Join-Path $envRoot 'Scripts'),
+        (Join-Path $envRoot 'Library\bin'),
+        (Join-Path $envRoot 'Library\usr\bin'),
+        (Join-Path $envRoot 'Library\mingw-w64\bin')
+    )
+    $prepend = New-Object 'System.Collections.Generic.List[string]'
+    $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($d in $extraDirs) {
+        if ($d -and (Test-Path -LiteralPath $d) -and $seen.Add($d)) {
+            $prepend.Add($d)
+        }
+    }
+    if ($prepend.Count -gt 0) {
+        $env:PATH = (($prepend -join ';') + ';' + $env:PATH)
+    }
+    if (Test-Path -LiteralPath (Join-Path $envRoot 'conda-meta')) {
+        $env:CONDA_PREFIX = $envRoot
+    }
+}
+
 function Find-Node24 {
+    $condaEnvs = Get-CondaEnvDirs
+
+    if ($CondaEnvArg) {
+        $matchedDir = $null
+        if (Test-Path -LiteralPath $CondaEnvArg) {
+            $matchedDir = $CondaEnvArg
+        } else {
+            foreach ($dir in $condaEnvs) {
+                if ((Split-Path -Leaf $dir) -ieq $CondaEnvArg) {
+                    $matchedDir = $dir
+                    break
+                }
+            }
+        }
+        if (-not $matchedDir) {
+            throw "未找到指定的 Conda 环境 '$CondaEnvArg'。请确认环境名称或直接传入环境目录路径。"
+        }
+        $explicitNode = Find-NodeInDir $matchedDir
+        $explicitVer = Get-NodeVersion $explicitNode
+        if (-not $explicitVer -or $explicitVer.Major -lt 24) {
+            throw "Conda 环境 '$matchedDir' 中未找到 Node.js >= 24（当前: $(if ($explicitVer) { $explicitVer } else { '未安装' })）。"
+        }
+        return $explicitNode
+    }
+
+    if ($env:CONDA_PREFIX) {
+        $activeNode = Find-NodeInDir $env:CONDA_PREFIX
+        $activeVer = Get-NodeVersion $activeNode
+        if ($activeVer -and $activeVer.Major -ge 24) { return $activeNode }
+    }
+
     $cmd = Get-Command node.exe -ErrorAction SilentlyContinue
     if ($cmd) {
         $v = Get-NodeVersion $cmd.Source
@@ -170,6 +311,10 @@ function Find-Node24 {
     }
 
     $candidates = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($dir in $condaEnvs) {
+        $n = Find-NodeInDir $dir
+        if ($n) { $candidates.Add($n) }
+    }
     if ($env:NVM_SYMLINK) {
         $candidates.Add((Join-Path $env:NVM_SYMLINK 'node.exe'))
     }
@@ -291,11 +436,10 @@ try {
 
     $NodeExe = Find-Node24
     if (-not $NodeExe) {
-        throw "未找到 Node.js >= 24（项目要求 Node >= 24）。请先从 https://nodejs.org 或 nvm-windows / fnm 安装 Node 24+ 后再重试。"
+        throw "未找到 Node.js >= 24（项目要求 Node >= 24）。若在 Conda 环境中，可用 build-win.bat --conda-env <环境名或路径> 指定。"
     }
-    $NodeDir = Split-Path -Parent $NodeExe
-    $env:PATH = "$NodeDir;$env:PATH"
-    $NodeVer = (& $NodeExe -v).Trim()
+    Add-NodeEnvToPath $NodeExe
+    $NodeVer = ([string](& $NodeExe -v)).Trim()
 
     $PnpmExe = $null
     $PnpmPrefix = @()
