@@ -414,8 +414,7 @@ echo "$FRONTEND_PID" > "$FRONTEND_PID_FILE"
 wait_for_http "前端 Vite 与 /api 代理" "$FRONTEND_PID" "http://127.0.0.1:${FRONTEND_PORT}/api/health" "$FRONTEND_LOG"
 
 if [ "$WITH_DESKTOP" -eq 1 ]; then
-  echo "正在准备并启动 Electron 桌面端..."
-  "$NODE_BIN" "$ROOT_DIR/scripts/prepare-cloudflared.mjs" --current
+  echo "正在启动 Electron 桌面端..."
   DESKTOP_PID="$(spawn_detached "$DESKTOP_LOG" "$NODE_BIN" "$ROOT_DIR/node_modules/electron/cli.js" "$ROOT_DIR")"
   echo "$DESKTOP_PID" > "$DESKTOP_PID_FILE"
   sleep 1

@@ -766,33 +766,6 @@ try {
 
     $DesktopProc = $null
     if ($Desktop) {
-        if (-not $SkipCloudflared) {
-            Write-Host '正在检查 cloudflared...' -ForegroundColor Cyan
-            $sysProxy = $null
-            if (-not $env:HTTPS_PROXY -and -not $env:HTTP_PROXY) {
-                $sysProxy = Get-WindowsSystemProxy
-                if ($sysProxy) {
-                    $env:HTTP_PROXY = $sysProxy
-                    $env:HTTPS_PROXY = $sysProxy
-                    $env:NODE_USE_ENV_PROXY = '1'
-                }
-            } else {
-                $env:NODE_USE_ENV_PROXY = '1'
-            }
-            $CloudflaredScript = Join-Path $RootDir 'scripts\prepare-cloudflared.mjs'
-            $prevEap = $ErrorActionPreference
-            $ErrorActionPreference = 'Continue'
-            try {
-                & $NodeExe $CloudflaredScript --current
-                $cfCode = $LASTEXITCODE
-            } finally {
-                $ErrorActionPreference = $prevEap
-            }
-            if ($cfCode -ne 0) {
-                Write-Host "[提示] cloudflared 准备失败（退出码 $cfCode），将跳过并继续启动本地桌面端（如需跳过检查可加 --skip-cloudflared）。" -ForegroundColor Yellow
-            }
-        }
-
         if (-not (Test-Path -LiteralPath $ElectronCli)) {
             throw '未找到 node_modules\electron\cli.js，请运行 start.bat --install 重新安装依赖。'
         }
