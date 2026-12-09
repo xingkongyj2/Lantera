@@ -13,9 +13,6 @@ importers:
 
   .:
     dependencies:
-      '@1password/sdk':
-        specifier: 0.5.0
-        version: 0.5.0
       '@clack/prompts':
         specifier: 1.7.0
         version: 1.7.0
@@ -52,9 +49,6 @@ importers:
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
-      '@muse-code/sdk':
-        specifier: 1.4.6
-        version: 1.4.6(@types/node@26.2.0)
       '@novnc/novnc':
         specifier: 1.7.0
         version: 1.7.0
@@ -166,9 +160,6 @@ importers:
       vega-lite:
         specifier: 6.5.0
         version: 6.5.0(vega@6.4.0)
-      vega-themes:
-        specifier: 3.0.0
-        version: 3.0.0(vega-lite@6.5.0(vega@6.4.0))(vega@6.4.0)
       ws:
         specifier: 8.22.0
         version: 8.22.0
@@ -247,12 +238,6 @@ importers:
         version: 4.1.11(@types/node@26.2.0)(happy-dom@21.0.4)(vite@7.3.8(@types/node@26.2.0)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.16.9)(yaml@2.9.0))
 
 packages:
-
-  '@1password/sdk-core@0.5.0':
-    resolution: {integrity: sha512-9g7LWOKRKdePZ85evVgE9xEom3DAg3hRIyQdOwLPvpL/F7KpDXmUHMi72rsqJxKaDbWApXmrYjDExMSPqUg7xw==}
-
-  '@1password/sdk@0.5.0':
-    resolution: {integrity: sha512-k6kov3pcA7PRg2tev9CgTfEf/3JSyAp11BPQNCEsqAD32QbqM032OXC1rfjyC8Ba0sfH+NHYZxcifUZToyGyYA==}
 
   '@antfu/install-pkg@2.1.0':
     resolution: {integrity: sha512-sdg9NxU3zR4Mnawfbc/x6GB5Wf17WYud5qOuEuxXjaKpYpMkISSJEjItGebXJ2bQ4DIcly4NYH23mtkGJjvKUw==}
@@ -765,15 +750,6 @@ packages:
       react:
         optional: true
       react-dom:
-        optional: true
-
-  '@muse-code/sdk@1.4.6':
-    resolution: {integrity: sha512-pUENCnmn9q4e2xMXicdRbzbSMdH1fiyTIh5fVBXuxNdNP2ZKA0kwQz5fWMxIB8wzxS2ZyH0v27dvfbZuGuoUjg==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      '@types/node': '>=20'
-    peerDependenciesMeta:
-      '@types/node':
         optional: true
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
@@ -4037,12 +4013,6 @@ packages:
 
 snapshots:
 
-  '@1password/sdk-core@0.5.0': {}
-
-  '@1password/sdk@0.5.0':
-    dependencies:
-      '@1password/sdk-core': 0.5.0
-
   '@antfu/install-pkg@2.1.0':
     dependencies:
       package-manager-detector: 1.8.0
@@ -4582,10 +4552,6 @@ snapshots:
     optionalDependencies:
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
-
-  '@muse-code/sdk@1.4.6(@types/node@26.2.0)':
-    optionalDependencies:
-      '@types/node': 26.2.0
 
   '@napi-rs/lzma-linux-x64-gnu@1.5.1':
     optional: true
