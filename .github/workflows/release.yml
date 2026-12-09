@@ -1,0 +1,223 @@
+name: Release (macOS arm64 + x64 & Windows x64)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Release notes written into latest.json and GitHub Release"
+        required: false
+        default: ""
+      publish_bitiful:
+        description: "Upload artifacts and latest.json to Bitiful S4"
+        type: boolean
+        default: true
+      publish_github_release:
+        description: "Create or update GitHub Release with all 3 platform installers"
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-mac:
+    name: Build macOS (arm64 + x64)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Verify tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::Tag v${TAG_VERSION} does not match package.json version ${PKG_VERSION}. Update package.json version before tagging."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Package macOS arm64 + x64
+        env:
+          CI: "true"
+          OMB_DISABLE_CHROME_MIRROR: "1"
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_IDENTITY_AUTO_DISCOVERY: ${{ secrets.CSC_LINK != '' && 'true' || 'false' }}
+        run: pnpm package:mac
+
+      - name: Upload macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-mac
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            release/Lantera-*-arm64.dmg
+            release/Lantera-*-arm64.zip
+            release/Lantera-*-x64.dmg
+            release/Lantera-*-x64.zip
+
+  build-win:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Verify tag matches package.json version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "::error::Tag v${TAG_VERSION} does not match package.json version ${PKG_VERSION}. Update package.json version before tagging."
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Package Windows x64
+        env:
+          CI: "true"
+          OMB_DISABLE_CHROME_MIRROR: "1"
+        run: pnpm package:win
+
+      - name: Upload Windows release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-win
+          if-no-files-found: error
+          retention-days: 7
+          path: |
+            release/Lantera-*-setup.exe
+            release/Lantera-*-win-x64.zip
+
+  publish:
+    name: Publish to Bitiful & GitHub Release
+    runs-on: ubuntu-latest
+    needs: [build-mac, build-win]
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Download macOS & Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+
+      - name: Verify collected artifacts
+        id: meta
+        shell: bash
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          ls -lh release/
+          for f in \
+            "release/Lantera-${VERSION}-arm64.dmg" \
+            "release/Lantera-${VERSION}-arm64.zip" \
+            "release/Lantera-${VERSION}-x64.dmg" \
+            "release/Lantera-${VERSION}-x64.zip" \
+            "release/Lantera-${VERSION}-setup.exe"; do
+            if [ ! -f "$f" ]; then
+              echo "::error::Missing expected release artifact: $f"
+              exit 1
+            fi
+          done
+
+      - name: Upload all 3 platforms to Bitiful S4
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_bitiful }}
+        env:
+          BITIFUL_ACCESS_KEY_ID: ${{ secrets.BITIFUL_ACCESS_KEY_ID }}
+          BITIFUL_SECRET_ACCESS_KEY: ${{ secrets.BITIFUL_SECRET_ACCESS_KEY }}
+          BITIFUL_ENDPOINT: ${{ vars.BITIFUL_ENDPOINT || 'https://s3.bitiful.net' }}
+          BITIFUL_REGION: ${{ vars.BITIFUL_REGION || 'cn-east-1' }}
+          BITIFUL_BUCKET: ${{ vars.BITIFUL_BUCKET || 'mayjfiles' }}
+          BITIFUL_PREFIX: ${{ vars.BITIFUL_PREFIX || 'lantera/releases' }}
+          BITIFUL_PUBLIC_URL: ${{ vars.BITIFUL_PUBLIC_URL || 'https://mayjfiles.s3.bitiful.net' }}
+          RELEASE_NOTES: ${{ github.event.inputs.notes || '' }}
+        shell: bash
+        run: |
+          ARGS=()
+          if [ -n "$RELEASE_NOTES" ]; then
+            ARGS+=(--notes "$RELEASE_NOTES")
+          fi
+          if [ -z "$BITIFUL_ACCESS_KEY_ID" ] || [ -z "$BITIFUL_SECRET_ACCESS_KEY" ]; then
+            echo "::warning::BITIFUL_ACCESS_KEY_ID / BITIFUL_SECRET_ACCESS_KEY secrets are not configured. Skipping Bitiful upload and generating release/latest.json locally."
+            node scripts/publish-bitiful.mjs --manifest-only "${ARGS[@]}"
+            exit 0
+          fi
+          node scripts/publish-bitiful.mjs "${ARGS[@]}"
+
+      - name: Create or update GitHub Release
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_github_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          RELEASE_NOTES: ${{ github.event.inputs.notes || '' }}
+        shell: bash
+        run: |
+          FILES=(
+            "release/Lantera-${VERSION}-arm64.dmg"
+            "release/Lantera-${VERSION}-arm64.zip"
+            "release/Lantera-${VERSION}-x64.dmg"
+            "release/Lantera-${VERSION}-x64.zip"
+            "release/Lantera-${VERSION}-setup.exe"
+          )
+          if [ -f "release/Lantera-${VERSION}-win-x64.zip" ]; then
+            FILES+=("release/Lantera-${VERSION}-win-x64.zip")
+          fi
+          if [ -f "release/latest.json" ]; then
+            FILES+=("release/latest.json")
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber
+          else
+            if [ -n "$RELEASE_NOTES" ]; then
+              gh release create "$TAG" "${FILES[@]}" --title "Lantera ${TAG}" --notes "$RELEASE_NOTES"
+            else
+              gh release create "$TAG" "${FILES[@]}" --title "Lantera ${TAG}" --generate-notes
+            fi
+          fi

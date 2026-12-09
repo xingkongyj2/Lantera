@@ -131,6 +131,8 @@ dmg:
       path: /Applications
 
 win:
+  # Keep Windows zip distinct from macOS x64's Lantera-${version}-x64.zip when CI merges artifacts.
+  artifactName: Lantera-${version}-win-${arch}.${ext}
   target:
     - target: nsis
       arch: x64
