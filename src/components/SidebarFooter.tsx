@@ -6,6 +6,7 @@ import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { useStore } from "@/state/store";
 
 import { useWorkspacePlace, type WorkspacePlace } from "./DesktopWorkspaceSwitcher";
+import { SettingsModal } from "./lazy-screens";
 import { SidebarFooterNav } from "./SidebarFooterNav";
 import { phoneSettingsAction, SidebarPhoneButton } from "./SidebarPhoneButton";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
@@ -24,6 +25,9 @@ export function SidebarSettingsButton({ variant = "simple" }: { variant?: "simpl
   const { state, dispatch } = useStore();
   const label = t("sidebar.menu.settings");
   const focus = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+  const warmSettings = () => {
+    void SettingsModal.preload().catch(() => {});
+  };
   return (
     <button
       type="button"
@@ -31,6 +35,8 @@ export function SidebarSettingsButton({ variant = "simple" }: { variant?: "simpl
       aria-label={label}
       title={label}
       aria-pressed={state.appSettingsOpen}
+      onPointerEnter={warmSettings}
+      onFocus={warmSettings}
       onClick={() => dispatch({ type: "toggleAppSettings", open: true })}
       className={
         variant === "simple"

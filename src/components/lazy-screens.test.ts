@@ -155,13 +155,26 @@ describe("lazyScreen", () => {
 });
 
 describe("preloadScreens", () => {
-  it("a page on this machine fetches nothing ahead: each screen loads when it opens", () => {
+  it("a page on this machine preloads only Settings when idle and leaves other screens on demand", async () => {
     vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
     const preloads = stubPreloads();
-    expect(preloads.length).toBe(32);
-    for (const host of ["127.0.0.1", "localhost", "[::1]"]) preloadScreens(host);
-    vi.runAllTimers();
-    for (const preload of preloads) expect(preload).not.toHaveBeenCalled();
+    expect(preloads.length).toBeGreaterThan(0);
+    for (const host of ["127.0.0.1", "localhost", "[::1]"]) {
+      const stop = preloadScreens(host);
+      await vi.advanceTimersByTimeAsync(1_199);
+      expect(screens.SettingsModal.preload).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1_001);
+      expect(screens.SettingsModal.preload).toHaveBeenCalledTimes(1);
+      stop();
+      vi.clearAllMocks();
+    }
+    const stop = preloadScreens("127.0.0.1");
+    await vi.advanceTimersByTimeAsync(10_000);
+    for (const screen of Object.values(screens).filter(isScreen)) {
+      expect(screen.preload).toHaveBeenCalledTimes(screen === screens.SettingsModal ? 1 : 0);
+    }
+    stop();
   });
 
   it("a Cloud page fetches the screens after launch, one per idle moment, and can be cancelled", async () => {

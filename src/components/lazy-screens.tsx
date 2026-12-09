@@ -132,10 +132,10 @@ if (typeof location !== "undefined" && new URLSearchParams(location.search).has(
 }
 
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const LOCAL_SETTINGS_PRELOAD_AFTER_MS = 1_200;
 const REMOTE_PRELOAD_AFTER_MS = 5_000;
 
 export function preloadScreens(hostname = location.hostname): () => void {
-  if (LOCAL_HOSTS.has(hostname)) return () => {};
   let stopped = false;
   let cancelWait = () => {};
   const whenIdle = (run: () => void) => {
@@ -148,6 +148,19 @@ export function preloadScreens(hostname = location.hostname): () => void {
       cancelWait = () => clearTimeout(timer);
     }
   };
+  if (LOCAL_HOSTS.has(hostname)) {
+    const start = setTimeout(() => {
+      if (stopped) return;
+      whenIdle(() => {
+        if (!stopped) void SettingsModal.preload().catch(() => {});
+      });
+    }, LOCAL_SETTINGS_PRELOAD_AFTER_MS);
+    cancelWait = () => clearTimeout(start);
+    return () => {
+      stopped = true;
+      cancelWait();
+    };
+  }
   const fetchFrom = (index: number) => {
     const screen = SCREENS[index];
     if (!screen) return;

@@ -42,6 +42,8 @@ vi.mock("../CustomDomainSettings", () => ({ CustomDomainSettings: () => null }))
 vi.mock("../WindowPlaceTitle", () => ({ useWindowPlace: () => null, windowPlaceName: () => "This computer" }));
 
 const { SettingsModal } = await import("../SettingsModal");
+const { preloadAllSettingsPages } = await import("./pages/SettingsPageBody");
+await preloadAllSettingsPages();
 
 let host: HTMLDivElement;
 let root: Root;

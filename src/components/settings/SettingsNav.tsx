@@ -16,6 +16,7 @@ import { OWNERS, pageById, type SearchHit, type SettingsContext, type SettingsOw
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { keySection, type KeyEntry } from "../keys/key-catalog";
 import { desktopAppVersion } from "@/lib/app-links";
+import { preloadSettingsPage } from "./pages/SettingsPageBody";
 
 export const NAV_ITEM = "relative flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg px-[9px] py-[7px] text-left text-[13px] leading-5 text-ink transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus";
 
@@ -72,8 +73,9 @@ export function pageLabel(page: SettingsPage, place: SettingsPlace, desktop: boo
 function IdentityRow({ page, current, badge, name, onOpen, narrow }: {
   page: SettingsPageId; current: boolean; badge: ReactNode; name: string; onOpen: () => void; narrow: boolean;
 }) {
+  const warm = () => { void preloadSettingsPage(page).catch(() => {}); };
   return (
-    <button type="button" data-settings-page={page} data-settings-section={page} data-settings-identity="" aria-current={current ? "page" : undefined} onClick={onOpen}
+    <button type="button" data-settings-page={page} data-settings-section={page} data-settings-identity="" aria-current={current ? "page" : undefined} onPointerEnter={warm} onFocus={warm} onClick={onOpen}
       className={cn("flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-lg px-2 py-1 text-left", narrow ? "h-11" : "h-9", " transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
         current ? "bg-menu-active" : "hover:bg-menu-hover")}>
       <span className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-[6px]">{badge}</span>
@@ -102,8 +104,9 @@ function PageDot({ dot }: { dot: Dot }) {
 
 function PageItem({ page, label, current, dot, onOpen }: { page: SettingsPage; label: string; current: boolean; dot?: Dot | null; onOpen: () => void }) {
   const Icon = page.icon;
+  const warm = () => { void preloadSettingsPage(page.id).catch(() => {}); };
   return (
-    <button type="button" data-settings-page={page.id} data-settings-section={page.id} aria-current={current ? "page" : undefined} onClick={onOpen}
+    <button type="button" data-settings-page={page.id} data-settings-section={page.id} aria-current={current ? "page" : undefined} onPointerEnter={warm} onFocus={warm} onClick={onOpen}
       className={cn(NAV_ITEM, current ? "bg-menu-active font-medium" : "hover:bg-menu-hover")}>
       <span className="flex w-6 shrink-0 justify-center">{Icon && <Icon size={16} aria-hidden="true" className={current ? "text-ink" : "text-ink-secondary"} />}</span>
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] overflow-hidden" title={label}>

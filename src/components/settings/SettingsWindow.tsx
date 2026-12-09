@@ -12,7 +12,7 @@ import { useIsTopLayer } from "../Layer";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { shortcutLabel } from "../ShortcutHint";
 import { SettingsLook } from "../SettingsPrimitives";
-import { SettingsPageBody } from "./pages/SettingsPageBody";
+import { preloadSettingsPage, SettingsPageBody } from "./pages/SettingsPageBody";
 import { useSwitchToComputer } from "./inert";
 import { KEY_CATALOG, keyHidden, keyMatches, type KeyEntry } from "../keys/key-catalog";
 import { openKeySettings } from "../keys/key-focus";
@@ -77,6 +77,21 @@ export function SettingsWindow() {
   }, [anchor, target.page]);
   useEffect(() => window.ogb?.onOpenAppSettings?.(() => setQuery("")), []);
   useEffect(markOpened, []);
+  useEffect(() => {
+    const common: SettingsPageId[] = ["devices", "ai", "appearance"];
+    let cancelled = false;
+    const warmNext = (index: number) => {
+      if (cancelled || index >= common.length) return;
+      void preloadSettingsPage(common[index]!).catch(() => {}).finally(() => {
+        if (!cancelled) warmNext(index + 1);
+      });
+    };
+    const timer = window.setTimeout(() => warmNext(0), 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   const hits = useMemo(() => searchSettings(query, ctx, (entry) => hitLabel({ entry, elsewhere: false, score: 0 }, place, ctx.desktop),
     (candidate) => pageLabel(candidate, place, ctx.desktop)), [query, ctx, place]);

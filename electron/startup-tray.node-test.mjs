@@ -162,11 +162,14 @@ test("the tray's menu and the startup screen speak the app's language, and the t
   assert.match(html, /<h1 class="brand" aria-label="Lantera">/);
   assert.match(html, /class="brand-mark"/);
   assert.match(html, /class="brand-wordmark"/);
+  assert.match(html, /class="backdrop-svg"/);
   assert.doesNotMatch(html, /<img /);
-  assert.match(html, /<div class="status" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"><\/span>正在打开工作空间…<\/div>/);
+  assert.match(html, /<div class="loader" role="progressbar" aria-label="正在打开工作空间…"><span class="loader-bar" aria-hidden="true"><\/span><\/div><div class="status" role="status" aria-live="polite"><\/div>/);
+  assert.doesNotMatch(html, />正在打开工作空间…</);
   const enHtml = startupScreenHtml(iconPath);
   assert.match(enHtml, /<html lang="en" data-skin="sheetmate">.*<button type="button" aria-label="Close"/s);
-  assert.match(enHtml, /<div class="status" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"><\/span>Opening your workspace…<\/div>/);
+  assert.match(enHtml, /<div class="loader" role="progressbar" aria-label="Opening your workspace…"><span class="loader-bar" aria-hidden="true"><\/span><\/div><div class="status" role="status" aria-live="polite"><\/div>/);
+  assert.doesNotMatch(enHtml, />Opening your workspace…</);
   const darkHtml = startupScreenHtml(iconPath, { t: text.t, lang: text.intlTag(), skin: "midnight" });
   assert.match(darkHtml, /<html lang="zh" data-skin="midnight">/);
   assert.match(darkHtml, /<meta name="color-scheme" content="dark">/);

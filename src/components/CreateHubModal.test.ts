@@ -81,7 +81,7 @@ describe("CreateHubModal", () => {
 
     const expectedIcons = [
       "svg.lucide.lucide-message-square-plus",
-      "svg[data-create-bot-icon]",
+      "svg.lucide.lucide-sparkles",
       "svg.lucide.lucide-users",
       "svg.lucide.lucide-folder-plus",
       "svg.lucide.lucide-import",
