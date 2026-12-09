@@ -246,7 +246,46 @@ function Add-NodeEnvToPath {
     }
 }
 
+function Get-FreshRegistryPaths {
+    $dirs = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($scope in @('User', 'Machine')) {
+        try {
+            $raw = [System.Environment]::GetEnvironmentVariable('Path', $scope)
+            if ($raw) {
+                foreach ($seg in ($raw -split ';')) {
+                    $clean = $seg.Trim().Trim('"')
+                    if ($clean -and (Test-PathSafe $clean)) { $dirs.Add($clean) }
+                }
+            }
+        } catch {}
+    }
+    return $dirs
+}
+
+function Get-RegistryNodePaths {
+    $paths = New-Object 'System.Collections.Generic.List[string]'
+    foreach ($regPath in @(
+        'HKLM:\SOFTWARE\Node.js',
+        'HKLM:\SOFTWARE\WOW6432Node\Node.js',
+        'HKCU:\SOFTWARE\Node.js'
+    )) {
+        try {
+            $item = Get-ItemProperty -LiteralPath $regPath -ErrorAction SilentlyContinue
+            if ($item -and $item.InstallPath) {
+                $n = [System.IO.Path]::Combine([string]$item.InstallPath, 'node.exe')
+                if (Test-PathSafe $n) { $paths.Add($n) }
+            }
+        } catch {}
+    }
+    return $paths
+}
+
 function Find-Node24 {
+    if ($env:LANTERA_NODE_EXE -and (Test-PathSafe $env:LANTERA_NODE_EXE)) {
+        $envVer = Get-NodeVersion $env:LANTERA_NODE_EXE
+        if ($envVer -and $envVer.Major -ge 24) { return $env:LANTERA_NODE_EXE }
+    }
+
     $condaEnvs = Get-CondaEnvDirs
 
     if ($CondaEnvArg) {
@@ -285,47 +324,64 @@ function Find-Node24 {
     }
 
     $candidates = New-Object 'System.Collections.Generic.List[string]'
+    # Pick up newly installed Node.js from registry PATH / Node.js InstallPath even before Explorer restarts.
+    foreach ($p in (Get-RegistryNodePaths)) { $candidates.Add($p) }
+    foreach ($dir in (Get-FreshRegistryPaths)) {
+        $n = [System.IO.Path]::Combine($dir, 'node.exe')
+        if (Test-PathSafe $n) { $candidates.Add($n) }
+    }
     foreach ($dir in $condaEnvs) {
         $n = Find-NodeInDir $dir
         if ($n) { $candidates.Add($n) }
     }
     if ($env:NVM_SYMLINK) {
-        $candidates.Add((Join-Path $env:NVM_SYMLINK 'node.exe'))
+        $candidates.Add(([System.IO.Path]::Combine($env:NVM_SYMLINK, 'node.exe')))
     }
-    if ($env:NVM_HOME -and (Test-Path -LiteralPath $env:NVM_HOME)) {
-        Get-ChildItem -Path $env:NVM_HOME -Directory -Filter 'v*' -ErrorAction SilentlyContinue | ForEach-Object {
-            $candidates.Add((Join-Path $_.FullName 'node.exe'))
+    if ($env:NVM_HOME -and (Test-PathSafe $env:NVM_HOME)) {
+        Get-ChildItem -LiteralPath $env:NVM_HOME -Directory -Filter 'v*' -ErrorAction SilentlyContinue | ForEach-Object {
+            $candidates.Add(([System.IO.Path]::Combine($_.FullName, 'node.exe')))
         }
     }
     if ($env:APPDATA) {
-        $nvmAppData = Join-Path $env:APPDATA 'nvm'
-        if (Test-Path -LiteralPath $nvmAppData) {
-            Get-ChildItem -Path $nvmAppData -Directory -Filter 'v*' -ErrorAction SilentlyContinue | ForEach-Object {
-                $candidates.Add((Join-Path $_.FullName 'node.exe'))
+        $nvmAppData = [System.IO.Path]::Combine($env:APPDATA, 'nvm')
+        if (Test-PathSafe $nvmAppData) {
+            Get-ChildItem -LiteralPath $nvmAppData -Directory -Filter 'v*' -ErrorAction SilentlyContinue | ForEach-Object {
+                $candidates.Add(([System.IO.Path]::Combine($_.FullName, 'node.exe')))
             }
         }
     }
     foreach ($fnmBase in @($env:APPDATA, $env:LOCALAPPDATA)) {
         if (-not $fnmBase) { continue }
-        $fnmRoot = Join-Path $fnmBase 'fnm\node-versions'
-        if (Test-Path -LiteralPath $fnmRoot) {
-            Get-ChildItem -Path $fnmRoot -Directory -Filter 'v*' -ErrorAction SilentlyContinue | ForEach-Object {
-                $candidates.Add((Join-Path $_.FullName 'installation\node.exe'))
+        $fnmRoot = [System.IO.Path]::Combine($fnmBase, 'fnm', 'node-versions')
+        if (Test-PathSafe $fnmRoot) {
+            Get-ChildItem -LiteralPath $fnmRoot -Directory -Filter 'v*' -ErrorAction SilentlyContinue | ForEach-Object {
+                $candidates.Add(([System.IO.Path]::Combine($_.FullName, 'installation', 'node.exe')))
             }
         }
     }
     if ($env:USERPROFILE) {
-        $candidates.Add((Join-Path $env:USERPROFILE 'scoop\apps\nodejs\current\node.exe'))
-        $candidates.Add((Join-Path $env:USERPROFILE '.volta\bin\node.exe'))
+        $candidates.Add(([System.IO.Path]::Combine($env:USERPROFILE, 'scoop', 'apps', 'nodejs', 'current', 'node.exe')))
+        $candidates.Add(([System.IO.Path]::Combine($env:USERPROFILE, '.volta', 'bin', 'node.exe')))
     }
-    $candidates.Add('C:\Program Files\nodejs\node.exe')
+    try {
+        foreach ($drv in [System.IO.DriveInfo]::GetDrives()) {
+            if ($drv.DriveType -eq [System.IO.DriveType]::Fixed -and $drv.IsReady) {
+                foreach ($sub in @('nodejs\node.exe', 'Program Files\nodejs\node.exe', 'node\node.exe', 'Software\nodejs\node.exe')) {
+                    $p = [System.IO.Path]::Combine($drv.Name, $sub)
+                    if (Test-PathSafe $p) { $candidates.Add($p) }
+                }
+            }
+        }
+    } catch {}
 
     $bestPath = $null
     $bestVer = $null
+    $seenCand = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($p in $candidates) {
+        if (-not $p -or -not $seenCand.Add($p)) { continue }
         $v = Get-NodeVersion $p
         if ($v -and $v.Major -ge 24) {
-            if (-not $bestVer -or $v -gt $bestVer) {
+            if (-not $bestVer -or $v -gt $bestVer -or ($v -eq $bestVer -and $p -like 'D:\*' -and $bestPath -notlike 'D:\*')) {
                 $bestVer = $v
                 $bestPath = $p
             }
