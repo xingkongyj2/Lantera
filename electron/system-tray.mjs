@@ -1,11 +1,16 @@
 import nativeText from "./native-text.cjs";
 
 // Retain the Windows notification-area identity across app restarts.
-export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow, onQuit, t = nativeText.englishText.t }) {
-  const image = nativeImage.createFromPath(iconPath);
-  const tray = new Tray(iconPath.endsWith(".ico") ? image : image.resize({ width: 20, height: 20 }),
-    "889af657-21b5-4ec9-b5d0-cb798cbdfd30");
-  let hidden = false, lent = false;
+export function createSystemTray({ Tray, Menu, nativeImage, iconPath, badgeIconPath = null, getWindow, onQuit, t = nativeText.englishText.t }) {
+  const load = (file) => {
+    const image = nativeImage.createFromPath(file);
+    return file.endsWith(".ico") ? image : image.resize({ width: 20, height: 20 });
+  };
+  const normalImage = load(iconPath);
+  const badgeImage = badgeIconPath ? load(badgeIconPath) : null;
+  const tray = new Tray(normalImage, "889af657-21b5-4ec9-b5d0-cb798cbdfd30");
+  let hidden = false, lent = false, unread = 0, unreadLabel = "";
+  const tooltipText = () => (unread > 0 && unreadLabel ? `${t("native.appName")} · ${unreadLabel}` : t("native.appName"));
   const show = () => {
     const win = getWindow();
     if (!win || win.isDestroyed()) return false;
@@ -18,14 +23,14 @@ export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow,
   };
   const label = () => {
     if (lent) return;
-    tray.setToolTip(t("native.appName"));
+    tray.setToolTip(tooltipText());
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: t("native.tray.open"), click: show },
       { type: "separator" },
       { label: t("native.tray.quit"), click: onQuit },
     ]));
   };
-  tray.setToolTip(t("native.appName"));
+  tray.setToolTip(tooltipText());
   label();
   tray.on("click", show);
   tray.on("double-click", show);
@@ -35,6 +40,13 @@ export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow,
     isHidden() { return hidden; },
     windowShown(win) { hidden = false; win.setSkipTaskbar(false); },
     relabel() { if (!tray.isDestroyed()) label(); },
+    setUnread(count, description = "") {
+      unread = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+      unreadLabel = unread > 0 ? String(description || "") : "";
+      if (tray.isDestroyed()) return;
+      if (badgeImage && typeof tray.setImage === "function") tray.setImage(unread > 0 ? badgeImage : normalImage);
+      if (!lent) tray.setToolTip(tooltipText());
+    },
     /**
      * Linux gives StatusNotifierItem to the first tray only; a second one falls back to GtkStatusIcon, which GNOME and
      * KDE on Wayland never show. So the lending indicator borrows this icon while it has something to say, and its
@@ -54,7 +66,7 @@ export function createSystemTray({ Tray, Menu, nativeImage, iconPath, getWindow,
           if (returned) return;
           returned = true; lent = false;
           if (tray.isDestroyed()) return;
-          tray.setToolTip(t("native.appName"));
+          tray.setToolTip(tooltipText());
           label();
         },
       };

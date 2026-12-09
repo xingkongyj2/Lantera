@@ -74,6 +74,11 @@ export function refreshInbox(): Promise<void> {
   return reading;
 }
 
+/** Refreshes the inbox after a live server event when the server is already known to have one. */
+export function refreshInboxLive(): void {
+  if (support.get() === "yes") void refreshInbox();
+}
+
 /** Keeps the list in step with what it depends on, and catches up when the window comes back. A server without an inbox is
  * not asked again. */
 export function useInboxLoader(version: string | null): void {

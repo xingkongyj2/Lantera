@@ -90,6 +90,7 @@ export async function createNewBotFromProfile(
         name,
         ...(title ? { title } : {}),
         ...(action.section === undefined ? {} : { section: action.section }),
+        ...(soul || title ? { initialGreeting: "auto" } : {}),
         settings: {
           ...(soul ? { soul } : {}),
           ...(input.color ? { color: input.color } : {}),

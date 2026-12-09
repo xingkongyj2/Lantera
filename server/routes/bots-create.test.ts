@@ -20,7 +20,11 @@ beforeEach(() => {
   rmSync(DATA_DIR, { recursive: true, force: true });
 });
 
-function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"]; cfg?: Partial<AppConfig> } = {}) {
+function fixture(options: {
+  newBotComputer?: BotCreateRouteDeps["newBotComputer"];
+  cfg?: Partial<AppConfig>;
+  startInitialGreeting?: BotCreateRouteDeps["startInitialGreeting"];
+} = {}) {
   const store = new Store(() => sonnet);
   const asked: ModelSelection[] = [];
   const deps = {
@@ -43,26 +47,31 @@ function fixture(options: { newBotComputer?: BotCreateRouteDeps["newBotComputer"
     cloudOwnerSession: () => false,
     wireBot: (record: BotRecord) => record as unknown as WireBot,
     ...(options.newBotComputer ? { newBotComputer: (selection: ModelSelection) => { asked.push(selection); return options.newBotComputer!(selection); } } : {}),
+    ...(options.startInitialGreeting ? { startInitialGreeting: options.startInitialGreeting } : {}),
   } as unknown as BotCreateRouteDeps;
   const handler = createBotCreateRoutes(deps);
-  const create = async (body: Record<string, unknown>) => {
+  const call = async (method: string, path: string, body?: Record<string, unknown>, headers: Record<string, string> = {}) => {
     const sent: Array<{ status: number; body: any }> = [];
     const out = await handler({
-      req: { headers: {} } as unknown as IncomingMessage,
+      req: { headers } as unknown as IncomingMessage,
       res: {} as ServerResponse,
-      url: new URL("http://localhost/api/bots"),
-      path: "/api/bots",
-      method: "POST",
+      url: new URL(`http://localhost${path}`),
+      path,
+      method,
       auth: { kind: "loopback", scopes: ["admin"] } as RequestAuth,
       json: ((_res: ServerResponse, status: number, response: unknown) => { sent.push({ status, body: response }); }) as RouteContext["json"],
-      readBody: (async () => body) as RouteContext["readBody"],
+      readBody: (async () => body ?? {}) as RouteContext["readBody"],
     });
     expect(out).not.toBe(PASS);
     expect(sent).toHaveLength(1);
-    expect(sent[0]!.status, JSON.stringify(sent[0]!.body)).toBe(201);
-    return store.bot(sent[0]!.body.bot.id)!;
+    return sent[0]!;
   };
-  return { create, asked, store };
+  const create = async (body: Record<string, unknown>) => {
+    const sent = await call("POST", "/api/bots", body);
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    return store.bot(sent.body.bot.id)!;
+  };
+  return { call, create, asked, store };
 }
 
 describe("where a new bot works", () => {
@@ -123,5 +132,52 @@ describe("saving a new bot", () => {
     } finally {
       write.mockRestore();
     }
+  });
+});
+
+describe("initial greeting modes", () => {
+  it("defers the static greeting until POST /api/bots/:id/greet is called", async () => {
+    const startInitialGreeting = vi.fn(async () => ({ started: true }));
+    const fx = fixture({ startInitialGreeting });
+    const created = await fx.call("POST", "/api/bots", {
+      name: "早报君",
+      title: "每日早报助手",
+      initialGreeting: "defer",
+      useDefaults: false,
+      settings: { soul: "每天早上 8:00 汇总新闻" },
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.bot.messages).toEqual([]);
+    expect(startInitialGreeting).not.toHaveBeenCalled();
+
+    const greeted = await fx.call("POST", `/api/bots/${created.body.bot.id}/greet`);
+    expect(greeted.status).toBe(202);
+    expect(greeted.body.started).toBe(true);
+    expect(startInitialGreeting).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts the initial greeting immediately for initialGreeting=auto, including companion requests", async () => {
+    const startInitialGreeting = vi.fn(async () => ({ started: true }));
+    const fx = fixture({ startInitialGreeting });
+    const created = await fx.call(
+      "POST",
+      "/api/bots",
+      {
+        name: "清欢",
+        title: "写作助手",
+        initialGreeting: "auto",
+        settings: { soul: "帮我润色文章" },
+      },
+      { "x-lantera-companion": "1" },
+    );
+    expect(created.status).toBe(201);
+    expect(created.body.bot.messages).toEqual([]);
+    expect(startInitialGreeting).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects invalid initialGreeting values", async () => {
+    const fx = fixture();
+    const bad = await fx.call("POST", "/api/bots", { name: "Ada", initialGreeting: "always" });
+    expect(bad.status).toBe(400);
   });
 });

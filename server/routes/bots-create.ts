@@ -8,7 +8,7 @@ import { MAX_MCP_SERVERS, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
-import { adminOnlyBotSetting } from "../request-auth.ts";
+import { adminOnlyBotSetting, type RequestAuth } from "../request-auth.ts";
 import type { RoutineManager } from "../routines.ts";
 import { installOrgSkill, installSkill, parseSkillMd, setSkillEnabled } from "../skills.ts";
 import type { BotRecord, Store } from "../store.ts";
@@ -19,6 +19,14 @@ import { botLimitRefusal } from "../bot-limit.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export type ModelSelectionCheck = { ok: true; selection: ModelSelection } | ({ ok: false; status: number } & ServerErrorBody);
+
+export type InitialGreetingMode = "static" | "defer" | "auto";
+
+export interface InitialGreetingOutcome {
+  started: boolean;
+  fallback?: boolean;
+  reason?: string;
+}
 
 export interface BotCreateRouteDeps {
   store: Store;
@@ -36,6 +44,7 @@ export interface BotCreateRouteDeps {
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   wireBot(bot: BotRecord): WireBot;
   personaliseSetupCard?(bot: BotRecord): void;
+  startInitialGreeting?(bot: BotRecord, auth: RequestAuth): Promise<InitialGreetingOutcome>;
   chiefChanged?(changed: readonly BotRecord[]): void;
 }
 
@@ -57,7 +66,7 @@ export function keptBotIds(body: Record<string, unknown>, store: Pick<Store, "bo
 }
 
 function askedSettings(body: Record<string, unknown>): Record<string, unknown> {
-  const { id: _id, threadId: _threadId, useDefaults: _useDefaults, settings, ...asked } = body;
+  const { id: _id, threadId: _threadId, useDefaults: _useDefaults, initialGreeting: _initialGreeting, settings, ...asked } = body;
   return { ...(settings && typeof settings === "object" && !Array.isArray(settings) ? settings : {}), ...asked };
 }
 
@@ -88,6 +97,11 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       if ("error" in kept) return json(res, kept.error.includes("already") ? 409 : 400, { error: kept.error });
       const { id: _id, threadId: _threadId, ...rest } = body;
       body = rest;
+      const initialGreeting = body.initialGreeting;
+      if (initialGreeting !== undefined && initialGreeting !== "static" && initialGreeting !== "defer" && initialGreeting !== "auto") {
+        return json(res, 400, { error: 'initialGreeting must be "static", "defer", or "auto"' });
+      }
+      const deferSeed = initialGreeting === "defer" || initialGreeting === "auto";
       const template = resolveBotCreationDefaults(cfg.newBotDefaults, body);
       const settings = template.profile;
       if (body.preset !== undefined && (typeof body.preset !== "string" || !/^[\w-]{1,64}$/.test(body.preset))) {
@@ -159,7 +173,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       if (kept.id && "error" in keptBotIds(kept, store)) return json(res, 409, { error: "a bot with this id already exists here" });
       const look = kept.id || settings.color || settings.mascotBody ? undefined : freshLook(store.bots);
       const bot = store.createBot({ ...profile.patch, soul: settings.soul, section, modelSelection: selection,
-        toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody ?? look?.mascotBody }, { ...(kept.id ? { ...kept, seedMessages: false } : {}), settle: (made) => {
+        toolScope: settings.toolScope ?? undefined, color: settings.color ?? look?.color, mascotBody: settings.mascotBody ?? look?.mascotBody }, { ...(kept.id ? { ...kept, seedMessages: false } : deferSeed ? { seedMessages: false } : {}), settle: (made) => {
         const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, ...ordinary } = settings;
         store.patchBot(made.id, {
           ...ordinary, name: made.name, section, modelSelection: made.modelSelection,
@@ -219,15 +233,40 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         try { routines!.update(routine.id, { enabled: true }); }
         catch { warnings.push(`Bot created; routine ${routine.id} could not be activated.`); }
       }
-      deps.personaliseSetupCard?.(bot);
+      if (initialGreeting === "auto" && deps.startInitialGreeting) {
+        await deps.startInitialGreeting(bot, auth);
+      } else if (initialGreeting !== "defer") {
+        deps.personaliseSetupCard?.(bot);
+      }
+      const latest = store.bot(bot.id) ?? bot;
       return json(res, 201, {
         ...(warnings.length ? { warnings } : {}),
         bot: {
-          ...wireBot(bot),
-          messages: store.messagesFor(bot.threadId),
-          activeLeafId: store.activeLeaf(bot.threadId),
+          ...wireBot(latest),
+          messages: store.messagesFor(latest.threadId),
+          activeLeafId: store.activeLeaf(latest.threadId),
         },
       } satisfies BotCreateResponse<ReturnType<typeof store.messagesFor>[number]>);
+    }
+    const greetMatch = method === "POST" ? path.match(/^\/api\/bots\/([\w-]+)\/greet$/) : null;
+    if (greetMatch) {
+      if (auth.kind === "session" && !auth.scopes.includes("admin")) {
+        return json(res, 403, { error: "forbidden: this session lacks the admin scope" });
+      }
+      const bot = store.bot(greetMatch[1]!);
+      if (!bot) return json(res, 404, { error: "no such bot" });
+      const outcome = deps.startInitialGreeting
+        ? await deps.startInitialGreeting(bot, auth)
+        : { started: false };
+      const latest = store.bot(bot.id) ?? bot;
+      return json(res, outcome.started ? 202 : 200, {
+        ...outcome,
+        bot: {
+          ...wireBot(latest),
+          messages: store.messagesFor(latest.threadId),
+          activeLeafId: store.activeLeaf(latest.threadId),
+        },
+      });
     }
     return PASS;
   };

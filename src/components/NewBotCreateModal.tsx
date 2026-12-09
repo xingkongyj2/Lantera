@@ -108,6 +108,7 @@ export function NewBotCreateModal({
   const [name, setName] = useState("");
   const [title, setTitle] = useState("");
   const [soul, setSoul] = useState("");
+  const [soulCustom, setSoulCustom] = useState(false);
   const [activePreset, setActivePreset] = useState<RoleStarterId | null>(null);
 
   const [avatarTab, setAvatarTab] = useState<"mascot" | "upload">("mascot");
@@ -258,14 +259,14 @@ export function NewBotCreateModal({
     if (activePreset === starterId) {
       setActivePreset(null);
       setTitle("");
-      setSoul("");
+      if (!soulCustom) setSoul("");
       return;
     }
     const picked = starters.find((item) => item.id === starterId);
     if (!picked) return;
     setActivePreset(starterId);
     setTitle(picked.title);
-    setSoul(picked.soul);
+    if (!soulCustom) setSoul(picked.soul);
   };
 
   const submit = async () => {
@@ -694,8 +695,9 @@ export function NewBotCreateModal({
                       disabled={saving}
                       aria-invalid={soulOverLimit || undefined}
                       onChange={(event) => {
-                        setSoul(event.target.value);
-                        setActivePreset(null);
+                        const nextSoul = event.target.value;
+                        setSoul(nextSoul);
+                        setSoulCustom(nextSoul.trim().length > 0);
                       }}
                       className={cn(
                         fieldInputCls,

@@ -80,16 +80,15 @@ describe("CreateHubModal", () => {
     ]);
 
     const expectedIcons = [
-      "lucide-message-square-plus",
-      "lucide-bot",
-      "lucide-users",
-      "lucide-folder-plus",
-      "lucide-import",
+      "svg.lucide.lucide-message-square-plus",
+      "svg[data-create-bot-icon]",
+      "svg.lucide.lucide-users",
+      "svg.lucide.lucide-folder-plus",
+      "svg.lucide.lucide-import",
     ];
     items.forEach((item, index) => {
-      const svg = item.querySelector("svg.lucide");
+      const svg = item.querySelector(expectedIcons[index]!);
       expect(svg).not.toBeNull();
-      expect(svg?.getAttribute("class")).toContain(expectedIcons[index]!);
       expect(item.querySelector("kbd")).toBeNull();
     });
 

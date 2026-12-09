@@ -313,3 +313,37 @@ test("on Linux the lending indicator borrows the one tray icon and hands Open an
   lending.destroy(); tray.destroy();
   assert.equal(made[0].isDestroyed(), true);
 });
+
+test("tray swaps to the badge icon and updates tooltip when unread tasks complete", () => {
+  const images = [];
+  let trayInstance;
+  class Tray extends EventEmitter {
+    constructor(image) { super(); this.image = image; images.push(image); trayInstance = this; }
+    setImage(image) { this.image = image; images.push(image); }
+    setToolTip(value) { this.tooltip = value; }
+    setContextMenu(value) { this.menu = value; }
+    isDestroyed() { return false; }
+    destroy() {}
+  }
+  const normal = fileURLToPath(new URL("./resources/tray-icon.ico", import.meta.url));
+  const badged = fileURLToPath(new URL("./resources/tray-icon-badge.ico", import.meta.url));
+  const tray = createSystemTray({
+    Tray,
+    Menu: { buildFromTemplate: value => value },
+    nativeImage: { createFromPath: file => ({ file }) },
+    iconPath: normal,
+    badgeIconPath: badged,
+    getWindow: () => null,
+    onQuit: () => {},
+  });
+  assert.deepEqual(trayInstance.image, { file: normal });
+  assert.equal(trayInstance.tooltip, "Lantera");
+
+  tray.setUnread(2, "2 unread conversations");
+  assert.deepEqual(trayInstance.image, { file: badged });
+  assert.equal(trayInstance.tooltip, "Lantera · 2 unread conversations");
+
+  tray.setUnread(0, "No unread conversations");
+  assert.deepEqual(trayInstance.image, { file: normal });
+  assert.equal(trayInstance.tooltip, "Lantera");
+});

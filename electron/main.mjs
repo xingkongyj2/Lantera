@@ -148,7 +148,23 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // vite binds IPv4; a bare "localhost" can resolve to ::1.
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
 let SERVER_PORT = 8799;
-const APP_ICON = path.join(__dirname, process.platform === "win32" ? "resources/app-icon.ico" : "resources/app-icon.png");
+// Win32 LoadImage cannot open .ico files inside app.asar; prefer the unpacked copy from asarUnpack.
+function unpackedResource(relPath) {
+  const inside = path.join(__dirname, relPath);
+  const unpacked = inside.replace(/([\\/])app\.asar([\\/])/, "$1app.asar.unpacked$2");
+  if (unpacked !== inside && fs.existsSync(unpacked)) return unpacked;
+  return inside;
+}
+const APP_ICON_PNG = path.join(__dirname, "resources/app-icon.png");
+const APP_ICON = process.platform === "win32"
+  ? (fs.existsSync(unpackedResource("resources/app-icon.ico")) ? unpackedResource("resources/app-icon.ico") : APP_ICON_PNG)
+  : APP_ICON_PNG;
+const TRAY_ICON = process.platform === "win32"
+  ? (fs.existsSync(unpackedResource("resources/tray-icon.ico")) ? unpackedResource("resources/tray-icon.ico") : APP_ICON)
+  : APP_ICON;
+const TRAY_BADGE_ICON = process.platform === "win32" && fs.existsSync(unpackedResource("resources/tray-icon-badge.ico"))
+  ? unpackedResource("resources/tray-icon-badge.ico")
+  : null;
 
 let startupScreen = null;
 let desktopTray = null;
@@ -213,18 +229,27 @@ const windowStateFile = createWindowStateFile({
   log: (message) => slog(message),
 });
 
-function applyUnreadBadge(win = mainWindow) {
+function applyUnreadBadge(win = mainWindow, { notify = false } = {}) {
   const count = normalizeUnreadCount(unreadCount);
+  const label = count > 0
+    ? nativeT(count === 1 ? "native.badge.one" : "native.badge.many", { count })
+    : nativeT("native.badge.none");
+  desktopTray?.setUnread?.(count, label);
   if (process.platform === "win32") {
     if (!win || win.isDestroyed()) return;
     if (unreadOverlayIcon === undefined) unreadOverlayIcon = unreadBadgeIcon(nativeImage);
-    win.setOverlayIcon(
-      count > 0 ? unreadOverlayIcon : null,
-      count > 0 ? nativeT(count === 1 ? "native.badge.one" : "native.badge.many", { count }) : nativeT("native.badge.none"),
-    );
+    win.setOverlayIcon(count > 0 ? unreadOverlayIcon : null, label);
+    if (count === 0) {
+      try { win.flashFrame(false); } catch {}
+    } else if (notify && !win.isFocused()) {
+      try { win.flashFrame(true); } catch {}
+    }
     return;
   }
   if (process.platform === "darwin" || process.platform === "linux") app.setBadgeCount(count);
+  if (process.platform === "darwin" && notify && count > 0 && (!win || win.isDestroyed() || !win.isFocused())) {
+    try { app.dock?.bounce("informational"); } catch {}
+  }
 }
 
 // GNOME groups the window with its desktop entry only when both identities match; set before ready.
@@ -959,8 +984,10 @@ ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (even
 ipcMain.on("desktop:unread-count", (event, value) => {
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed()) return;
-  unreadCount = normalizeUnreadCount(value);
-  applyUnreadBadge(sender);
+  const next = normalizeUnreadCount(value);
+  const increased = next > unreadCount;
+  unreadCount = next;
+  applyUnreadBadge(sender, { notify: increased });
 });
 
 const {
@@ -1531,12 +1558,14 @@ function createWindow({ deferNavigation = false } = {}) {
   });
   if (isWin) {
     try { win.setMenuBarVisibility(false); } catch {}
+    try { win.setIcon(APP_ICON); } catch {}
   }
   mainWindow = win;
   browserPanes.windowOpened(win);
   hiddenStart = false;
   chromeRail.attach(win);
   win.on("show", () => desktopTray?.windowShown(win));
+  win.on("focus", () => { if (isWin) try { win.flashFrame(false); } catch {} });
   win.on("enter-full-screen", () => { void broadcastDesktopCapabilities().catch(() => undefined); });
   win.on("leave-full-screen", () => { void broadcastDesktopCapabilities().catch(() => undefined); });
   mainWindowCloseControl = installMainWindowClose(win, {
@@ -2594,7 +2623,8 @@ app.whenReady().then(async () => {
         Tray,
         Menu,
         nativeImage,
-        iconPath: APP_ICON,
+        iconPath: TRAY_ICON,
+        badgeIconPath: TRAY_BADGE_ICON,
         t: nativeT,
         getWindow: () => startupScreen?.window ?? mainWindow ?? (openWindowForLink?.(), mainWindow),
         onQuit: () => app.quit(),

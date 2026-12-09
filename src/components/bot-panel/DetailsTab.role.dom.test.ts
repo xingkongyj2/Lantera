@@ -28,7 +28,6 @@ vi.mock("../ModelPicker", () => ({
 }));
 vi.mock("./Keeps", () => ({ BotKeeps: () => createElement("div", { "data-stub-keeps": "" }) }));
 vi.mock("./TryAsking", () => ({ TryAsking: () => null }));
-vi.mock("./SoulChanges", () => ({ SoulChanges: () => null }));
 vi.mock("../bot-settings/BotEditorContext", () => ({
   useBotEditor: () => ({ request: fixture.api, draft: false }),
 }));
@@ -100,6 +99,7 @@ describe("DetailsTab role instructions card", () => {
     const dialog = document.body.querySelector<HTMLElement>('[data-panel-dialog="soul"]');
     expect(dialog).not.toBeNull();
     expect(dialog!.textContent).toContain("角色设定");
+    expect(dialog!.querySelector('[data-panel-row="soul-changes"]')).toBeNull();
 
     const textarea = dialog!.querySelector<HTMLTextAreaElement>("textarea")!;
     expect(textarea.value).toBe("优先比较直达和高铁方案，列出出发时间与票价。");

@@ -37,4 +37,31 @@ test("main's Windows badge uses the red dot, not a shrunk copy of the app icon (
   const badge = main.slice(main.indexOf("function applyUnreadBadge"), main.indexOf("app.setBadgeCount(count)"));
   assert.match(badge, /unreadBadgeIcon\(nativeImage\)/);
   assert.doesNotMatch(badge, /APP_ICON/);
+  assert.match(badge, /flashFrame\(true\)/);
+  const after = main.slice(main.indexOf("app.setBadgeCount(count)"), main.indexOf("app.setBadgeCount(count)") + 260);
+  assert.match(after, /app\.dock\?\.bounce\("informational"\)/);
+});
+
+test("Windows icon resources are unpacked from ASAR and carry standard multi-DPI frames", () => {
+  const builderYml = readFileSync(new URL("../electron-builder.yml", import.meta.url), "utf8");
+  assert.match(builderYml, /asarUnpack:\s*\n\s*-\s*electron\/resources\/\*\*/);
+  for (const [rel, expectedSizes] of [
+    ["./resources/app-icon.ico", [16, 20, 24, 32, 40, 48, 64, 128, 256]],
+    ["./resources/tray-icon.ico", [16, 20, 24, 32, 40, 48, 64]],
+    ["./resources/tray-icon-badge.ico", [16, 20, 24, 32, 40, 48, 64]],
+  ]) {
+    const buf = readFileSync(new URL(rel, import.meta.url));
+    assert.equal(buf.readUInt16LE(0), 0);
+    assert.equal(buf.readUInt16LE(2), 1);
+    const count = buf.readUInt16LE(4);
+    const sizes = [];
+    for (let i = 0; i < count; i++) {
+      const off = 6 + i * 16;
+      const w = buf[off] || 256;
+      const h = buf[off + 1] || 256;
+      assert.equal(w, h);
+      sizes.push(w);
+    }
+    assert.deepEqual(sizes, expectedSizes, rel);
+  }
 });

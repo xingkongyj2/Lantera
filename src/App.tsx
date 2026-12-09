@@ -37,7 +37,8 @@ import { CliLoginCard } from "@/components/CliLoginCard";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
 import { SenderDetailsHost } from "@/components/SenderAvatar";
 import { newChatBot } from "@/state/new-chat";
-import { closeInbox, inboxVersion, useInboxLoader, useInboxPanel, useInboxReady, useInboxSupport } from "@/state/inbox";
+import { closeInbox, inboxVersion, useInboxLoader, useInboxPanel, useInboxReady, useInboxSupport, useInboxView } from "@/state/inbox";
+import { waitingCount } from "@/components/inbox/inbox-view";
 import { PlacesRail } from "@/components/PlacesRail";
 import { PlaceTint } from "@/components/PlaceTint";
 import { NewLocalFromMenu } from "@/components/PlaceAddSheet";
@@ -500,10 +501,12 @@ function Shell() {
 
   useThreadCycleKeys();
   useReadShownChatOnFocus();
+  const inboxView = useInboxView();
+  const effectiveUnreadCount = Math.max(shell.unreadCount, waitingCount(inboxView));
   useEffect(() => {
-    if (window.ogb?.setUnreadCount) window.ogb.setUnreadCount(shell.unreadCount);
-    else showBrowserUnread(shell.unreadCount);
-  }, [shell.unreadCount]);
+    if (window.ogb?.setUnreadCount) window.ogb.setUnreadCount(effectiveUnreadCount);
+    else showBrowserUnread(effectiveUnreadCount);
+  }, [effectiveUnreadCount]);
 
   useEffect(() => preloadScreens(), []);
 

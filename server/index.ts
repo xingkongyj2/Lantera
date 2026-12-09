@@ -98,7 +98,9 @@ import { TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./tea
 import { isEffortLevel, offeredEffortLevels, type AuthPairResponse, type CardAnswerer, type LoopbackSessionResponse, type SignedInSessionResponse, type PairResponse, type ResolvedSender, type ServerFrame, type SignInRequestCardData, type WireBot, type WireGroup, type WireTask } from "../shared/wire.ts";
 import { newRoomName, newRoomResponder } from "../shared/new-room.ts";
 import { isPersistentQuestionCard } from "../shared/ask-question.ts";
-import { parseToolScope } from "../shared/tool-scope.ts";
+import { allowsTool, parseToolScope } from "../shared/tool-scope.ts";
+import { initialGreetingMessage } from "./initial-greeting.ts";
+import { hasPresetRoleInfo, initialKickoffOriginSummary, initialKickoffPrompt } from "./initial-kickoff.ts";
 import type { TeamComputersPayload } from "../shared/team-computer.ts";
 import { boatCreateRecoverySnapshot } from "./boat-create-idempotency.ts";
 import { boatDeletionSnapshot } from "./boat-delete-journal.ts";
@@ -4235,9 +4237,10 @@ const providerLabel = (provider: string): string => {
 const quietTurnThreads = new Set<string>(); const doneNotice = createDoneNotice({ awaitingTeammates: (threadId) => coordinator.awaitingTeammateThreads().has(threadId) || checkWork.holds(threadId), queuedFollowUp: hasQueuedPersonMessage }); const personWaits = createPersonWaits({ store, notify, threadsWithCards: threadsWithCardsSince, waitingElsewhere: askCards.showWaitingOnCardChip, waitSettled: askCards.settleWaitingOnCardChip, waitResumed: askCards.reopenWaitingOnCardChip });
 const QUIET_TURN_NEWS: ReadonlySet<Notification["kind"]> = new Set(["done", "turn-failed", "incident"]);
 
-function notify(notification: Notification | null, _how?: { routine?: boolean; summary?: boolean }) {
+function notify(notification: Notification | null, how?: { routine?: boolean; summary?: boolean }) {
   if (notification && QUIET_TURN_NEWS.has(notification.kind) && quietTurnThreads.has(notification.threadId)) return;
-  if (notification) broadcast({ kind: "notify", notification: logNotification(notification) });
+  const routed = notification && placeInbox.route(notification, how);
+  if (routed) broadcast({ kind: "notify", notification: logNotification(routed) });
 }
 
 const roomTurnLevels = createRoomTurnLevels();
@@ -6539,6 +6542,8 @@ async function beginTurn(
     onSettled?: (outcome: HostTurnResult) => void;
     /** A one-on-one goal step: a card continuation that is still its own turn, as a room goal step is. */
     goalRunId?: string;
+    /** A newly created bot's first greeting & setup turn, driven by its preset role instructions. */
+    initialGreeting?: boolean;
     coordination?: { id: string; resumed: boolean; settle: (outcome: HostTurnResult) => void };
     /** Carries on a run already started (a hand-off's result, an answered card, a restart): usage caps never refuse it (usage-caps.ts). */ continuesRun?: boolean;
     /** A person's own send: it may run beside a room turn on another thread. */ allowRoomTurnElsewhere?: boolean;
@@ -6730,7 +6735,7 @@ async function beginTurn(
   directTurnDispatchClaims.set(threadId, { id: dispatchClaimId, botId, threadId, phase: "setup" }); liveTurns.dispatchStarted(threadId);
   directTurnBots.set(threadId, bot);
   beginInternalCapabilityGeneration(threadId, dispatchClaimId);
-  if (!opts?.coordination && !opts?.compactOnly && (!opts?.cardContinuation || opts.goalRunId)) {
+  if (!opts?.coordination && !opts?.compactOnly && (!opts?.cardContinuation || opts.goalRunId || opts.initialGreeting)) {
     const opener = handoffOpener({ botId: bot.id, threadId }, threadId);
     coordinator.beginTurn({ id: dispatchClaimId, address: { botId: bot.id, threadId }, brief: resolvedImages.text,
       level: approvalModeForTurn(bot, commsDepth > 0, threadId), ...(opener ? { opener } : {}), origin: requestOrigin,
@@ -7683,7 +7688,7 @@ routines = new RoutineManager({
     const said = alert?.detail ?? run.error, detail = said ? (run.lendingRefused ? said : `${run.routineName}: ${said}`) : run.routineName; // a refused lent computer's sentence names the routine itself
     automationReports.runFailed(run, said ?? "");
     const notificationBot = routineSourceOwner(run)?.bot ?? bot;
-    notify(buildNotification("routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail));
+    notify(buildNotification("routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail), { routine: true });
     reportIncident({ kind: "routine-failed", bot, threadId: run.threadId ?? bot.threadId, detail, failure: run.error ?? "" });
   },
   onRunDeferred: (run, alert) => {
@@ -10596,13 +10601,66 @@ ROUTES.push(createThreadRoutes({
   uploads: { note: () => {}, owns: () => true },
   keptAttachments,
 })); offerAttachmentClear(true);
+async function startInitialGreetingForBot(
+  bot: BotRecord,
+  auth: RequestAuth,
+): Promise<{ started: boolean; fallback?: boolean; reason?: string }> {
+  const current = store.bot(bot.id);
+  if (!current) return { started: false, reason: "no such bot" };
+  const threadId = current.threadId;
+  if (store.messagesFor(threadId).length > 0 || threadBusy(current.id, threadId)) {
+    return { started: false };
+  }
+  const seedFallback = (offerSetup: boolean) => {
+    if (store.messagesFor(threadId).length > 0) return;
+    store.appendMessage(threadId, {
+      ...initialGreetingMessage(current.name, () => threadLanguage(threadId) ?? appLanguage() ?? "en", offerSetup, cfg.profile?.name),
+      at: current.createdAt,
+    });
+    if (offerSetup) setupSuggestions.personalise(current.id);
+  };
+  if (!hasPresetRoleInfo(current)) {
+    seedFallback(true);
+    return { started: false, fallback: true };
+  }
+  const instance = registry.get(current.modelSelection.instanceId);
+  if (!instance || !instance.enabled) {
+    seedFallback(false);
+    return { started: false, fallback: true, reason: "no available model" };
+  }
+  const hasTriggerTool = instance.adapter.capabilities.agentsMcp === true
+    && allowsTool(current.toolScope, { kind: "mcp", server: "agents", name: "trigger" }, { action: "create" });
+  const prompt = initialKickoffPrompt(current, {
+    language: threadLanguage(threadId),
+    person: cfg.profile?.name,
+    hasTriggerTool,
+  });
+  try {
+    await startTurn(current.id, prompt, {
+      threadId,
+      cardContinuation: true,
+      initialGreeting: true,
+      origin: { kind: "user", request: initialKickoffOriginSummary(current) },
+      trigger: usageTriggerFor(auth),
+    });
+    return { started: true };
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.warn(`[initial-greeting] could not start kickoff turn for ${current.id}: ${reason}`);
+    seedFallback(false);
+    return { started: false, fallback: true, reason };
+  }
+}
+
 ROUTES.push(createBotCreateRoutes({
   store, cfg, presetStore, orgInstallStatuses: () => new Map(),
   hostedWorkspace: false, hostedFullAccessRefusal: "", desktopManaged: DESKTOP_MANAGED, newBotComputer: (selection) => newBotWorksOn({ desktopApp: DESKTOP_MANAGED && desktopComputer.connection() !== null, platform: process.platform, providerSupportsLocal: registry.get(selection.instanceId)?.adapter.capabilities.localComputerMcp === true }),
   maxWorkspaceBots: MAX_WORKSPACE_BOTS,
   routines: () => routines,
   storedAvatarExists, defaultSelection, checkedModelSelection, wireBot,
-  personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id), chiefChanged: (changed) => chiefRooms.moved(changed),
+  personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id),
+  startInitialGreeting: (bot, auth) => startInitialGreetingForBot(bot, auth),
+  chiefChanged: (changed) => chiefRooms.moved(changed),
 }));
 ROUTES.push(createBotSettingsRoutes({
   store, cfg, registry, commandAllowlist, commandAllowlistDrivers: COMMAND_ALLOWLIST_DRIVERS, modelSwitched: noTerminal.modelSwitched,

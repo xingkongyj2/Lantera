@@ -50,6 +50,9 @@ export function createStartupScreen({
     },
   });
   splash.setMenu(null);
+  if (platform === "win32" && iconPath && typeof splash.setIcon === "function") {
+    try { splash.setIcon(iconPath); } catch {}
+  }
   const dispose = () => {
     if (disposed) return;
     disposed = true;

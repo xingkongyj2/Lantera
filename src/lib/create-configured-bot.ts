@@ -28,6 +28,7 @@ export async function createConfiguredBot(
   const { chiefOfStaff, managedSections, toolScope, modelSelection, ...profile } = template.profile;
   if (!profile.name?.trim()) throw new Error(t("newBot.nameRequired"));
   const preset = draft.preset;
+  const shouldGreetFromProfile = Boolean(profile.soul?.trim() || profile.title?.trim() || profile.description?.trim() || preset);
   const chosenAi = modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
   const initialSettings: Record<string, unknown> = {
     ...(Object.hasOwn(template.profile, "toolScope") ? { toolScope } : {}),
@@ -37,6 +38,7 @@ export async function createConfiguredBot(
     method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
       description: profile.description, ...chosenAi, section: profile.section,
       useDefaults: false,
+      ...(shouldGreetFromProfile ? { initialGreeting: "defer" } : {}),
       ...(Object.keys(initialSettings).length ? { settings: initialSettings } : {}),
       ...(preset ? { preset: preset.id } : {}) }),
   });
@@ -114,6 +116,17 @@ export async function createConfiguredBot(
     request(`/api/routines/${routine.id}`, { method: "PATCH", body: JSON.stringify({ enabled: true }) })));
   for (const outcome of switchedOn) {
     if (outcome.status === "rejected") warnings.push(t("newBot.warning.routine", { error: outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason) }));
+  }
+  if (shouldGreetFromProfile) {
+    try {
+      const greeted = await request<{ started?: boolean; bot?: Bot }>(`/api/bots/${bot.id}/greet`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      if (greeted?.bot) bot = { ...bot, ...greeted.bot };
+    } catch {
+      // Bot creation already succeeded; keep initial greeting failures non-fatal.
+    }
   }
   return { bot, warnings, ...(response.paused ? { paused: true as const } : {}) };
 }

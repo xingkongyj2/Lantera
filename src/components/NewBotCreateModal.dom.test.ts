@@ -219,4 +219,63 @@ describe("NewBotCreateHost & NewBotCreateModal", () => {
       expect(document.body.querySelector("[data-new-bot-create-modal]")).toBeNull();
     });
   });
+
+  it("never overwrites or clears user-written role instructions when changing role or presets", async () => {
+    const { request } = makeServer();
+    const dispatch = vi.fn<(action: Action) => void>();
+
+    const pending = makeNewBot({ type: "newBot" }, [], dispatch, false, request);
+    await vi.waitFor(() => {
+      expect(document.body.querySelector("[data-new-bot-create-modal]")).not.toBeNull();
+    });
+
+    const roleInput = document.body.querySelector<HTMLInputElement>("#new-bot-role-input")!;
+    const soulInput = document.body.querySelector<HTMLTextAreaElement>("#new-bot-soul-input")!;
+    const researchBtn = document.body.querySelector<HTMLButtonElement>('[data-new-bot-preset="research"]')!;
+    const coderBtn = document.body.querySelector<HTMLButtonElement>('[data-new-bot-preset="coder"]')!;
+
+    // 1. User writes custom instructions first: clicking, switching, or untoggling presets leaves soul intact.
+    flushSync(() => setInputValue(soulInput, "只输出三点核心结论。"));
+    flushSync(() => researchBtn.click());
+    expect(roleInput.value).toBe("资料研究员");
+    expect(soulInput.value).toBe("只输出三点核心结论。");
+
+    flushSync(() => coderBtn.click());
+    expect(roleInput.value).toBe("研发工程师");
+    expect(soulInput.value).toBe("只输出三点核心结论。");
+
+    flushSync(() => coderBtn.click());
+    expect(roleInput.value).toBe("");
+    expect(soulInput.value).toBe("只输出三点核心结论。");
+
+    flushSync(() => setInputValue(roleInput, "自定义角色"));
+    expect(soulInput.value).toBe("只输出三点核心结论。");
+
+    // 2. Clearing custom instructions lets presets populate soul again until edited.
+    flushSync(() => setInputValue(soulInput, ""));
+    flushSync(() => researchBtn.click());
+    const researchSoul = soulInput.value;
+    expect(researchSoul.length).toBeGreaterThan(10);
+
+    // Switching presets while untouched still updates soul.
+    flushSync(() => coderBtn.click());
+    const coderSoul = soulInput.value;
+    expect(coderSoul).not.toBe(researchSoul);
+    expect(coderSoul.length).toBeGreaterThan(10);
+
+    // Once the user edits the preset-filled instructions, later preset switches or untoggling cannot change it.
+    const editedSoul = `${coderSoul} 必须附带单测。`;
+    flushSync(() => setInputValue(soulInput, editedSoul));
+    flushSync(() => researchBtn.click());
+    expect(roleInput.value).toBe("资料研究员");
+    expect(soulInput.value).toBe(editedSoul);
+
+    flushSync(() => researchBtn.click());
+    expect(roleInput.value).toBe("");
+    expect(soulInput.value).toBe(editedSoul);
+
+    const dialog = document.body.querySelector<HTMLElement>("[data-new-bot-create-modal]")!;
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await pending;
+  });
 });

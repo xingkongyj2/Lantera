@@ -163,4 +163,27 @@ describe("configured bot creation", () => {
       expect(f.events).not.toContain(setup[1]);
     });
   });
+
+  describe("initial greeting kickoff for bots with preset role info", () => {
+    it("defers the static greeting and triggers /greet after configuration completes", async () => {
+      const f = fixture("ask");
+      f.draft.patch({ title: "每日早报助手", soul: "每天早上 8:00 汇总 AI 新闻" });
+      const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate, f.approvals);
+      expect(f.bodies[0]).toMatchObject({ initialGreeting: "defer", title: "每日早报助手", settings: { soul: "每天早上 8:00 汇总 AI 新闻" } });
+      expect(f.events).toEqual(["POST /api/bots", "PATCH /api/bots/created", "POST /api/bots/created/greet"]);
+      expect(result.warnings).toEqual([]);
+    });
+
+    it("keeps the created bot when /greet fails", async () => {
+      const f = fixture("ask");
+      f.draft.patch({ title: "研究员", soul: "先给结论。" });
+      const request = vi.fn(async (path: string, init?: RequestInit) => {
+        if (path.endsWith("/greet")) throw new Error("greet unavailable");
+        return f.request(path, init);
+      }) as unknown as typeof api;
+      const result = await createConfiguredBot(f.draft, request, persistBotUpdate, f.approvals);
+      expect(result.bot.id).toBe("created");
+      expect(f.events).not.toContain("DELETE /api/bots/created");
+    });
+  });
 });

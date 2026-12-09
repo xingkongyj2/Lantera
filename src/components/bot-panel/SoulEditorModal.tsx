@@ -6,7 +6,6 @@ import { t } from "@/lib/i18n";
 import { imeComposing } from "@/lib/send-key";
 import type { Bot } from "@/state/store";
 import { SoulField } from "../SoulField";
-import { SoulChanges } from "./SoulChanges";
 
 export function SoulEditorModal({
   bot,
@@ -101,9 +100,6 @@ export function SoulEditorModal({
             onDone: onClose,
           }}
         />
-        <div className="shrink-0 px-6 empty:hidden">
-          <SoulChanges bot={bot} />
-        </div>
 
         <div className="flex shrink-0 items-center justify-end gap-2 px-6 pb-5 pt-2">
           <button

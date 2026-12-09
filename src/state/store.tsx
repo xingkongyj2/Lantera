@@ -1,6 +1,6 @@
 import { reusableEmptyGroupTask } from "@/lib/room-threads";
 import { api, ApiError, retryRequest, snapshotArrays } from "./api"; import { serverFetch } from "@/lib/relay-server";
-import { currentInbox, refreshInbox } from "./inbox";
+import { currentInbox, refreshInbox, refreshInboxLive } from "./inbox";
 import { cancelGroupQueued, steerGroupQueued } from "./group-queue-actions";
 import { capHeldInBackground, loadOlderPage, MESSAGE_PAGE_SIZE, olderThanHeld, reduceOlderMessages, reduceTrimHeldMessages } from "./message-history";
 import { readChatSnapshot } from "./chat-snapshot";
@@ -1056,13 +1056,35 @@ function reduceApp(state: AppState, action: Action): AppState {
       return patchThreadCard(state, action, { dismissed: true });
     case "decideRequest":
       return state;
-    case "botAdded":
+    case "botAdded": {
+      const existing = state.bots.find((bot) => bot.id === action.bot.id);
+      const sameThread = existing !== undefined && existing.threadId === action.bot.threadId;
+      const incomingMessages = action.bot.messages ?? [];
+      const existingMessages = sameThread ? existing.messages : [];
+      const seen = new Set(incomingMessages.map((m) => m.id));
+      const mergedMessages = [
+        ...incomingMessages,
+        ...existingMessages.filter((m) => !seen.has(m.id)),
+      ];
+      const sseAlreadyFinished = sameThread && existing.messages.length > incomingMessages.length && existing.busy === false && action.bot.busy === true;
+      const mergedTasks = existing?.tasks && action.bot.tasks
+        ? mergeTaskStamps(existing.tasks, action.bot.tasks)
+        : (action.bot.tasks ?? existing?.tasks);
+      const mergedBot: Bot = {
+        ...existing,
+        ...action.bot,
+        messages: mergedMessages,
+        ...(mergedTasks ? { tasks: mergedTasks } : {}),
+        ...(sameThread && existing.activeLeafId && !action.bot.activeLeafId ? { activeLeafId: existing.activeLeafId } : {}),
+        ...(sseAlreadyFinished ? { busy: existing.busy, activity: existing.activity } : {}),
+      };
       return withMascotMotion({
         ...(action.preserveSelection || action.bot.id === state.selectedId ? state : closeUnpinnedTray(state)),
         // The HTTP response and its SSE broadcast race; fold both without showing the bot twice.
-        bots: [action.bot.messages ? action.bot : { ...action.bot, messages: [] }, ...state.bots.filter((bot) => bot.id !== action.bot.id)],
+        bots: [mergedBot, ...state.bots.filter((bot) => bot.id !== action.bot.id)],
         ...(action.preserveSelection ? {} : { activeView: "chat" as const, selectedId: action.bot.id }),
       }, action.bot.id, "arrive");
+    }
     case "deleteBot": {
       const bots = state.bots.filter((b) => b.id !== action.botId);
       const selectedId =
@@ -3107,6 +3129,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             visibleNotificationThread(stateRef.current, frame.notification.threadId),
           );
           rawDispatch({ type: "notificationReceived", entry: frame.notification });
+          refreshInboxLive();
           break;
         case "notifications.read":
           bumpPeripheralVersion("notifications");

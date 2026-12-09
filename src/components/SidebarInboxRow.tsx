@@ -141,7 +141,7 @@ export function SidebarInboxRow({ icons, large, compact = false, rail = false, r
               {shown}
             </span>
           )}
-          {activity && count === 0 && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />}
+          {activity && count === 0 && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent" />}
         </button>
       </div>
     );
@@ -178,7 +178,7 @@ export function SidebarInboxRow({ icons, large, compact = false, rail = false, r
             {shown}
           </span>
         )}
-        {activity && count === 0 && <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-accent" />}
+        {activity && count === 0 && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-accent" />}
       </button>
     </div>
   );
