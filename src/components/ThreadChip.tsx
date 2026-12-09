@@ -4,6 +4,7 @@ import { openThread, useStore, type Message } from "@/state/store";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { t } from "@/lib/i18n";
 import { activityText } from "@/lib/activity-text";
+import { localizeToolFailureDetail } from "@/lib/incident-report";
 import { cn } from "@/lib/cn";
 import { BotAvatar } from "./Avatar";
 import { OpenExchangeContext } from "./HandoffExchange";
@@ -19,7 +20,7 @@ export function ThreadChip({ message, threadId }: { message: Message; threadId?:
   if (!ref || !tool) return null;
   const bot = state.bots.find((candidate) => candidate.id === ref.botId);
   const direct = message.sentDirectly;
-  const label = !direct ? activityText(tool, tool.name)
+  const label = !direct ? localizeToolFailureDetail(activityText(tool, tool.name))
     : direct.room ? t("chat.sentDirectlyNotInRoom", { name: direct.name, room: direct.room }) : t("chat.sentDirectly", { name: direct.name });
   // A teammate's work for the bot that sent it is read in place of this chat; any other thread still opens in its own chat.
   const asker = message.from;

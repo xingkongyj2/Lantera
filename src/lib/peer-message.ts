@@ -1,7 +1,7 @@
 // Peers' words arrive as user-role lines; keyed on role alone they would read as the person's own.
 import type { WireMessage as Message } from "../../shared/wire.ts";
 
-export type PeerDelivery = "ask_bot" | "delegate_bot" | "start_thread" | "coordinate_bots";
+export type PeerDelivery = "ask_bot" | "delegate_bot" | "start_thread" | "coordinate_bots" | "incident_report" | "retry";
 
 export interface PeerLine {
   botId?: string;
@@ -15,6 +15,12 @@ export interface PeerLine {
 const PROVENANCE_NOTE =
   /^\[(?:From @([^·\]]+?) \(bot\) · (message|assignment) · |(Message from|Delegated by|Thread opened by) @([^,\]]+), another bot in this Lantera workspace)[^\]]*\]\s*/;
 
+const INCIDENT_NOTE =
+  /^\[From (?:Lantera|OpenMausBot|MausBot) · incident report · [^\]]*\]\s*/;
+
+const RETRY_NOTE =
+  /^\[From (?:Lantera|OpenMausBot|MausBot) · retry · [^\]]*requested by ([^,\]]+)(?:[^\]]*)\]\s*/;
+
 const DELIVERY: Record<string, PeerDelivery> = {
   message: "ask_bot",
   assignment: "delegate_bot",
@@ -26,6 +32,26 @@ const DELIVERY: Record<string, PeerDelivery> = {
 export function peerLine(message: Pick<Message, "role" | "text" | "peerAsk">): PeerLine | null {
   if (message.role !== "user") return null;
   const text = message.text ?? "";
+  const incident = INCIDENT_NOTE.exec(text);
+  if (incident && message.peerAsk?.name) {
+    return {
+      botId: message.peerAsk.botId,
+      name: message.peerAsk.name,
+      delivery: "incident_report",
+      body: text.slice(incident[0].length),
+      ...(message.peerAsk.unattended ? { unattended: true } : {}),
+    };
+  }
+  const retry = RETRY_NOTE.exec(text);
+  if (retry) {
+    return {
+      botId: message.peerAsk?.botId,
+      name: message.peerAsk?.name ?? retry[1]!.trim(),
+      delivery: "retry",
+      body: text,
+      ...(message.peerAsk?.unattended ? { unattended: true } : {}),
+    };
+  }
   const note = PROVENANCE_NOTE.exec(text);
   const name = message.peerAsk?.name ?? (note?.[1] ?? note?.[4])?.trim();
   if (!name) return null;

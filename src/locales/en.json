@@ -8842,5 +8842,22 @@
   "keys.imageAliyun.reusingQwen": "Reusing your Qwen (DashScope) API key automatically. Paste a separate key below to override.",
   "keys.imageAliyun.overridePlaceholder": "Optional separate DashScope key (sk-…)",
   "keys.imageAliyun.endpointToggle": "Custom endpoint",
-  "keys.imageAliyun.endpointLabel": "DashScope base URL (leave blank for official default)"
+  "keys.imageAliyun.endpointLabel": "DashScope base URL (leave blank for official default)",
+  "task.incidents": "Problems to look at",
+  "chat.peer.incidentReport": "incident report",
+  "chat.incident.request": "The request there was: {text}",
+  "chat.incident.lastReply": "{bot} last said: {text}",
+  "chat.incident.countInHour": "This is incident #{count} on that thread within the hour.",
+  "chat.incident.retriedOnce": "{app} already retried this run once automatically; the failure above is how that retry ended.",
+  "chat.incident.notRetried": "{app} did not retry it: {reason}.",
+  "chat.incident.notRetried.someoneWrote": "someone wrote in that thread since",
+  "chat.incident.cannotRetry": "Automatic retry cannot fix this ({reason}). Please check and resolve it manually.",
+  "chat.incident.retriesUsedUp": "Retries for this thread are used up. Please check what is blocking it and handle it manually.",
+  "chat.incident.chiefDecision": "Handed to the Chief assistant for triage (will notify you if sign-in, credentials, or settings are needed; otherwise retries or adjusts the brief automatically).",
+  "task.resultsSuffix": "{name} · Results",
+  "task.roomJobSuffix": "{room} · room job",
+  "chat.peer.retry": "retry",
+  "chat.incident.autoRetryBody": "Retried automatically once after the previous run failed. Continuing from where it stopped.",
+  "chat.incident.chiefRetryBody": "{chief} requested a retry after the previous run stopped. Continuing from where it stopped.",
+  "chat.incident.chiefRetryBodyWithNote": "{chief} requested a retry after the previous run stopped. Note: {note}"
 }

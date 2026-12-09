@@ -37,6 +37,8 @@ export const PEER_HOW = {
   start_thread: "chat.peer.openedThread",
   coordinate_bots: "chat.peer.requested",
   ask_bot: "chat.peer.asked",
+  incident_report: "chat.peer.incidentReport",
+  retry: "chat.peer.retry",
 } as const satisfies Record<PeerLine["delivery"], string>;
 
 /** A folded message: one line, opened by a click, with `label` before the preview. */

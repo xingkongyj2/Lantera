@@ -47,7 +47,7 @@ import { SenderAvatarButton } from "./SenderAvatar";
 import { TurnPresence } from "./TurnPresence";
 import { showToolCallsEnabled } from "@/lib/feature-flags";
 import { stateForBot } from "@/lib/mascot";
-import { flatPreview, peerLine, peerPreview, peerRequest } from "@/lib/peer-message"; import { PeerCompactRow, PeerLabel, PeerMessagesContext, PeerOpenedActions } from "./PeerExchange"; import { earlierAnswers } from "@/lib/check-rounds";
+import { flatPreview, peerLine, peerPreview, peerRequest } from "@/lib/peer-message"; import { formatIncidentReportBody, formatRetryNoteBody } from "@/lib/incident-report"; import { PeerCompactRow, PeerLabel, PeerMessagesContext, PeerOpenedActions } from "./PeerExchange"; import { earlierAnswers } from "@/lib/check-rounds";
 import { lastRequests } from "@/lib/automation-note"; import { automationNoteRow } from "./AutomationNoteRow";
 import { showWorkingDots } from "@/lib/turn-tail";
 import { lastNonReceipt } from "@/lib/receipts";
@@ -272,7 +272,13 @@ const Bubble = memo(function Bubble({
   const [expanded, setExpanded] = useState(false), [folded, setFolded] = useState(false);
   const focusedHere = focus?.messageId === message.id, focusedSearch = focusedHere && Boolean(focus.matchText);
   const [viewRaw, setViewRaw] = useState(false);
-  const rawText = peer ? peer.body : botLineText(message);
+  const rawText = peer
+    ? (peer.delivery === "incident_report"
+      ? formatIncidentReportBody(peer.body)
+      : peer.delivery === "retry"
+        ? formatRetryNoteBody(peer.body)
+        : peer.body)
+    : botLineText(message);
   const text = user ? rawText : stripLeakedSystemHarnessMessages(rawText);
   const botMenu = useBotMessageMenu({
     text,
