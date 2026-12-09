@@ -34,6 +34,16 @@ export function initialKickoffOriginSummary(bot: PresetRoleShape): string {
   return summary ? `Initial setup and greeting for new bot (${summary})` : "Initial setup and greeting for new bot";
 }
 
+/** Immediate short title seed for the bot's first thread before LLM title refinement finishes. */
+export function initialKickoffTitleSeed(bot: PresetRoleShape): string {
+  return bot.title?.trim() || bot.description?.trim() || bot.soul?.trim() || "";
+}
+
+/** Preset text passed to the thread title generator, kept in the user's own language. */
+export function initialKickoffTitleInput(bot: PresetRoleShape): string {
+  return [bot.title?.trim(), bot.description?.trim(), bot.soul?.trim()].filter(Boolean).join("\n");
+}
+
 /** First-turn instructions for a newly created bot with preset role information. */
 export function initialKickoffPrompt(bot: PresetRoleShape, opts: InitialKickoffPromptOptions = {}): string {
   const person = greetingName(opts.person);

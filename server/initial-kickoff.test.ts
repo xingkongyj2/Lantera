@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { hasPresetRoleInfo, initialKickoffOriginSummary, initialKickoffPrompt } from "./initial-kickoff.ts";
+import {
+  hasPresetRoleInfo,
+  initialKickoffOriginSummary,
+  initialKickoffPrompt,
+  initialKickoffTitleInput,
+  initialKickoffTitleSeed,
+} from "./initial-kickoff.ts";
 
 describe("initial kickoff", () => {
   it("detects when a bot has preset role info vs blank", () => {
@@ -40,5 +46,11 @@ describe("initial kickoff", () => {
     expect(summary).toContain("科技早报");
     expect(summary).toContain("每天早上 8:00 抓取新闻");
     expect(initialKickoffOriginSummary({ soul: "x".repeat(500) }).length).toBeLessThan(400);
+  });
+
+  it("derives immediate and LLM thread title inputs from preset role info", () => {
+    expect(initialKickoffTitleSeed({ title: "通用助手", soul: "每天上午10点提醒我干活" })).toBe("通用助手");
+    expect(initialKickoffTitleSeed({ soul: "每天上午10点提醒我干活" })).toBe("每天上午10点提醒我干活");
+    expect(initialKickoffTitleInput({ title: "通用助手", soul: "每天上午10点提醒我干活" })).toBe("通用助手\n每天上午10点提醒我干活");
   });
 });

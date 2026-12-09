@@ -58,6 +58,9 @@ describe("new bot initial greeting and preset task execution", () => {
       const greeted = await api("POST", `/api/bots/${bot.id}/greet`, {});
       expect(greeted.status, JSON.stringify(greeted.body)).toBe(202);
       expect(greeted.body.started).toBe(true);
+      const greetedTask = (greeted.body.bot.tasks as Array<{ threadId: string; title: string }>).find((t) => t.threadId === bot.threadId);
+      expect(greetedTask?.title).toBeTruthy();
+      expect(greetedTask?.title).not.toBe("New thread");
 
       await expect.poll(() => evidence().length, { timeout: 20_000 }).toBe(1);
       await cli("wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "20");
@@ -107,6 +110,9 @@ describe("new bot initial greeting and preset task execution", () => {
       expect(autoCreated.status, JSON.stringify(autoCreated.body)).toBe(201);
       const autoBot = autoCreated.body.bot;
       expect(autoBot.messages).toEqual([]);
+      const autoTask = (autoBot.tasks as Array<{ threadId: string; title: string }>).find((t) => t.threadId === autoBot.threadId);
+      expect(autoTask?.title).toBeTruthy();
+      expect(autoTask?.title).not.toBe("New thread");
       await expect.poll(() => evidence().length, { timeout: 20_000 }).toBe(2);
       await cli("wait", "--bot", autoBot.id, "--task", autoBot.threadId, "--timeout", "20");
       const autoTranscript = await api("GET", `/api/threads/${autoBot.threadId}/messages`);

@@ -100,7 +100,7 @@ import { newRoomName, newRoomResponder } from "../shared/new-room.ts";
 import { isPersistentQuestionCard } from "../shared/ask-question.ts";
 import { allowsTool, parseToolScope } from "../shared/tool-scope.ts";
 import { initialGreetingMessage } from "./initial-greeting.ts";
-import { hasPresetRoleInfo, initialKickoffOriginSummary, initialKickoffPrompt } from "./initial-kickoff.ts";
+import { hasPresetRoleInfo, initialKickoffOriginSummary, initialKickoffPrompt, initialKickoffTitleInput, initialKickoffTitleSeed } from "./initial-kickoff.ts";
 import type { TeamComputersPayload } from "../shared/team-computer.ts";
 import { boatCreateRecoverySnapshot } from "./boat-create-idempotency.ts";
 import { boatDeletionSnapshot } from "./boat-delete-journal.ts";
@@ -10643,6 +10643,18 @@ async function startInitialGreetingForBot(
       origin: { kind: "user", request: initialKickoffOriginSummary(current) },
       trigger: usageTriggerFor(auth),
     });
+    const immediateSeed = initialKickoffTitleSeed(current);
+    const titled = immediateSeed ? store.titleTaskFromFirstMessage(current.id, immediateSeed, threadId) : null;
+    const snippet = titled?.title;
+    const titleGate = snippet ? threadTitleGate(current) : null;
+    const titleInput = initialKickoffTitleInput(current);
+    if (snippet && titleInput && titleGate?.ok) {
+      void generateThreadTitle(titleGate.instance, titleInput)
+        .then((title) => {
+          if (title) store.retitleTask(current.id, threadId, snippet, title);
+        })
+        .catch(() => undefined);
+    }
     return { started: true };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
