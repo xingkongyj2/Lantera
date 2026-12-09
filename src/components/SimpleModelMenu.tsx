@@ -23,7 +23,7 @@ export interface SimpleMenuActions {
   onPickCurrent: () => void;
   onFollowBot: () => void;
   onToggle: (instance: InstanceInfo) => void;
-  onSetUp: (instance: InstanceInfo, keyboard: boolean) => void;
+  onSetUp?: (instance: InstanceInfo, keyboard: boolean) => void;
   onCheckAgain: (instance: InstanceInfo) => void;
   /** Opens the provider settings; left out where they live on another computer. */
   onManage?: () => void;
@@ -426,32 +426,37 @@ export function SimpleModelMenu(props: SimpleModelMenuProps) {
         )}
       >
         <div className="flex flex-col gap-0.5 p-1.5">
-          {current && (
-            <button
-              type="button"
-              data-menu-row
-              data-current-model
-              aria-pressed="true"
-              title={current.title}
-              onClick={(event) => {
-                const setUp = current.warning && current.instance && !current.blocked ? current.instance : undefined;
-                if (setUp) props.onSetUp(setUp, event.detail === 0);
-                else props.onPickCurrent();
-              }}
-              className={cn(ROW_BASE, "bg-ink/[0.04]")}
-            >
-              <Gutter>
-                {current.instance
-                  ? <InstanceProviderMark instance={current.instance} size={14} subtle />
-                  : <span className="size-3.5 rounded-full bg-ink/[0.08]" aria-hidden="true" />}
-              </Gutter>
-              <RowLines label={current.label}>
-                {current.meta && <span className={cn(SIMPLE_MENU_META, current.warning && "text-warning")}>{current.meta}</span>}
-              </RowLines>
-              {current.pending && <Loader2 size={14} className="shrink-0 animate-spin text-ink-tertiary" aria-hidden="true" />}
-              <Check size={14} strokeWidth={2.2} className="shrink-0 text-ink" aria-hidden="true" />
-            </button>
-          )}
+          {current && (() => {
+            const setUp = current.warning && current.instance && !current.blocked ? current.instance : undefined;
+            const opensSetup = Boolean(setUp && props.onSetUp);
+            return (
+              <button
+                type="button"
+                data-menu-row
+                data-current-model
+                aria-pressed="true"
+                title={current.title}
+                onClick={(event) => {
+                  if (setUp && props.onSetUp) props.onSetUp(setUp, event.detail === 0);
+                  else props.onPickCurrent();
+                }}
+                className={cn(ROW_BASE, "bg-ink/[0.04]")}
+              >
+                <Gutter>
+                  {current.instance
+                    ? <InstanceProviderMark instance={current.instance} size={14} subtle />
+                    : <span className="size-3.5 rounded-full bg-ink/[0.08]" aria-hidden="true" />}
+                </Gutter>
+                <RowLines label={current.label}>
+                  {current.meta && <span className={cn(SIMPLE_MENU_META, current.warning && "text-warning")}>{current.meta}</span>}
+                </RowLines>
+                {current.pending && <Loader2 size={14} className="shrink-0 animate-spin text-ink-tertiary" aria-hidden="true" />}
+                {opensSetup
+                  ? <Forward />
+                  : <Check size={14} strokeWidth={2.2} className="shrink-0 text-ink" aria-hidden="true" />}
+              </button>
+            );
+          })()}
           {!inCategory && menu.follow && (
             <button
               type="button"

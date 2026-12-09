@@ -13,7 +13,8 @@ import { useAiSwitch } from "@/lib/ai-switch";
 import { currentTaskBot, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
 import { sameFields, useStoreActions, useStoreSelector } from "@/state/store-select";
 import { UsageMenuRows } from "./EngineUsage";
-import { needsCli } from "./EngineSetup";
+import { needsCli } from "@/lib/engine-sign-in";
+import { openSetupFor } from "./keys/key-focus";
 import { offersLocalModels, probeLocalModels } from "./local-model-probe";
 import { modelMenuKey, modelMenuPointerMove } from "./model-menu-keys";
 import { offersReasoning, useRefocusAfterPick, variantChoices } from "./model-picker-reasoning";
@@ -102,6 +103,10 @@ export function InlineModelSelector({
   const openEngines = () => {
     onDone();
     dispatch({ type: "toggleAppSettings", open: true, section: "engines" });
+  };
+  const openSetup = (instance: InstanceInfo) => {
+    onDone();
+    dispatch(openSetupFor(instance));
   };
 
   const refreshModels = (instanceId: string) => {
@@ -285,7 +290,7 @@ export function InlineModelSelector({
             });
             if (opening) lookForLocalIn(instance);
           }}
-          onSetUp={openEngines}
+          onSetUp={remote ? undefined : openSetup}
           onCheckAgain={(instance) => refreshModels(instance.instanceId)}
           onManage={remote ? undefined : openEngines}
         />

@@ -2,6 +2,10 @@ import type { InstanceInfo } from "@/state/store";
 import { installCommandFor } from "@/state/engine-install";
 import { keyOnlyEngine } from "../../shared/engine-sign-in";
 
+export function needsCli(instance: InstanceInfo | undefined): boolean {
+  return instance?.snapshot.state !== "available";
+}
+
 export function needsSignIn(instance: InstanceInfo | undefined): boolean {
   return instance?.snapshot.state === "available" && instance.snapshot.authenticated === false;
 }

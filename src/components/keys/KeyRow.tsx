@@ -13,7 +13,7 @@ import {
   cloudSandboxProviderMismatch,
   type CloudSandboxDraft,
 } from "./CloudSandboxSetup";
-import { keyEntry, keyForInstance, looksLikeOtherKey, savedState, shownKeyEntry, type KeyEntry, type KeyId, type SavedState } from "./key-catalog";
+import { keyForInstance, looksLikeOtherKey, savedState, shownKeyEntry, type KeyEntry, type KeyId, type SavedState } from "./key-catalog";
 import { checkKey, cleanKey, desktopStore, looksLikeKey, saveKey } from "./key-save";
 
 export const KEY_FIELD = `h-8 w-full min-w-0 rounded-lg ${FIELD_EDGE} bg-app px-2 text-[13px] leading-5 text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus disabled:opacity-40`;
@@ -48,22 +48,6 @@ export function MaskedKey({ saved, label }: { saved: SavedState; label: string }
       <span aria-hidden="true">{MASK}{saved.last4 ?? ""}</span>
       <span className="sr-only">{saved.last4 ? t("keys.row.endsIn", { label, last4: saved.last4 }) : t("keys.row.savedKey", { label })}</span>
     </span>
-  );
-}
-
-export function SavedKeyLine({ id }: { id: KeyId }) {
-  const { state } = useStore();
-  const entry = keyEntry(id);
-  const saved = savedState(entry, state.config);
-  if (!saved.configured) return null;
-  const label = t(entry.labelKey);
-  return (
-    <div data-key-summary={id} className="mt-1 flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-ink-secondary">
-      <Check size={13} aria-hidden="true" className="shrink-0 text-success" />
-      <span className="shrink-0">{entry.target?.test || entry.target?.verifiedOnSave ? t("keys.connected") : t("common.saved")}</span>
-      <span aria-hidden="true" className="truncate font-mono">{MASK}{saved.last4 ?? ""}</span>
-      <span className="sr-only">{saved.last4 ? t("keys.row.endsIn", { label, last4: saved.last4 }) : t("keys.row.savedKey", { label })}</span>
-    </div>
   );
 }
 

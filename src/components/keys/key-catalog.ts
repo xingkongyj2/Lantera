@@ -139,10 +139,4 @@ export function looksLikeOtherKey(entry: KeyEntry, value: string): KeyEntry | nu
   return KEY_CATALOG.find((other) => other.name !== own.name && other.target?.shape?.test(key)) ?? null;
 }
 
-const INSTANCE_KEYS: Readonly<Record<string, KeyId>> = {
-  claudeApi: "anthropic", deepseek: "deepseek", qwenApi: "qwenApi", openaiCompat: "openaiCompat",
-};
-
-export function keyForInstance(instanceId: string | undefined): KeyId | undefined {
-  return instanceId ? INSTANCE_KEYS[instanceId] : undefined;
-}
+export { keyForInstance } from "./key-focus";

@@ -1,6 +1,23 @@
 import { useSyncExternalStore } from "react";
-import type { Action } from "@/state/store";
+import type { Action, InstanceInfo } from "@/state/store";
 import type { KeyId } from "./key-catalog";
+
+const INSTANCE_KEYS: Readonly<Record<string, KeyId>> = {
+  claudeApi: "anthropic", deepseek: "deepseek", qwenApi: "qwenApi", openaiCompat: "openaiCompat",
+};
+
+export function keyForInstance(instanceId: string | undefined): KeyId | undefined {
+  return instanceId ? INSTANCE_KEYS[instanceId] : undefined;
+}
+
+export const openKeysFor = (instance?: Pick<InstanceInfo, "instanceId" | "driverKind">) =>
+  openKeySettings(instance ? keyForInstance(instance.instanceId) ?? (instance.driverKind === "openai-compat" ? "openaiCompat" : undefined) : undefined);
+
+export function openSetupFor(instance?: Pick<InstanceInfo, "instanceId" | "driverKind" | "access">): Action {
+  const key = instance ? keyForInstance(instance.instanceId) ?? (instance.driverKind === "openai-compat" ? "openaiCompat" : undefined) : undefined;
+  if (key || instance?.access === "api") return openKeySettings(key);
+  return { type: "toggleAppSettings", open: true, section: "engines" };
+}
 
 /** A named open of the keys page: `row` is where it lands, the key's own row or a row in another section that uses it.
  * Every request is a new object, so following the same link again lands there again. */

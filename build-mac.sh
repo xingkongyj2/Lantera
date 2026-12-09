@@ -89,7 +89,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
 fi
 
 step_index=0
-total_steps=10
+total_steps=9
 START_TS="$(date +%s)"
 
 log_info() {

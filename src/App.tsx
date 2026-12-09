@@ -6,7 +6,7 @@ import { useStoreRef } from "@/state/store-ref";
 import { nextShortcutBot, shortcutBots, shownBotIds } from "@/lib/sidebar-shortcut-order";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useWelcomeViewer } from "@/lib/welcome-viewer";
-import { NewBotNameHost } from "@/components/NewBotName";
+import { NewBotCreateHost } from "@/components/NewBotCreateModal";
 import { noEnginesDue, spotlightsQuiet, welcomeDue, type WelcomeViewer } from "@/lib/onboarding";
 import { profileOnboardingDue } from "@/lib/profile-onboarding";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
@@ -775,7 +775,7 @@ function Application() {
         <Shell />
       </ThreadRefsProvider>
       <OnboardingHosts viewer={viewer} />
-      <NewBotNameHost />
+      <NewBotCreateHost />
       <AutoUpdateBanner />
       <UpdateTransitionOverlay />
     </StoreProvider>

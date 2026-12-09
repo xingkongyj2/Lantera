@@ -13,16 +13,12 @@ import { AppCopyNotice, AppCopySetup } from "./EngineAppCopy";
 import { installCommandFor, noteAppCopySwitch } from "@/state/engine-install";
 
 export { installCommandFor };
-import { keyEntry, keyForInstance, type KeyId } from "./keys/key-catalog";
-import { openKeySettings } from "./keys/key-focus";
-import { KeyRow, SavedKeyLine } from "./keys/KeyRow";
-import { apiKeySetup, hasSavedApiKey, isApiKeyEngine, needsSignIn, offersSignIn } from "@/lib/engine-sign-in";
+import { keyEntry, type KeyId } from "./keys/key-catalog";
+import { keyForInstance, openKeysFor } from "./keys/key-focus";
+import { KeyRow } from "./keys/KeyRow";
+import { apiKeySetup, hasSavedApiKey, isApiKeyEngine, needsCli, needsSignIn, offersSignIn } from "@/lib/engine-sign-in";
 
-export { hasSavedApiKey, isApiKeyEngine, needsSignIn, offersSignIn };
-
-export function needsCli(instance: InstanceInfo | undefined): boolean {
-  return instance?.snapshot.state !== "available";
-}
+export { hasSavedApiKey, isApiKeyEngine, needsCli, needsSignIn, offersSignIn, openKeysFor };
 
 export function serverTerminal(cloudHome: boolean): boolean {
   return Boolean(window.ogb?.openInstallTerminal) && window.ogb?.remoteClient?.active !== true && !cloudHome;
@@ -519,37 +515,6 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
 function inlineKey(instance: InstanceInfo): KeyId | undefined {
   const key = keyForInstance(instance.instanceId);
   return key && keyEntry(key).kind === "key" && key !== "openaiCompat" ? key : undefined;
-}
-
-export const openKeysFor = (instance?: InstanceInfo) =>
-  openKeySettings(instance ? keyForInstance(instance.instanceId) ?? (instance.driverKind === "openai-compat" ? "openaiCompat" : undefined) : undefined);
-
-export function ApiKeyHint({ instance }: { instance: InstanceInfo }) {
-  const key = window.ogb?.remoteClient?.active === true ? undefined : inlineKey(instance);
-  return (
-    <>
-      <div className="mt-0.5 text-[12px] leading-4 text-ink-tertiary">{t("model.apiKeyHint")}</div>
-      {key && <SavedKeyLine id={key} />}
-    </>
-  );
-}
-
-const UNREADABLE_NOTE = { failed: "model.unreadable.failed", signedOut: "model.unreadable.signedOut", timedOut: "model.unreadable.timedOut" } as const;
-
-export function InstanceAccountNotes({ instance, listsModels }: { instance: InstanceInfo; listsModels: boolean }) {
-  const account = instance.snapshot.authenticated && instance.snapshot.account
-    ? [instance.snapshot.account.email, instance.snapshot.account.organization].filter(Boolean).join(" · ")
-    : null;
-  return (
-    <>
-      {account !== null && <p className="mt-1 truncate text-[12px] leading-4 text-ink-tertiary" title={account}>{account}</p>}
-      {instance.modelsUnconfirmed && listsModels && (
-        <p data-models-unconfirmed className="mt-1 text-[12px] leading-4 text-ink-tertiary">
-          {t(instance.modelsUnreadable ? UNREADABLE_NOTE[instance.modelsUnreadable] : "model.unconfirmed", { name: instance.displayName })}
-        </p>
-      )}
-    </>
-  );
 }
 
 function ApiKeyEngineSetup({ instance, className, unframed, configured = false }: { instance: InstanceInfo; className?: string; unframed: boolean; configured?: boolean }) {

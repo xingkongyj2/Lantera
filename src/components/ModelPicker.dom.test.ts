@@ -213,7 +213,7 @@ describe("choosing a model with the keyboard", () => {
     expect(focused()).toBe(chip());
   });
 
-  it("hides signed-out providers from the list, and opens setup from the warning row when the bot's own provider is signed out", async () => {
+  it("hides signed-out providers from the list, and opens Settings from the warning row when the bot's own provider needs setup", async () => {
     fixture.instances = [claude(three, false)];
     render();
     await openWith("click");
@@ -223,11 +223,23 @@ describe("choosing a model with the keyboard", () => {
     expect(current.textContent).toContain("Sign-in required");
     flushSync(() => current.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
     await settle();
-    expect(document.querySelector("[data-simple-model-menu]")).toBeNull();
-    expect(document.querySelector("[data-model-back]")).not.toBeNull();
-    press("Escape");
+    expect(menu()).toBeNull();
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "engines" });
+
+    fixture.dispatch.mockReset();
+    fixture.instances = [{
+      instanceId: "deepseek", driverKind: "deepseek", displayName: "DeepSeek", access: "api",
+      snapshot: { state: "unavailable", reason: "No API key" },
+      models: { default: "deepseek-flash", options: [{ id: "deepseek-flash", label: "DeepSeek Flash" }] },
+    }];
+    render({ ...scout(), modelSelection: { instanceId: "deepseek", model: "deepseek-flash" } });
+    await openWith("click");
+    const apiCurrent = document.querySelector<HTMLElement>("[data-current-model]")!;
+    expect(apiCurrent.textContent).toContain("Setup required");
+    flushSync(() => apiCurrent.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
     await settle();
-    expect(document.querySelector("[data-simple-model-menu]")).not.toBeNull();
+    expect(menu()).toBeNull();
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "toggleAppSettings", open: true, section: "connections" });
   });
 
   it("shows logged-in categories first, then drills into a category's models and returns with Escape or Back", async () => {

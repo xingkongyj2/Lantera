@@ -3,7 +3,7 @@ import { ArrowUp, Check, Copy, LoaderCircle } from "lucide-react";
 import { claudeSignInLink } from "@/components/ClaudeSignIn";
 import { chatgptPlanLink, deviceSignInProvider, type DeviceSignInStatus } from "@/components/DeviceSignIn";
 import { engineReady } from "@/components/EngineLibrary";
-import { needsSignIn } from "@/components/EngineSetup";
+import { needsSignIn } from "@/lib/engine-sign-in";
 import { openExternalLink } from "@/lib/app-links";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";

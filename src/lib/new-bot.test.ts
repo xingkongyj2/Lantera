@@ -7,7 +7,7 @@ vi.mock("@/state/thread-navigation", async (importOriginal) => ({
 }));
 
 import type { Action, Bot } from "@/state/store";
-import { makeNewBot, setNewBotNameAsker, type BotDefaultsAnswer } from "./new-bot";
+import { createNewBotFromProfile, makeNewBot, setNewBotCreator, setNewBotNameAsker, type BotDefaultsAnswer } from "./new-bot";
 
 function server(answer: Partial<BotDefaultsAnswer> = {}, fail?: { on: "POST" | "PATCH"; error: string }, paused = false) {
   const calls: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
@@ -38,7 +38,7 @@ async function newBot(request: never, action: Partial<Extract<Action, { type: "n
 }
 
 beforeEach(() => { fixture.track.mockReset(); fixture.openBot.mockReset(); });
-afterEach(() => { vi.unstubAllGlobals(); setNewBotNameAsker(null); });
+afterEach(() => { vi.unstubAllGlobals(); setNewBotNameAsker(null); setNewBotCreator(null); });
 
 describe("New bot", () => {
   it("makes a bot at once from the New bot defaults and opens its chat", async () => {
@@ -109,5 +109,48 @@ describe("New bot", () => {
     const sent = await newBot(request, { section: "Sales" });
     expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: { section: "Sales" } }]);
     expect(sent.map((action) => action.type)).toEqual(["botAdded"]);
+  });
+
+  it("delegates to the registered UI creator instead of creating immediately", async () => {
+    const opener = vi.fn(async () => undefined);
+    setNewBotCreator(opener);
+    const { calls, request } = server();
+    const sent = await newBot(request, { section: "Design" });
+    expect(opener).toHaveBeenCalledOnce();
+    expect(calls).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it("creates a configured bot from user-entered profile, avatar and role instructions", async () => {
+    const { calls, request } = server();
+    const dispatch = vi.fn<(action: Action) => void>();
+    const onCreated = vi.fn();
+    const created = await createNewBotFromProfile(
+      {
+        name: "青瓷",
+        title: "资料研究员",
+        soul: "先给结论，再给来源。",
+        color: "blue",
+        mascotBody: "tuanzi-mist-focus",
+        avatarCrop: "mascot",
+      },
+      { action: { type: "newBot", section: "研究部", onCreated }, dispatch, showThreads: false, request },
+    );
+    expect(created.name).toBe("青瓷");
+    expect(calls.find((c) => c.method === "POST" && c.path === "/api/bots")?.body).toMatchObject({
+      name: "青瓷",
+      title: "资料研究员",
+      section: "研究部",
+    });
+    expect(calls.find((c) => c.method === "PATCH" && c.path === "/api/bots/created")?.body).toMatchObject({
+      name: "青瓷",
+      title: "资料研究员",
+      soul: "先给结论，再给来源。",
+      color: "blue",
+      mascotBody: "tuanzi-mist-focus",
+      avatarCrop: "mascot",
+    });
+    expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "created", name: "青瓷" }));
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "botAdded" }));
   });
 });

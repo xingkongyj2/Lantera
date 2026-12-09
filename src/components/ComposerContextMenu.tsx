@@ -16,7 +16,7 @@ import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-se
 import type { ContextBreakdown } from "../../shared/context-breakdown";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useContextAction } from "./ContextWarning";
-import { needsCli, needsSignIn } from "./EngineSetup";
+import { needsCli, needsSignIn } from "@/lib/engine-sign-in";
 import { InlineModelSelector, type PendingInlineModelSwitch } from "./InlineModelSelector";
 import { MENU_ICON, MENU_LABEL, MENU_NOTE, MENU_ROW, MENU_SEPARATOR, MENU_TRAILING } from "./menu-recipe";
 import { lockedWhileBusy } from "./model-picker-reasoning";

@@ -5,7 +5,6 @@ chcp 65001 >nul
 set "OMB_DESKTOP=1"
 set "OMB_STOP=0"
 set "OMB_INSTALL=auto"
-set "OMB_SKIP_CLOUDFLARED=0"
 set "OMB_CONDA_ENV="
 set "OMB_NO_PAUSE=0"
 set "OMB_HELP=0"
@@ -18,8 +17,6 @@ if /i "%~1"=="--no-desktop"       set "OMB_DESKTOP=0"          & shift & goto :p
 if /i "%~1"=="-NoDesktop"         set "OMB_DESKTOP=0"          & shift & goto :parse_args
 if /i "%~1"=="--install"          set "OMB_INSTALL=force"      & shift & goto :parse_args
 if /i "%~1"=="-Install"           set "OMB_INSTALL=force"      & shift & goto :parse_args
-if /i "%~1"=="--skip-cloudflared" set "OMB_SKIP_CLOUDFLARED=1" & shift & goto :parse_args
-if /i "%~1"=="-SkipCloudflared"   set "OMB_SKIP_CLOUDFLARED=1" & shift & goto :parse_args
 if /i "%~1"=="--stop"             set "OMB_STOP=1"             & shift & goto :parse_args
 if /i "%~1"=="-Stop"              set "OMB_STOP=1"             & shift & goto :parse_args
 if /i "%~1"=="--no-pause"         set "OMB_NO_PAUSE=1"         & shift & goto :parse_args
@@ -66,7 +63,6 @@ $ErrorActionPreference = 'Stop'
 $Desktop = ($env:OMB_DESKTOP -eq '1')
 $Stop = ($env:OMB_STOP -eq '1')
 $InstallMode = $env:OMB_INSTALL
-$SkipCloudflared = ($env:OMB_SKIP_CLOUDFLARED -eq '1')
 $CondaEnvArg = if ($env:OMB_CONDA_ENV) { $env:OMB_CONDA_ENV } elseif ($env:LANTERA_CONDA_ENV) { $env:LANTERA_CONDA_ENV } else { '' }
 $NoPause = ($env:OMB_NO_PAUSE -eq '1')
 $Help = ($env:OMB_HELP -eq '1')
@@ -79,7 +75,6 @@ if ($Help) {
   --conda-env <名称|路径>  指定使用某个 Conda 环境（如 --conda-env nodejs，也可设环境变量 LANTERA_CONDA_ENV）
   --no-desktop            仅启动后端与 Vite 前端（浏览器访问 http://127.0.0.1:5199），不启动 Electron
   --install               启动前强制执行一次 pnpm install
-  --skip-cloudflared      跳过 cloudflared 检查/下载，加快本地桌面端启动
   --stop                  仅停止正在运行的前后端及 Electron 桌面端进程
   --no-pause              双击运行时结束后不暂停等待按键
   --help, -h              显示此帮助信息

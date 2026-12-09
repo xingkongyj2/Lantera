@@ -361,7 +361,8 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
     expect(footerSrc).not.toContain("LayoutGrid");
 
     const pickerSrc = readFileSync(resolve(process.cwd(), "src/components/ModelPicker.tsx"), "utf8");
-    expect(pickerSrc).toContain("const simpleView = !fullView;");
+    expect(pickerSrc).not.toContain("ModelPickerFull");
+    expect(pickerSrc).not.toContain("fullPane");
     expect(pickerSrc).not.toContain("useAdvancedMode");
 
     const dialogSrc = readFileSync(resolve(process.cwd(), "src/components/BotSettingsDialog.tsx"), "utf8");

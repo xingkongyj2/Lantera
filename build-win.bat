@@ -469,7 +469,7 @@ function Get-WindowsSystemProxy {
 }
 
 $script:StepIndex = 0
-$script:TotalSteps = 10
+$script:TotalSteps = 9
 $TotalStopwatch = [System.Diagnostics.Stopwatch]::StartNew()
 $ExitCode = 0
 

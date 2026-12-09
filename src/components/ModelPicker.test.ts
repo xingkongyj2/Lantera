@@ -28,7 +28,6 @@ vi.mock("@/state/store", async (importOriginal) => ({
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 
 const { EffortRow, ModelPicker, ModelVariantRow } = await import("./ModelPicker");
-const { ClaudeAccountSelect, ModelEngineRail } = await import("./ModelPickerFull");
 const { modelSelectionForPick } = await import("@/lib/model-choices");
 
 afterAll(() => vi.unstubAllGlobals());
@@ -360,55 +359,5 @@ describe("ModelPicker trigger", () => {
     expect(markup).not.toMatch(/<span data-model-account[^>]*>Personal/);
     expect(markup).toMatch(/<span data-model-account-compact="true" class="hidden max-w-20 truncate @max-4xl\/chathead:inline">Work<\/span><span class="[^"]*@max-4xl\/chathead:hidden"/);
     expect(markup).not.toContain("@max-4xl/chathead:size-9");
-  });
-});
-
-describe("OpenAI sign-ins in the rail", () => {
-  const codex: InstanceInfo = { ...engine(), instanceId: "codex", driverKind: "codex", displayName: "Codex" };
-  const plan: InstanceInfo = { ...engine(), instanceId: "chatgpt", driverKind: "codex", displayName: "ChatGPT plan" };
-  const apiKey: InstanceInfo = { ...engine(), instanceId: "deepseek", driverKind: "openai-compat", displayName: "DeepSeek API", access: "api" };
-
-  it("folds Codex sign-ins into one Codex rail button, apart from API engines", () => {
-    const markup = renderToStaticMarkup(createElement(ModelEngineRail, {
-      instances: [codex, plan, apiKey], selectedInstance: plan, onSelect: () => {},
-    }));
-    expect(markup.match(/aria-label="Codex"/g)).toHaveLength(1);
-    expect(markup).toContain('aria-label="Codex" aria-pressed="true"');
-    expect(markup).toContain('aria-label="DeepSeek API"');
-    expect(markup.match(/data-rail-key-badge/g)).toHaveLength(1);
-  });
-
-  it("opens the remembered OpenAI sign-in", () => {
-    const onSelect = vi.fn();
-    const rail = ModelEngineRail({ instances: [codex, plan], openaiInstance: plan, onSelect });
-    const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === "button") as ReactElement<{ onClick: () => void }>;
-    button.props.onClick();
-    expect(onSelect).toHaveBeenLastCalledWith(plan);
-  });
-});
-
-describe("Account selection and provider icons in the rail", () => {
-  const personal: InstanceInfo = { ...engine(), instanceId: "antigravity", driverKind: "antigravityAgent", displayName: "Personal" };
-  const work: InstanceInfo = { ...engine(), instanceId: "antigravity-work", driverKind: "antigravityAgent", displayName: "Work" };
-
-  it("shows distinct icon preset on the rail when configured", () => {
-    const personalIcon: InstanceInfo = { ...personal, icon: { kind: "preset", preset: "google" } };
-    const workIcon: InstanceInfo = { ...work, icon: { kind: "preset", preset: "deepseek" } };
-    const rail = ModelEngineRail({ instances: [personalIcon, workIcon], onSelect: () => {} });
-    const button = Children.toArray(rail.props.children).find((child) => (child as ReactElement).type === "button") as ReactElement<{ children: ReactNode }>;
-    const mark = Children.toArray(button.props.children)[0] as ReactElement<{ instance: InstanceInfo }>;
-    expect(mark.props.instance).toBe(personalIcon);
-  });
-
-  it("maps named native options to concrete instances without committing a model", () => {
-    const onSelect = vi.fn();
-    const dropdown = ClaudeAccountSelect({ accounts: [personal, work], selectedId: work.instanceId, onSelect });
-    const markup = renderToStaticMarkup(dropdown);
-    expect(markup).toContain('aria-label="Account"');
-    expect(markup).toContain('<option value="antigravity">Personal</option>');
-    expect(markup).toContain('<option value="antigravity-work" selected="">Work</option>');
-    const select = Children.toArray(dropdown.props.children)[1] as ReactElement<{ onChange: (event: ChangeEvent<HTMLSelectElement>) => void }>;
-    select.props.onChange({ target: { value: personal.instanceId } } as ChangeEvent<HTMLSelectElement>);
-    expect(onSelect).toHaveBeenCalledExactlyOnceWith(personal);
   });
 });
