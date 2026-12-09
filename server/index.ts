@@ -389,7 +389,7 @@ import { browserEngineStatus } from "./browser-engine.ts";
 import { chromeLauncher } from "./browser/chrome/launcher.ts";
 import { botThreadLimitText, botThreadsHost, maxConcurrentBotThreads, maxConcurrentChildThreads } from "./bot-thread-limits.ts"; import { browserResource, createBrowserSeats } from "./host/browser-seats.ts"; import { createBrowserHost } from "./host/browser.ts"; import { createDevPaneBridge, DEV_PANE_PATH } from "./browser/pane/dev-bridge.ts";
 import { createScreenFrameSource, rememberTurnFrame, type ScreenCapture } from "./screen-frame-source.ts";
-import { screenFrameHash, screenSurfaceForTool, screenTouchingTool, settledFrameIsNews } from "./screen-frame-gate.ts";
+import { screenSurfaceForTool, screenTouchingTool } from "./screen-frame-gate.ts";
 import { RoutineRequestService } from "./routine-requests.ts"; import { routineRunCard, routineRunFallbackText } from "./routine-run-card.ts"; import { isScheduledRun } from "./routine-occurrences.ts";
 import { activeRoutinesContext } from "./active-routines-context.ts";
 import { createRefusedLending } from "./host/refused-lending.ts"; import { automationContextText, createAutomationReports, newestAutomationLines, routineRunNeedsReview } from "./automation-reports.ts"; import { createAutomationDestinations } from "./automation-destinations.ts"; import { createProactive } from "./host/proactive.ts"; import { READ_AND_DRAFT_PARTS, READ_AND_DRAFT_REFUSAL, READ_AND_DRAFT_TOOLS } from "./read-and-draft.ts"; import { createPresenceRoutes } from "./routes/presence.ts"; import { needsYouNow } from "./today.ts";
@@ -5899,23 +5899,9 @@ bus.subscribe((event: RuntimeEvent) => {
           notify(buildNotification("done", bot, event.threadId, routineRun ? reply || routineRun.output || routineRun.routineName : reply, { avatarUrl: bot.avatarUrl, routine: Boolean(routineRun && isScheduledRun(routineRun)) }), routineRun ? { routine: true } : reviewAnswer ? { summary: true } : undefined);
         }
         if (screenPollers.has(event.threadId)) {
-          // Keep the thread busy until the final END-state capture: an accepted follow-up must not take the desktop first.
-          const settleLeafId = store.activePath(event.threadId).at(-1)?.id;
-          let timeout: ReturnType<typeof setTimeout>;
-          const screenSettled = Promise.race([
-            finalScreenFrame(bot.id, event.threadId),
-            new Promise<null>((resolve) => { timeout = setTimeout(() => resolve(null), SCREEN_SETTLE_TIMEOUT_MS); }),
-          ]).then((frame) => {
-            if (frame && isCurrent()) {
-              store.insertMessageAfter(event.threadId, settleLeafId, { role: "bot", kind: "screen", png: frame.png, mime: frame.mime });
-            }
-          }).catch(() => {}).finally(() => {
-            clearTimeout(timeout);
-          });
-          void Promise.all([screenSettled, digestSettled]).finally(() => settleDirectTurn(true)).finally(directSettled).finally(fileIncident);
-        } else {
-          void digestSettled.finally(() => settleDirectTurn(true)).finally(directSettled).finally(fileIncident);
+          stopScreenPoller(bot.id, event.threadId);
         }
+        void digestSettled.finally(() => settleDirectTurn(true)).finally(directSettled).finally(fileIncident);
       } else if (group && speaker) {
         const tokens = event.usage ?? lastReported;
         const speakingBot = store.bot(speaker.botId);
@@ -6444,7 +6430,6 @@ const screenPollers = new Map<
 /** The preview shares the Boat's single command endpoint with the agent: a slow interval, a floor between captures, never two in flight. */
 const SCREEN_POLL_MS = 6000;
 const SCREEN_MIN_GAP_MS = 3000;
-const SCREEN_SETTLE_TIMEOUT_MS = 10_000;
 
 function startScreenPoller(
   botId: string,
@@ -6503,31 +6488,6 @@ function stopScreenPoller(botId: string, threadId?: string) {
     if (entry.timer) clearInterval(entry.timer);
     screenPollers.delete(id);
   }
-}
-
-const settledScreenHashes = threadMaps.track(new Map<string, string>());
-
-function shownScreenHash(threadId: string): string | undefined {
-  const known = settledScreenHashes.get(threadId);
-  if (known) return known;
-  const shown = store.messagesFor(threadId).findLast((m) => m.kind === "screen" && Boolean(m.png));
-  return shown?.png ? screenFrameHash(shown.png) : undefined;
-}
-
-async function finalScreenFrame(_botId: string, threadId: string): Promise<Frame | null> {
-  const entry = screenPollers.get(threadId);
-  const owner = turnResourceOwners.get(threadId);
-  if (!entry) return null;
-  if (entry.timer) clearInterval(entry.timer);
-  screenPollers.delete(threadId);
-  if (!entry.touched) return null;
-  await entry.capture(true);
-  if (!owner || turnResourceOwners.get(threadId)?.generation !== owner.generation ||
-      !store.taskByThread(_botId, threadId)) return null;
-  const frame = entry.last;
-  if (!frame || !settledFrameIsNews(shownScreenHash(threadId), frame.png)) return null;
-  settledScreenHashes.set(threadId, screenFrameHash(frame.png));
-  return frame;
 }
 
 function threadTitleGate(bot: Pick<BotRecord, "modelSelection">): { ok: true; instance: ProviderInstance } | { ok: false; refusal: string } {

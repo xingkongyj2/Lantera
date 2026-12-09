@@ -15,7 +15,6 @@ import { useStoreRef } from "@/state/store-ref";
 import { RoomTextMessage } from "./RoomTextMessage";
 import { BotAvatar } from "./Avatar";
 import { SenderAvatarButton } from "./SenderAvatar";
-import { ScreenFrame } from "./ScreenFrame";
 import { RoomHoldsBanner } from "./RoomHoldsBanner";
 import { ThreadChip } from "./ThreadChip";
 import { ToolActivity } from "./ToolActivity";
@@ -277,7 +276,7 @@ export const Transcript = memo(function Transcript({
               m.dataResult ? <DataResultChip message={m} /> : isStatusActivity(m) ? <StatusActivityRow message={m} /> : <RoomToolChip message={m} roomId={group.id} threadId={group.threadId} live={liveTools.has(m.id)} locale={locale} />
             ) : null
           ) : m.kind === "screen" ? (
-            <ScreenFrame threadId={group.threadId} message={m} />
+            null
           ) : m.kind === "compaction" ? (
             m.compaction?.fresh ? <CompactionChip message={m} /> : null
           ) : m.kind === "digest" ? (
