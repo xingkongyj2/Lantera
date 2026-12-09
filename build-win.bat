@@ -12,6 +12,10 @@ set "LANTERA_BUILD_CONDA_ENV="
 set "LANTERA_BUILD_NO_PAUSE=0"
 set "LANTERA_BUILD_HELP=0"
 
+REM cmd's shift also shifts %0, so resolve %~f0 and %~dp0 before :parse_args.
+set "LANTERA_BUILD_SELF=%~f0"
+set "LANTERA_BUILD_ROOT=%~dp0"
+
 :parse_args
 if "%~1"=="" goto :run_ps
 if /i "%~1"=="--clean"        set "LANTERA_BUILD_CLEAN=output"   & shift & goto :parse_args
@@ -97,8 +101,6 @@ echo Run "build-win.bat --help" for usage. 1>&2
 exit /b 2
 
 :run_ps
-set "LANTERA_BUILD_SELF=%~f0"
-set "LANTERA_BUILD_ROOT=%~dp0"
 set "PS_EXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%PS_EXE%" set "PS_EXE=powershell.exe"
 "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -Command "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; [Console]::InputEncoding=[System.Text.Encoding]::UTF8; $lines=[System.IO.File]::ReadAllLines($env:LANTERA_BUILD_SELF,[System.Text.Encoding]::UTF8); $idx=[Array]::IndexOf($lines,'REM ===POWERSHELL_BELOW==='); $code=($lines[($idx+1)..($lines.Length-1)] -join [Environment]::NewLine); & ([ScriptBlock]::Create($code))"
@@ -481,7 +483,7 @@ function Invoke-Native {
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        & $Exe @Arguments
+        & $Exe @Arguments 2>&1 | Out-Host
         return $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $prevEap
