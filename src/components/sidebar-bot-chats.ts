@@ -2,7 +2,7 @@ import { useEffect, useState, type Dispatch } from "react";
 import { intlLocale, t } from "@/lib/i18n";
 import { roomThreadAttention, roomThreadWorking } from "@/lib/room-threads";
 import { api, currentTaskBot, visibleMessages, type Action, type AppState, type Bot, type Group, type GroupTask, type Message, type Task } from "@/state/store";
-import { isWorking, stampClock, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
+import { isWorking, orderedByCreation, stampClock, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
 
 export type BotChatTask = Task & {
   queued?: boolean;
@@ -131,7 +131,7 @@ export function botChatGroups(
         hasSyntheticOnly,
       ),
     );
-  const open = sortChatsRecentFirst(tasks);
+  const open = orderedByCreation(tasks);
   return { open, ended: [], archived: [], totalOpen: open.length };
 }
 
@@ -161,22 +161,18 @@ export function groupChatGroups(group: Group, bots: readonly Bot[]): GroupChatGr
   return { open, archived: [], totalOpen: open.length };
 }
 
-export function selectBotDefaultChat(
+/** A bot's card opens the conversation the bot was last on: switching away and back leaves the person where they left
+ * them. A bot with no conversation to show starts a blank one. */
+export function selectBotChat(
   dispatch: Dispatch<Action>,
   bot: Bot,
   pendingQueued: AppState["pendingQueued"],
-  drafting = false,
 ): void {
-  const firstChat = botChatGroups(bot, pendingQueued).open[0];
-  if (!firstChat) {
+  if (botChatGroups(bot, pendingQueued).open.length === 0) {
     dispatch({ type: "newTask", botId: bot.id });
     return;
   }
   dispatch({ type: "select", id: bot.id });
-  const activeId = !drafting ? (bot.switchingTo ?? bot.threadId) : "";
-  if (firstChat.threadId !== activeId) {
-    dispatch({ type: "switchTask", botId: bot.id, threadId: firstChat.threadId });
-  }
 }
 
 export function selectGroupDefaultChat(

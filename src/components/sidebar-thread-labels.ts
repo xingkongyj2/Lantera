@@ -1,7 +1,7 @@
 import type { Bot, Task } from "@/state/store";
 import { mainThreadOf } from "@/state/thread-navigation";
 import { runningRoutineRuns, sidebarBotActivityTasks } from "./SidebarBotActivity";
-import { isArchived, isSnoozed, isWorking, orderedThreadList, threadRecency } from "./SidebarThreadRow";
+import { isArchived, isSnoozed, isWorking, orderedByCreation, threadRecency } from "./SidebarThreadRow";
 
 export const ACTIVE_DAYS = 7;
 export const ACTIVE_LIMIT = 4;
@@ -28,7 +28,7 @@ export const canUnfold = (bot: Pick<LabelBot, "tasks" | "mainThreadId">): boolea
 export function pinnedThreads(bot: Pick<LabelBot, "tasks" | "mainThreadId">): Task[] {
   const pinned = (bot.tasks ?? []).filter((task) => task.pinned === true && !task.routineRunId && !isArchived(task) && !isSnoozed(task));
   if (!pinned.length || new Set([...ownOpen(bot), ...pinned].map((task) => task.threadId)).size < 2) return [];
-  return orderedThreadList(pinned);
+  return orderedByCreation(pinned);
 }
 
 export const openThreadPinned = (bot: Pick<Bot, "threadId" | "switchingTo" | "tasks" | "mainThreadId">): boolean =>
@@ -80,7 +80,7 @@ export function threadLabels(
   const recent = (task: LabelTask) => now - threadRecency(task) < ACTIVE_DAYS * DAY_MS;
   const anchored = (task: LabelTask) => task.threadId === current || task.threadId === bot.mainThreadId;
   const active = own.filter((task) => unpinned(task) && (anchored(task) || labelStatus(task) !== null || recent(task)))
-    .sort((a, b) => Number(b.threadId === bot.mainThreadId) - Number(a.threadId === bot.mainThreadId) || threadRecency(b) - threadRecency(a));
+    .sort((a, b) => Number(b.threadId === bot.mainThreadId) - Number(a.threadId === bot.mainThreadId) || (b.createdAt ?? 0) - (a.createdAt ?? 0));
   const others = active.filter((task) => !anchored(task)).slice(0, Math.max(0, ACTIVE_LIMIT - active.filter(anchored).length));
   const shown = active.filter((task) => anchored(task) || others.includes(task));
   const listed = new Set(shown.map((task) => task.threadId));

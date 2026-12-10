@@ -128,13 +128,27 @@ export function HelperThreadGroup<T>({ tasks, renderThread }: { tasks: T[]; rend
   </div>;
 }
 
+/** A bot's conversations in the order they were created, newest first, so a reply never moves one. Pinned ones lead. */
+export function orderedByCreation<T extends { pinned?: boolean; createdAt?: number }>(tasks: readonly T[]): T[] {
+  return tasks
+    .map((task, index) => ({ task, index }))
+    .sort((a, b) => {
+      const pin = Number(b.task.pinned === true) - Number(a.task.pinned === true);
+      if (pin) return pin;
+      const created = (b.task.createdAt ?? 0) - (a.task.createdAt ?? 0);
+      if (created) return created;
+      return a.index - b.index;
+    })
+    .map((entry) => entry.task);
+}
+
 /** A bot's main thread leads every list of its threads, above pinned ones and whatever was written in last. */
 export function mainThreadFirst<T extends { threadId: string }>(tasks: T[], mainId?: string): T[] {
   const main = tasks.find((task) => task.threadId === mainId);
   return main ? [main, ...tasks.filter((task) => task !== main)] : tasks;
 }
 
-/** Default list shows each routine's newest run only; older runs stay under "Show all". */
+/** Keeps the order it is given. Default list shows each routine's newest run only; older runs stay under "Show all". */
 export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activeId: string, query = "", folders: BotProject[] = [], showAll = false, routineRuns: readonly Pick<RoutineRun, "routineId" | "threadId" | "createdAt">[] = [], mainId?: string): T[] {
   const needle = query.trim().toLowerCase();
   if (needle) {
@@ -152,7 +166,7 @@ export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activ
     const seen = newestRun.get(run.routineId);
     if (!seen || run.createdAt > seen.createdAt) newestRun.set(run.routineId, run);
   }
-  return orderedThreadList(tasks).filter((task) => {
+  return tasks.filter((task) => {
     if (task.pinned === true || task.threadId === mainId) return true;
     if (task.openedBy?.burstId) return task.threadId === activeId || demandsAttention(task, activeId);
     if (isArchived(task)) return task.threadId === activeId;

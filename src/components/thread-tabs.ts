@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import type { Bot, Task } from "@/state/store";
 import type { NewChat } from "@/state/new-chat";
 import { isNewChatThread, newChatThreadId } from "@/state/new-chat";
-import { isArchived, isSnoozed, isWorking, orderedThreadList } from "./SidebarThreadRow";
+import { isArchived, isSnoozed, isWorking, orderedByCreation } from "./SidebarThreadRow";
 
 const CLOSED_TABS_KEY = "lantera:closed-thread-tabs";
 const MAX_CLOSED_TABS_PER_BOT = 200;
@@ -123,12 +123,12 @@ const tabbed = (task: Task, open: string, main: string | undefined) =>
   task.threadId === open || task.threadId === main || task.pinned === true || stillOpen(task);
 
 /**
- * A bot's threads as tabs, in its sidebar order: pinned first, then by recent use. The blank New thread chat sits where
- * its thread will land once the first message makes it, after the pinned ones.
+ * A bot's threads as tabs, in its sidebar order: pinned first, then by when each was created. The blank New thread chat
+ * sits where its thread will land once the first message makes it, after the pinned ones.
  */
 export function threadTabs(bot: TabsBot, closedThreadIds?: ReadonlySet<string>): ThreadTab[] {
   const open = openTabId({ threadId: bot.threadId, switchingTo: bot.switchingTo });
-  const tasks = orderedThreadList(
+  const tasks = orderedByCreation(
     (bot.tasks ?? []).filter(
       (task) => tabbed(task, open, bot.mainThreadId) && (task.threadId === open || !closedThreadIds?.has(task.threadId)),
     ),

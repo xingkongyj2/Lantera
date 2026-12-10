@@ -2,7 +2,7 @@ import { createElement, type ComponentProps, type MemoExoticComponent, type Reac
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
-import { formatUpdatedAt, mainThreadFirst, nextSnoozeExpiry, orderedSidebarThreads, orderedThreadList, partitionHelperThreads, SidebarThreadRow, stampClock, threadRowActions, threadByline, threadOpenerLabel, threadUpdatedLabel, visibleSidebarThreads } from "./SidebarThreadRow";
+import { formatUpdatedAt, mainThreadFirst, nextSnoozeExpiry, orderedByCreation, orderedSidebarThreads, orderedThreadList, partitionHelperThreads, SidebarThreadRow, stampClock, threadRowActions, threadByline, threadOpenerLabel, threadUpdatedLabel, visibleSidebarThreads } from "./SidebarThreadRow";
 
 type ThreadRowProps = ComponentProps<typeof SidebarThreadRow>;
 
@@ -486,7 +486,7 @@ describe("archived threads", () => {
   const render = (task: ThreadRowProps["task"]) => renderToStaticMarkup(createElement(SidebarThreadRow, {
     task, ownerId: "scout", current: false, onSelect: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), locale: "en",
   }));
-  it("keeps the six newest open threads, and does not spend those slots on a pin", () => {
+  it("keeps the six most recently created open threads, and does not spend those slots on a pin", () => {
     const rows = [
       { threadId: "old-open", title: "Old", createdAt: 1, lastThreadOrderAt: 1 },
       { threadId: "newer", title: "Newer", createdAt: 2, lastThreadOrderAt: 50 },
@@ -497,8 +497,8 @@ describe("archived threads", () => {
       { threadId: "sixth", title: "Sixth", createdAt: 7, lastThreadOrderAt: 12 },
       { threadId: "pinned-closed", title: "Pinned", createdAt: 8, updatedAt: 2, pinned: true, closedBy: { botId: "b", name: "Scout", at: 2 } },
     ];
-    expect(visibleSidebarThreads(rows, "none").map((task) => task.threadId)).toEqual([
-      "pinned-closed", "newer", "mid", "also", "fourth", "fifth", "sixth",
+    expect(visibleSidebarThreads(orderedByCreation(rows), "none").map((task) => task.threadId)).toEqual([
+      "pinned-closed", "sixth", "fifth", "fourth", "also", "mid", "newer",
     ]);
   });
   it("keeps archived threads out of the default list until the person unarchives them, even when they need the person", () => {

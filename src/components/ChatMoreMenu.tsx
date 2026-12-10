@@ -20,7 +20,7 @@ import { ShortcutHint } from "./ShortcutHint";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { MainThreadMark } from "./SidebarRowMarkers";
 import { SidePanelIcon } from "./SidePanelIcon";
-import { isArchived, mainThreadFirst, orderedThreadList, threadRowActions } from "./SidebarThreadRow";
+import { isArchived, mainThreadFirst, orderedByCreation, threadRowActions } from "./SidebarThreadRow";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { UsageBars } from "./EngineUsage";
 import { PUBLISH_ITEM, usePublishItem } from "./publish-template";
@@ -40,7 +40,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   const contextAction = useContextAction();
   const atFreshStart = messages.at(-1)?.compaction?.fresh === true;
   const transcript = () => conversationTranscript({ threadId: bot.threadId, hasMore: bot.hasMore, activeLeafId: bot.activeLeafId, title: bot.name, messages, botName: bot.name, isGroup: false });
-  const threads = showThreads ? [] : mainThreadFirst(orderedThreadList((profile.tasks ?? []).filter((task) => !task.routineRunId)), profile.mainThreadId);
+  const threads = showThreads ? [] : mainThreadFirst(orderedByCreation((profile.tasks ?? []).filter((task) => !task.routineRunId)), profile.mainThreadId);
   const openTask = profile.tasks?.find((task) => task.threadId === bot.threadId);
   const canSetMain = !remoteClient && openTask !== undefined && !openTask.routineRunId && !openTask.private && !openTask.openedBy && !isArchived(openTask);
   const isMain = bot.threadId === profile.mainThreadId;

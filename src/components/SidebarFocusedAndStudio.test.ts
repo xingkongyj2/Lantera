@@ -12,7 +12,7 @@ import { GroupEmptyStage } from "./GroupEmptyStage";
 import { SidebarModeIcon } from "./SidePanelIcon";
 import { SidebarStudioRail } from "./SidebarSimpleRail";
 import { LanteraMark, SidebarBrandHeader, SidebarSimpleNavTop } from "./SidebarSimpleTop";
-import { botChatGroups, groupChatGroups, openBotChatCount, selectBotDefaultChat } from "./sidebar-bot-chats";
+import { botChatGroups, groupChatGroups, openBotChatCount, selectBotChat } from "./sidebar-bot-chats";
 
 const sampleBot = (patch: Partial<Bot> = {}): Bot => ({
   id: "yunqi",
@@ -71,7 +71,7 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
       ],
     });
     const botGroups = botChatGroups(emptyMainBot, {});
-    expect(botGroups.open.map((task) => task.threadId)).toEqual(["t-ended", "t-active"]);
+    expect(botGroups.open.map((task) => task.threadId)).toEqual(["t-active", "t-ended"]);
     expect(botGroups.ended).toEqual([]);
     expect(openBotChatCount(emptyMainBot)).toBe(2);
 
@@ -81,8 +81,8 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     };
     expect(botChatGroups(withMessage, {}).open.map((task) => task.threadId)).toEqual([
       "t-empty",
-      "t-ended",
       "t-active",
+      "t-ended",
     ]);
     expect(openBotChatCount(withMessage)).toBe(3);
 
@@ -105,14 +105,14 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     ).toEqual(["gt-new", "gt-ended", "gt-live"]);
   });
 
-  it("orders recent or updated conversations first even ahead of an older mainThreadId", () => {
+  it("orders conversations by when they were created, whatever was written in them last", () => {
     const bot = sampleBot({
       threadId: "t-old-main",
       mainThreadId: "t-old-main",
       tasks: [
-        { threadId: "t-old-main", title: "Old main thread", createdAt: 100, updatedAt: 100, lastThreadOrderAt: 100, busy: false, activity: "idle" },
+        { threadId: "t-old-main", title: "Old main thread", createdAt: 100, updatedAt: 900, lastThreadOrderAt: 900, busy: false, activity: "idle" },
         { threadId: "t-mid", title: "Mid update", createdAt: 200, updatedAt: 500, busy: false, activity: "idle" },
-        { threadId: "t-newest", title: "Newest chat", createdAt: 300, updatedAt: 450, lastThreadOrderAt: 900, busy: false, activity: "idle" },
+        { threadId: "t-newest", title: "Newest chat", createdAt: 300, updatedAt: 450, busy: false, activity: "idle" },
       ],
     });
     expect(botChatGroups(bot, {}).open.map((task) => task.threadId)).toEqual(["t-newest", "t-mid", "t-old-main"]);
@@ -426,7 +426,7 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(botChatGroups(starter, {}).open).toEqual([]);
 
     const dispatched: Action[] = [];
-    selectBotDefaultChat((action) => dispatched.push(action), starter, {});
+    selectBotChat((action) => dispatched.push(action), starter, {});
     expect(dispatched).toEqual([{ type: "newTask", botId: "tianshu" }]);
 
     const switchedAfterSend = sampleBot({
@@ -448,6 +448,13 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     };
     expect(openBotChatCount(starterWithReply)).toBe(1);
     expect(botChatGroups(starterWithReply, {}).open.map((task) => task.threadId)).toEqual(["t-intro"]);
+  });
+
+  it("opens the conversation the bot was left on, never the one written in last", () => {
+    const leftOnOlder = sampleBot({ threadId: "t2" });
+    const dispatched: Action[] = [];
+    selectBotChat((action) => dispatched.push(action), leftOnOlder, {});
+    expect(dispatched).toEqual([{ type: "select", id: "yunqi" }]);
   });
 
   it("hides a newly created bot's unstarted initial greeting thread until a real message is sent", () => {

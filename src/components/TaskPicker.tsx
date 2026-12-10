@@ -14,7 +14,7 @@ import { imeComposing } from "@/lib/send-key";
 import { FolderIcon, NewThreadButton } from "./BotProjects";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { attentionJump, attentionOwnerName, AttentionThreadRows, crossBotAttentionThreads, threadsWhenTreeHidden, type AttentionThread } from "./SidebarBotActivity";
-import { formatUpdatedAt, orderedThreadList, threadByline, threadRecency, threadUpdatedLabel, useRelativeNow } from "./SidebarThreadRow";
+import { formatUpdatedAt, orderedByCreation, orderedThreadList, threadByline, threadRecency, threadUpdatedLabel, useRelativeNow } from "./SidebarThreadRow";
 import { Select } from "./Select";
 import { threadRowCloser } from "@/lib/room-thread-close";
 
@@ -453,7 +453,7 @@ export function TaskPicker({ bot }: { bot: Bot }) {
   return (
     <ConversationTaskPicker
       threadId={bot.threadId}
-      tasks={orderedThreadList((bot.tasks ?? []).filter((task) => !task.routineRunId))}
+      tasks={orderedByCreation((bot.tasks ?? []).filter((task) => !task.routineRunId))}
       busy={false}
       bot={bot}
       attention={crossBotAttentionThreads(state.bots, state.pendingQueued, bot.id, state.groups)}

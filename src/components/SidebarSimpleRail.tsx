@@ -18,7 +18,7 @@ import { SidebarInboxRow } from "./SidebarInboxRow";
 import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
 import { WorkspaceAvatar } from "./SidebarSimpleGroupCard";
 import { LanteraMark, SIMPLE_ROW_FOCUS, SidebarModeToggle, shortcutPrefix } from "./SidebarSimpleTop";
-import { openBotChatCount, selectBotDefaultChat } from "./sidebar-bot-chats";
+import { openBotChatCount, selectBotChat } from "./sidebar-bot-chats";
 import { useBotUnread } from "./unread-notice";
 
 export function SidebarRailSeparator() {
@@ -26,7 +26,7 @@ export function SidebarRailSeparator() {
 }
 
 export const SidebarRailBotItem = memo(function SidebarRailBotItem(props: BotRowProps) {
-  const { bot, selected, drafting = false, deleting, mascotMotion, pendingQueued, dispatch, onMenu } = props;
+  const { bot, selected, deleting, mascotMotion, pendingQueued, dispatch, onMenu } = props;
   const visible = useVisibleMessages(bot);
   const { waiting, working, failed, teammateWait, queued } = sidebarBotStatus(bot, pendingQueued, visible);
   const { unread, noticing } = useBotUnread(bot);
@@ -52,7 +52,7 @@ export const SidebarRailBotItem = memo(function SidebarRailBotItem(props: BotRow
         title={title}
         aria-current={selected ? "page" : undefined}
         aria-busy={deleting || undefined}
-        onClick={() => selectBotDefaultChat(dispatch, bot, pendingQueued, drafting)}
+        onClick={() => selectBotChat(dispatch, bot, pendingQueued)}
         onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
         className={cn(
           "relative flex size-10 shrink-0 items-center justify-center rounded-[13px] transition-colors duration-150",

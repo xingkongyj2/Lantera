@@ -20,7 +20,7 @@ import { SidebarChatItemActions } from "./SidebarChatItemActions";
 import { AvatarActivityDot, heroRowSurface, heroUnselectedSurface, RowDot, rowSelectedSurface, rowSurface } from "./SidebarRowMarkers";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
 import { isWorking, threadRecency, useRelativeNow } from "./SidebarThreadRow";
-import { botChatGroups, openBotChatCount, selectBotDefaultChat, shortChatTime, type BotChatTask } from "./sidebar-bot-chats";
+import { botChatGroups, openBotChatCount, selectBotChat, shortChatTime, type BotChatTask } from "./sidebar-bot-chats";
 import { useBotUnread } from "./unread-notice";
 
 const ChatStatusDot = ({ task }: { task: BotChatTask }) => {
@@ -140,7 +140,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
       if (!threadTabs && hasSubRows) setCollapsedManually((prev) => !prev);
       return;
     }
-    selectBotDefaultChat(dispatch, bot, pendingQueued, drafting);
+    selectBotChat(dispatch, bot, pendingQueued);
   };
 
   const startThreadRename = (task: BotChatTask) => {

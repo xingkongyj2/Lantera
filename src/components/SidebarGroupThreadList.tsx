@@ -27,7 +27,7 @@ export function GroupThreadList({ group, selected, query = "" }: { group: Group;
   });
   const bulk = useBulkSelect();
   // A closed room thread stays in the list, marked; only the feed folds them.
-  const visible = orderedThreadList(visibleSidebarThreads(tasks, group.threadId, query, [], showAll || bulk.active))
+  const visible = visibleSidebarThreads(orderedThreadList(tasks), group.threadId, query, [], showAll || bulk.active)
     .map(({ closer, ...task }) => ({ ...task, closedBy: closer }));
   const selection = bulk.forRows(visible);
   useRevealedThreadRow(state.revealThread, selected ? group.threadId : null);
