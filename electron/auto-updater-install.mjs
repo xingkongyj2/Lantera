@@ -15,7 +15,7 @@ export function resolveMacAppBundlePath(execPath) {
   if (typeof execPath !== "string" || !execPath.trim()) {
     return { ok: false, reason: "not-bundle", message: "Application path is unavailable." };
   }
-  const normalized = path.resolve(execPath);
+  const normalized = path.posix.resolve(execPath);
   if (normalized.includes("/AppTranslocation/")) {
     return {
       ok: false,
@@ -24,7 +24,7 @@ export function resolveMacAppBundlePath(execPath) {
     };
   }
   let cursor = normalized;
-  while (cursor && cursor !== path.dirname(cursor)) {
+  while (cursor && cursor !== path.posix.dirname(cursor)) {
     if (cursor.endsWith(".app")) {
       if (cursor.startsWith("/Volumes/")) {
         return {
@@ -35,7 +35,7 @@ export function resolveMacAppBundlePath(execPath) {
       }
       return { ok: true, appPath: cursor };
     }
-    cursor = path.dirname(cursor);
+    cursor = path.posix.dirname(cursor);
   }
   return {
     ok: false,

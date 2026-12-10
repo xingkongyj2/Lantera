@@ -44,6 +44,7 @@ import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
 import { busyBoatView, instanceSupportsLocalComputer, localComputerDisabledReason, localComputerSelectable, pageOnRemoteServer, persistedComputerSelectionMatches, isReadyBoatState, resolveBoatPanelAction, shouldPollCloudPreview, shouldShowLocalHostControls } from "@/lib/local-computer";
 import { moveBetweenTabs, PANEL_TABS, panelTabProps, scrollTabsWithWheel, TAB_PANEL_FOCUS, tabPanelProps, useAndroidTabFallback } from "./computer-panel-tabs";
 import { releaseComputerPanelFocus, useComputerPanelEntry } from "@/lib/computer-panel-focus";
+import { takePanelFrameShown } from "@/lib/computer-panel-frame";
 import { PANEL_MIN_WIDTH, useComputerPanelResize } from "./computer-panel-resize";
 import {
   computerPanelTabs,
@@ -108,6 +109,8 @@ export function ComputerPanel({
 }) {
   const { dragProps } = useCaptionChrome();
   const { panelWidth, maxWidth, separatorRef, separatorWidth, onSeparatorKeyDown, onResizeStart, onResizeMove, onResizeEnd } = useComputerPanelResize();
+  const frameShown = useRef<boolean | undefined>(undefined);
+  if (frameShown.current === undefined) frameShown.current = takePanelFrameShown(profileBot.id);
   const { state, dispatch, flushBotPatches } = useStore();
   const isBlankChat = isNewChatThread(profileBot.threadId);
   const blankSurface = isBlankChat ? newChatSurface(state.newChat, profileBot.id) : undefined;
@@ -1078,7 +1081,8 @@ export function ComputerPanel({
     <>
     <aside
       className={cn(
-        "animate-panel-in relative flex h-full shrink-0 flex-col border-l border-hairline/40 bg-panel",
+        !frameShown.current && "animate-panel-in",
+        "relative flex h-full shrink-0 flex-col border-l border-hairline/40 bg-panel",
         "max-md:absolute max-md:inset-0 max-md:z-40 max-md:w-full!",
       )}
       ref={panelRef}

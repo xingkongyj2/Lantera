@@ -2,6 +2,7 @@ import { createElement, memo, useEffect, useState, type ComponentType, type Memo
 import { useActiveLocale } from "@/lib/use-active-locale";
 import { createPortal } from "react-dom";
 import { t } from "@/lib/i18n";
+import { ComputerPanelFrame } from "./ComputerPanelFrame";
 
 // Not React.lazy: it suspends on every first render even with the chunk loaded (React holds a commit after a fallback
 // up to 300 ms) and rethrows a failed import on every render. Chromium keeps a failed import() in its module map and
@@ -14,6 +15,7 @@ export type LazyScreen<P> = (((props: P) => ReactNode) | MemoExoticComponent<(pr
 export function lazyScreen<Props>(
   name: string,
   load: () => Promise<((props: Props) => ReactNode) | MemoExoticComponent<(props: Props) => ReactNode>>,
+  placeholder?: ComponentType<NonNullable<Props>>,
 ): LazyScreen<NonNullable<Props>> {
   type P = NonNullable<Props>;
   let ready: ComponentType<P> | undefined;
@@ -41,7 +43,8 @@ export function lazyScreen<Props>(
       };
     }, [Loaded]);
     if (Loaded) return <Loaded {...props} />;
-    return failed ? <ScreenUnavailable /> : null;
+    if (failed) return <ScreenUnavailable />;
+    return placeholder ? createElement(placeholder, props) : null;
   }
   return Object.assign(Screen, { preload });
 }
@@ -76,7 +79,7 @@ function ScreenUnavailable() {
 
 export const ActivityPanel = lazyScreen("ActivityPanel", async () => (await import("./ActivityPanel")).ActivityPanel);
 export const BotSettingsDialog = pureScreen(lazyScreen("BotSettingsDialog", async () => (await import("./BotSettingsDialog")).BotSettingsDialog));
-export const ComputerPanel = lazyScreen("ComputerPanel", async () => (await import("./ComputerPanel")).ComputerPanel);
+export const ComputerPanel = lazyScreen("ComputerPanel", async () => (await import("./ComputerPanel")).ComputerPanel, ComputerPanelFrame);
 export const InspectorPanel = lazyScreen("InspectorPanel", async () => (await import("./InspectorPanel")).InspectorPanel);
 export const KeyboardShortcutsModal = lazyScreen("KeyboardShortcutsModal", async () => (await import("./KeyboardShortcutsModal")).KeyboardShortcutsModal);
 export const McpServersModal = lazyScreen("McpServersModal", async () => (await import("./McpServersModal")).McpServersModal);

@@ -59,6 +59,17 @@ describe("lazyScreen", () => {
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  it("shows a screen's own frame while its chunk is on its way", async () => {
+    let arrive!: (component: typeof Label) => void;
+    const load = vi.fn((): Loaded => new Promise((resolve) => (arrive = resolve)));
+    const Frame = ({ text }: { text: string }) => createElement("aside", null, `opening ${text}`);
+    const Screen = lazyScreen("ComputerPanel", load, Frame);
+    expect(render(createElement(Screen, { text: "the screen" }))).toBe("<div><aside>opening the screen</aside></div>");
+    arrive(Label);
+    await settle();
+    expect(document.body.innerHTML).toBe("<div><p>the screen</p></div>");
+  });
+
   it("fetches a chunk once, however many places ask for it", async () => {
     const load = vi.fn(async () => Label);
     const Screen = lazyScreen("Inspector", load);
