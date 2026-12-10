@@ -54,13 +54,13 @@ export function DemoteDefaultBotItem({ bot, onDone, className = "flex w-full ite
 }
 
 /** Settings → General: whether the viewer's own MausBot has a row in the sidebar. */
-export function DefaultBotSidebarRow({ simple = false }: { simple?: boolean }) {
+export function DefaultBotSidebarRow() {
   const viewer = useViewerEmail(), dispatch = useStoreDispatch();
   const bot = useBotApartFromTurns((bots) => myDefaultBot(bots, viewer));
   if (!bot) return null;
   const shown = !bot.sidebarHidden;
   return (
-    <SettingRow title={t("defaultBot.show.title", { name: bot.name || DEFAULT_BOT_NAME })} subtitle={t(simple ? "settings.simple.defaultBot" : "defaultBot.show.subtitle")}>
+    <SettingRow title={t("defaultBot.show.title", { name: bot.name || DEFAULT_BOT_NAME })}>
       <Switch
         checked={shown}
         data-default-bot-shown=""

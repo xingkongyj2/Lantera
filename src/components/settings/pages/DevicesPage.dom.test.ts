@@ -984,18 +984,6 @@ describe("Always-on home, on Devices", () => {
     expect(layers()).toBe(0);
   });
 
-  it("adds a phone or another computer to this home with the page's own steps", async () => {
-    alwaysOn = { ...home, on: true };
-    install();
-    await render();
-    await click("[data-always-on-add-phone]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-    await click("[data-add-back]");
-    await click("[data-always-on-add-computer]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("computer");
-    expect(bridge.setJdxbComputers).not.toHaveBeenCalled();
-    expect(layers()).toBe(0);
-  });
 });
 
 describe("pairing asked for from elsewhere", () => {
@@ -1376,14 +1364,14 @@ describe("the map above the list", () => {
     expect($("[data-map-summary]")?.textContent).toBe("2 phones · 2 Clouds and your own servers");
   });
 
-  it("with nothing else connected, draws the hub alone and says so", async () => {
+  it("with nothing else connected, draws the hub alone and says nothing about it", async () => {
     overrideDeviceMap(true);
     companion = { ...companion, devices: [], connectedDeviceIds: [] };
     saved = [{ id: "local", kind: "local", name: "This computer" }];
     await render();
     expect([...document.querySelectorAll("[data-map-node]")].map((node) => node.getAttribute("data-map-node"))).toEqual(["here"]);
-    expect($("[data-map-empty]")?.textContent).toBe("Nothing else is connected yet");
-    expect($("[data-map-summary]")?.textContent).toBe("Nothing else is connected yet");
+    expect($("[data-map-empty]")).toBeNull();
+    expect($("[data-map-summary]")).toBeNull();
   });
 
   it("draws nothing while it is turned off", async () => {

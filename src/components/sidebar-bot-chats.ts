@@ -1,6 +1,7 @@
 import { useEffect, useState, type Dispatch } from "react";
 import { intlLocale, t } from "@/lib/i18n";
-import { roomThreadAttention, roomThreadWorking } from "@/lib/room-threads";
+import { roomThreadAttention, roomThreadOfSpeaker, roomThreadWorking } from "@/lib/room-threads";
+import { openRoomThread } from "@/state/thread-navigation";
 import { api, currentTaskBot, visibleMessages, type Action, type AppState, type Bot, type Group, type GroupTask, type Message, type Task } from "@/state/store";
 import { isWorking, orderedByCreation, stampClock, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
 
@@ -162,13 +163,20 @@ export function groupChatGroups(group: Group, bots: readonly Bot[]): GroupChatGr
 }
 
 /** A bot's card opens the conversation the bot was last on: switching away and back leaves the person where they left
- * them. A bot with no conversation to show starts a blank one. */
+ * them. With none of its own to show, it opens the room thread the bot is working in. Only a bot working nowhere starts
+ * a blank conversation. */
 export function selectBotChat(
   dispatch: Dispatch<Action>,
   bot: Bot,
   pendingQueued: AppState["pendingQueued"],
+  groups: readonly Group[] = [],
 ): void {
   if (botChatGroups(bot, pendingQueued).open.length === 0) {
+    const room = roomThreadOfSpeaker(groups, bot.id);
+    if (room) {
+      openRoomThread(dispatch, room, groups);
+      return;
+    }
     dispatch({ type: "newTask", botId: bot.id });
     return;
   }

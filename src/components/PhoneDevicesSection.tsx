@@ -170,13 +170,6 @@ const ROUTE_TEXT = {
 } as const;
 
 
-/** "On · since Nov 7", "On · waiting for a paired device", or "Off". */
-export function routeStateText(route: { on: boolean; since: number | null } | undefined, paired: number): string {
-  if (!route?.on) return t("devices.route.off");
-  if (paired === 0) return t("devices.route.waiting");
-  return route.since ? t("devices.route.onSince", { date: new Date(route.since).toLocaleDateString(undefined, { month: "short", day: "numeric" }) }) : t("devices.route.on");
-}
-
 export function setRoute(companion: CompanionBridge, route: CompanionRoute, on: boolean): Promise<CompanionState> {
   if (route === "jdxb") return setCompanionJdxb(companion, on);
   return companion.setRoute?.(route, on) ?? (on ? companion.start([route]) : companion.state());
@@ -190,7 +183,7 @@ function RouteRow({ c, state, route, blocked, onSignIn }: { c: PhoneSetupControl
   const needsSignIn = route === "relay" && c.account?.available !== false && c.account?.status !== "ready";
   if (needsSignIn && !current?.on && !blocked) {
     return (
-      <SettingRow title={t(ROUTE_TEXT[route].name, { app: productName() })} subtitle={t(ROUTE_LINE[route])} inertText={t("phone.pair.needsSignInLine", { app: productName() })}
+      <SettingRow title={t(ROUTE_TEXT[route].name, { app: productName() })} inertText={t("phone.pair.needsSignInLine", { app: productName() })}
         inert={<>{t("phone.pair.needsSignInLine", { app: productName() })}{onSignIn && <>{" "}<button type="button" className="pointer-events-auto cursor-pointer text-accent-text hover:underline" data-relay-sign-in="" onClick={onSignIn}>{t("phone.pair.signIn")}</button></>}</>}>
         <span data-route-row={route} className="contents"><Switch checked={false} aria-label={t(ROUTE_TEXT[route].name, { app: productName() })} tabIndex={-1} /></span>
       </SettingRow>
@@ -198,8 +191,8 @@ function RouteRow({ c, state, route, blocked, onSignIn }: { c: PhoneSetupControl
   }
   const inert = Boolean(blocked) && !current?.on;
   return (
-    <SettingRow title={t(ROUTE_TEXT[route].name, { app: productName() })} subtitle={t(ROUTE_LINE[route])}
-      message={current?.on && state.devices.length === 0 ? routeStateText(current, 0) : inert ? blocked : undefined}>
+    <SettingRow title={t(ROUTE_TEXT[route].name, { app: productName() })}
+      message={inert ? blocked : undefined}>
       <span data-route-row={route} className="contents">
         <Switch checked={current?.on === true} aria-label={t(ROUTE_TEXT[route].name, { app: productName() })} disabled={c.busy || inert} title={blocked ?? undefined}
           onClick={() => void c.act((companion) => setRoute(companion, route, !current?.on))} />
@@ -377,7 +370,7 @@ export function ReachSection({ c, state, simple, moreWaysAsked, managedBy, onPai
     <SettingsGroup label={t("phone.reach.title")} block="reach">
       <SettingsRows>
         <RouteRow c={c} state={state} route="wifi" blocked={managedBy} />
-        <SettingRow title={t("remote.keepAwake")} subtitle={t("phone.reach.awakeLine")} inert={!anyRoute ? t("remote.keepAwakeNeedsRoute") : undefined}>
+        <SettingRow title={t("remote.keepAwake")} inert={!anyRoute ? t("remote.keepAwakeNeedsRoute") : undefined}>
           <Switch checked={state.keepAwake} aria-label={t("remote.keepAwakeAria")} disabled={c.busy || !anyRoute}
             onClick={() => void c.act((companion) => companion.keepAwake(!state.keepAwake))} />
         </SettingRow>

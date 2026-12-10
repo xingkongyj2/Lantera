@@ -10,7 +10,7 @@ const PROBLEM: Readonly<Record<BannerProblem | "animated" | "failed", LocaleKey>
 
 /** The sidebar's picture, a row of its own: choose one (shrunk and cleaned here, checked again by the server), change
  * it, or remove it. Whoever may change this place's settings may; everyone else sees it. */
-export function PlacePicture({ banner, canChange, subtitle }: { banner: BannerSummary | null; canChange: boolean; subtitle?: string }) {
+export function PlacePicture({ banner, canChange }: { banner: BannerSummary | null; canChange: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<LocaleKey | null>(null);
@@ -32,7 +32,7 @@ export function PlacePicture({ banner, canChange, subtitle }: { banner: BannerSu
   const message = problem ? <p role="alert" className="text-danger">{t(problem)}</p>
     : canChange ? null : <p className="text-ink-secondary">{t("placeLook.imageAdmins")}</p>;
   return <div data-place-picture={src ? "set" : "none"}>
-    <SettingRow title={t("placeLook.sidebarPicture")} subtitle={subtitle} message={message}>
+    <SettingRow title={t("placeLook.sidebarPicture")} message={message}>
       <div className="flex flex-wrap items-center justify-end gap-2">
         {src && <img src={src} alt={t("placeLook.currentImage")} className="h-8 w-14 rounded-md border border-ink/10 object-cover" />}
         <button type="button" className="ui-button" disabled={!canChange || busy} onClick={() => input.current?.click()}>

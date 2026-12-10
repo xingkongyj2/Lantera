@@ -1,4 +1,5 @@
 import { notificationTrayPinned } from "@/lib/notification-preferences";
+import { roomThreadOfSpeaker } from "@/lib/room-threads";
 import type { Action, AppState } from "./store";
 import { openFeedThread, roomFeedShows, type FeedRoom } from "@/lib/room-feed";
 
@@ -6,10 +7,11 @@ interface NotificationThreadOwner extends Partial<FeedRoom> {
   id: string;
   threadId: string;
   mainThreadId?: string;
+  busyBotId?: string | null;
   tasks?: Array<RowThread>;
 }
 
-type RowThread = { threadId: string; activity?: string; unread?: boolean; busy?: boolean; routineRunId?: unknown; archivedAt?: unknown; updatedAt?: number; createdAt?: number };
+type RowThread = { threadId: string; activity?: string; unread?: boolean; busy?: boolean; routineRunId?: unknown; archivedAt?: unknown; updatedAt?: number; createdAt?: number; busyBotId?: string | null };
 
 interface NotificationRoutingState {
   bots: NotificationThreadOwner[];
@@ -61,14 +63,19 @@ export function markedThread(bot: Pick<NotificationThreadOwner, "threadId" | "ma
   return marked[0]?.task.threadId ?? null;
 }
 
+/** A bot's row opens what its dot is about, then the room thread it is speaking in — work a room runs in place holds no
+ * thread on the bot — and otherwise the bot itself. */
 export function openBotRow(
   dispatch: (action: Action) => void,
   bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
   threadsShown: boolean,
+  groups: readonly NotificationThreadOwner[] = [],
 ) {
   const marked = markedThread(bot, threadsShown);
-  if (!marked || marked === bot.threadId) openBot(dispatch, bot);
-  else openBotThread(dispatch, bot, marked, threadsShown);
+  if (marked && marked !== bot.threadId) return openBotThread(dispatch, bot, marked, threadsShown);
+  const room = marked ? null : roomThreadOfSpeaker(groups, bot.id);
+  if (room) openRoomThread(dispatch, room, groups);
+  else openBot(dispatch, bot);
 }
 
 /** With threads hidden the switch alone selects the bot, so the thread left behind keeps its unread mark. */

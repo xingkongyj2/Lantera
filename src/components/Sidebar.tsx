@@ -687,6 +687,7 @@ export interface BotRowProps {
   mascotMotion: AppState["mascotMotion"];
   reveal: AppState["revealThread"];
   pendingQueued: AppState["pendingQueued"]; routineRuns?: AppState["routineRuns"];
+  groups?: readonly Group[];
   instances: InstanceInfo[];
   locale: string;
   /** Paused by the person, by itself or with its department: it takes no new work. */ held?: boolean;
@@ -700,7 +701,7 @@ export interface BotRowProps {
   botDragging?: boolean;
 }
 
-export function botRowProps<State extends Pick<AppState, "activeView" | "selectedId" | "revealThread" | "deletingBots" | "mascotMotion" | "pendingQueued" | "routineRuns" | "instances" | "config" | "newChat">>(
+export function botRowProps<State extends Pick<AppState, "activeView" | "selectedId" | "revealThread" | "deletingBots" | "mascotMotion" | "pendingQueued" | "routineRuns" | "instances" | "config" | "newChat" | "groups">>(
   state: State,
   dispatch: Dispatch<Action>,
   bot: Bot,
@@ -716,6 +717,7 @@ export function botRowProps<State extends Pick<AppState, "activeView" | "selecte
     mascotMotion: selected && state.mascotMotion?.botId === bot.id ? state.mascotMotion : null,
     reveal: reveal && (bot.threadId === reveal.threadId || bot.tasks?.some((task) => task.threadId === reveal.threadId)) ? reveal : null,
     pendingQueued: botPendingQueued(bot, state.pendingQueued), routineRuns: botRoutineRuns(bot, state.routineRuns),
+    groups: state.groups,
     instances: state.instances,
     locale: activeLocale(),
     held: isBotHeld(state.config, bot.id),
@@ -730,7 +732,7 @@ export function useVisibleMessages(bot: Bot): Message[] {
 
 export const BotListItem = memo(function BotListItem({ hero = false, ...props }: BotRowProps & { hero?: boolean }) {
   const advanced = useAdvancedMode();
-  const { bot, selected, deleting, mascotMotion, reveal, pendingQueued, instances, density, query, dispatch, onMenu, renameRequest, botDrag: drag, botDrop: drop, botDragging: dragging } = props;
+  const { bot, selected, deleting, mascotMotion, reveal, pendingQueued, groups, instances, density, query, dispatch, onMenu, renameRequest, botDrag: drag, botDrop: drop, botDragging: dragging } = props;
   const showThreads = useShowThreads();
   const threadTabs = useFeature("threadTabs");
   const phone = useMediaQuery(PHONE_LAYOUT, false);
@@ -852,7 +854,7 @@ export const BotListItem = memo(function BotListItem({ hero = false, ...props }:
     if (renaming) return;
     const insideRenameInput = event.target instanceof HTMLInputElement;
     if (botListItemPointerIntent(event.type, insideRenameInput) === "select") {
-      openBotRow(dispatch, bot, showThreads);
+      openBotRow(dispatch, bot, showThreads, groups);
     }
   };
 
@@ -882,7 +884,7 @@ export const BotListItem = memo(function BotListItem({ hero = false, ...props }:
           if (drag && stepKey(event)) { event.preventDefault(); drag.step(bot.id, stepKey(event)!); return; }
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            openBotRow(dispatch, bot, showThreads);
+            openBotRow(dispatch, bot, showThreads, groups);
           }
         }}
         onContextMenu={onContextMenu}
@@ -1374,7 +1376,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
             </div>
           )}
           {unsectionedChief && (phone ? (
-            <PhoneHero bot={unsectionedChief} selected={botRow(unsectionedChief).selected} onOpen={() => openBotRow(dispatch, unsectionedChief, showThreads)} onMenu={setMenu} />
+            <PhoneHero bot={unsectionedChief} selected={botRow(unsectionedChief).selected} onOpen={() => openBotRow(dispatch, unsectionedChief, showThreads, state.groups)} onMenu={setMenu} />
           ) : density === "icons" ? (
             <div className="mb-1.5">
               <BotListItem {...botRow(unsectionedChief)} />

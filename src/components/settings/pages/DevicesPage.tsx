@@ -323,8 +323,7 @@ export function DevicesPage() {
       </div>;
     })}
     {ctx.here && (state
-      ? <AlwaysOnHomeSection c={c} state={state} blocked={null} onAddPhone={() => startPhone(null)}
-        onAddComputer={() => startAdding("computer", "[data-always-on-add-computer]")} onConnect={() => startAdding("server", "[data-always-on-connect]")} />
+      ? <AlwaysOnHomeSection onConnect={() => startAdding("server", "[data-always-on-connect]")} />
       : <span data-settings-block="always-on" className="contents" />)}
     <OtherPlacesSection devices={devices} />
   </>;

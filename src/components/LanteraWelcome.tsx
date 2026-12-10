@@ -142,7 +142,7 @@ export function LanteraWelcomeCard({ bot, onClose }: { bot: Bot; onClose: () => 
           event.preventDefault();
           if (editing && panelRef.current?.contains(event.target as Node)) { setEditing(false); pictureRef.current?.focus(); } else closeIntro();
         }}
-        className="ui-modal animate-pop-in relative my-auto w-full max-w-[460px] rounded-2xl border-0 px-6 pb-6 pt-6"
+        className="ui-modal animate-pop-in relative my-auto w-full max-w-[460px] overflow-hidden rounded-2xl border-0 px-6 pb-6 pt-6"
       >
         <button
           type="button"

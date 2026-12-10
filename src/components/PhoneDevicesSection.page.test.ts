@@ -15,7 +15,7 @@ vi.mock("./PhoneSetupFlow", () => ({
   loadCompanionBridgeState: () => null,
   shouldHydrateCompanionEmail: () => false,
 }));
-import { OpenCodeRow, PairPhoneSteps, ReachSection, reachLine, routeStateText, showHttpsAddressRow } from "./PhoneDevicesSection";
+import { OpenCodeRow, PairPhoneSteps, ReachSection, reachLine, showHttpsAddressRow } from "./PhoneDevicesSection";
 
 const off = { on: false, since: null };
 const NOV_7 = new Date(2026, 10, 7).getTime();
@@ -71,7 +71,9 @@ describe("How your phone reaches this computer", () => {
   it("shows each route on as a switch, open once a phone is paired", () => {
     f.state = state({ routes: routes({ wifi: true, jdxb: true }) });
     let html = page(true);
-    expect(html).toMatch(/Same Wi-Fi[\s\S]*?data-route-row="wifi"[\s\S]*?aria-checked="true"[\s\S]*?On · waiting for a paired device/);
+    expect(html).toMatch(/Same Wi-Fi[\s\S]*?data-route-row="wifi"[\s\S]*?aria-checked="true"/);
+    expect(html).not.toContain("Works when your phone is on the same Wi-Fi as this computer.");
+    expect(html).not.toContain("On · waiting for a paired device");
     expect(html).not.toContain('data-route-row="jdxb"');
     f.state = state({ enabled: true, routes: routes({ wifi: true }), devices: [phone] });
     html = page(true);
@@ -86,6 +88,7 @@ describe("Keep this computer awake", () => {
   it("can be turned on when Your other computers is the only way in that is on", () => {
     f.state = state({ routes: { ...routes({ jdxb: true }), jdxb: { on: true, since: NOV_7, address: "10.20.30.2", computers: true } } });
     const row = awake(page(true));
+    expect(row).not.toContain("So your phone and scheduled work can still reach it.");
     expect(row).not.toContain("data-settings-inert");
     expect(row).not.toContain('disabled=""');
     f.state = state();
@@ -157,9 +160,7 @@ describe("Add a phone's steps", () => {
 });
 
 describe("route words", () => {
-  it("reads a route's state and the reach line in plain words", () => {
-    expect(routeStateText(off, 0)).toBe("Off");
-    expect(routeStateText({ on: true, since: NOV_7 }, 0)).toBe("On · waiting for a paired device");
+  it("reads the reach line in plain words", () => {
     expect(reachLine({ routes: routes() })).toBe("No way in is on yet.");
     expect(reachLine({ routes: routes({ jdxb: true, relay: true }) })).toBe("Reaches this computer on your private network and anywhere through MausBot.");
     expect(reachLine({ routes: routes({ wifi: true }) })).toBe("Reaches this computer on the same Wi-Fi.");

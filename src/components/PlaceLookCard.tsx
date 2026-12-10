@@ -26,7 +26,6 @@ function AssistantBackdropRows() {
       <div data-tianshu-backdrop-setting="">
         <SettingRow
           title={t("placeLook.tianshuBackdrop")}
-          subtitle={t("placeLook.tianshuBackdropLine")}
         >
           <Select
             size="sm"
@@ -48,7 +47,6 @@ function AssistantBackdropRows() {
       <div data-other-assistant-backdrop-setting="">
         <SettingRow
           title={t("placeLook.otherAssistantBackdrop")}
-          subtitle={t("placeLook.otherAssistantBackdropLine")}
         >
           <Select
             size="sm"
@@ -88,14 +86,14 @@ export function PlaceLookRows() {
   const note = outcome === "unsupported" ? t("placeLook.unsupported") : null;
   return <>
     {look && <div data-place-look={look.change ?? "locked"}>
-      <SettingRow title={t("placeLook.sidebarColor")} subtitle={t("placeLook.colorLine", { place: place.name })}
+      <SettingRow title={t("placeLook.sidebarColor")}
         message={outcome === "failed" ? <p role="alert" className="text-danger">{t("placeLook.failed")}</p> : note && <p className="text-ink-secondary">{note}</p>}>
         <SwatchRadios value={pending ?? look.swatch} onChange={choose} label={computer ? t("placeLook.sidebarColor") : t("placeLook.aria", { name: place.name })}
           disabled={locked} offset="menu" none />
       </SettingRow>
     </div>}
     <AssistantBackdropRows />
-    <PlacePicture banner={state.config?.workspaceBanner ?? null} canChange subtitle={t("placeLook.pictureLine")} />
+    <PlacePicture banner={state.config?.workspaceBanner ?? null} canChange />
   </>;
 }
 

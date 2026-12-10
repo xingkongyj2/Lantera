@@ -3,9 +3,9 @@ import { markedThread, openBotRow, openRoomThread } from "./thread-navigation";
 
 type Task = { threadId: string; activity?: string; unread?: boolean; busy?: boolean; routineRunId?: string; archivedAt?: number; createdAt?: number; updatedAt?: number };
 const chief = (tasks: Task[], threadId = "main", mainThreadId = "main") => ({ id: "cos", threadId, mainThreadId, tasks: [{ threadId: "main", createdAt: 1 }, ...tasks] });
-const opened = (bot: ReturnType<typeof chief>, threadsShown: boolean) => {
+const opened = (bot: ReturnType<typeof chief>, threadsShown: boolean, groups: Parameters<typeof openBotRow>[3] = []) => {
   const dispatch = vi.fn();
-  openBotRow(dispatch, bot, threadsShown);
+  openBotRow(dispatch, bot, threadsShown, groups);
   return dispatch.mock.calls.map(([action]) => action);
 };
 
@@ -60,6 +60,31 @@ describe("a click on a bot's row or tile", () => {
   it("opens the bot as ever when nothing is marked, or when the thread on screen is what is marked", () => {
     expect(opened(chief([{ threadId: "quiet" }]), false)).toEqual([{ type: "select", id: "cos" }]);
     expect(opened({ ...chief([work]), tasks: [{ threadId: "main", unread: true, createdAt: 1 }, { threadId: "work" }] }, false)).toEqual([{ type: "select", id: "cos" }]);
+  });
+
+  it("lands on the room thread the bot speaks in when its own threads show no work, room work holding no thread on the bot", () => {
+    const room = {
+      id: "room",
+      threadId: "room-later",
+      busyBotId: "cos",
+      tasks: [{ threadId: "room-now", busyBotId: "cos", createdAt: 2 }, { threadId: "room-later", createdAt: 1 }],
+    };
+    expect(opened(chief([{ threadId: "quiet" }]), false, [room])).toEqual([
+      { type: "select", id: "room" },
+      { type: "switchGroupTask", groupId: "room", threadId: "room-now" },
+    ]);
+  });
+
+  it("keeps the bot's own marked thread ahead of a room's work, and stays off a room another bot speaks in", () => {
+    const room = {
+      id: "room",
+      threadId: "room-now",
+      busyBotId: "cos",
+      tasks: [{ threadId: "room-now", busyBotId: "cos", createdAt: 2 }],
+    };
+    expect(opened(chief([{ threadId: "reply", unread: true }]), false, [room])).toEqual([{ type: "switchTask", botId: "cos", threadId: "reply" }]);
+    expect(opened(chief([{ threadId: "quiet" }]), false, [{ ...room, busyBotId: "other", tasks: [{ threadId: "room-now", busyBotId: "other", createdAt: 2 }] }]))
+      .toEqual([{ type: "select", id: "cos" }]);
   });
 });
 

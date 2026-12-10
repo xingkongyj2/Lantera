@@ -85,7 +85,6 @@ function Group({ group, devices, last, now, onOpen }: { group: DeviceGroup; devi
 /** The same picture in one line, for a window too narrow to draw it. */
 export function mapSummary(devices: readonly Device[]): string {
   const groups = groupByKind(devices);
-  if (groups.length === 0) return t("devicesPage.map.nothingYet");
   return groups.map(({ group, devices: some }) => t(COUNT[group][some.length === 1 ? 0 : 1], { count: some.length })).join(" · ");
 }
 
@@ -115,10 +114,9 @@ export function DeviceMap({ devices, mark, network, loaded, onOpen, now = Date.n
             {groups.map((entry, index) => <Group key={entry.group} group={entry.group} devices={entry.devices} last={index === groups.length - 1} now={now} onOpen={onOpen} />)}
           </div>
         </>}
-        {groups.length === 0 && loaded && <p data-map-empty="" className="ps-11 pt-1 text-[13px] leading-[18px] text-ink-tertiary">{t("devicesPage.map.nothingYet")}</p>}
         {groups.length > 0 && <p data-map-legend="" className="pt-3 text-[12px] leading-4 text-ink-tertiary">{t("devicesPage.map.legend")}</p>}
       </div>
-      {loaded && <p data-map-summary="" className="hidden px-4 text-[13px] leading-[18px] text-ink-secondary @max-[519px]/map:block">{mapSummary(devices)}</p>}
+      {loaded && groups.length > 0 && <p data-map-summary="" className="hidden px-4 text-[13px] leading-[18px] text-ink-secondary @max-[519px]/map:block">{mapSummary(devices)}</p>}
     </div>
   );
 }

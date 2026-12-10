@@ -47,6 +47,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
     deleting,
     mascotMotion,
     pendingQueued,
+    groups,
     instances,
     dispatch,
     onMenu,
@@ -102,11 +103,11 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
   const now = useRelativeNow();
 
   const chatCount = openBotChatCount(bot);
-  const groups = useMemo(
+  const chatGroups = useMemo(
     () => (!threadTabs && focused ? botChatGroups(bot, pendingQueued) : null),
     [threadTabs, focused, bot, pendingQueued],
   );
-  const hasSubRows = Boolean(groups && groups.open.length > 0);
+  const hasSubRows = Boolean(chatGroups && chatGroups.open.length > 0);
   const activeThreadId = !drafting ? (bot.switchingTo ?? bot.threadId) : "";
 
   const commitBotName = (name: string) => {
@@ -140,7 +141,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
       if (!threadTabs && hasSubRows) setCollapsedManually((prev) => !prev);
       return;
     }
-    selectBotChat(dispatch, bot, pendingQueued);
+    selectBotChat(dispatch, bot, pendingQueued, groups);
   };
 
   const startThreadRename = (task: BotChatTask) => {
@@ -305,8 +306,8 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
     );
   };
 
-  if (expanded && groups) {
-    const isAnyListedCurrent = !drafting && groups.open.some((task) => task.threadId === activeThreadId);
+  if (expanded && chatGroups) {
+    const isAnyListedCurrent = !drafting && chatGroups.open.some((task) => task.threadId === activeThreadId);
     const headerSelfActive = hasSubRows && !isAnyListedCurrent;
 
     return (
@@ -402,7 +403,7 @@ export const SidebarSimpleBotCard = memo(function SidebarSimpleBotCard({
             aria-label={t("task.namedList", { name: bot.name })}
             className="mt-1 flex flex-col gap-0.5 ps-2 pe-1 pb-0.5"
           >
-            {groups.open.map(renderChatRow)}
+            {chatGroups.open.map(renderChatRow)}
           </div>
         )}
       </div>

@@ -26,7 +26,7 @@ export function SidebarRailSeparator() {
 }
 
 export const SidebarRailBotItem = memo(function SidebarRailBotItem(props: BotRowProps) {
-  const { bot, selected, deleting, mascotMotion, pendingQueued, dispatch, onMenu } = props;
+  const { bot, selected, deleting, mascotMotion, pendingQueued, groups, dispatch, onMenu } = props;
   const visible = useVisibleMessages(bot);
   const { waiting, working, failed, teammateWait, queued } = sidebarBotStatus(bot, pendingQueued, visible);
   const { unread, noticing } = useBotUnread(bot);
@@ -52,7 +52,7 @@ export const SidebarRailBotItem = memo(function SidebarRailBotItem(props: BotRow
         title={title}
         aria-current={selected ? "page" : undefined}
         aria-busy={deleting || undefined}
-        onClick={() => selectBotChat(dispatch, bot, pendingQueued)}
+        onClick={() => selectBotChat(dispatch, bot, pendingQueued, groups)}
         onContextMenu={(event) => openBotContextMenu(onMenu, bot.id, event)}
         className={cn(
           "relative flex size-10 shrink-0 items-center justify-center rounded-[13px] transition-colors duration-150",

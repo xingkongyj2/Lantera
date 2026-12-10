@@ -278,6 +278,7 @@ function Shell() {
     return {
       connected: s.connected,
       hydrated: s.hydrated === true,
+      configLoaded: Boolean(s.config),
       notice: s.notice,
       activeView: s.activeView,
       selectedId: s.selectedId,
@@ -358,7 +359,7 @@ function Shell() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const previousViewRef = useRef(shell.activeView);
   const calendarOriginRef = useRef<"chat" | "team-map" | "web-panel">("chat");
-  const loading = loadingLine({ connected: shell.connected, hydrated: shell.hydrated, developer: import.meta.env.DEV });
+  const loading = loadingLine({ connected: shell.connected, hydrated: shell.hydrated && shell.configLoaded, developer: import.meta.env.DEV });
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction, back: drawerBack, backSteps: drawerBackSteps } = useBotListDrawer({
     selectedId: shell.selectedId,
     botThread: shell.botThreadId,
@@ -593,6 +594,20 @@ function Shell() {
 
   const activeThreadId = shell.groupThreadId ?? shell.botThreadId;
 
+  const loadingMain = (
+    <main data-app-loading={loading.text} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
+      {!unifiedTopBar && !framed && capabilities.windowChrome !== "win-caption" && <WindowDragStrip />}
+      <div className="w-full max-w-md"><ChatNotice notice={shell.notice} /></div>
+      {loading.busy && <TuanziLoader size="md" />}
+      <div className="text-[14px]">{t(loading.text)}</div>
+      {loading.command && (
+        <div className="text-[12px]">
+        {t("app.loading.startServer")} <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
+        </div>
+      )}
+    </main>
+  );
+
   return (
     <div data-look="app" data-app-shell={unifiedTopBar ? "unified" : undefined} className={cn("relative flex h-full flex-col", framed && "bg-frame")} onClickCapture={drawerOpen ? noteDrawerAction : undefined} onKeyDownCapture={drawerOpen ? noteDrawerAction : undefined}>
       <ShellEffects
@@ -653,7 +668,7 @@ function Shell() {
         inboxPage={inboxFullPage}
       />}
       <LiveConnectionStrip connected={shell.connected} hydrated={shell.hydrated} />
-      {inboxFullPage ? (
+      {!shell.configLoaded ? loadingMain : inboxFullPage ? (
         <InboxPanel fullPage />
       ) : shell.activeView === "team-map" ? (
         <TeamMapPage />
@@ -673,19 +688,7 @@ function Shell() {
         <SelectedBotView botId={shell.botId} topBar={unifiedTopBar} />
       ) : shell.noEngines ? (
         <NoEngines />
-      ) : (
-        <main data-app-loading={loading.text} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-3 bg-app text-ink-secondary">
-          {!unifiedTopBar && !framed && capabilities.windowChrome !== "win-caption" && <WindowDragStrip />}
-          <div className="w-full max-w-md"><ChatNotice notice={shell.notice} /></div>
-          {loading.busy && <TuanziLoader size="md" />}
-          <div className="text-[14px]">{t(loading.text)}</div>
-          {loading.command && (
-            <div className="text-[12px]">
-            {t("app.loading.startServer")} <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
-            </div>
-          )}
-        </main>
-      )}
+      ) : loadingMain}
       {!inboxFullPage && shell.settingsOpen && shell.settingsBotId && (
         <SelectedBotSettings
           botId={shell.settingsBotId}

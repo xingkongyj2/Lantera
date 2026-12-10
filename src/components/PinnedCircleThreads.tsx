@@ -180,7 +180,7 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
   nextId,
   ...props
 }: BotRowProps & PinnedCircleDragProps & { threadPanelHost?: HTMLElement | null }) {
-  const { bot, selected, mascotMotion, pendingQueued, reveal, density, query, dispatch, onMenu } = props;
+  const { bot, selected, mascotMotion, pendingQueued, groups, reveal, density, query, dispatch, onMenu } = props;
   const showThreads = useShowThreads();
   const threadTabs = useFeature("threadTabs");
   const phone = useMediaQuery(PHONE_LAYOUT, false);
@@ -209,7 +209,7 @@ export const PinnedBotCircle = memo(function PinnedBotCircle({
         aria-keyshortcuts={drag ? "Alt+ArrowUp Alt+ArrowDown" : undefined}
         aria-label={`${bot.name}${waiting ? ` · ${t("sidebar.preview.waiting")}` : working ? ` · ${t("chat.activity.working")}` : ""}${unread ? ` · ${t("task.unread")}` : ""}`}
         title={bot.name}
-        onClick={() => openBotRow(dispatch, bot, showThreads)}
+        onClick={() => openBotRow(dispatch, bot, showThreads, groups)}
         {...pinnedCircleDragHandlers(bot.id, { drag, dragging, prevId, nextId })}
         onContextMenu={(event) => {
           event.preventDefault();

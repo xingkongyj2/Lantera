@@ -44,6 +44,19 @@ export function roomSpeakerIds(group: RoomThreads): string[] {
   return [...new Set(ids)];
 }
 
+type SpeakingTask = { threadId: string; busyBotId?: string | null; archivedAt?: unknown; updatedAt?: number; createdAt?: number };
+type SpeakingRoom = { id: string; threadId: string; busyBotId?: string | null; tasks?: readonly SpeakingTask[] };
+
+/** The room thread where a bot is the one speaking: where its work shows, when the bot's own threads show none of it. */
+export function roomThreadOfSpeaker(groups: readonly SpeakingRoom[], botId: string): { groupId: string; threadId: string } | null {
+  const newest = groups.flatMap((group) => {
+    const speaking = (group.tasks ?? []).filter((task) => task.busyBotId === botId && task.archivedAt === undefined);
+    if (speaking.length) return speaking.map((task) => ({ groupId: group.id, threadId: task.threadId, stamp: task.updatedAt ?? task.createdAt ?? 0 }));
+    return group.busyBotId === botId ? [{ groupId: group.id, threadId: group.threadId, stamp: 0 }] : [];
+  }).sort((a, b) => b.stamp - a.stamp);
+  return newest[0] ? { groupId: newest[0].groupId, threadId: newest[0].threadId } : null;
+}
+
 export function roomThreadsWorkingElsewhere(group: RoomThreads): number {
   return (group.tasks ?? []).filter((task) => task.threadId !== group.threadId && roomThreadWorking(group, task.threadId)).length;
 }

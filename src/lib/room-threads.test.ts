@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyPlaceOf, roomQueueLabel, roomSpeakerIds, roomThreadAttention, roomThreadQueue, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
+import { busyPlaceOf, roomQueueLabel, roomSpeakerIds, roomThreadAttention, roomThreadOfSpeaker, roomThreadQueue, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
 import type { Group } from "@/state/store";
 
 type Room = Pick<Group, "threadId" | "working" | "busyBotId" | "tasks">;
@@ -106,5 +106,42 @@ describe("room queue labels", () => {
     // A waited-for member this viewer can't name still keeps the wait in this room.
     expect(roomQueueLabel(entry, () => undefined, placeOf)).toBe("Busy in Group 1 · queued after a teammate (2 of 2), starts when both finish");
     expect(roomQueueLabel(entry, () => undefined)).toBe("Busy in another conversation · queued after a teammate (2 of 2), starts when both finish");
+  });
+});
+
+describe("the room thread a bot speaks in", () => {
+  const rooms = (speaker: string) => [
+    {
+      id: "salon",
+      threadId: "salon-open",
+      working: true,
+      busyBotId: speaker,
+      tasks: [
+        { threadId: "salon-open", title: "Open", createdAt: 1, busyBotId: "other" },
+        { threadId: "salon-work", title: "Work", createdAt: 3, busyBotId: speaker },
+      ],
+    },
+    {
+      id: "atelier",
+      threadId: "atelier-open",
+      working: true,
+      busyBotId: speaker,
+      tasks: [{ threadId: "atelier-open", title: "Open", createdAt: 5 }],
+    },
+  ];
+
+  it("is the newest thread reporting the bot, then the room's own thread for a server that reports none", () => {
+    expect(roomThreadOfSpeaker(rooms("coder"), "coder")?.threadId).toBe("salon-work");
+    expect(roomThreadOfSpeaker([{ id: "legacy", threadId: "legacy-open", busyBotId: "coder" }], "coder")).toEqual({ groupId: "legacy", threadId: "legacy-open" });
+  });
+
+  it("is nothing for a bot no room has speaking", () => {
+    expect(roomThreadOfSpeaker(rooms("coder"), "painter")).toBeNull();
+    expect(roomThreadOfSpeaker([], "coder")).toBeNull();
+  });
+
+  it("ignores an archived thread even while it still names the bot", () => {
+    const archived = [{ id: "salon", threadId: "salon-open", tasks: [{ threadId: "salon-work", title: "Old", createdAt: 9, busyBotId: "coder", archivedAt: 10 }] }];
+    expect(roomThreadOfSpeaker(archived, "coder")).toBeNull();
   });
 });

@@ -139,8 +139,6 @@ export interface SettingsIndexEntry {
   page: SettingsPageId;
   anchor?: string;
   labelKey: LocaleKey;
-  /** the row's own name on a Mac, where it says Mac rather than computer */
-  macLabelKey?: LocaleKey;
   /** the section the row sits in, for its location line */
   sectionKey?: LocaleKey;
   synonyms?: string[];
@@ -168,7 +166,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "wifi", page: "devices", anchor: "reach", labelKey: "devices.route.wifi", sectionKey: "phone.reach.title", when: hereOnly, synonyms: ["wifi", "wi-fi", "lan", "local network"] },
   { id: "relay", page: "devices", anchor: "reach", labelKey: "devices.route.relay", sectionKey: "phone.reach.title", when: hereOnly, synonyms: ["anywhere", "relay", "away"] },
   { id: "keep-awake", page: "devices", anchor: "reach", labelKey: "remote.keepAwake", sectionKey: "phone.reach.title", when: hereOnly, synonyms: ["sleep", "awake", "overnight", "scheduled"] },
-  { id: "always-on", page: "devices", anchor: "always-on", labelKey: "alwaysOn.title", macLabelKey: "alwaysOn.titleMac", sectionKey: "alwaysOn.section", when: hereOnly,
+  { id: "always-on", page: "devices", anchor: "always-on", labelKey: "alwaysOn.title", sectionKey: "alwaysOn.section", when: hereOnly,
     topFor: ["always on", "always-on", "home server", "spare computer", "mac mini"], synonyms: ["mini", "server at home", "run all day", "24/7", "open at login", "awake"] },
   { id: "add-always-on", page: "devices", anchor: "always-on", labelKey: "alwaysOn.add.title", sectionKey: "alwaysOn.section", when: hereOnly,
     topFor: ["add a mac mini", "add mac mini", "add a computer", "add always-on computer"], synonyms: ["mac mini", "mini", "home server", "spare computer", "move my bots"] },

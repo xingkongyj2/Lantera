@@ -1,148 +1,33 @@
 // Settings → Devices → Always-on home: a spare computer (a Mac mini, say) as the person's own Cloud at home. On
 // that computer, one switch makes it one; on their main computer, the steps to add it and what it then does for them.
-import { useEffect, useId, useState } from "react";
-import { Check, ChevronRight } from "lucide-react";
-import { cn } from "@/lib/cn";
+import { useEffect, useState } from "react";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
 import { makeHome } from "@/lib/places";
 import { byHand, type SavedServer } from "@/lib/saved-servers";
-import { api } from "@/state/store";
-import type { LocaleKey } from "@/locales";
 import type { ServerStatus } from "../../electron/server-status.mjs";
-import type { CompanionState, PhoneSetupController } from "./PhoneSetupFlow";
-import { companionRoutesOn } from "./PhoneDevicesSection";
 import { SettingRow, SettingsFoldRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
 
-type Line = { key: LocaleKey; good: boolean };
-
-const UPDATE_LINE = {
-  "by-itself": "alwaysOn.updates.byItself",
-  restart: "alwaysOn.updates.restart",
-  package: "alwaysOn.updates.package",
-  none: "alwaysOn.updates.none",
-} as const satisfies Record<AlwaysOnHomeState["updates"], LocaleKey>;
-
-/** What the switch turned on, one line each, as main reads it now. */
-export function alwaysOnLines(state: AlwaysOnHomeState): Line[] {
-  const loginOffKey: LocaleKey = state.platform === "win32" ? "alwaysOn.login.offWin" : "alwaysOn.login.off";
-  return [
-    { key: state.openAtLogin ? "alwaysOn.login.on" : state.available ? loginOffKey : "alwaysOn.login.unavailable", good: state.openAtLogin },
-    { key: state.awake === "holding" ? "alwaysOn.awake.on" : "alwaysOn.awake.battery", good: state.awake === "holding" },
-    { key: UPDATE_LINE[state.updates], good: state.updates === "by-itself" },
-    { key: state.platform === "linux" ? "alwaysOn.windowClosedLinux" : "alwaysOn.windowClosed", good: true },
-    { key: "alwaysOn.restarts", good: true },
-  ];
-}
-
-/** What only the computer's own settings can do, in their own names, for macOS or Windows. */
-export function systemSettingLines(platform: string): LocaleKey[] {
-  if (platform === "darwin") return ["alwaysOn.mac.power", "alwaysOn.mac.login", "alwaysOn.mac.locked", "alwaysOn.mac.permissions"];
-  if (platform === "win32") return ["alwaysOn.win.power", "alwaysOn.win.login"];
-  return [];
-}
-
-/** "Home is on · reachable from 2 devices", or "Home is on · nothing paired yet". */
-export function homeStatusLine(devices: number): string {
-  if (devices <= 0) return t("alwaysOn.status.none");
-  return devices === 1 ? t("alwaysOn.status.one") : t("alwaysOn.status.many", { count: devices });
-}
-
-/** A computer or browser signed in here counts while it was seen within this long; an old sign-in nobody uses doesn't. */
-export const RECENT_SESSION_MS = 14 * 24 * 60 * 60 * 1000;
-
-/** Sessions seen recently, of what /api/auth/sessions lists. */
-export function recentSessions(sessions: unknown, now: number): number {
-  if (!Array.isArray(sessions)) return 0;
-  return sessions.filter((session) => {
-    const seen = (session as { lastSeenAt?: unknown } | null)?.lastSeenAt;
-    return typeof seen === "number" && now - seen <= RECENT_SESSION_MS;
-  }).length;
-}
-
-/** Phones paired with this computer, and other computers and browsers signed in to it with a pairing code and seen lately. */
-function usePairedCount(state: CompanionState, on: boolean): number {
-  const [signedIn, setSignedIn] = useState(0);
-  const phones = state.devices.length;
-  useEffect(() => {
-    if (!on) return;
-    let alive = true;
-    void api("/api/auth/sessions").then((body) => { if (alive) setSignedIn(recentSessions(body?.sessions, Date.now())); }).catch(() => {});
-    return () => { alive = false; };
-  }, [on, phones]);
-  return phones + signedIn;
-}
-
 const ogb = () => (typeof window === "undefined" ? undefined : window.ogb);
-const isMac = () => ogb()?.platform === "darwin";
 
-/** On the spare computer: one switch, what it did, and the next step (pair a phone, then another computer). */
-function ThisComputerHome({ home, setHome, c, state, onAddPhone, onAddComputer, blocked }: {
-  home: AlwaysOnHomeState; setHome: (next: AlwaysOnHomeState) => void; c: PhoneSetupController; state: CompanionState; onAddPhone: () => void; onAddComputer: () => void; blocked: string | null;
-}) {
+/** On the spare computer: one switch. */
+function ThisComputerHome({ home, setHome }: { home: AlwaysOnHomeState; setHome: (next: AlwaysOnHomeState) => void }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const paired = usePairedCount(state, home.on);
   const set = (on: boolean) => {
     const bridge = ogb()?.alwaysOnHome;
     if (!bridge) return;
     setBusy(true); setFailed(false);
     void bridge.set(on).then(setHome, () => setFailed(true)).finally(() => setBusy(false));
   };
-  const title = t(isMac() ? "alwaysOn.titleMac" : "alwaysOn.title");
+  const title = t("alwaysOn.title");
   return (
-    <>
-      <SettingRow title={title} subtitle={t("alwaysOn.line")}
-        message={failed ? <span role="alert" className="text-danger">{t("alwaysOn.failed")}</span>
-          : home.on ? <span data-always-on-status="" aria-live="polite">{companionRoutesOn(state) ? homeStatusLine(paired) : t("alwaysOn.status.noWay")}</span> : undefined}>
-        <span data-always-on-switch="" className="contents">
-          <Switch checked={home.on} disabled={busy} aria-label={title} onClick={() => set(!home.on)} />
-        </span>
-      </SettingRow>
-      {home.on && <AlwaysOnDetails home={home} c={c} onAddPhone={onAddPhone} onAddComputer={onAddComputer} blocked={blocked} />}
-    </>
-  );
-}
-
-/** The computer's own settings to check, folded under one quiet button. */
-function SystemSettings({ lines }: { lines: LocaleKey[] }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
-  return (
-    <div className="flex flex-col items-start gap-2">
-      <button type="button" data-always-on-system-toggle="" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}
-        className="settings-quiet -ms-1.5 inline-flex cursor-pointer items-center gap-1">
-        {t("alwaysOn.macSettingsToCheck")}
-        <ChevronRight size={12} aria-hidden="true" className={cn("shrink-0 transition-transform duration-150 motion-reduce:transition-none rtl:-scale-x-100", open && "rotate-90")} />
-      </button>
-      <ul id={id} hidden={!open} data-always-on-system="" className="flex list-disc flex-col gap-1 pl-4 text-[12px] leading-4 text-ink-secondary">
-        {lines.map((key) => <li key={key}>{t(key, { app: productName() })}</li>)}
-      </ul>
-    </div>
-  );
-}
-
-function AlwaysOnDetails({ home, c, onAddPhone, onAddComputer, blocked }: { home: AlwaysOnHomeState; c: PhoneSetupController; onAddPhone: () => void; onAddComputer: () => void; blocked: string | null }) {
-  const system = systemSettingLines(home.platform);
-  return (
-    <div data-always-on-details="" className="flex flex-col gap-3 px-4 py-3">
-      <ul className="flex flex-col gap-1 text-[13px] leading-[18px]">
-        {alwaysOnLines(home).map((line) => (
-          <li key={line.key} data-always-on-line={line.key} className={line.good ? "flex gap-1.5 text-ink" : "flex gap-1.5 text-ink-secondary"}>
-            {line.good ? <Check size={14} aria-hidden="true" className="mt-0.5 shrink-0 text-ink-secondary" /> : <span aria-hidden="true" className="w-3.5 shrink-0" />}
-            <span>{t(line.key, { app: productName() })}</span>
-          </li>
-        ))}
-      </ul>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] leading-[18px] text-ink">{t("alwaysOn.next")}</span>
-        <button type="button" className="ui-button ui-button-primary" data-always-on-add-phone="" disabled={c.busy || Boolean(blocked)} title={blocked ?? undefined} onClick={onAddPhone}>{t("alwaysOn.addPhone")}</button>
-        <button type="button" className="ui-button" data-always-on-add-computer="" disabled={c.busy || Boolean(blocked)} title={blocked ?? undefined}
-          onClick={onAddComputer}>{t("alwaysOn.addComputer")}</button>
-      </div>
-      {blocked && <p role="status" className="text-[12px] leading-4 text-ink-secondary">{blocked}</p>}
-      {system.length > 0 && <SystemSettings lines={system} />}
-    </div>
+    <SettingRow title={title}
+      message={failed ? <span role="alert" className="text-danger">{t("alwaysOn.failed")}</span> : undefined}>
+      <span data-always-on-switch="" className="contents">
+        <Switch checked={home.on} disabled={busy} aria-label={title} onClick={() => set(!home.on)} />
+      </span>
+    </SettingRow>
   );
 }
 
@@ -228,11 +113,7 @@ function AddAlwaysOnComputer({ onConnect }: { onConnect: () => void }) {
 }
 
 /** The section: this computer as a home, and adding another computer as one. The second is left out while this one is a home. */
-export function AlwaysOnHomeSection({ c, state, onAddPhone, onAddComputer, onConnect, blocked = null }: {
-  c: PhoneSetupController; state: CompanionState; onAddPhone: () => void; onAddComputer: () => void; onConnect: () => void;
-  /** the organization's policy keeps remote access off: nothing here turns a way in on */
-  blocked?: string | null;
-}) {
+export function AlwaysOnHomeSection({ onConnect }: { onConnect: () => void }) {
   const bridge = ogb()?.alwaysOnHome;
   const [home, setHome] = useState<AlwaysOnHomeState | null>(null);
   useEffect(() => {
@@ -243,9 +124,9 @@ export function AlwaysOnHomeSection({ c, state, onAddPhone, onAddComputer, onCon
   const addHere = Boolean(ogb()?.environments && ogb()?.workspaces?.probe);
   if (!home && !addHere) return null;
   return (
-    <SettingsGroup label={t("alwaysOn.section")} block="always-on" description={t("alwaysOn.sectionLine")}>
+    <SettingsGroup label={t("alwaysOn.section")} block="always-on">
       <SettingsRows>
-        {home && <ThisComputerHome home={home} setHome={setHome} c={c} state={state} onAddPhone={onAddPhone} onAddComputer={onAddComputer} blocked={blocked} />}
+        {home && <ThisComputerHome home={home} setHome={setHome} />}
         {addHere && !home?.on && <AddAlwaysOnComputer onConnect={onConnect} />}
       </SettingsRows>
     </SettingsGroup>

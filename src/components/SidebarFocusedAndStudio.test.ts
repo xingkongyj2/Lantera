@@ -457,6 +457,18 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     expect(dispatched).toEqual([{ type: "select", id: "yunqi" }]);
   });
 
+  it("opens the room thread the bot is working in when it has no chat of its own to show", () => {
+    const idle = sampleBot({ tasks: [{ threadId: "t1", title: "New thread", createdAt: 1000, busy: false, activity: "idle" }] });
+    expect(botChatGroups(idle, {}).open).toEqual([]);
+    const room = { ...sampleGroup(), busyBotId: "yunqi", tasks: [{ threadId: "gt-2", title: "写一个最简单的计算器", createdAt: 200, updatedAt: 300, busyBotId: "yunqi" }] };
+    const dispatched: Action[] = [];
+    selectBotChat((action) => dispatched.push(action), idle, {}, [room]);
+    expect(dispatched).toEqual([
+      { type: "select", id: "ws-1" },
+      { type: "switchGroupTask", groupId: "ws-1", threadId: "gt-2" },
+    ]);
+  });
+
   it("hides a newly created bot's unstarted initial greeting thread until a real message is sent", () => {
     const freshBot = sampleBot({
       id: "xuenihongzhao",
