@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { launchMacSwap, launchWinInstaller, prepareMacZipInstall } from "./auto-updater-install.mjs";
+import { launchMacSwap, launchWinInstaller, prepareMacZipInstall, prepareWinInstall } from "./auto-updater-install.mjs";
 
 export const DEFAULT_UPDATE_FEED_URL = "https://mayjfiles.s3.bitiful.net/lantera/releases";
 export const DEFAULT_CHECK_DELAY_MS = 12_000;
@@ -11,6 +11,7 @@ export const DEFAULT_CHECK_INTERVAL_MS = 30 * 60_000;
 export const DEFAULT_AUTO_RESTART_DELAY_MS = 5_000;
 export const UPDATER_CONFIG_FILE = "auto-updater.json";
 const JUST_UPDATED_FILE = "just-updated.json";
+const LAST_UPDATE_ERROR_FILE = "last-update-error.json";
 const JUST_UPDATED_MAX_AGE_MS = 15 * 60_000;
 
 const MANIFEST_TIMEOUT_MS = 20_000;
@@ -290,23 +291,62 @@ function pruneOldArtifacts(updatesDir, keepName, fsMod = fs) {
   } catch {}
 }
 
-function consumeJustUpdatedMarker(file, currentVersion, fsMod = fs) {
+function readAndRemoveJson(file, fsMod = fs) {
   if (!fsMod.existsSync(file)) return null;
   try {
-    const parsed = JSON.parse(fsMod.readFileSync(file, "utf8"));
+    const parsed = JSON.parse(fsMod.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
     try { fsMod.rmSync(file, { force: true }); } catch {}
-    if (!parsed || typeof parsed !== "object") return null;
-    const from = typeof parsed.from === "string" ? parsed.from.trim() : "";
-    const to = typeof parsed.to === "string" ? parsed.to.trim() : "";
-    const at = Number(parsed.at) || 0;
-    if (!from || Date.now() - at > JUST_UPDATED_MAX_AGE_MS) return null;
-    const advanced = parseSemver(currentVersion) && parseSemver(from) && compareSemver(currentVersion, from) > 0;
-    if (advanced || (to && currentVersion === to)) return from;
-    return null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
   } catch {
     try { fsMod.rmSync(file, { force: true }); } catch {}
     return null;
   }
+}
+
+function consumePreviousUpdateMarkers({ justUpdatedFile, lastUpdateErrorFile, currentVersion, fsMod = fs }) {
+  const marker = readAndRemoveJson(justUpdatedFile, fsMod);
+  const errorMarker = readAndRemoveJson(lastUpdateErrorFile, fsMod);
+
+  if (marker) {
+    const from = typeof marker.from === "string" ? marker.from.trim() : "";
+    const to = typeof marker.to === "string" ? marker.to.trim() : "";
+    const at = Number(marker.at) || 0;
+    const recent = Date.now() - at <= JUST_UPDATED_MAX_AGE_MS;
+    if (from && recent) {
+      const advanced = parseSemver(currentVersion) && parseSemver(from) && compareSemver(currentVersion, from) > 0;
+      if (advanced || (to && currentVersion === to)) {
+        return { justUpdatedFrom: from, failure: null };
+      }
+    }
+  }
+
+  if (errorMarker) {
+    const to = typeof errorMarker.to === "string" ? errorMarker.to.trim() : "";
+    const message = typeof errorMarker.message === "string" ? errorMarker.message.trim() : "";
+    const at = Number(errorMarker.at) || 0;
+    const stillBehind = !to || !parseSemver(currentVersion) || !parseSemver(to) || compareSemver(to, currentVersion) > 0;
+    if (message && stillBehind && Date.now() - at <= JUST_UPDATED_MAX_AGE_MS) {
+      return { justUpdatedFrom: null, failure: { to: to || null, message } };
+    }
+  }
+
+  if (marker) {
+    const to = typeof marker.to === "string" ? marker.to.trim() : "";
+    const at = Number(marker.at) || 0;
+    const recent = Date.now() - at <= JUST_UPDATED_MAX_AGE_MS;
+    const stillBehind = Boolean(to && parseSemver(currentVersion) && parseSemver(to) && compareSemver(to, currentVersion) > 0);
+    if (recent && stillBehind) {
+      return {
+        justUpdatedFrom: null,
+        failure: {
+          to,
+          message: `Update to v${to} did not complete. Check logs/updater.log and try again.`,
+        },
+      };
+    }
+  }
+
+  return { justUpdatedFrom: null, failure: null };
 }
 
 function writeJustUpdatedMarker(file, { from, to }, fsMod = fs) {
@@ -339,6 +379,7 @@ export function createAutoUpdater({
   prepareForInstall = async () => {},
   quitApp = () => {},
   prepareMacInstallFn = prepareMacZipInstall,
+  prepareWinInstallFn = prepareWinInstall,
   launchMacSwapFn = launchMacSwap,
   launchWinInstallerFn = launchWinInstaller,
   onState = () => {},
@@ -349,6 +390,7 @@ export function createAutoUpdater({
   const activeRuntime = Boolean(packaged || forceEnable);
   const configFile = path.join(userDataDir, UPDATER_CONFIG_FILE);
   const justUpdatedFile = path.join(userDataDir, JUST_UPDATED_FILE);
+  const lastUpdateErrorFile = path.join(userDataDir, LAST_UPDATE_ERROR_FILE);
   const updatesDir = path.join(userDataDir, "updates");
   const logFile = path.join(userDataDir, "logs", "updater.log");
 
@@ -368,9 +410,15 @@ export function createAutoUpdater({
 
   const effectiveFeedUrl = () => normalizedEnvFeed || config.feedUrl || normalizedDefaultFeed;
 
+  const previousOutcome = consumePreviousUpdateMarkers({
+    justUpdatedFile,
+    lastUpdateErrorFile,
+    currentVersion,
+    fsMod,
+  });
   let status = !supported || !activeRuntime || !config.enabled || !effectiveFeedUrl() ? "disabled" : "idle";
   let installStage = null;
-  let justUpdatedFrom = consumeJustUpdatedMarker(justUpdatedFile, currentVersion, fsMod);
+  let justUpdatedFrom = previousOutcome.justUpdatedFrom;
   let latestVersion = null;
   let notes = null;
   let releasedAt = null;
@@ -380,6 +428,16 @@ export function createAutoUpdater({
   let autoRestartAt = null;
   let lastCheckedAt = null;
   let errorMessage = null;
+
+  if (previousOutcome.failure && status !== "disabled") {
+    status = "error";
+    latestVersion = previousOutcome.failure.to;
+    errorMessage = previousOutcome.failure.message;
+    if (previousOutcome.failure.to) {
+      cancelledRestartVersion = previousOutcome.failure.to;
+    }
+    log(`updater: previous update failed: ${errorMessage}`);
+  }
 
   function snapshot() {
     const feedUrl = effectiveFeedUrl();
@@ -427,14 +485,16 @@ export function createAutoUpdater({
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
   }
 
-  function armPolling() {
+  function armPolling({ skipInitial = false } = {}) {
     clearPollingTimers();
     if (!supported || !activeRuntime || !config.enabled || !effectiveFeedUrl()) return;
-    startTimer = setTimeout(() => {
-      startTimer = null;
-      void checkNow({ manual: false });
-    }, Math.max(0, checkDelayMs));
-    startTimer.unref?.();
+    if (!skipInitial) {
+      startTimer = setTimeout(() => {
+        startTimer = null;
+        void checkNow({ manual: false });
+      }, Math.max(0, checkDelayMs));
+      startTimer.unref?.();
+    }
     if (checkIntervalMs > 0) {
       pollTimer = setInterval(() => {
         void checkNow({ manual: false });
@@ -739,6 +799,7 @@ export function createAutoUpdater({
     emit();
 
     let preparedMac = null;
+    let preparedWin = null;
     try {
       if (readyUpdate.kind === "mac-zip") {
         preparedMac = await prepareMacInstallFn({
@@ -748,6 +809,17 @@ export function createAutoUpdater({
           pid: process.pid,
           fsMod,
         });
+      } else if (readyUpdate.kind === "win-nsis") {
+        preparedWin = await prepareWinInstallFn({
+          installerPath: readyUpdate.filePath,
+          appExePath: execPath,
+          updatesDir,
+          pid: process.pid,
+          fsMod,
+        });
+        if (preparedWin?.runner === "cmd" && preparedWin.fallbackReason) {
+          log(`updater: Windows PowerShell helper unavailable (${preparedWin.fallbackReason}); using cmd fallback`);
+        }
       }
     } catch (error) {
       installing = false;
@@ -763,6 +835,7 @@ export function createAutoUpdater({
       installStage = "closing";
       emit();
       await prepareForInstall();
+      try { fsMod.rmSync(lastUpdateErrorFile, { force: true }); } catch {}
       writeJustUpdatedMarker(justUpdatedFile, { from: currentVersion, to: readyUpdate.version }, fsMod);
       installStage = "relaunching";
       emit();
@@ -784,6 +857,15 @@ export function createAutoUpdater({
           appExePath: execPath,
           logFile,
           scriptDir: updatesDir,
+          currentVersion,
+          targetVersion: readyUpdate.version,
+          errorFile: lastUpdateErrorFile,
+          appDir: preparedWin?.appDir,
+          exeName: preparedWin?.exeName,
+          targetDir: preparedWin?.targetDir,
+          useCustomDir: preparedWin?.useCustomDir,
+          runner: preparedWin?.runner,
+          powershellPath: preparedWin?.powershellPath,
           fsMod,
         });
       } else {
@@ -842,7 +924,7 @@ export function createAutoUpdater({
   return {
     state: snapshot,
     start() {
-      armPolling();
+      armPolling({ skipInitial: Boolean(previousOutcome.failure && status === "error") });
     },
     stop() {
       clearPollingTimers();

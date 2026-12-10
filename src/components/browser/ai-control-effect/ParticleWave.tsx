@@ -8,107 +8,6 @@ export interface ParticleWaveProps {
   contained?: boolean;
 }
 
-const RIM_LAYERS = 18;
-const RIM_OUTER_INWARD = -32;
-const RIM_RETREATED_INWARD = -18;
-const RIM_FADE_DEPTH = 48;
-
-export interface RimSample {
-  along: number;
-  depth: number;
-}
-
-export interface RimFrame {
-  cornerPresence: [number, number, number, number];
-  sides: [RimSample[], RimSample[], RimSample[], RimSample[]];
-}
-
-function ease(value: number): number {
-  return value * value * (3 - 2 * value);
-}
-
-function createNoise(seed: number) {
-  return (x: number, y: number): number => {
-    const ix = Math.floor(x);
-    const iy = Math.floor(y);
-    const fx = ease(x - ix);
-    const fy = ease(y - iy);
-    const hash = (a: number, b: number) => {
-      const n = Math.sin(a * 127.1 + b * 311.7 + seed) * 43758.5453;
-      return n - Math.floor(n);
-    };
-    const low = hash(ix, iy) * (1 - fx) + hash(ix + 1, iy) * fx;
-    const high = hash(ix, iy + 1) * (1 - fx) + hash(ix + 1, iy + 1) * fx;
-    return low * (1 - fy) + high * fy;
-  };
-}
-
-export function computeRimFrame(width: number, height: number, time: number, seed: number): RimFrame {
-  const noise = createNoise(seed);
-  const maxDepth = Math.min(190, Math.min(width, height) * 0.28);
-  const edgeTime = time * 0.42;
-  const verticalBias = ease(noise(12.4, edgeTime * 0.82));
-  const horizontalBias = ease(noise(53.7, edgeTime * 0.76 + 11));
-  const verticalBudget = 0.62 + 0.38 * noise(89.2, edgeTime * 0.52 + 23);
-  const horizontalBudget = 1.62 - verticalBudget;
-  const edgeStrength = [
-    (0.24 + 0.76 * verticalBias) * verticalBudget,
-    (0.24 + 0.76 * horizontalBias) * horizontalBudget,
-    (0.24 + 0.76 * (1 - verticalBias)) * verticalBudget,
-    (0.24 + 0.76 * (1 - horizontalBias)) * horizontalBudget,
-  ];
-
-  const cornerPresence = [0, 1, 2, 3].map((corner) => {
-    const rate = 0.52 + corner * 0.06;
-    const raw =
-      noise(17 + corner * 31, time * rate + corner * 13.7) * 0.78
-      + noise(101 + corner * 19, time * (rate * 1.63) + 5.3) * 0.22;
-    return ease(Math.max(0, Math.min(1, (raw - 0.48) / 0.34)));
-  }) as [number, number, number, number];
-
-  const sides: RimSample[][] = [];
-  for (let side = 0; side < 4; side++) {
-    const length = side % 2 === 0 ? width : height;
-    const startCorner = side;
-    const endCorner = (side + 1) % 4;
-    const cornerSpan = Math.max(1, Math.min(210, length * 0.34));
-    const profile: RimSample[] = [];
-    for (let along = -32; along <= length + 32; along += 16) {
-      const broad = noise(along / 260 + side * 29, edgeTime * 1.15 + side * 7);
-      const detail = noise(along / 100 + side * 43, edgeTime * 1.75 + 40);
-      const value = broad * 0.74 + detail * 0.26;
-      const swell = ease(Math.max(0, Math.min(1, (value - 0.30) / 0.44)));
-
-      const dStart = Math.max(0, along);
-      const dEnd = Math.max(0, length - along);
-      const wStart = Math.exp(-((dStart / cornerSpan) ** 2.4));
-      const wEnd = Math.exp(-((dEnd / cornerSpan) ** 2.4));
-      const wSum = wStart + wEnd;
-      const cornerMix = Math.min(1, wSum);
-      const cornerLevel = wSum > 0
-        ? (wStart * cornerPresence[startCorner]! + wEnd * cornerPresence[endCorner]!) / Math.max(1, wSum)
-        : 0;
-
-      const edgeLevel = swell * edgeStrength[side]!;
-      const amplitude = edgeLevel * (1 - cornerMix) + cornerLevel * (0.62 + 0.38 * swell) * cornerMix;
-      const depth = amplitude > 0.01 ? maxDepth * amplitude : 0;
-      profile.push({ along, depth });
-    }
-    sides.push(profile);
-  }
-
-  return {
-    cornerPresence,
-    sides: sides as [RimSample[], RimSample[], RimSample[], RimSample[]],
-  };
-}
-
-function rimLayerInward(depth: number, fraction: number): number {
-  if (depth <= 0) return RIM_RETREATED_INWARD;
-  const retreat = (1 - Math.min(1, depth / RIM_FADE_DEPTH)) * 10 * (1 - fraction);
-  return Math.max(RIM_RETREATED_INWARD, depth * fraction - retreat);
-}
-
 /** A transparent, viewport- or container-sized particle wave and soft blue edge glow. All pointer events pass through it. */
 export default function ParticleWave({ className = "", showGlow = true, contained = false }: ParticleWaveProps) {
   const particlesRef = useRef<HTMLCanvasElement>(null);
@@ -148,12 +47,19 @@ export default function ParticleWave({ className = "", showGlow = true, containe
     const buckets: number[][] = Array.from({ length: 20 }, () => []);
 
     const seed = Math.random() * 10000;
-
-    function rimPoint(side: number, along: number, inward: number) {
-      if (side === 0) return { x: along, y: inward };
-      if (side === 1) return { x: width - inward, y: along };
-      if (side === 2) return { x: width - along, y: height - inward };
-      return { x: inward, y: height - along };
+    const ease = (v: number) => v * v * (3 - 2 * v);
+    function noise(x: number, y: number) {
+      const ix = Math.floor(x);
+      const iy = Math.floor(y);
+      const fx = ease(x - ix);
+      const fy = ease(y - iy);
+      const hash = (a: number, b: number) => {
+        const n = Math.sin(a * 127.1 + b * 311.7 + seed) * 43758.5453;
+        return n - Math.floor(n);
+      };
+      const low = hash(ix, iy) * (1 - fx) + hash(ix + 1, iy) * fx;
+      const high = hash(ix, iy + 1) * (1 - fx) + hash(ix + 1, iy + 1) * fx;
+      return low * (1 - fy) + high * fy;
     }
 
     function paint(time: number) {
@@ -161,26 +67,52 @@ export default function ParticleWave({ className = "", showGlow = true, containe
       ctx.clearRect(0, 0, width, height);
       rim?.clearRect(0, 0, width, height);
 
-      if (rim) {
-        const { sides } = computeRimFrame(width, height, time, seed);
-        for (let layer = 0; layer < RIM_LAYERS; layer++) {
-          const fraction = 1 - layer / RIM_LAYERS;
+      const maxDepth = Math.min(250, Math.min(width, height) * 0.34);
+      const edgeTime = time * 0.38;
+      const verticalBias = ease(noise(12.4, edgeTime * 0.82));
+      const horizontalBias = ease(noise(53.7, edgeTime * 0.76 + 11));
+      const verticalBudget = 0.65 + 0.35 * noise(89.2, edgeTime * 0.52 + 23);
+      const horizontalBudget = 1.65 - verticalBudget;
+      const edgeStrength = [
+        (0.42 + 0.58 * verticalBias) * verticalBudget,
+        (0.42 + 0.58 * horizontalBias) * horizontalBudget,
+        (0.42 + 0.58 * (1 - verticalBias)) * verticalBudget,
+        (0.42 + 0.58 * (1 - horizontalBias)) * horizontalBudget,
+      ];
+
+      for (let side = 0; rim && side < 4; side++) {
+        const length = side % 2 === 0 ? width : height;
+        const profile: Array<{ along: number; depth: number }> = [];
+        for (let along = -32; along <= length + 32; along += 16) {
+          const broad = noise(along / 285 + side * 29, edgeTime * 1.05 + side * 7);
+          const detail = noise(along / 105 + side * 43, edgeTime * 1.65 + 40);
+          const value = broad * 0.75 + detail * 0.25;
+          const swell = ease(Math.max(0, Math.min(1, (value - 0.24) / 0.49)));
+          const cornerDistance = Math.min(Math.max(0, along), Math.max(0, length - along));
+          const cornerWeight = 0.58 + 0.84 * Math.exp(-((cornerDistance / Math.min(320, length * 0.38)) ** 2));
+          const depth = 14 + maxDepth * (0.38 + 0.62 * swell) * edgeStrength[side]! * cornerWeight;
+          profile.push({ along, depth });
+        }
+        for (let layer = 0; layer < 24; layer++) {
+          const fraction = 1 - layer / 24;
+          const point = (along: number, inward: number) => {
+            if (side === 0) return { x: along, y: inward };
+            if (side === 1) return { x: width - inward, y: along };
+            if (side === 2) return { x: along, y: height - inward };
+            return { x: inward, y: along };
+          };
           rim.beginPath();
-          for (let side = 0; side < 4; side++) {
-            const length = side % 2 === 0 ? width : height;
-            const profile = sides[side]!;
-            let p = rimPoint(side, -32, RIM_OUTER_INWARD);
-            rim.moveTo(p.x, p.y);
-            p = rimPoint(side, length + 32, RIM_OUTER_INWARD);
+          let p = point(-32, -32);
+          rim.moveTo(p.x, p.y);
+          p = point(length + 32, -32);
+          rim.lineTo(p.x, p.y);
+          for (let i = profile.length - 1; i >= 0; i--) {
+            const sample = profile[i]!;
+            p = point(sample.along, sample.depth > 0 ? sample.depth * fraction : sample.depth);
             rim.lineTo(p.x, p.y);
-            for (let i = profile.length - 1; i >= 0; i--) {
-              const sample = profile[i]!;
-              p = rimPoint(side, sample.along, rimLayerInward(sample.depth, fraction));
-              rim.lineTo(p.x, p.y);
-            }
-            rim.closePath();
           }
-          rim.fillStyle = `rgba(86, 158, 250, ${0.022 + (1 - fraction) * 0.022})`;
+          rim.closePath();
+          rim.fillStyle = `rgba(37, 108, 245, ${0.068 + (1 - fraction) * 0.044})`;
           rim.fill();
         }
       }
@@ -195,19 +127,19 @@ export default function ParticleWave({ className = "", showGlow = true, containe
         const crest = Math.pow(Math.max(0, swell), 1.3);
         const falloff = 1 - (0.28 * p.radius) / maxRadius;
         const wave = crest * falloff;
-        const opacity = Math.min(0.62, 0.06 + wave * 0.50 + p.edge * 0.03);
-        const index = Math.min(19, Math.floor((opacity / 0.64) * 20));
+        const opacity = Math.min(0.86, 0.12 + wave * 0.70 + p.edge * 0.08);
+        const index = Math.min(19, Math.floor((opacity / 0.88) * 20));
         const displacement = Math.sin(phase) * (1.1 + crest * 2.4) * falloff;
         buckets[index]!.push(
           p.x + p.directionX * displacement,
           p.y + p.directionY * displacement,
-          1.5 + wave * 1.15,
+          1.6 + wave * 1.25,
         );
       }
       for (let i = 0; i < buckets.length; i++) {
         const bucket = buckets[i]!;
         if (bucket.length === 0) continue;
-        ctx.fillStyle = `rgba(110, 175, 252, ${((i + 0.5) / 20) * 0.64})`;
+        ctx.fillStyle = `rgba(96, 165, 250, ${((i + 0.5) / 20) * 0.88})`;
         ctx.beginPath();
         for (let j = 0; j < bucket.length; j += 3) {
           const size = bucket[j + 2]!;

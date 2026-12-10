@@ -638,6 +638,7 @@ async function gatherDiagnostics() {
     .catch(() => "");
   const log = readSafeLogTail(path.join(LOG_DIR, "server.log"));
   const desktopLog = readSafeLogTail(DESKTOP_CRASH_LOG);
+  const updaterLog = readSafeLogTail(path.join(app.getPath("userData"), "logs", "updater.log"));
   return buildDiagnosticsReport({
     appInfo: {
       version: app.getVersion(),
@@ -651,6 +652,7 @@ async function gatherDiagnostics() {
     configSummary: serverStatus ?? {},
     performance,
     desktopLogTail: desktopLog?.tail ?? "",
+    updaterLogTail: updaterLog?.tail ?? "",
     logTail: log?.tail ?? "",
   });
 }
