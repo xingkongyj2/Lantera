@@ -6,8 +6,8 @@ export const DEFAULT_BITIFUL_ENDPOINT = "https://s3.bitiful.net";
 export const DEFAULT_BITIFUL_REGION = "cn-east-1";
 const DEFAULT_PART_SIZE = 8 * 1024 * 1024;
 const DEFAULT_PART_CONCURRENCY = 6;
-const DEFAULT_REQUEST_TIMEOUT_MS = 180_000;
-const MAX_RETRIES = 4;
+const DEFAULT_REQUEST_TIMEOUT_MS = 35_000;
+const MAX_RETRIES = 6;
 
 function sha256Hex(data) {
   return createHash("sha256").update(data).digest("hex");
@@ -128,18 +128,19 @@ function extractXmlTag(xml, tag) {
   return match ? match[1].trim() : null;
 }
 
-async function withRetries(fn, label) {
+async function withRetries(fn, label, retries = MAX_RETRIES) {
   let lastError;
-  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+  for (let attempt = 1; attempt <= retries; attempt++) {
     try {
       return await fn(attempt);
     } catch (error) {
       lastError = error;
-      if (attempt === MAX_RETRIES) break;
-      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+      if (error?.noRetry || attempt === retries) break;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(attempt * 1000, 5_000)));
     }
   }
-  throw new Error(`${label} failed after ${MAX_RETRIES} attempts: ${lastError?.message ?? lastError}`);
+  const cause = lastError?.cause?.message ? ` (${lastError.cause.message})` : "";
+  throw new Error(`${label} failed after ${retries} attempts: ${lastError?.message ?? lastError}${cause}`);
 }
 
 export function createBitifulS3Client({
@@ -177,13 +178,17 @@ export function createBitifulS3Client({
   }
 
   async function getObjectText(key) {
-    const response = await send({ method: "GET", key });
-    if (response.status === 404) return null;
-    if (!response.ok) {
-      const text = await response.text().catch(() => "");
-      throw new Error(`GET ${key} failed (${response.status}): ${text.slice(0, 300)}`);
-    }
-    return response.text();
+    return withRetries(async () => {
+      const response = await send({ method: "GET", key });
+      if (response.status === 404) return null;
+      if (!response.ok) {
+        const text = await response.text().catch(() => "");
+        const error = new Error(`GET ${key} failed (${response.status}): ${text.slice(0, 300)}`);
+        if (response.status >= 400 && response.status < 500) error.noRetry = true;
+        throw error;
+      }
+      return response.text();
+    }, `GET ${key}`, 3);
   }
 
   async function putObject({ key, body, contentType, cacheControl }) {
@@ -223,22 +228,25 @@ export function createBitifulS3Client({
       return { key, size: total, multipart: false };
     }
 
-    const initResp = await send({
-      method: "POST",
-      key,
-      query: [["uploads", ""]],
-      headers: {
-        ...(contentType ? { "content-type": contentType } : {}),
-        ...(cacheControl ? { "cache-control": cacheControl } : {}),
-      },
-    });
-    if (!initResp.ok) {
-      const text = await initResp.text().catch(() => "");
-      throw new Error(`CreateMultipartUpload ${key} failed (${initResp.status}): ${text.slice(0, 300)}`);
-    }
-    const initXml = await initResp.text();
-    const uploadId = extractXmlTag(initXml, "UploadId");
-    if (!uploadId) throw new Error(`CreateMultipartUpload ${key} returned no UploadId.`);
+    const uploadId = await withRetries(async () => {
+      const initResp = await send({
+        method: "POST",
+        key,
+        query: [["uploads", ""]],
+        headers: {
+          ...(contentType ? { "content-type": contentType } : {}),
+          ...(cacheControl ? { "cache-control": cacheControl } : {}),
+        },
+      });
+      if (!initResp.ok) {
+        const text = await initResp.text().catch(() => "");
+        throw new Error(`CreateMultipartUpload ${key} failed (${initResp.status}): ${text.slice(0, 300)}`);
+      }
+      const initXml = await initResp.text();
+      const id = extractXmlTag(initXml, "UploadId");
+      if (!id) throw new Error(`CreateMultipartUpload ${key} returned no UploadId.`);
+      return id;
+    }, `CreateMultipartUpload (${key})`);
 
     const parts = [];
     let uploaded = 0;
@@ -305,17 +313,20 @@ export function createBitifulS3Client({
         "</CompleteMultipartUpload>",
       ].join("\n");
 
-      const completeResp = await send({
-        method: "POST",
-        key,
-        query: [["uploadId", uploadId]],
-        headers: { "content-type": "application/xml" },
-        body: Buffer.from(completeXml, "utf8"),
-      });
-      if (!completeResp.ok) {
-        const text = await completeResp.text().catch(() => "");
-        throw new Error(`CompleteMultipartUpload ${key} failed (${completeResp.status}): ${text.slice(0, 300)}`);
-      }
+      await withRetries(async () => {
+        const completeResp = await send({
+          method: "POST",
+          key,
+          query: [["uploadId", uploadId]],
+          headers: { "content-type": "application/xml" },
+          body: Buffer.from(completeXml, "utf8"),
+          timeoutMs: 60_000,
+        });
+        if (!completeResp.ok) {
+          const text = await completeResp.text().catch(() => "");
+          throw new Error(`CompleteMultipartUpload ${key} failed (${completeResp.status}): ${text.slice(0, 300)}`);
+        }
+      }, `CompleteMultipartUpload (${key})`);
       return { key, size: total, multipart: true, parts: parts.length };
     } catch (error) {
       await send({
