@@ -80,6 +80,24 @@ export function parseReleaseArgs(argv) {
   return opts;
 }
 
+function runTypecheck(rootDir) {
+  const suffix = process.platform === "win32" ? ".cmd" : "";
+  const candidates = [
+    [`pnpm${suffix}`, ["typecheck"]],
+    [`corepack${suffix}`, ["pnpm", "typecheck"]],
+  ];
+  for (const [cmd, args] of candidates) {
+    const check = spawnSync(cmd, args, { cwd: rootDir, stdio: "inherit" });
+    if (check.error?.code === "ENOENT") continue;
+    if (check.error) throw check.error;
+    if (check.status !== 0) {
+      throw new Error("Local pnpm typecheck failed. Fix the TypeScript errors above before releasing (or pass --skip-check).");
+    }
+    return;
+  }
+  throw new Error("Neither pnpm nor corepack was found on PATH. Install pnpm (or run `corepack enable pnpm`) before releasing, or pass --skip-check.");
+}
+
 function runGit(args, { cwd = ROOT, allowFailure = false, inherit = false } = {}) {
   const result = spawnSync("git", args, {
     cwd,
@@ -193,12 +211,7 @@ export async function runRelease(argv = process.argv.slice(2), { rootDir = ROOT 
 
   if (!opts.skipCheck) {
     console.log("\nRunning local typecheck before release...");
-    const pnpmCmd = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
-    const check = spawnSync(pnpmCmd, ["typecheck"], { cwd: rootDir, stdio: "inherit" });
-    if (check.error) throw check.error;
-    if (check.status !== 0) {
-      throw new Error("Local pnpm typecheck failed. Fix the TypeScript errors above before releasing (or pass --skip-check).");
-    }
+    runTypecheck(rootDir);
   }
 
   const updatedPkgRaw = replacePackageVersion(pkgRaw, nextVersion);
