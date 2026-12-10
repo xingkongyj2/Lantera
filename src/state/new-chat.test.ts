@@ -166,16 +166,27 @@ describe("a new conversation opens blank and is made by its first send", () => {
     expect(sends.map((body) => [body.threadId, body.text])).toEqual([["made", "one"], ["made", "two"]]);
   });
 
-  it("leaves nothing behind when the person goes elsewhere without sending", async () => {
+  it("keeps the blank chat when the person looks at another bot and comes back to it", async () => {
     openBlank();
     flushSync(() => dispatch({ type: "select", id: "other" }));
+    expect(state.newChat).toBeNull();
     flushSync(() => dispatch({ type: "select", id: "bot" }));
     await settle();
 
     expect(creates).toEqual([]);
-    expect(state.newChat).toBeNull();
+    expect(state.newChat?.botId).toBe("bot");
+    expect(newChatBot(pepper(), state.newChat).threadId).toBe(DRAFT);
     expect(pepper().threadId).toBe("a");
-    expect(pepper().tasks?.map((task) => task.threadId)).toEqual(["a"]);
+  });
+
+  it("ends the blank chat the person left once they open one of its conversations instead", async () => {
+    openBlank();
+    flushSync(() => dispatch({ type: "select", id: "other" }));
+    flushSync(() => dispatch({ type: "switchTask", botId: "bot", threadId: "a" }));
+    flushSync(() => dispatch({ type: "select", id: "bot" }));
+    await settle();
+
+    expect(state.newChat).toBeNull();
     expect(newChatBot(pepper(), state.newChat).messages.map((message) => message.id)).toEqual(["said-in-a"]);
   });
 
@@ -259,6 +270,23 @@ describe("a new conversation opens blank and is made by its first send", () => {
     await vi.waitFor(() => expect(sends).toHaveLength(1));
 
     await vi.waitFor(() => expect(taskPatches).toEqual(["/api/bots/bot/tasks/made"]));
+  });
+
+  it("makes the conversation in the background when the person left the blank chat before it was made", async () => {
+    let answer!: () => void;
+    createAnswer = new Promise((resolve) => { answer = () => resolve(json({ bot: { ...bot("made", ["a", "made"]), messages: [] } }, 201)); });
+    openBlank();
+    send("First");
+    await settle();
+    flushSync(() => dispatch({ type: "select", id: "other" }));
+    answer();
+    await vi.waitFor(() => expect(sends).toHaveLength(1));
+
+    expect(state.parkedNewChat).toBeNull();
+    expect(state.selectedId).toBe("other");
+    expect(pepper().threadId).toBe("made");
+    flushSync(() => dispatch({ type: "select", id: "bot" }));
+    expect(state.newChat).toBeNull();
   });
 
   it("makes a separate conversation for a blank chat opened again while the last one's was still being made", async () => {

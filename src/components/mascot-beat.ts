@@ -11,7 +11,7 @@ interface MotionFaces
 
 export const MOTION_FACE: MotionFaces = {
   arrive: { state: "spawning", spin: 900 },
-  switch: { state: "waking", spin: 620 },
+  switch: { state: "waking" },
   customize: { state: "proud", blink: true },
   alert: { state: "alerting" },
   thinking: { state: "thinking" },

@@ -538,6 +538,8 @@ export interface AppState {
   notice: { kind: "thread-gone" | "bot-gone" | "steer-images" | "note"; botName: string | null; text?: string; threadId?: string } | null;
   revealThread: { threadId: string; nonce: number } | null;
   newChat?: NewChat | null;
+  /** The blank chat the person left for another bot: it opens again when they come back to that bot. */
+  parkedNewChat?: NewChat | null;
   mascotMotion: {
     botId: string;
     nonce: number;
