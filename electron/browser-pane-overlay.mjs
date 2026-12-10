@@ -133,6 +133,9 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
     currentUrl = targetUrl;
     const contents = view.webContents;
     contents.setWindowOpenHandler?.(() => ({ action: "deny" }));
+    contents.on("dom-ready", () => {
+      if (loaded) pushState();
+    });
     contents.on("did-finish-load", () => {
       loaded = true;
       pushState();
@@ -148,12 +151,6 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
     });
     void contents.loadURL(targetUrl).catch((error) => log(`browser overlay: ${error?.message ?? error}`));
     return view;
-  };
-
-  const hideInPlace = () => {
-    wantVisible = false;
-    if (!view) return;
-    setViewVisible(view, false);
   };
 
   const detach = () => {
@@ -182,8 +179,7 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
 
       if (!shouldShow) {
         if (changed) pushState();
-        if (!win || win.isDestroyed() || (hostWindow && hostWindow !== win)) detach();
-        else hideInPlace();
+        detach();
         return;
       }
 
@@ -201,7 +197,7 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
       const pillOnly = !nextState.showParticles && nextState.showBanner;
       const targetBounds = pillOnly ? pillOverlayBounds(bounds) : bounds;
       if (!targetBounds) {
-        hideInPlace();
+        detach();
         return;
       }
       wantVisible = true;

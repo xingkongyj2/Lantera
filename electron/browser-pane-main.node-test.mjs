@@ -1200,13 +1200,14 @@ test("Windows anti-flicker: skips redundant view setters, uses non-flashing capt
   assert.deepEqual(overlayOps, []);
   assert.deepEqual(childOps, []);
 
-  // Toggling overlay state off and back on hides in-place without removeChildView/addChildView tear-down.
+  // Toggling overlay state off detaches cleanly so hidden transparent views never retain stale frames on next show.
   await panes.show({ botId: "a", threadId: null, bounds: { x: 300, y: 120, width: 900, height: 700 }, visible: true, borderRadius: 10, overlay: null });
   assert.equal(overlayViews[0].visible, false);
-  assert.deepEqual(childOps, []);
+  assert.deepEqual(childOps, [["remove", overlayViews[0]]]);
+  childOps.length = 0;
   await panes.show({ botId: "a", threadId: null, bounds: { x: 300, y: 120, width: 900, height: 700 }, visible: true, borderRadius: 10, overlay: activeOverlay });
   assert.equal(overlayViews[0].visible, true);
-  assert.deepEqual(childOps, []);
+  assert.deepEqual(childOps, [["add", overlayViews[0]]]);
 
   // Visible clipped screenshot on Windows uses capturePage readback instead of CDP Page.captureScreenshot.
   const makeFakeImage = (w, h) => ({
@@ -1254,4 +1255,49 @@ test("Windows anti-flicker: skips redundant view setters, uses non-flashing capt
   assert.equal(last("answer")?.req, 91);
   assert.equal(showedDuringHiddenShot, false);
   assert.equal(paneView.visible, false);
+});
+
+test("re-applies desktop fit zoom unconditionally on navigation events and hidden-to-visible transitions on both macOS and Windows", async () => {
+  for (const platform of ["darwin", "win32"]) {
+    const { send, panes, posted, electron } = setup({ platform });
+    send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+    await tick();
+    send({ op: "create", browser: "bot:a", req: 1, url: "about:blank" });
+    await tick();
+    const [view] = electron.views;
+    const zoomCalls = [];
+    const boundsCalls = [];
+    const origSetZoom = view.webContents.setZoomFactor.bind(view.webContents);
+    const origSetBounds = view.setBounds.bind(view);
+    view.webContents.setZoomFactor = (z) => { zoomCalls.push(z); origSetZoom(z); };
+    view.setBounds = (b) => { boundsCalls.push({ ...b }); origSetBounds(b); };
+
+    const bounds = { x: 900, y: 200, width: 340, height: 212 };
+    const showing = panes.show({ botId: "a", threadId: null, bounds, visible: true });
+    send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+    await showing;
+
+    const expectedZoom = Math.min(1, 340 / 1280, 212 / 800);
+    assert.equal(view.webContents.zoomFactor, expectedZoom);
+
+    // Even when getZoomFactor() still reports expectedZoom (as Electron 43 does across origins while HostZoomMap resets to 1.0),
+    // did-navigate, dom-ready, and did-finish-load must unconditionally call setZoomFactor(expectedZoom).
+    zoomCalls.length = 0;
+    for (const event of ["did-navigate", "dom-ready", "did-finish-load"]) {
+      view.webContents.emit(event);
+    }
+    assert.deepEqual(zoomCalls, [expectedZoom, expectedZoom, expectedZoom], `expected unconditional zoom re-apply on ${platform}`);
+
+    // Temporary hide -> re-show with identical bounds must force-reapply zoom on both platforms (and bounds on macOS).
+    await panes.show({ botId: "a", threadId: null, bounds, visible: false });
+    assert.equal(view.visible, false);
+    zoomCalls.length = 0;
+    boundsCalls.length = 0;
+    await panes.show({ botId: "a", threadId: null, bounds, visible: true });
+    assert.equal(view.visible, true);
+    assert.deepEqual(zoomCalls, [expectedZoom], `expected zoom re-apply on hidden->visible for ${platform}`);
+    if (platform === "darwin") {
+      assert.ok(boundsCalls.length >= 1, "expected setBounds re-apply on hidden->visible for darwin");
+    }
+  }
 });

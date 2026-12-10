@@ -418,7 +418,11 @@ export function LiveBrowser({
       if (document.visibilityState === "visible") wake();
     };
     window.addEventListener("focus", wakeOnActivate);
-    return () => window.removeEventListener("focus", wakeOnActivate);
+    document.addEventListener("visibilitychange", wakeOnActivate);
+    return () => {
+      window.removeEventListener("focus", wakeOnActivate);
+      document.removeEventListener("visibilitychange", wakeOnActivate);
+    };
   }, [silentSleep, isBlankChat, connected, asleep, wake]);
 
   // A new tab, so whatever the bot has open stays as it was; a sleeping browser is woken first.
@@ -601,7 +605,10 @@ export function LiveBrowser({
   }, [paneMode, bot.id, bot.browserProfile, scopedThread, isBlankChat]);
   // A pane the app makes after the panel asked (as after a server restart) is shown once its tab is listed.
   const activeTabId = tabs.find((tab) => tab.active)?.tabId ?? "";
-  useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, activeTabId, zoom, expanded, aiControlling, showFloatingPill, floatingVariant, floatingTitle, floatingActionLabel, floatingActionDisabled]);
+  useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, activeTabId, tabs.length, zoom, expanded, aiControlling, showFloatingPill, floatingVariant, floatingTitle, floatingActionLabel, floatingActionDisabled]);
+  useEffect(() => {
+    if (paneVisible && !paneUp) placePane.current();
+  }, [paneVisible, paneUp, tabs]);
   const pipSupported = stream && supportsBrowserPictureInPicture();
   const passkeyWall = passkeyWallAt(nav.url);
   const controlHint = t(kept || signInOpen ? "browser.control.keptHint" : "browser.control.yoursHint", { name: bot.name });

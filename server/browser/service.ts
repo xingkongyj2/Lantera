@@ -353,7 +353,7 @@ export class BrowserService {
     profile.run = run;
     profile.touch();
     void opened.exited.then(() => this.#exited(profile, run));
-    if (ownsAllTabs && !fresh && profile.hub.size > 0) {
+    if (ownsAllTabs && !fresh && profile.hub.size > 0 && (profile.reopened?.kind === "idle" || profile.reopened?.kind === "crash")) {
       const viewerThreads = new Set<string>();
       for (const viewer of profile.hub.viewers) {
         if (viewer.options.threadId) viewerThreads.add(viewer.options.threadId);

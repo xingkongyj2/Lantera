@@ -153,6 +153,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     try { if (entry.window && !entry.window.isDestroyed()) entry.window.contentView.removeChildView(entry.view); } catch {}
     target.contentView.addChildView(entry.view);
     entry.window = target;
+    entry.rect = null;
   }
 
   const post = (message) => {
@@ -226,15 +227,9 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     return Boolean(a && b && a.width === b.width && a.height === b.height);
   }
 
-  function applyZoom(entry, factor, { checkLive = false } = {}) {
+  function applyZoom(entry, factor, { force = false } = {}) {
     if (entry.popup || entry.contents.isDestroyed?.()) return;
-    if (checkLive) {
-      let live = null;
-      try { live = entry.contents.getZoomFactor?.(); } catch {}
-      if (typeof live === "number" && Math.abs(live - factor) < 1e-6 && entry.zoom === factor) return;
-    } else if (entry.zoom === factor) {
-      return;
-    }
+    if (!force && entry.zoom === factor) return;
     entry.zoom = factor;
     try { entry.contents.setZoomFactor?.(factor); } catch {}
   }
@@ -257,27 +252,27 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     entry.view.setVisible(visible);
   }
 
-  function applyRect(entry, bounds) {
-    if (sameRect(entry.rect, bounds)) return;
+  function applyRect(entry, bounds, { force = false } = {}) {
+    if (!force && sameRect(entry.rect, bounds)) return;
     entry.rect = { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
     entry.view.setBounds(bounds);
   }
 
-  function placeBoundsWithZoom(entry, bounds, size, zoom) {
+  function placeBoundsWithZoom(entry, bounds, size, zoom, { forceBounds = false, forceZoom = false } = {}) {
     const prevZoom = entry.zoom ?? 1;
-    const rectChanged = !sameRect(entry.rect, bounds);
-    const zoomChanged = prevZoom !== zoom;
+    const rectChanged = forceBounds || !sameRect(entry.rect, bounds);
+    const zoomChanged = forceZoom || prevZoom !== zoom;
     if (!rectChanged && !zoomChanged) {
       entry.bounds = size;
       return;
     }
     // Enlarge zoom before enlarging bounds so Chromium never sees a transient largeBounds / smallZoom viewport spike (Electron 43).
     if (zoom > prevZoom) {
-      if (zoomChanged) applyZoom(entry, zoom);
-      if (rectChanged) applyRect(entry, bounds);
+      if (zoomChanged) applyZoom(entry, zoom, { force: forceZoom });
+      if (rectChanged) applyRect(entry, bounds, { force: forceBounds });
     } else {
-      if (rectChanged) applyRect(entry, bounds);
-      if (zoomChanged) applyZoom(entry, zoom);
+      if (rectChanged) applyRect(entry, bounds, { force: forceBounds });
+      if (zoomChanged) applyZoom(entry, zoom, { force: forceZoom });
     }
     entry.bounds = size;
   }
@@ -295,11 +290,15 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         try {
           if (visible) {
             shownAny = true;
+            const becomingVisible = !entry.visible;
+            if (entry.window !== shownIn) place(entry, shownIn);
+            else if (becomingVisible) shownIn.contentView.addChildView(entry.view);
             applyBackground(entry, backgroundColor());
             applyBorderRadius(entry, panel.borderRadius ?? 0);
-            placeBoundsWithZoom(entry, panel.bounds, target.size, target.zoom);
-            if (entry.window !== shownIn) place(entry, shownIn);
-            else if (!entry.visible) shownIn.contentView.addChildView(entry.view);
+            placeBoundsWithZoom(entry, panel.bounds, target.size, target.zoom, {
+              forceBounds: becomingVisible && (entry.boundsDirty || !isWindows),
+              forceZoom: becomingVisible,
+            });
             entry.boundsDirty = false;
             applyVisible(entry, true);
           } else {
@@ -543,10 +542,10 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     contents.on("render-process-gone", () => removeTab(key, entry.tab, true));
     contents.on("destroyed", () => removeTab(key, entry.tab));
     for (const event of ["did-navigate", "did-navigate-in-page", "page-title-updated"]) contents.on(event, () => info(key, entry));
-    // Re-apply desktop fit zoom on navigation and load events: Electron resets or restores per-origin HostZoomMap zoom on navigation.
+    // Re-apply desktop fit zoom unconditionally on navigation and load events: Electron 43 resets per-origin HostZoomMap zoom on navigation even when getZoomFactor() still reports the previous value.
     for (const event of ["did-navigate", "dom-ready", "did-finish-load"]) {
       contents.on(event, () => {
-        applyZoom(entry, targetLayout(key).zoom, { checkLive: true });
+        applyZoom(entry, targetLayout(key).zoom, { force: true });
       });
     }
     contents.on("input-event", (_event, input) => {
@@ -754,7 +753,11 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       case "cdp": return void command(message);
       case "front": {
         const browser = browsers.get(message.browser);
-        if (!browser?.tabs.has(message.tab) || browser.active === message.tab) return;
+        if (!browser?.tabs.has(message.tab)) return;
+        const entry = browser.tabs.get(message.tab);
+        const alreadyActive = browser.active === message.tab;
+        const needsShow = panel.wanted && panel.browser === message.browser && !entry.visible;
+        if (alreadyActive && !needsShow) return;
         browser.active = message.tab;
         layout();
         return;
@@ -926,7 +929,12 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       const nextPanel = samePanel(next, panel)
         ? { ...panel, wanted, bounds, zoom, borderRadius, overlay: overlayState }
         : { ...next, wanted, bounds, browser: null, zoom, borderRadius, overlay: overlayState };
-      const unchanged = samePanelState(panel, nextPanel) && panel.browser !== null;
+      const activeBrowser = nextPanel.browser ? browsers.get(nextPanel.browser) : null;
+      const activeEntry = activeBrowser?.active ? activeBrowser.tabs.get(activeBrowser.active) : null;
+      const visibilityMatches = nextPanel.wanted
+        ? Boolean(activeEntry && activeEntry.visible)
+        : [...browsers.values()].every((browser) => [...browser.tabs.values()].every((entry) => !entry.visible));
+      const unchanged = samePanelState(panel, nextPanel) && panel.browser !== null && visibilityMatches;
       panel = nextPanel;
       if (!unchanged) layout();
       if (panel.browser === null) await ask();

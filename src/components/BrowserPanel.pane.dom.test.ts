@@ -385,4 +385,25 @@ describe("the browser panel's native pane", () => {
     await settle();
     expect(streamed).toContainEqual({ type: "wake" });
   });
+
+  it("retries showing the native pane on subsequent tabs updates when an earlier show returned shown:false", async () => {
+    engine.pane = true;
+    streamed.length = 0;
+    show.mockResolvedValue({ shown: false });
+    flushSync(() => root.render(createElement(LiveBrowser, { bot })));
+    await settle();
+    await act(async () => surface.props!.onMessage?.(REAL_TABS));
+    await settle();
+    expect(streamed.some((message) => (message as { type?: string; covered?: boolean }).type === "covered" && (message as { covered: boolean }).covered)).toBe(false);
+
+    show.mockResolvedValue({ shown: true });
+    const callsBefore = show.mock.calls.length;
+    await act(async () => surface.props!.onMessage?.({
+      type: "tabs",
+      tabs: [{ tabId: "t1", title: "12306", url: "https://kyfw.12306.cn/otn/leftTicket/init", active: true }],
+    }));
+    await settle();
+    expect(show.mock.calls.length).toBeGreaterThan(callsBefore);
+    expect(streamed).toContainEqual({ type: "covered", covered: true });
+  });
 });
