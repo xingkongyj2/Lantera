@@ -1,10 +1,36 @@
 import nativeText from "./native-text.cjs";
 
 // Retain the Windows notification-area identity across app restarts.
-export function createSystemTray({ Tray, Menu, nativeImage, iconPath, badgeIconPath = null, getWindow, onQuit, t = nativeText.englishText.t }) {
-  const load = (file) => {
+export function createSystemTray({
+  Tray,
+  Menu,
+  nativeImage,
+  iconPath,
+  badgeIconPath = null,
+  fallbackIconPath = null,
+  log = null,
+  getWindow,
+  onQuit,
+  t = nativeText.englishText.t,
+}) {
+  const tryLoad = (file) => {
     const image = nativeImage.createFromPath(file);
+    if (!image || (typeof image.isEmpty === "function" && image.isEmpty())) return null;
     return file.endsWith(".ico") ? image : image.resize({ width: 20, height: 20 });
+  };
+  const load = (file) => {
+    const primary = tryLoad(file);
+    if (primary) return primary;
+    log?.(`tray icon loaded empty from ${file}`);
+    if (fallbackIconPath && fallbackIconPath !== file) {
+      const fallback = tryLoad(fallbackIconPath);
+      if (fallback) {
+        log?.(`tray icon fallback succeeded via ${fallbackIconPath}`);
+        return fallback;
+      }
+    }
+    const raw = nativeImage.createFromPath(file);
+    return file.endsWith(".ico") ? raw : raw.resize({ width: 20, height: 20 });
   };
   const normalImage = load(iconPath);
   const badgeImage = badgeIconPath ? load(badgeIconPath) : null;

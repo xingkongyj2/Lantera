@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import nativeText from "./native-text.cjs";
 import skinOverlay from "./skin-overlay.cjs";
+import { applyWindowIcon } from "./win-icon.mjs";
 
 const { DEFAULT_SKIN, isKnownSkin, skinIsLight } = skinOverlay;
 const BRAND_NAME = "Lantera";
@@ -167,7 +168,7 @@ export function startupScreenHtml(_iconPath, { t = nativeText.englishText.t, lan
 
 export function createStartupScreen({
   BrowserWindow, iconPath, platform = process.platform, isQuitting, onQuit,
-  onHide, isHidden = () => false, onShow, onFinished, onReveal, t = nativeText.englishText.t, lang, skin = DEFAULT_SKIN, updatedTo = null,
+  onHide, isHidden = () => false, onShow, onFinished, onReveal, log = null, t = nativeText.englishText.t, lang, skin = DEFAULT_SKIN, updatedTo = null,
 }) {
   let disposed = false, revealed = false, fallback, resolveReady;
   const ready = new Promise(resolve => { resolveReady = resolve; });
@@ -182,9 +183,7 @@ export function createStartupScreen({
     },
   });
   splash.setMenu(null);
-  if (platform === "win32" && iconPath && typeof splash.setIcon === "function") {
-    try { splash.setIcon(iconPath); } catch {}
-  }
+  applyWindowIcon(splash, iconPath, { platform, log });
   const dispose = () => {
     if (disposed) return;
     disposed = true;

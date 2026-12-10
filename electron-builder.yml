@@ -167,6 +167,9 @@ nsis:
   oneClick: true
   perMachine: false
   shortcutName: Lantera
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
   # Versioned, like the .dmg. The README's /latest/download/ button needs a
   # STABLE filename, so ship a second copy named Lantera-setup.exe on the
   # release — the same trick as Lantera.dmg beside Lantera-${version}.dmg.

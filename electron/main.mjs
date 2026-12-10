@@ -37,6 +37,7 @@ import { windowBackground, windowChromeOptions } from "./window-chrome.mjs";
 import { createAllWindowsClosedQuit, installMainWindowClose } from "./window-all-closed.mjs";
 import { createStartupScreen } from "./startup-screen.mjs";
 import { createSystemTray } from "./system-tray.mjs";
+import { applyWindowIcon, loadDesktopIcon, resolveUnpackedResource } from "./win-icon.mjs";
 import { createLendingIndicator } from "./lending-indicator.mjs";
 import { createLendingDialogs } from "./lending-dialogs.mjs";
 import { createActivityWindow } from "./lending-activity-window.mjs";
@@ -148,12 +149,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // vite binds IPv4; a bare "localhost" can resolve to ::1.
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
 let SERVER_PORT = 8799;
-// Win32 LoadImage cannot open .ico files inside app.asar; prefer the unpacked copy from asarUnpack.
 function unpackedResource(relPath) {
-  const inside = path.join(__dirname, relPath);
-  const unpacked = inside.replace(/([\\/])app\.asar([\\/])/, "$1app.asar.unpacked$2");
-  if (unpacked !== inside && fs.existsSync(unpacked)) return unpacked;
-  return inside;
+  return resolveUnpackedResource(__dirname, relPath);
 }
 const APP_ICON_PNG = path.join(__dirname, "resources/app-icon.png");
 const APP_ICON = process.platform === "win32"
@@ -165,6 +162,19 @@ const TRAY_ICON = process.platform === "win32"
 const TRAY_BADGE_ICON = process.platform === "win32" && fs.existsSync(unpackedResource("resources/tray-icon-badge.ico"))
   ? unpackedResource("resources/tray-icon-badge.ico")
   : null;
+
+let cachedWindowIcon = null;
+function resolvedWindowIcon() {
+  if (cachedWindowIcon) return cachedWindowIcon;
+  const loaded = loadDesktopIcon({
+    nativeImage,
+    primaryPath: APP_ICON,
+    fallbackPath: APP_ICON_PNG,
+    log: slog,
+  });
+  if (loaded && typeof loaded !== "string") cachedWindowIcon = loaded;
+  return loaded ?? APP_ICON;
+}
 
 let startupScreen = null;
 let desktopTray = null;
@@ -207,7 +217,7 @@ const browserPaneOverlay = createBrowserPaneOverlay({
 
 const browserPanes = createBrowserPanes({
   createView: (options) => new WebContentsView(options),
-  createPopup: (options) => new BrowserWindow({ icon: APP_ICON, backgroundColor: windowBackground(savedSkinPrefersDark()), ...options }),
+  createPopup: (options) => new BrowserWindow({ icon: resolvedWindowIcon(), backgroundColor: windowBackground(savedSkinPrefersDark()), ...options }),
   createParking: () => new BrowserWindow({ show: false, width: 1280, height: 800, skipTaskbar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } }),
   keepsRunning: () => process.platform === "darwin" || hiddenStart || alwaysOnHome.on(),
   quitting: () => desktopShutdownStarted,
@@ -862,7 +872,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId) {
     modal: false,
     show: false,
     title,
-    icon: APP_ICON,
+    icon: resolvedWindowIcon(),
     backgroundColor: windowBackground(savedSkinPrefersDark()),
     autoHideMenuBar: process.platform !== "win32",
     webPreferences: {
@@ -1540,12 +1550,13 @@ function createWindow({ deferNavigation = false } = {}) {
   const displays = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)];
   const restored = resolveWindowState(windowStateFile.read(), displays.map((display) => display.workArea));
   const isWin = process.platform === "win32";
+  const winIcon = resolvedWindowIcon();
   const win = new BrowserWindow({
     ...restored.bounds,
     minWidth: MIN_BOUNDS.width,
     minHeight: MIN_BOUNDS.height,
     show: !waitsForSkinSync && !startupScreen,
-    icon: APP_ICON,
+    icon: winIcon,
     backgroundColor: windowBackground(savedSkinPrefersDark()),
     autoHideMenuBar: process.platform !== "darwin" && !isWin,
     ...windowChromeOptions(process.platform, windowFrameMade = desktopPrefs?.windowFrame() === true),
@@ -1561,7 +1572,7 @@ function createWindow({ deferNavigation = false } = {}) {
   });
   if (isWin) {
     try { win.setMenuBarVisibility(false); } catch {}
-    try { win.setIcon(APP_ICON); } catch {}
+    applyWindowIcon(win, winIcon, { platform: process.platform, log: slog });
   }
   mainWindow = win;
   browserPanes.windowOpened(win);
@@ -2612,7 +2623,10 @@ setCuaStateListener((connection) => {
 
 app.whenReady().then(async () => {
   launchRecord.mark("ready");
-  if (process.platform === "win32") app.setAppUserModelId("com.lantera.app");
+  // Keep dev electron.exe on a separate AppUserModelId so Windows taskbar does not cache Electron's icon under com.lantera.app.
+  if (process.platform === "win32") {
+    app.setAppUserModelId(app.isPackaged ? "com.lantera.app" : "com.lantera.app.dev");
+  }
   syncNativeTheme((desktopPrefs ?? nativeText.prefs).skin() ?? DEFAULT_SKIN);
   await evictStartupCacheOnce({
     userData: app.getPath("userData"),
@@ -2628,6 +2642,8 @@ app.whenReady().then(async () => {
         nativeImage,
         iconPath: TRAY_ICON,
         badgeIconPath: TRAY_BADGE_ICON,
+        fallbackIconPath: APP_ICON_PNG,
+        log: slog,
         t: nativeT,
         getWindow: () => startupScreen?.window ?? mainWindow ?? (openWindowForLink?.(), mainWindow),
         onQuit: () => app.quit(),
@@ -2641,7 +2657,8 @@ app.whenReady().then(async () => {
   launchRecord.setHidden(hiddenStart);
   startupScreen = hiddenStart ? null : createStartupScreen({
     BrowserWindow,
-    iconPath: APP_ICON,
+    iconPath: resolvedWindowIcon(),
+    log: slog,
     isQuitting: () => desktopShutdownStarted,
     t: nativeT,
     lang: nativeText.intlTag(),

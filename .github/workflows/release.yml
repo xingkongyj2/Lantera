@@ -114,14 +114,61 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify Windows auto-updater on PowerShell 5.1
-        run: node --test electron/auto-updater.node-test.mjs
+      - name: Verify Windows auto-updater & icons on Windows
+        run: node --test electron/auto-updater.node-test.mjs electron/win-icon.node-test.mjs
 
       - name: Package Windows x64
         env:
           CI: "true"
           OMB_DISABLE_CHROME_MIRROR: "1"
         run: pnpm package:win
+
+      - name: Verify packaged Windows executable and installer icons
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class PackagedIconVerify {
+            [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            public static extern IntPtr LoadImageW(IntPtr hInst, string lpszName, uint uType, int cxDesired, int cyDesired, uint fuLoad);
+            [DllImport("user32.dll", SetLastError = true)]
+            public static extern bool DestroyIcon(IntPtr hIcon);
+            [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+            public static extern uint ExtractIconExW(string lpszFile, int nIconIndex, IntPtr[] phiconLarge, IntPtr[] phiconSmall, uint nIcons);
+          }
+          '@
+          $appExe = (Resolve-Path 'release\win-unpacked\Lantera.exe').Path
+          $setupExe = (Get-Item 'release\Lantera-*-setup.exe' | Select-Object -First 1).FullName
+          if (-not $setupExe) { throw 'Missing release\Lantera-*-setup.exe' }
+          foreach ($exe in @($appExe, $setupExe)) {
+            $large = New-Object IntPtr[] 1
+            $small = New-Object IntPtr[] 1
+            $count = [PackagedIconVerify]::ExtractIconExW($exe, 0, $large, $small, 1)
+            if ($count -lt 1 -or $large[0] -eq [IntPtr]::Zero -or $small[0] -eq [IntPtr]::Zero) {
+              throw "ExtractIconExW failed for $exe (count=$count)"
+            }
+            [void][PackagedIconVerify]::DestroyIcon($large[0])
+            [void][PackagedIconVerify]::DestroyIcon($small[0])
+            Write-Host "Verified PE icon resource: $exe (count=$count)"
+          }
+          foreach ($rel in @(
+            'release\win-unpacked\resources\app.asar.unpacked\electron\resources\app-icon.ico',
+            'release\win-unpacked\resources\app.asar.unpacked\electron\resources\tray-icon.ico',
+            'release\win-unpacked\resources\app.asar.unpacked\electron\resources\tray-icon-badge.ico'
+          )) {
+            $full = (Resolve-Path $rel).Path
+            foreach ($size in @(16, 32, 48)) {
+              $h = [PackagedIconVerify]::LoadImageW([IntPtr]::Zero, $full, 1, $size, $size, 0x10)
+              if ($h -eq [IntPtr]::Zero) {
+                $err = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+                throw "LoadImageW failed for $full at ${size}px (Win32 error $err)"
+              }
+              [void][PackagedIconVerify]::DestroyIcon($h)
+            }
+            Write-Host "Verified unpacked ICO: $full"
+          }
 
       - name: Upload Windows release artifacts
         uses: actions/upload-artifact@v4
