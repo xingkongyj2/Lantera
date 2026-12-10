@@ -594,7 +594,6 @@ export function NewBotCreateModal({
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <label htmlFor="new-bot-name-input" className="text-[12.5px] font-medium text-ink-secondary">
                         {t("newBot.setup.nameLabel")}
-                        <span aria-hidden="true" className="ms-0.5 text-ink-tertiary">*</span>
                       </label>
                       <button
                         type="button"
@@ -627,7 +626,6 @@ export function NewBotCreateModal({
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <label htmlFor="new-bot-role-input" className="text-[12.5px] font-medium text-ink-secondary">
                         {t("newBot.setup.roleLabel")}
-                        <span aria-hidden="true" className="ms-0.5 text-ink-tertiary">*</span>
                       </label>
                     </div>
                     <input
@@ -676,7 +674,6 @@ export function NewBotCreateModal({
                     <div className="mb-1.5 flex items-center justify-between gap-2">
                       <label htmlFor="new-bot-soul-input" className="text-[12.5px] font-medium text-ink-secondary">
                         {t("newBot.setup.instructionsLabel")}
-                        <span aria-hidden="true" className="ms-0.5 text-ink-tertiary">*</span>
                       </label>
                       {soulOverLimit && (
                         <span className="tabular-nums text-[11.5px] font-medium text-danger">

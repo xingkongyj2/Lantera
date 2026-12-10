@@ -387,6 +387,8 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
   it("includes SheetMate .ui-pill, [data-bot-settings-panel] switches, and unified [data-chat-bubble] rules in styles.css", () => {
     const css = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
     expect(css).toContain(":is(#bot-panel, [data-bot-settings-panel]) [data-switch]");
+    expect(css).toContain("[data-settings-look] [data-switch]");
+    expect(css).not.toContain("inset 0 0 0 1px var(--switch-outline)");
     expect(css).toContain("[data-chat-bubble] .chat-md .chat-code-block");
     expect(css).toContain("[data-chat-bubble].user-bubble-colored");
     expect(css).toMatch(/@scope \(\[data-skin="sheetmate"\][\s\S]*?\.ui-pill\s*\{/);

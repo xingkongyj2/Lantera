@@ -1368,11 +1368,11 @@ body {
   --settings-edge: color-mix(in srgb, var(--color-ink) 10%, transparent);
   --switch-on: var(--color-accent);
   --switch-knob-on: #fff;
-  --switch-outline: color-mix(in srgb, var(--color-ink) 50%, transparent);
+  --switch-outline: color-mix(in srgb, var(--color-ink) 8%, transparent);
 }
 :root[data-skin="midnight"] [data-settings-look] {
   --settings-edge: color-mix(in srgb, var(--color-ink) 9%, transparent);
-  --switch-outline: color-mix(in srgb, var(--color-ink) 40%, transparent);
+  --switch-outline: rgb(255 255 255 / 0.12);
 }
 :root:is([data-skin="midnight"], [data-skin="sheetmate"]) [data-settings-look] {
   --switch-on: var(--color-ink);
@@ -1382,31 +1382,65 @@ body {
   --settings-edge: rgb(18 18 20 / 0.11);
   --settings-divider: #f1efec;
   --switch-knob-on: #ffffff;
+  --switch-outline: rgb(18 18 20 / 0.08);
 }
-/* One switch in Settings: 32 by 20. Off is a light fill with an outline that keeps 3:1 against the card. */
 [data-settings-look] [data-switch] {
-  width: 32px;
+  width: 34px;
   height: 20px;
-  background: color-mix(in srgb, var(--color-ink) 22%, transparent);
-  box-shadow: inset 0 0 0 1px var(--switch-outline);
+  background: rgb(24 22 20 / 0.13);
+  box-shadow:
+    inset 0 1px 1.5px rgb(28 24 20 / 0.06),
+    inset 0 0 0 0.5px var(--switch-outline);
   filter: none;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-[data-settings-look] [data-switch][aria-checked="true"] {
+[data-settings-look] [data-switch]:enabled:hover {
+  background: rgb(24 22 20 / 0.19);
+  box-shadow:
+    inset 0 1px 1.5px rgb(28 24 20 / 0.08),
+    inset 0 0 0 0.5px rgb(18 18 20 / 0.12);
+}
+:root[data-skin="midnight"] [data-settings-look] [data-switch] {
+  background: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.28),
+    inset 0 0 0 0.5px var(--switch-outline);
+}
+:root[data-skin="midnight"] [data-settings-look] [data-switch]:enabled:hover {
+  background: rgb(255 255 255 / 0.22);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.32),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
+}
+[data-settings-look] [data-switch][aria-checked="true"],
+:root[data-skin="midnight"] [data-settings-look] [data-switch][aria-checked="true"] {
   background: var(--switch-on);
   box-shadow: none;
+}
+:root[data-skin="sheetmate"] [data-settings-look] [data-switch][aria-checked="true"]:enabled:hover {
+  background: #242427;
+}
+:root[data-skin="midnight"] [data-settings-look] [data-switch][aria-checked="true"]:enabled:hover {
+  background: #ffffff;
 }
 [data-settings-look] [data-switch] > span {
   top: 2px;
   left: 2px;
   width: 16px;
   height: 16px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.2);
-  transition-duration: 150ms;
+  background: #ffffff;
+  box-shadow:
+    0 1px 2.5px rgb(28 24 20 / 0.16),
+    0 0 0 0.5px rgb(18 18 20 / 0.05);
+  transition: left 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease, box-shadow 150ms ease;
+}
+:root[data-skin="midnight"] [data-settings-look] [data-switch] > span {
+  box-shadow: 0 1px 2.5px rgb(0 0 0 / 0.38);
 }
 [data-settings-look] [data-switch][aria-checked="true"] > span {
-  left: 14px;
+  left: 16px;
   background: var(--switch-knob-on);
+  box-shadow: 0 1px 2.5px rgb(0 0 0 / 0.22);
 }
 /* One button family in Settings: 28 tall pills, 13/20 500; secondary on a 5% ink fill. */
 [data-settings-look] .ui-button {
@@ -2293,9 +2327,18 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
 :root[data-reduced-motion="true"] .step-open,
 :root[data-reduced-motion="true"] .check-in,
 :root[data-reduced-motion="true"] .progress-fill,
+:root[data-reduced-motion="true"] :is([data-switch], [data-switch] > span),
 :root[data-reduced-motion="true"] .welcome-screen * {
   animation: none !important;
   transition: none !important;
+}
+@media (forced-colors: active) {
+  [data-switch] {
+    border: 1px solid ButtonBorder;
+  }
+  [data-switch] > span {
+    border: 1px solid ButtonText;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2658,14 +2701,33 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     color: #0b0b0c;
   }
   [data-switch] {
-    background-color: rgb(18 18 20 / 0.14);
+    background-color: rgb(24 22 20 / 0.13);
+    box-shadow:
+      inset 0 1px 1.5px rgb(28 24 20 / 0.06),
+      inset 0 0 0 0.5px rgb(18 18 20 / 0.08);
+    filter: none;
+  }
+  [data-switch]:enabled:hover {
+    background-color: rgb(24 22 20 / 0.19);
+    box-shadow:
+      inset 0 1px 1.5px rgb(28 24 20 / 0.08),
+      inset 0 0 0 0.5px rgb(18 18 20 / 0.12);
   }
   [data-switch][aria-checked="true"] {
     background-color: #0b0b0c !important;
+    box-shadow: none;
+  }
+  [data-switch][aria-checked="true"]:enabled:hover {
+    background-color: #242427 !important;
   }
   [data-switch] > span {
     background-color: #ffffff;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+    box-shadow:
+      0 1px 2.5px rgb(28 24 20 / 0.16),
+      0 0 0 0.5px rgb(18 18 20 / 0.05);
+  }
+  [data-switch][aria-checked="true"] > span {
+    box-shadow: 0 1px 2.5px rgb(0 0 0 / 0.22);
   }
 
   /* Interior content cards: borderless pure-white porcelain surfaces matching DetailsTab */
@@ -2920,10 +2982,24 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   :is(#bot-panel, [data-bot-settings-panel]) [data-switch] {
     width: 34px;
     height: 20px;
-    background-color: rgb(18 18 20 / 0.14);
+    background-color: rgb(24 22 20 / 0.13);
+    box-shadow:
+      inset 0 1px 1.5px rgb(28 24 20 / 0.06),
+      inset 0 0 0 0.5px rgb(18 18 20 / 0.08);
+    filter: none;
+  }
+  :is(#bot-panel, [data-bot-settings-panel]) [data-switch]:enabled:hover {
+    background-color: rgb(24 22 20 / 0.19);
+    box-shadow:
+      inset 0 1px 1.5px rgb(28 24 20 / 0.08),
+      inset 0 0 0 0.5px rgb(18 18 20 / 0.12);
   }
   :is(#bot-panel, [data-bot-settings-panel]) [data-switch][aria-checked="true"] {
     background-color: #0b0b0c !important;
+    box-shadow: none;
+  }
+  :is(#bot-panel, [data-bot-settings-panel]) [data-switch][aria-checked="true"]:enabled:hover {
+    background-color: #242427 !important;
   }
   :is(#bot-panel, [data-bot-settings-panel]) [data-switch] > span {
     top: 2px;
@@ -2931,10 +3007,13 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     width: 16px;
     height: 16px;
     background-color: #ffffff;
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+    box-shadow:
+      0 1px 2.5px rgb(28 24 20 / 0.16),
+      0 0 0 0.5px rgb(18 18 20 / 0.05);
   }
   :is(#bot-panel, [data-bot-settings-panel]) [data-switch][aria-checked="true"] > span {
     left: 16px;
+    box-shadow: 0 1px 2.5px rgb(0 0 0 / 0.22);
   }
 
   /* Bot panel grouped sections: borderless pure-white cards with gentle ambient shadow */
@@ -3938,10 +4017,24 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   color: var(--color-app);
 }
 :root[data-skin="midnight"] [data-switch]:not([data-settings-look] [data-switch]) {
-  background-color: rgb(255 255 255 / 0.18);
+  background-color: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.28),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
+  filter: none;
+}
+:root[data-skin="midnight"] [data-switch]:not([data-settings-look] [data-switch]):enabled:hover {
+  background-color: rgb(255 255 255 / 0.22);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.32),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
 }
 :root[data-skin="midnight"] [data-switch][aria-checked="true"]:not([data-settings-look] [data-switch]) {
   background-color: var(--color-ink) !important;
+  box-shadow: none;
+}
+:root[data-skin="midnight"] [data-switch][aria-checked="true"]:not([data-settings-look] [data-switch]):enabled:hover {
+  background-color: #ffffff !important;
 }
 :root[data-skin="midnight"] [data-switch][aria-checked="true"]:not([data-settings-look] [data-switch]) > span {
   background-color: var(--color-app);
@@ -3980,16 +4073,31 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
 :root[data-skin="midnight"] :is(#bot-panel, [data-bot-settings-panel]) [data-switch] {
   width: 34px;
   height: 20px;
-  background-color: rgb(255 255 255 / 0.18);
+  background-color: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.28),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
+  filter: none;
+}
+:root[data-skin="midnight"] :is(#bot-panel, [data-bot-settings-panel]) [data-switch]:enabled:hover {
+  background-color: rgb(255 255 255 / 0.22);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.32),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.16);
 }
 :root[data-skin="midnight"] :is(#bot-panel, [data-bot-settings-panel]) [data-switch][aria-checked="true"] {
   background-color: var(--color-ink) !important;
+  box-shadow: none;
+}
+:root[data-skin="midnight"] :is(#bot-panel, [data-bot-settings-panel]) [data-switch][aria-checked="true"]:enabled:hover {
+  background-color: #ffffff !important;
 }
 :root[data-skin="midnight"] :is(#bot-panel, [data-bot-settings-panel]) [data-switch] > span {
   top: 2px;
   left: 2px;
   width: 16px;
   height: 16px;
+  box-shadow: 0 1px 2.5px rgb(0 0 0 / 0.38);
 }
 :root[data-skin="midnight"] :is(#bot-panel, [data-bot-settings-panel]) [data-switch][aria-checked="true"] > span {
   left: 16px;

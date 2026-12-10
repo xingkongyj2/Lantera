@@ -96,13 +96,17 @@ describe("NewBotCreateHost & NewBotCreateModal", () => {
     const selectedAvatars = document.body.querySelectorAll<HTMLButtonElement>('[data-new-bot-tuanzi][aria-pressed="true"]');
     expect(selectedAvatars.length).toBe(1);
 
-    // No placeholders inside inputs, and all three fields are required.
+    // No placeholders or visual asterisk markers inside labels/inputs, and all three fields are required.
     const nameInput = document.body.querySelector<HTMLInputElement>("#new-bot-name-input")!;
     const roleInput = document.body.querySelector<HTMLInputElement>("#new-bot-role-input")!;
     const soulInput = document.body.querySelector<HTMLTextAreaElement>("#new-bot-soul-input")!;
     expect(nameInput.placeholder).toBe("");
     expect(roleInput.placeholder).toBe("");
     expect(soulInput.placeholder).toBe("");
+    const modal = document.body.querySelector<HTMLElement>("[data-new-bot-create-modal]")!;
+    for (const label of modal.querySelectorAll("label")) {
+      expect(label.textContent).not.toContain("*");
+    }
 
     const submitBtn = document.body.querySelector<HTMLButtonElement>("[data-new-bot-submit]")!;
     expect(submitBtn.disabled).toBe(true);
