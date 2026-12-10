@@ -188,27 +188,14 @@ jobs:
             fi
           done
 
-      - name: Upload all 3 platforms to Bitiful S4
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_bitiful }}
+      - name: Generate local release/latest.json
         env:
-          BITIFUL_ACCESS_KEY_ID: ${{ secrets.BITIFUL_ACCESS_KEY_ID }}
-          BITIFUL_SECRET_ACCESS_KEY: ${{ secrets.BITIFUL_SECRET_ACCESS_KEY }}
-          BITIFUL_ENDPOINT: ${{ vars.BITIFUL_ENDPOINT || 'https://s3.bitiful.net' }}
-          BITIFUL_REGION: ${{ vars.BITIFUL_REGION || 'cn-east-1' }}
-          BITIFUL_BUCKET: ${{ vars.BITIFUL_BUCKET || 'mayjfiles' }}
-          BITIFUL_PREFIX: ${{ vars.BITIFUL_PREFIX || 'lantera/releases' }}
-          BITIFUL_PUBLIC_URL: ${{ vars.BITIFUL_PUBLIC_URL || 'https://mayjfiles.s3.bitiful.net' }}
           RELEASE_NOTES: ${{ steps.meta.outputs.notes }}
         shell: bash
         run: |
-          ARGS=()
+          ARGS=(--manifest-only)
           if [ -n "$RELEASE_NOTES" ]; then
             ARGS+=(--notes "$RELEASE_NOTES")
-          fi
-          if [ -z "$BITIFUL_ACCESS_KEY_ID" ] || [ -z "$BITIFUL_SECRET_ACCESS_KEY" ]; then
-            echo "::warning::BITIFUL_ACCESS_KEY_ID / BITIFUL_SECRET_ACCESS_KEY secrets are not configured. Skipping Bitiful upload and generating release/latest.json locally."
-            node scripts/publish-bitiful.mjs --manifest-only "${ARGS[@]}"
-            exit 0
           fi
           node scripts/publish-bitiful.mjs "${ARGS[@]}"
 
@@ -244,3 +231,28 @@ jobs:
               gh release create "$TAG" "${FILES[@]}" --title "Lantera ${TAG}" --generate-notes
             fi
           fi
+
+      - name: Upload all 3 platforms to Bitiful S4
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_bitiful }}
+        env:
+          BITIFUL_ACCESS_KEY_ID: ${{ secrets.BITIFUL_ACCESS_KEY_ID }}
+          BITIFUL_SECRET_ACCESS_KEY: ${{ secrets.BITIFUL_SECRET_ACCESS_KEY }}
+          BITIFUL_ENDPOINT: ${{ vars.BITIFUL_ENDPOINT || 'https://s3.bitiful.net' }}
+          BITIFUL_REGION: ${{ vars.BITIFUL_REGION || 'cn-east-1' }}
+          BITIFUL_BUCKET: ${{ vars.BITIFUL_BUCKET || 'mayjfiles' }}
+          BITIFUL_PREFIX: ${{ vars.BITIFUL_PREFIX || 'lantera/releases' }}
+          BITIFUL_PUBLIC_URL: ${{ vars.BITIFUL_PUBLIC_URL || 'https://mayjfiles.s3.bitiful.net' }}
+          BITIFUL_FILE_CONCURRENCY: "2"
+          BITIFUL_PART_CONCURRENCY: "6"
+          RELEASE_NOTES: ${{ steps.meta.outputs.notes }}
+        shell: bash
+        run: |
+          ARGS=()
+          if [ -n "$RELEASE_NOTES" ]; then
+            ARGS+=(--notes "$RELEASE_NOTES")
+          fi
+          if [ -z "$BITIFUL_ACCESS_KEY_ID" ] || [ -z "$BITIFUL_SECRET_ACCESS_KEY" ]; then
+            echo "::warning::BITIFUL_ACCESS_KEY_ID / BITIFUL_SECRET_ACCESS_KEY secrets are not configured. Skipping Bitiful upload."
+            exit 0
+          fi
+          node scripts/publish-bitiful.mjs "${ARGS[@]}"

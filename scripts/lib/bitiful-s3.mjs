@@ -4,8 +4,10 @@ import fsp from "node:fs/promises";
 
 export const DEFAULT_BITIFUL_ENDPOINT = "https://s3.bitiful.net";
 export const DEFAULT_BITIFUL_REGION = "cn-east-1";
-const DEFAULT_PART_SIZE = 16 * 1024 * 1024;
-const MAX_RETRIES = 3;
+const DEFAULT_PART_SIZE = 8 * 1024 * 1024;
+const DEFAULT_PART_CONCURRENCY = 6;
+const DEFAULT_REQUEST_TIMEOUT_MS = 180_000;
+const MAX_RETRIES = 4;
 
 function sha256Hex(data) {
   return createHash("sha256").update(data).digest("hex");
@@ -151,7 +153,7 @@ export function createBitifulS3Client({
   if (!bucket) throw new Error("BITIFUL_BUCKET is required.");
   if (!accessKeyId || !secretAccessKey) throw new Error("BITIFUL_ACCESS_KEY_ID and BITIFUL_SECRET_ACCESS_KEY are required.");
 
-  async function send({ method, key, query = [], headers = {}, body = Buffer.alloc(0) }) {
+  async function send({ method, key, query = [], headers = {}, body = Buffer.alloc(0), timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS }) {
     const bodyBuf = Buffer.isBuffer(body) ? body : Buffer.from(body);
     const signed = signS3Request({
       method,
@@ -169,6 +171,7 @@ export function createBitifulS3Client({
       method,
       headers: signed.headers,
       body: method === "GET" || method === "HEAD" || method === "DELETE" ? undefined : bodyBuf,
+      ...(timeoutMs > 0 && typeof AbortSignal?.timeout === "function" ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
     });
     return response;
   }
@@ -208,6 +211,7 @@ export function createBitifulS3Client({
     contentType = "application/octet-stream",
     cacheControl,
     partSize = DEFAULT_PART_SIZE,
+    concurrency = DEFAULT_PART_CONCURRENCY,
     onProgress = () => {},
   }) {
     const stat = fs.statSync(filePath);
@@ -241,41 +245,59 @@ export function createBitifulS3Client({
     const handle = await fsp.open(filePath, "r");
     try {
       const totalParts = Math.ceil(total / partSize);
-      for (let partNumber = 1; partNumber <= totalParts; partNumber++) {
-        const offset = (partNumber - 1) * partSize;
-        const length = Math.min(partSize, total - offset);
-        const chunk = Buffer.allocUnsafe(length);
-        let filled = 0;
-        while (filled < length) {
-          const { bytesRead } = await handle.read(chunk, filled, length - filled, offset + filled);
-          if (bytesRead <= 0) break;
-          filled += bytesRead;
-        }
-        const partBuf = filled === length ? chunk : chunk.subarray(0, filled);
-        const etag = await withRetries(async () => {
-          const partResp = await send({
-            method: "PUT",
-            key,
-            query: [
-              ["partNumber", String(partNumber)],
-              ["uploadId", uploadId],
-            ],
-            body: partBuf,
-          });
-          if (!partResp.ok) {
-            const text = await partResp.text().catch(() => "");
-            throw new Error(`UploadPart ${partNumber} returned HTTP ${partResp.status}: ${text.slice(0, 300)}`);
-          }
-          const tag = partResp.headers.get("etag");
-          if (!tag) throw new Error(`UploadPart ${partNumber} returned no ETag header.`);
-          return tag;
-        }, `UploadPart ${partNumber}/${totalParts} (${key})`);
+      const workerCount = Math.max(1, Math.min(Math.floor(concurrency) || 1, totalParts));
+      let nextPartNumber = 1;
+      let firstError = null;
 
-        parts.push({ partNumber, etag });
-        uploaded += partBuf.length;
-        onProgress({ uploaded, total });
+      async function uploadNextPart() {
+        while (!firstError) {
+          const partNumber = nextPartNumber++;
+          if (partNumber > totalParts) return;
+          const offset = (partNumber - 1) * partSize;
+          const length = Math.min(partSize, total - offset);
+          const chunk = Buffer.allocUnsafe(length);
+          let filled = 0;
+          while (filled < length) {
+            const { bytesRead } = await handle.read(chunk, filled, length - filled, offset + filled);
+            if (bytesRead <= 0) break;
+            filled += bytesRead;
+          }
+          const partBuf = filled === length ? chunk : chunk.subarray(0, filled);
+          try {
+            const etag = await withRetries(async () => {
+              const partResp = await send({
+                method: "PUT",
+                key,
+                query: [
+                  ["partNumber", String(partNumber)],
+                  ["uploadId", uploadId],
+                ],
+                body: partBuf,
+              });
+              if (!partResp.ok) {
+                const text = await partResp.text().catch(() => "");
+                throw new Error(`UploadPart ${partNumber} returned HTTP ${partResp.status}: ${text.slice(0, 300)}`);
+              }
+              const tag = partResp.headers.get("etag");
+              if (!tag) throw new Error(`UploadPart ${partNumber} returned no ETag header.`);
+              return tag;
+            }, `UploadPart ${partNumber}/${totalParts} (${key})`);
+
+            parts.push({ partNumber, etag });
+            uploaded += partBuf.length;
+            onProgress({ uploaded, total });
+          } catch (error) {
+            if (!firstError) firstError = error;
+            return;
+          }
+        }
       }
 
+      await Promise.all(Array.from({ length: workerCount }, () => uploadNextPart()));
+      if (firstError) throw firstError;
+
+      // S3 CompleteMultipartUpload requires PartNumber elements in ascending order.
+      parts.sort((a, b) => a.partNumber - b.partNumber);
       const completeXml = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         "<CompleteMultipartUpload>",
@@ -300,6 +322,7 @@ export function createBitifulS3Client({
         method: "DELETE",
         key,
         query: [["uploadId", uploadId]],
+        timeoutMs: 30_000,
       }).catch(() => {});
       throw error;
     } finally {

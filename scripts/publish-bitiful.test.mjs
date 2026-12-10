@@ -261,4 +261,56 @@ describe("Bitiful S3 signing and multipart uploader", () => {
       BITIFUL_PREFIX: "releases",
     });
   });
+
+  it("uploads multipart chunks concurrently in part-number order and aborts when a part fails", async () => {
+    const dir = makeTempDir();
+    const file = path.join(dir, "concurrent.bin");
+    const content = Buffer.alloc(1024 * 60);
+    for (let i = 0; i < content.length; i += 1) content[i] = i % 251;
+    fs.writeFileSync(file, content);
+
+    const s3Ok = await startMockS3();
+    try {
+      const client = createBitifulS3Client({
+        endpoint: s3Ok.endpoint,
+        region: "cn-east-1",
+        bucket: "my-bucket",
+        accessKeyId: "test-ak",
+        secretAccessKey: "test-sk",
+      });
+      const res = await client.uploadFile({
+        key: "releases/concurrent.bin",
+        filePath: file,
+        partSize: 1024 * 10,
+        concurrency: 4,
+      });
+      expect(res.multipart).toBe(true);
+      expect(res.parts).toBe(6);
+      expect(s3Ok.objects.get("my-bucket/releases/concurrent.bin")).toEqual(content);
+    } finally {
+      await s3Ok.close();
+    }
+
+    const s3Fail = await startMockS3({ failPartNumber: 3 });
+    try {
+      const client = createBitifulS3Client({
+        endpoint: s3Fail.endpoint,
+        region: "cn-east-1",
+        bucket: "my-bucket",
+        accessKeyId: "test-ak",
+        secretAccessKey: "test-sk",
+      });
+      await expect(
+        client.uploadFile({
+          key: "releases/concurrent.bin",
+          filePath: file,
+          partSize: 1024 * 10,
+          concurrency: 4,
+        }),
+      ).rejects.toThrow(/UploadPart 3/);
+      expect(s3Fail.aborted.length).toBe(1);
+    } finally {
+      await s3Fail.close();
+    }
+  });
 });

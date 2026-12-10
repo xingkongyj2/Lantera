@@ -213,43 +213,47 @@ export async function publishRelease({
 
   const newPlatforms = {};
   for (const item of targets) {
-    const objectKey = keyFor(item.file);
-    if (dryRun) {
-      log(`[dry-run] would upload ${item.file} (${formatMb(item.size)}) -> s3://${bucket}/${objectKey}`);
-    } else if (uploading) {
-      log(`Uploading ${item.file} (${formatMb(item.size)}) -> ${objectKey}`);
-      let lastBucket = -1;
-      await client.uploadFile({
-        key: objectKey,
-        filePath: item.filePath,
-        contentType: item.contentType,
-        cacheControl: IMMUTABLE_CACHE,
-        onProgress: ({ uploaded, total }) => {
-          const pct = total > 0 ? Math.floor((uploaded / total) * 100) : 100;
-          const step = Math.floor(pct / 10);
-          if (step !== lastBucket) {
-            lastBucket = step;
-            log(`  ${item.file}: ${pct}% (${formatMb(uploaded)} / ${formatMb(total)})`);
-          }
-        },
-      });
-    }
     newPlatforms[item.key] = item.file;
   }
 
-  for (const item of installers) {
-    const objectKey = keyFor(item.file);
-    if (dryRun) {
+  const allUploads = [...targets, ...installers];
+  const fileConcurrency = Math.max(1, Number.parseInt(cfg.BITIFUL_FILE_CONCURRENCY || "2", 10) || 2);
+  const partConcurrency = Math.max(1, Number.parseInt(cfg.BITIFUL_PART_CONCURRENCY || "6", 10) || 6);
+
+  if (dryRun) {
+    for (const item of allUploads) {
+      const objectKey = keyFor(item.file);
       log(`[dry-run] would upload ${item.file} (${formatMb(item.size)}) -> s3://${bucket}/${objectKey}`);
-    } else if (uploading) {
-      log(`Uploading ${item.file} (${formatMb(item.size)}) -> ${objectKey}`);
-      await client.uploadFile({
-        key: objectKey,
-        filePath: item.filePath,
-        contentType: item.contentType,
-        cacheControl: IMMUTABLE_CACHE,
-      });
     }
+  } else if (uploading) {
+    let nextIndex = 0;
+    const workerCount = Math.min(fileConcurrency, allUploads.length);
+    async function uploadWorker() {
+      while (true) {
+        const idx = nextIndex++;
+        if (idx >= allUploads.length) return;
+        const item = allUploads[idx];
+        const objectKey = keyFor(item.file);
+        log(`Uploading ${item.file} (${formatMb(item.size)}) -> ${objectKey}`);
+        let lastBucket = -1;
+        await client.uploadFile({
+          key: objectKey,
+          filePath: item.filePath,
+          contentType: item.contentType,
+          cacheControl: IMMUTABLE_CACHE,
+          concurrency: partConcurrency,
+          onProgress: ({ uploaded, total }) => {
+            const pct = total > 0 ? Math.floor((uploaded / total) * 100) : 100;
+            const step = Math.floor(pct / 10);
+            if (step !== lastBucket) {
+              lastBucket = step;
+              log(`  ${item.file}: ${pct}% (${formatMb(uploaded)} / ${formatMb(total)})`);
+            }
+          },
+        });
+      }
+    }
+    await Promise.all(Array.from({ length: workerCount }, () => uploadWorker()));
   }
 
   let existing = null;
