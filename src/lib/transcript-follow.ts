@@ -52,7 +52,50 @@ export interface RememberedTranscriptPosition {
 }
 
 const MAX_REMEMBERED = 100;
+/** Positions outlive the window: a conversation reopened after a reload starts where the reader left it, not at its end. */
+export const TRANSCRIPT_POSITIONS_KEY = "lantera.transcriptPositions.v1";
+const POSITION_WRITE_DELAY_MS = 500;
+
 const remembered = new Map<string, RememberedTranscriptPosition>();
+let unwritten = false;
+let writeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function storedPositions(): Array<[string, RememberedTranscriptPosition]> {
+  try {
+    const parsed: unknown = JSON.parse(globalThis.localStorage?.getItem(TRANSCRIPT_POSITIONS_KEY) ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry) => {
+      const [key, position] = Array.isArray(entry) ? entry : [];
+      return typeof key === "string" && position && typeof position === "object"
+        ? [[key, position as RememberedTranscriptPosition]]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function writePositions() {
+  if (!unwritten) return;
+  unwritten = false;
+  try {
+    globalThis.localStorage?.setItem(TRANSCRIPT_POSITIONS_KEY, JSON.stringify([...remembered]));
+  } catch {
+    // A full or missing store costs the reload only; the live map still holds every place.
+  }
+}
+
+/** The map is filled once, at import: a reload reads the places back out of the store. */
+export function restoreTranscriptPositions(): void {
+  remembered.clear();
+  for (const [key, position] of storedPositions()) remembered.set(key, position);
+}
+
+restoreTranscriptPositions();
+globalThis.addEventListener?.("pagehide", () => {
+  if (writeTimer !== undefined) { clearTimeout(writeTimer); writeTimer = undefined; }
+  writePositions();
+});
 
 export function readTranscriptPosition(key: string): RememberedTranscriptPosition | undefined {
   return remembered.get(key);
@@ -62,11 +105,19 @@ export function rememberTranscriptPosition(key: string, position: RememberedTran
   remembered.delete(key);
   remembered.set(key, position);
   if (remembered.size > MAX_REMEMBERED) remembered.delete(remembered.keys().next().value!);
+  unwritten = true;
+  writeTimer ??= setTimeout(() => { writeTimer = undefined; writePositions(); }, POSITION_WRITE_DELAY_MS);
 }
 
 /** Tests only. */
 export function forgetTranscriptPositions(): void {
   remembered.clear();
+  if (writeTimer !== undefined) { clearTimeout(writeTimer); writeTimer = undefined; }
+  unwritten = false;
+  try {
+    globalThis.localStorage?.removeItem(TRANSCRIPT_POSITIONS_KEY);
+  } catch {
+  }
 }
 
 /** A row's box: transcript rows are `display: contents`, so their own box is empty and their content's is used. */

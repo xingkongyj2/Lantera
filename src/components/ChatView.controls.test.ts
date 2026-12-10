@@ -192,6 +192,21 @@ describe("the Simple header", () => {
   });
 });
 
+describe("a conversation the person switched to", () => {
+  it("holds the transcript's space instead of the new-chat home, and stays quiet until the wait is long", () => {
+    const markup = renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, messages: [] }, switchPending: true }));
+    expect(markup).toContain("data-thread-switch-loading");
+    expect(markup, "rows are on their way: this is not a chat with nothing in it yet").not.toContain("data-home-stage");
+    expect(markup, "a switch that lands inside 300ms must not flash a spinner").not.toContain("tuanzi-loader-hop");
+  });
+
+  it("still opens the new-chat home when the conversation is simply new", () => {
+    const markup = renderToStaticMarkup(createElement(ChatView, { bot: { ...bot, messages: [] } }));
+    expect(markup).not.toContain("data-thread-switch-loading");
+    expect(markup).toContain("data-home-stage");
+  });
+});
+
 describe("header name", () => {
   it("renames only from the bot's settings in Simple mode: no pencil, and the whole pill opens them", () => {
     fixture.advanced = false;

@@ -63,7 +63,7 @@ function viewingHandoff(previous: Bot, incoming: Bot): boolean {
 
 /** The snapshot is the server's copy of the hand-off from its first row on, so a send it confirmed or a row it no longer
  * has does not linger; only the rows loaded before that first row stay. Without an overlap the snapshot wins. */
-function reconcileTranscript(previous: Message[], incoming: Message[]): { messages: Message[]; earlier: boolean } {
+export function reconcileTranscript(previous: Message[], incoming: Message[]): { messages: Message[]; earlier: boolean } {
   const start = incoming[0] ? previous.findIndex(message => message.id === incoming[0]!.id) : -1;
   return start > 0 ? { messages: [...previous.slice(0, start), ...incoming], earlier: true } : { messages: incoming, earlier: false };
 }

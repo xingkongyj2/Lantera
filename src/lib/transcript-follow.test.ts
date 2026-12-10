@@ -1,11 +1,13 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   FOLLOWING,
+  TRANSCRIPT_POSITIONS_KEY,
   forgetTranscriptPositions,
   initialTranscriptFollow,
   readTranscriptPosition,
   rememberTranscriptPosition,
+  restoreTranscriptPositions,
   rowsInView,
   transitionTranscriptFollow,
   wantsJumpToLatest,
@@ -56,6 +58,52 @@ describe("remembered positions", () => {
     for (let index = 0; index < 100; index++) rememberTranscriptPosition(`k${index}`, { atEnd: true });
     expect(readTranscriptPosition("a")).toBeUndefined();
     expect(readTranscriptPosition("k99")).toEqual({ atEnd: true });
+  });
+});
+
+describe("a place that outlives the window", () => {
+  const backing = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => backing.get(key) ?? null,
+    setItem: (key: string, value: string) => { backing.set(key, value); },
+    removeItem: (key: string) => { backing.delete(key); },
+  } as Storage;
+  const place = { atEnd: false, rowId: "m5", offsetWithinRow: 3, windowStart: 40, windowEnd: null } as const;
+
+  beforeEach(() => {
+    backing.clear();
+    vi.stubGlobal("localStorage", storage);
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    forgetTranscriptPositions();
+  });
+
+  it("writes a place a moment after the reader moves, and reads every place back on a reload", () => {
+    rememberTranscriptPosition("b:t", place);
+    expect(backing.get(TRANSCRIPT_POSITIONS_KEY), "a scroll per frame must not rewrite the store").toBeUndefined();
+    vi.advanceTimersByTime(500);
+    const written = backing.get(TRANSCRIPT_POSITIONS_KEY)!;
+    forgetTranscriptPositions();
+    expect(readTranscriptPosition("b:t")).toBeUndefined();
+    backing.set(TRANSCRIPT_POSITIONS_KEY, written);
+    restoreTranscriptPositions();
+    expect(readTranscriptPosition("b:t")).toEqual(place);
+  });
+
+  it("reads a store it cannot parse as no places at all", () => {
+    backing.set(TRANSCRIPT_POSITIONS_KEY, "{not the list of places}");
+    restoreTranscriptPositions();
+    expect(readTranscriptPosition("b:t")).toBeUndefined();
+  });
+
+  it("keeps following the reader when the store refuses the write", () => {
+    vi.stubGlobal("localStorage", { ...storage, setItem: () => { throw new Error("quota"); } });
+    rememberTranscriptPosition("b:t", place);
+    expect(() => vi.advanceTimersByTime(500)).not.toThrow();
+    expect(readTranscriptPosition("b:t")).toEqual(place);
   });
 });
 

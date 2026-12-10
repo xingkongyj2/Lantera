@@ -101,6 +101,7 @@ import { useComposerDockPad } from "@/lib/composer-dock";
 import { ChatBackdrop, GlassBar, GlassScrollFrame } from "./GlassScrollFrame";
 import { PagePaneContext } from "./app/page-pane-context";
 import { useTranscriptViewport } from "@/hooks/use-transcript-viewport"; import { staysInView } from "../../shared/person-wait";
+import { useShowAfter } from "@/hooks/use-show-after"; import { TuanziLoader } from "./tuanzi";
 import { useUnreadDivider } from "@/hooks/use-unread-divider"; import { useTabsFrameOnRoot } from "@/hooks/use-tabs-frame-on-root";
 import { NewMessagesDivider } from "./NewMessagesDivider";
 import { unreadMessageIds } from "@/lib/unread-divider"; import { UnreadContextOverlay } from "./UnreadContextOverlay";
@@ -693,8 +694,9 @@ const MessagesList = memo(function MessagesList({
 
 const CHATHEAD_PILL = `flex min-w-0 items-center gap-2 rounded-full py-0.5 pl-1.5 text-ink ${ELEVATED_FLOAT}`;
 
-export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = false, topBar = false }: { bot: Bot; inForkPanel?: boolean; topBar?: boolean }) {
+export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = false, topBar = false, switchPending = false }: { bot: Bot; inForkPanel?: boolean; topBar?: boolean; switchPending?: boolean }) {
   const bot = useMemo(() => currentTaskBot(profile), [profile]);
+  const showSwitchLoader = useShowAfter(switchPending);
   const state = useStoreSelector((s) => ({ computerStart: s.computerStarts[profile.id], mascotMotion: s.mascotMotion?.botId === profile.id ? s.mascotMotion : null, instances: s.instances, config: s.config, focusMessage: s.focusMessage, forkPanelOpen: s.forkPanel !== null, settingsOpen: s.settingsOpen, computerOpen: s.computerOpen, error: s.error, notice: s.notice }), sameFields), dispatch = useStoreDispatch(), store = useStoreRef();
   const showThreads = useShowThreads();
   const remoteClient = window.ogb?.remoteClient?.active === true;
@@ -865,7 +867,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   const routineExecution = routineRun && (routineRun.resultsThreadId ?? routineRun.sourceThreadId) !== bot.threadId ? routineRun : undefined;
   const resultsThreadId = routineExecution?.resultsThreadId ?? routineExecution?.sourceThreadId;
   const canOpenResults = useStoreSelector((s) => Boolean(resultsThreadId) && [...s.bots, ...s.groups].some((owner) => owner.threadId === resultsThreadId || owner.tasks?.some((task) => task.threadId === resultsThreadId)));
-  const isHome = !remoteClient && !inForkPanel && windowedMessages.length === 0 && !bot.busy;
+  const isHome = !remoteClient && !inForkPanel && !switchPending && windowedMessages.length === 0 && !bot.busy;
   const composerElement = (
     <Composer
       key={bot.threadId}
@@ -1078,7 +1080,11 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               aria-live="off"
               aria-label={t("chat.conversationWith", { name: bot.name })}
             >
-              {olderPending ? (
+              {switchPending ? (
+                <div data-thread-switch-loading className="flex min-h-[220px] items-center justify-center">
+                  {showSwitchLoader && <TuanziLoader size="sm" label={t("chat.openingConversation")} />}
+                </div>
+              ) : olderPending ? (
                 <div className="flex items-center justify-center gap-2 py-3 text-xs text-ink-tertiary">
                   <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-accent border-t-transparent" />
                   <span>{t("chat.loadingEarlier")}</span>
@@ -1086,7 +1092,7 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
               ) : hiddenCount > 0 || bot.hasMore ? (
                 <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
               ) : null}
-              {windowedMessages.length === 0 && !bot.busy && <EmptyChat bot={bot} />}
+              {!switchPending && windowedMessages.length === 0 && !bot.busy && <EmptyChat bot={bot} />}
               <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><ChatBusyContext value={busy}><PagePaneContext value={pagePane}>
                 <MessagesList
                   messages={windowedMessages} drawFrom={drawFrom}

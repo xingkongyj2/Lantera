@@ -1567,6 +1567,7 @@
   "chat.usage.menu": "用量",
   "chat.conversationWith": "与{name}的对话",
   "chat.loadingEarlier": "正在加载较早的消息…",
+  "chat.openingConversation": "正在打开会话…",
   "chat.showLater": "显示更新的消息（还有 {count} 条）",
   "chat.provisioning": "正在准备这个机器人的桌面…",
   "chat.computerStarting": "正在启动{name}的云端桌面。首次启动大约需要一分钟。",

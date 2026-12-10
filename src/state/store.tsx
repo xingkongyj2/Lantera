@@ -23,7 +23,8 @@ import type { EngineInstall } from "./engine-install"; import { holdRestoredUnre
 import { optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send";
 import { patchedGroups, roomAnswers, snapshotPatch } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
-import { hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, switchBotBranch, visibleMessages } from "./snapshot-navigation";
+import { hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, reconcileTranscript, switchBotBranch, visibleMessages } from "./snapshot-navigation";
+import { dropThreadRows, holdThreadRows, readThreadRows } from "./thread-rows";
 export { visibleMessages } from "./snapshot-navigation";
 export { awayFromMainThread, botOpensTo, markedThread, openBot, openBotRow, openBotThread, openRoomThread, openThread, visibleNotificationThread, type ThreadTarget } from "./thread-navigation";
 import type { TurnDigest } from "../../shared/digest";
@@ -1675,6 +1676,12 @@ function reduceApp(state: AppState, action: Action): AppState {
       return action.cwd !== undefined ? state : { ...closeUnpinnedTray(state), selectedId: action.botId, activeView: "chat" };
     case "switchTask": {
       const { [action.threadId]: _old, ...backgroundThreadEvents } = state.backgroundThreadEvents;
+      const leaving = state.bots.find((candidate) => candidate.id === action.botId);
+      if (leaving && leaving.threadId !== action.threadId) {
+        holdThreadRows(leaving.threadId, {
+          messages: leaving.messages, hasMore: leaving.hasMore, activeLeafId: leaving.activeLeafId, pinnedMessageId: leaving.pinnedMessageId,
+        });
+      }
       return updateBot({ ...closeTrayUnlessShown(state, action.botId, action.threadId), backgroundThreadEvents, selectedId: action.botId, forkPanel: null, activeView: "chat", revealThread: { threadId: action.threadId, nonce: (state.revealThread?.nonce ?? 0) + 1 } }, action.botId,
         (bot) => ({ ...bot, switchingTo: action.threadId }));
     }
@@ -1697,14 +1704,19 @@ function reduceApp(state: AppState, action: Action): AppState {
       if (!action.dm) return patchGroupTask(state, action.groupId, action.threadId, { turnTimeoutMinutes: action.minutes ?? undefined });
       return { ...state, groups: state.groups.map((group) => group.id === action.groupId ? { ...group, turnTimeoutMinutes: action.minutes ?? undefined } : group) };
     case "taskSwitched": {
+      // The rows held from the last visit come back ahead of the page this switch brings, so a reader deep in a long
+      // conversation lands where they left it instead of at its end.
+      const held = readThreadRows(action.bot.threadId);
+      const merged = held && action.bot.messages ? reconcileTranscript(held.messages, action.bot.messages) : null;
+      dropThreadRows(action.bot.threadId);
       let switched = updateBot(bumpTranscriptGeneration(state, action.bot.threadId), action.bot.id, (bot) => ({
         ...bot,
         ...action.bot,
         computer: action.bot.computer,
         toolScope: action.bot.toolScope, managedSections: action.bot.managedSections,
         vpsAlias: action.bot.vpsAlias, liveVoice: action.bot.liveVoice,
-        messages: action.bot.messages ?? [],
-        hasMore: action.bot.hasMore,
+        messages: merged ? merged.messages : action.bot.messages ?? [],
+        hasMore: merged?.earlier ? held?.hasMore : action.bot.hasMore,
         awaitingThreadSnapshot: false,
         switchingTo: undefined,
       }));

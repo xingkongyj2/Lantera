@@ -37,6 +37,7 @@ import { CliLoginCard } from "@/components/CliLoginCard";
 import { LiveConnectionStrip } from "@/components/LiveConnectionStrip";
 import { SenderDetailsHost } from "@/components/SenderAvatar";
 import { newChatBot } from "@/state/new-chat";
+import { shownThread } from "@/state/shown-thread";
 import { closeInbox, inboxVersion, useInboxLoader, useInboxPanel, useInboxReady, useInboxSupport, useInboxView } from "@/state/inbox";
 import { waitingCount } from "@/components/inbox/inbox-view";
 import { PlacesRail } from "@/components/PlacesRail";
@@ -164,9 +165,13 @@ const ShellTopBar = memo(function ShellTopBar({
     group: groupId ? s.groups.find((g) => g.id === groupId) : undefined,
   }), sameFields);
   const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
+  const shownBot = useMemo(() => {
+    const active = chatBot ?? bot;
+    return active ? shownThread(active).bot : undefined;
+  }, [chatBot, bot]);
   return (
     <AppTopBar
-      bot={chatBot ?? bot}
+      bot={shownBot}
       group={group}
       activeView={activeView}
       inboxOpen={inboxOpen}
@@ -183,8 +188,8 @@ const SelectedBotView = memo(function SelectedBotView({ botId, topBar }: { botId
   }), sameFields);
   const chatBot = useMemo(() => bot && newChatBot(bot, newChat), [bot, newChat]);
   if (!bot) return null;
-  const active = chatBot ?? bot;
-  return <HandoffExchangeHost bot={active}><ChatView bot={active} topBar={topBar} /></HandoffExchangeHost>;
+  const shown = shownThread(chatBot ?? bot);
+  return <HandoffExchangeHost bot={shown.bot}><ChatView bot={shown.bot} switchPending={shown.pending} topBar={topBar} /></HandoffExchangeHost>;
 });
 
 const SelectedGroupView = memo(function SelectedGroupView({ groupId, roomFeed, feedThreadFull, topBar }: { groupId: string; roomFeed: boolean; feedThreadFull: boolean; topBar: boolean }) {
