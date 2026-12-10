@@ -81,9 +81,6 @@ export function UpdateTransitionOverlay() {
         <h2 className="mt-4 text-[18px] font-semibold tracking-[-0.015em] text-ink">
           {t("settings.updates.stageTitle", { app })}
         </h2>
-        <p className="mt-1.5 text-[13px] leading-[19px] text-ink-secondary">
-          {t("settings.updates.stageSubtitle", { app })}
-        </p>
 
         {/* Live 3-step install progress */}
         <ol className="mt-6 flex w-full flex-col gap-2.5 rounded-[18px] bg-menu p-4 text-left shadow-[0_2px_10px_rgb(28_24_20/0.05),0_12px_28px_-10px_rgb(28_24_20/0.09),0_0_0_0.5px_rgb(20_20_22/0.06)]">

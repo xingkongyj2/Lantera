@@ -26,6 +26,7 @@ export function AppUpdatesSection() {
     if (!state.supported) return t("settings.updates.unsupported", { target: state.target });
     if (!state.packaged) return t("settings.updates.devOnly");
     if (!state.feedUrl) return t("settings.updates.noFeed");
+    const ver = state.latestVersion ? `v${state.latestVersion}` : "";
     switch (state.status) {
       case "checking":
         return t("settings.updates.checking");
@@ -36,12 +37,13 @@ export function AppUpdatesSection() {
       case "verifying":
         return t("settings.updates.verifying");
       case "ready": {
-        const ver = state.latestVersion ? `v${state.latestVersion}` : "";
         if (state.autoRestartAt && !state.autoRestartCancelled) {
-          return t("settings.updates.countdown", { app, version: ver, seconds: remainingSeconds ?? 1 });
+          return t("settings.updates.countdown", { version: ver, seconds: remainingSeconds ?? 1 });
         }
-        return t("settings.updates.ready", { app, version: ver });
+        return t("settings.updates.ready", { version: ver });
       }
+      case "available":
+        return t("settings.updates.available", { version: ver });
       case "installing":
         return t("settings.updates.restarting");
       case "up-to-date":
@@ -49,7 +51,7 @@ export function AppUpdatesSection() {
       case "error":
         return t("settings.updates.failed", { message: state.error || t("settings.updates.unknownError") });
       default:
-        return t("settings.updates.currentVersion", { version: `v${state.currentVersion}` });
+        return null;
     }
   })();
 
@@ -113,10 +115,7 @@ export function AppUpdatesSection() {
           )}
         </SettingRow>
 
-        <SettingRow
-          title={t("settings.updates.autoDownloadTitle")}
-          subtitle={t("settings.updates.autoDownloadSubtitle")}
-        >
+        <SettingRow title={t("settings.updates.autoDownloadTitle")}>
           <Switch
             checked={autoDownloadOn}
             disabled={!state.supported}
@@ -128,10 +127,7 @@ export function AppUpdatesSection() {
           />
         </SettingRow>
 
-        <SettingRow
-          title={t("settings.updates.autoRestartTitle")}
-          subtitle={t("settings.updates.autoRestartSubtitle")}
-        >
+        <SettingRow title={t("settings.updates.autoRestartTitle")}>
           <Switch
             checked={state.autoRestart}
             disabled={!state.supported || !autoDownloadOn}
@@ -144,7 +140,6 @@ export function AppUpdatesSection() {
 
         <SettingRow
           title={t("settings.updates.feedUrlTitle")}
-          subtitle={t("settings.updates.feedUrlSubtitle")}
           message={feedMessage ? (
             <p role={feedMessage.kind === "error" ? "alert" : "status"} className={feedMessage.kind === "error" ? "text-danger" : "text-success"}>
               {feedMessage.text}

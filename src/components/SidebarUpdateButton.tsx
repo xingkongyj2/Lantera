@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, ArrowUp } from "lucide-react";
 import { useAutoUpdater } from "@/hooks/use-auto-updater";
-import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { TuanziMascot } from "./tuanzi";
@@ -115,7 +114,6 @@ export function SidebarUpdateButton({ variant = "simple" }: { variant?: "simple"
 
   const currentTag = `v${state.currentVersion}`;
   const versionTag = state.latestVersion ? `v${state.latestVersion}` : "";
-  const app = productName();
   const displayPercent = state.status === "verifying" ? 99 : Math.max(0, Math.min(99, state.percent ?? 0));
   const transferredText = formatMegabytes(state.transferred);
   const totalText = formatMegabytes(state.total);
@@ -152,16 +150,16 @@ export function SidebarUpdateButton({ variant = "simple" }: { variant?: "simple"
                 <span>{versionTag}</span>
               </div>
               <p className="mt-1 truncate text-[13px] font-semibold leading-5 text-ink">
-                {t("settings.updates.confirmTitle", { app, version: "" }).replace(/\s+/g, " ").trim()}
+                {t("settings.updates.confirmTitle")}
               </p>
             </div>
           </div>
 
           <div className="px-4 pb-4 pt-3">
-            <p className="text-[12.5px] leading-[19px] text-ink-secondary">
-              {state.notes || t("settings.updates.confirmBody")}
-            </p>
-            <div className="mt-3.5 flex items-center gap-1.5">
+            {state.notes && (
+              <p className="text-[12.5px] leading-[19px] text-ink-secondary">{state.notes}</p>
+            )}
+            <div className={cn("flex items-center gap-1.5", state.notes && "mt-3.5")}>
               <button
                 type="button"
                 data-confirm-update-restart=""
@@ -212,9 +210,6 @@ export function SidebarUpdateButton({ variant = "simple" }: { variant?: "simple"
               style={{ width: `${Math.max(6, displayPercent)}%` }}
             />
           </div>
-          <p className="mt-2.5 text-[11.5px] leading-[17px] text-ink-secondary">
-            {t("settings.updates.autoDownloadSubtitle")}
-          </p>
         </div>
       )}
     </div>,

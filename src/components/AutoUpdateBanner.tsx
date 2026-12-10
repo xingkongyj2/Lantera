@@ -44,9 +44,6 @@ export function AutoUpdateBanner() {
           <p className="truncate text-[13px] font-semibold leading-5 text-ink">
             {t("settings.updates.justUpdatedTitle", { app, version })}
           </p>
-          <p className="mt-0.5 text-[12px] leading-4 text-ink-secondary">
-            {t("settings.updates.justUpdatedSubtitle")}
-          </p>
         </div>
         <button
           type="button"
@@ -79,7 +76,7 @@ export function AutoUpdateBanner() {
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-[13px] font-medium leading-5 text-ink">
-            {t("settings.updates.countdown", { app, version, seconds: remainingSeconds ?? 1 })}
+            {t("settings.updates.countdown", { version, seconds: remainingSeconds ?? 1 })}
           </p>
           {state.notes && (
             <p className="mt-1 line-clamp-2 text-[12px] leading-4 text-ink-secondary">{state.notes}</p>
