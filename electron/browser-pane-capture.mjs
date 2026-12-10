@@ -98,22 +98,56 @@ export async function captureVisible(contents, params = {}) {
   return encodeCapturedImage(image, region, clip, ratio, params);
 }
 
-/** CDP's Page.captureScreenshot answer, `{ data }` in base64, for a pane that is not drawing. */
-export async function captureUndrawn(contents, params = {}, { wait = sleep } = {}) {
-  if (params.captureBeyondViewport) throw new Error("A whole-page screenshot needs the browser shown in the app window. Take a screenshot of the visible part instead.");
+const RESIZE_SETTLE_TRIES = 4;
+const RESIZE_SETTLE_MS = 30;
+
+/**
+ * Checks whether CDP layout metrics match the expected DIP viewport `size` under `zoomFactor`.
+ * Returns `"unknown"` when metrics lack viewport dimensions so headless/test mocks do not stall.
+ */
+export function viewportFitsLayout(metrics, size, zoomFactor = 1) {
+  const view = metrics?.cssVisualViewport;
+  const cssWidth = Number(view?.clientWidth);
+  const cssHeight = Number(view?.clientHeight);
+  if (!(cssWidth > 0 && cssHeight > 0)) return "unknown";
+  const scale = zoomFactor > 0 ? zoomFactor : 1;
+  const zoom = pageZoom(view);
+  const expectedWidth = size.width / scale;
+  const expectedHeight = size.height / scale;
+  return Math.abs(cssWidth * zoom - expectedWidth) <= 2 && Math.abs(cssHeight * zoom - expectedHeight) <= 2
+    ? "match"
+    : "mismatch";
+}
+
+async function readCaptureLayout(contents, clip) {
   const metrics = await contents.debugger.sendCommand("Page.getLayoutMetrics");
   const view = metrics?.cssVisualViewport ?? {};
   const zoom = pageZoom(view);
   const css = Number(view.clientWidth);
   const ratio = await pageRatio(contents, css, Number(metrics?.visualViewport?.clientWidth), zoom);
+  return { metrics, ratio, region: captureRegion(view, zoom, clip) };
+}
+
+/** CDP's Page.captureScreenshot answer, `{ data }` in base64, for a pane that is not drawing. */
+export async function captureUndrawn(contents, params = {}, { wait = sleep, targetSize = null, targetZoom = 1 } = {}) {
+  if (params.captureBeyondViewport) throw new Error("A whole-page screenshot needs the browser shown in the app window. Take a screenshot of the visible part instead.");
   const clip = params.clip;
-  const region = captureRegion(view, zoom, clip);
-  const rect = clip ? region : undefined;
+  let layout = clip ? await readCaptureLayout(contents, clip) : null;
+  const rect = clip ? layout.region : undefined;
   // The first capture makes the page visible and may hold the frame it drew before; the page then draws a fresh one.
   await contents.capturePage(rect);
   contents.invalidate?.();
   await wait(FRESH_FRAME_MS);
+  if (!clip) {
+    // Chromium defers hidden WebContents layout updates until capturePage wakes it.
+    layout = await readCaptureLayout(contents, undefined);
+    for (let i = 0; targetSize && i < RESIZE_SETTLE_TRIES && viewportFitsLayout(layout.metrics, targetSize, targetZoom) === "mismatch"; i += 1) {
+      contents.invalidate?.();
+      await wait(RESIZE_SETTLE_MS);
+      layout = await readCaptureLayout(contents, undefined);
+    }
+  }
   const image = await contents.capturePage(rect);
   if (image.isEmpty()) throw new Error("The page did not draw, so no screenshot was taken.");
-  return encodeCapturedImage(image, region, clip, ratio, params);
+  return encodeCapturedImage(image, layout.region, clip, layout.ratio, params);
 }

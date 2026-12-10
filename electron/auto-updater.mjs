@@ -365,6 +365,7 @@ export function createAutoUpdater({
   currentVersion,
   packaged,
   userDataDir,
+  logsDir = path.join(userDataDir, "logs"),
   execPath = process.execPath,
   platform = process.platform,
   arch = process.arch,
@@ -392,7 +393,7 @@ export function createAutoUpdater({
   const justUpdatedFile = path.join(userDataDir, JUST_UPDATED_FILE);
   const lastUpdateErrorFile = path.join(userDataDir, LAST_UPDATE_ERROR_FILE);
   const updatesDir = path.join(userDataDir, "updates");
-  const logFile = path.join(userDataDir, "logs", "updater.log");
+  const logFile = path.join(logsDir, "updater.log");
 
   let normalizedDefaultFeed = "";
   try { normalizedDefaultFeed = normalizeFeedUrl(defaultFeedUrl); } catch { normalizedDefaultFeed = ""; }
@@ -814,6 +815,7 @@ export function createAutoUpdater({
           installerPath: readyUpdate.filePath,
           appExePath: execPath,
           updatesDir,
+          logFile,
           pid: process.pid,
           fsMod,
         });

@@ -638,7 +638,7 @@ async function gatherDiagnostics() {
     .catch(() => "");
   const log = readSafeLogTail(path.join(LOG_DIR, "server.log"));
   const desktopLog = readSafeLogTail(DESKTOP_CRASH_LOG);
-  const updaterLog = readSafeLogTail(path.join(app.getPath("userData"), "logs", "updater.log"));
+  const updaterLog = readSafeLogTail(path.join(LOG_DIR, "updater.log"));
   return buildDiagnosticsReport({
     appInfo: {
       version: app.getVersion(),
@@ -1105,6 +1105,7 @@ const autoUpdater = createAutoUpdater({
   currentVersion: app.getVersion(),
   packaged: app.isPackaged,
   userDataDir: app.getPath("userData"),
+  logsDir: LOG_DIR,
   execPath: process.execPath,
   defaultFeedUrl: readDefaultUpdateFeedUrl(),
   envFeedUrl: process.env.LANTERA_UPDATE_URL ?? "",

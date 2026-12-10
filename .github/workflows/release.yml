@@ -114,6 +114,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Verify Windows auto-updater on PowerShell 5.1
+        run: node --test electron/auto-updater.node-test.mjs
+
       - name: Package Windows x64
         env:
           CI: "true"

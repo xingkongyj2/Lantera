@@ -114,3 +114,58 @@ test("captures a visible pane in a single capturePage readback without invalidat
   assert.equal(await captureVisible(fakeContents(), { clip: { x: 0, y: 0, width: 100, height: 100, scale: 1 } }), null);
   assert.equal(await captureVisible(fakeContents({ empty: true }), {}), null);
 });
+
+test("reads layout metrics after waking an undrawn full-viewport pane so pending 1280x800 resize is not shrunk back", async () => {
+  for (const delayedSettle of [false, true]) {
+    let woken = false;
+    let settled = false;
+    let metricsReads = 0;
+    const resizedTo = [];
+    const makeImage = (w, h) => ({
+      isEmpty: () => false,
+      getSize: () => ({ width: w, height: h }),
+      resize: ({ width, height }) => {
+        resizedTo.push({ width, height });
+        return makeImage(width, height);
+      },
+      toPNG: () => Buffer.from(`${w}x${h}`),
+      toJPEG: () => Buffer.from(`${w}x${h}`),
+    });
+    const contents = {
+      capturePage: async () => {
+        if (!woken) {
+          woken = true;
+          return makeImage(380, 238);
+        }
+        return settled ? makeImage(1280, 800) : makeImage(380, 238);
+      },
+      invalidate: () => {
+        if (woken) settled = true;
+      },
+      debugger: {
+        sendCommand: async (method) => {
+          if (method === "Runtime.evaluate") return { result: { value: 1 } };
+          if (method === "Page.getLayoutMetrics") {
+            metricsReads += 1;
+            const ready = delayedSettle ? metricsReads >= 2 : woken;
+            if (!delayedSettle && woken) settled = true;
+            return {
+              cssVisualViewport: ready
+                ? { clientWidth: 1280, clientHeight: 800, zoom: 1, pageX: 0, pageY: 0 }
+                : { clientWidth: 380, clientHeight: 238, zoom: 1, pageX: 0, pageY: 0 },
+              visualViewport: ready ? { clientWidth: 1280 } : { clientWidth: 380 },
+            };
+          }
+          return {};
+        },
+      },
+    };
+    const out = await captureUndrawn(
+      contents,
+      { format: "png" },
+      { wait: async () => {}, targetSize: { width: 1280, height: 800 }, targetZoom: 1 },
+    );
+    assert.deepEqual(resizedTo, [], `delayedSettle=${delayedSettle} should not resize 1280x800 down to stale 380x238`);
+    assert.equal(Buffer.from(out.data, "base64").toString(), "1280x800");
+  }
+});

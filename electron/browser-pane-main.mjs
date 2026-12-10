@@ -11,7 +11,7 @@ import { PANE_MESSAGE, PANE_PARTITION, PANE_TABS_PER_BROWSER, paneMessageToMain 
 import { RESTORE_PROMPT, takeDialogs } from "./browser-pane-dialogs.mjs";
 import { createEchoes } from "./browser-pane-input.mjs";
 import { createDialogGate } from "./browser-pane-under-dialog.mjs";
-import { captureUndrawn, captureVisible, windowDraws } from "./browser-pane-capture.mjs";
+import { captureUndrawn, captureVisible, viewportFitsLayout, windowDraws } from "./browser-pane-capture.mjs";
 import { createBrowserPaneCookieStore } from "./browser-pane-cookie-store.mjs";
 
 const { normalizeDesktopWorkspaceBounds } = desktopWorkspace;
@@ -308,7 +308,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
                 // On Windows, hide before resizing so the view never flashes at the bottom-right corner.
                 applyVisible(entry, false);
                 placeBoundsWithZoom(entry, { x: 0, y: 0, ...target.size }, target.size, target.zoom);
-                entry.boundsDirty = false;
+                entry.boundsDirty = true;
               } else {
                 // On macOS Electron 43, setBounds on a hidden WebContentsView is not delivered to the renderer; commit the new size at the 1px corner before hiding.
                 const [width, height] = entry.window.getContentSize();
@@ -372,6 +372,79 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       applyVisible(entry, false);
       applyRect(entry, { x: 0, y: 0, ...latest.size });
     };
+  }
+
+  const HIDDEN_FLUSH_METRICS_MS = 80;
+  const HIDDEN_FLUSH_STEP_MS = 25;
+  const HIDDEN_FLUSH_ATTEMPTS = 5;
+
+  async function probeHiddenViewport(contents, target) {
+    if (!contents || contents.isDestroyed?.() || !contents.debugger?.isAttached?.()) return "unknown";
+    const metrics = await Promise.race([
+      contents.debugger.sendCommand("Page.getLayoutMetrics").catch(() => null),
+      new Promise((resolve) => setTimeout(() => resolve(null), HIDDEN_FLUSH_METRICS_MS)),
+    ]);
+    return viewportFitsLayout(metrics, target.size, target.zoom);
+  }
+
+  function ensureHiddenBoundsFlushed(key, entry) {
+    if (!isWindows || !entry.boundsDirty || entry.visible || entry.popup || !windowDraws(entry.window)) {
+      return Promise.resolve();
+    }
+    if (entry.boundsFlush) return entry.boundsFlush;
+    const flush = (async () => {
+      const target = targetLayout(key);
+      applyRect(entry, { x: 0, y: 0, ...target.size });
+      entry.contents.setZoomFactor?.(target.zoom);
+      await entry.contents.capturePage?.().catch(() => null);
+      entry.contents.invalidate?.();
+      if (entry.visible || !windowDraws(entry.window)) return;
+
+      let state = await probeHiddenViewport(entry.contents, target);
+      for (let i = 0; i < HIDDEN_FLUSH_ATTEMPTS && state === "mismatch" && !entry.visible; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, HIDDEN_FLUSH_STEP_MS));
+        if (entry.visible || !windowDraws(entry.window)) return;
+        entry.contents.invalidate?.();
+        state = await probeHiddenViewport(entry.contents, target);
+      }
+
+      const win = entry.window;
+      if (state === "mismatch" && !entry.visible && !entry.popup && win && !win.isDestroyed?.() && win !== parking) {
+        const [winW, winH] = win.getContentSize();
+        if (winW > 0 && winH > 0) {
+          entry.paintHolds += 1;
+          try {
+            // Electron 43/Aura can ignore setBounds on a hidden WebContentsView; place outside [0, winW) x [0, winH) so 0 pixels enter the window.
+            placeBoundsWithZoom(entry, { x: winW + 16, y: winH + 16, ...target.size }, target.size, target.zoom);
+            applyVisible(entry, true);
+            await entry.contents.capturePage?.().catch(() => null);
+            entry.contents.invalidate?.();
+            for (let i = 0; i < HIDDEN_FLUSH_ATTEMPTS && state === "mismatch" && !entry.visible; i += 1) {
+              state = await probeHiddenViewport(entry.contents, target);
+              if (state !== "mismatch" || entry.visible) break;
+              await new Promise((resolve) => setTimeout(resolve, HIDDEN_FLUSH_STEP_MS));
+              entry.contents.invalidate?.();
+            }
+          } finally {
+            entry.paintHolds = Math.max(0, entry.paintHolds - 1);
+            if (!entry.visible && entry.paintHolds === 0) {
+              applyVisible(entry, false);
+              const latest = targetLayout(key);
+              placeBoundsWithZoom(entry, { x: 0, y: 0, ...latest.size }, latest.size, latest.zoom);
+            }
+          }
+        }
+      }
+
+      if (!entry.visible) {
+        const latest = targetLayout(key);
+        entry.boundsDirty = !sameSize(latest.size, target.size) || state === "mismatch";
+      }
+    })().finally(() => {
+      if (entry.boundsFlush === flush) entry.boundsFlush = null;
+    });
+    entry.boundsFlush = flush;
+    return flush;
   }
 
   function ping(key, entry) {
@@ -704,7 +777,10 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     // A pane in a window that draws nothing (the parking window, a minimised or hidden app window) is captured the way
     // a hidden window's page can be.
     const undrawn = (capture && !entry.popup && ((Boolean(parking) && entry.window === parking) || !draws)) || windowsHiddenCapture;
-    const release = (capture && !undrawn && !windowsVisibleClip) || (syncHiddenBounds && draws)
+    const flushWindowsHidden = isWindows && entry.boundsDirty && !entry.visible && !entry.popup && draws
+      && !message.session
+      && (syncHiddenBounds || windowsHiddenCapture || input || message.method === "Runtime.evaluate" || message.method.startsWith("DOM."));
+    const release = (capture && !undrawn && !windowsVisibleClip) || (!isWindows && syncHiddenBounds && draws)
       ? paintHold(message.browser, entry)
       : () => {};
     const answered = input ? entry.echoes.expect(message.method, message.params) : null;
@@ -712,11 +788,15 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     try {
       if (LEAVING.has(message.method) && !message.session) await dismissDialog(entry);
       const runCommand = async () => {
+        if (flushWindowsHidden) await ensureHiddenBoundsFlushed(message.browser, entry);
         if (windowsVisibleClip) {
           const readback = await captureVisible(entry.contents, message.params).catch(() => null);
           if (readback) return readback;
         }
-        if (undrawn) return captureUndrawn(entry.contents, message.params);
+        if (undrawn) {
+          const target = targetLayout(message.browser);
+          return captureUndrawn(entry.contents, message.params, { targetSize: target.size, targetZoom: target.zoom });
+        }
         return entry.contents.debugger.sendCommand(message.method, message.params, message.session);
       };
       const sent = entry.gate.run(message.method, message.params, runCommand);

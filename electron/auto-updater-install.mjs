@@ -273,14 +273,35 @@ export function resolveWinInstallTarget({ appExePath, fsMod = fs, pid = process.
   };
 }
 
+function appendUpdaterLog(logFile, message, fsMod = fs) {
+  if (!logFile) return;
+  try {
+    fsMod.mkdirSync(path.dirname(logFile), { recursive: true });
+    fsMod.appendFileSync(logFile, `[updater] ${new Date().toISOString()} ${message}\r\n`, "utf8");
+  } catch {}
+}
+
+function openHelperStdio(logFile, fsMod = fs) {
+  if (!logFile || typeof fsMod.openSync !== "function") return { stdio: "ignore", fd: null };
+  try {
+    const outFile = path.join(path.dirname(logFile), "updater-helper-output.log");
+    fsMod.mkdirSync(path.dirname(outFile), { recursive: true });
+    const fd = fsMod.openSync(outFile, "a");
+    return { stdio: ["ignore", fd, fd], fd };
+  } catch {
+    return { stdio: "ignore", fd: null };
+  }
+}
+
 /**
  * Validates the downloaded Windows NSIS installer and install target before quitting the app,
- * and probes whether PowerShell script execution is permitted on this host.
+ * and self-tests the real PowerShell updater script so syntax or policy failures fall back safely.
  */
 export async function prepareWinInstall({
   installerPath,
   appExePath,
   updatesDir,
+  logFile = "",
   pid = process.pid,
   fsMod = fs,
   execFileFn = execFile,
@@ -301,23 +322,39 @@ export async function prepareWinInstall({
   let fallbackReason = null;
 
   try {
-    fsMod.writeFileSync(probePath, "Write-Output 'LANTERA_PS_OK'\r\n", "utf8");
+    fsMod.writeFileSync(probePath, buildWinPowerShellInstallerScript(), "utf8");
     const { stdout } = await execFilePromise(
       psExe,
-      ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", probePath],
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        probePath,
+        "-SelfTest",
+      ],
       { timeout: WIN_PS_PROBE_TIMEOUT_MS, windowsHide: true },
       execFileFn,
     );
     if (stdout.includes("LANTERA_PS_OK")) {
       runner = "powershell";
     } else {
-      fallbackReason = "PowerShell probe returned unexpected output.";
+      fallbackReason = `PowerShell self-test returned unexpected output: ${stdout.trim() || "(empty)"}`;
     }
   } catch (error) {
     fallbackReason = error instanceof Error ? error.message : String(error);
   } finally {
     try { fsMod.rmSync(probePath, { force: true }); } catch {}
   }
+
+  appendUpdaterLog(
+    logFile,
+    `preflight complete: runner=${runner} customDir=${resolved.useCustomDir} targetDir=${resolved.targetDir || "(default)"}${fallbackReason ? ` fallback=${fallbackReason}` : ""}`,
+    fsMod,
+  );
 
   return {
     runner,
@@ -339,12 +376,12 @@ export async function prepareWinInstall({
 export function buildWinPowerShellInstallerScript() {
   return [
     "param(",
-    "  [Parameter(Mandatory = $true)]",
-    "  [string]$JobFile",
+    "  [string]$JobFile = '',",
+    "  [switch]$SelfTest",
     ")",
     "",
     "$ErrorActionPreference = 'Continue'",
-    "$utf8NoBom = New-Object System.Text.UTF8Encoding($false)",
+    "$utf8NoBom = New-Object -TypeName System.Text.UTF8Encoding -ArgumentList $false",
     "$logFile = $null",
     "$job = $null",
     "",
@@ -362,7 +399,7 @@ export function buildWinPowerShellInstallerScript() {
     "",
     "function Normalize-Version([string]$raw) {",
     "  if ([string]::IsNullOrWhiteSpace($raw)) { return '' }",
-    "  $s = $raw.Trim().TrimStart('v', 'V')",
+    "  $s = $raw.Trim() -replace '^[vV]+', ''",
     "  if ($s -match '^(\\d+\\.\\d+\\.\\d+)\\.0$') { return $Matches[1] }",
     "  return $s",
     "}",
@@ -371,7 +408,7 @@ export function buildWinPowerShellInstallerScript() {
     "  $result = @()",
     "  if ([string]::IsNullOrWhiteSpace($exePath) -or -not (Test-Path -LiteralPath $exePath)) { return @($result) }",
     "  try {",
-    "    $vi = (Get-Item -LiteralPath $exePath -ErrorAction Stop).VersionInfo",
+    "    $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($exePath)",
     "    if ($vi.ProductVersion) { $result += (Normalize-Version $vi.ProductVersion) }",
     "    if ($vi.FileVersion) { $result += (Normalize-Version $vi.FileVersion) }",
     "  } catch {}",
@@ -394,11 +431,12 @@ export function buildWinPowerShellInstallerScript() {
     "        if (-not $matched) { continue }",
     "        $dir = ''",
     "        if ($loc) {",
-    "          $dir = $loc.Trim().Trim('\"').TrimEnd('\\')",
+    "          $dir = ($loc.Trim().Trim([char]'\"')) -replace '\\\\+$', ''",
     "        } elseif ($uninst -and $uninst -match '^\"([^\"]+)\"') {",
     "          $dir = [System.IO.Path]::GetDirectoryName($Matches[1])",
     "        }",
-    "        $exe = if ($dir) { Join-Path $dir $expectedExeName } else { '' }",
+    "        $exe = ''",
+    "        if ($dir) { $exe = [System.IO.Path]::Combine($dir, $expectedExeName) }",
     "        return @{",
     "          InstallDir = $dir",
     "          ExePath = $exe",
@@ -413,7 +451,7 @@ export function buildWinPowerShellInstallerScript() {
     "function Get-FileSignature([string]$filePath) {",
     "  if ([string]::IsNullOrWhiteSpace($filePath) -or -not (Test-Path -LiteralPath $filePath)) { return '' }",
     "  try {",
-    "    $fi = Get-Item -LiteralPath $filePath -ErrorAction Stop",
+    "    $fi = New-Object -TypeName System.IO.FileInfo -ArgumentList $filePath",
     "    return \"$($fi.Length):$($fi.LastWriteTimeUtc.Ticks)\"",
     "  } catch {",
     "    return ''",
@@ -422,7 +460,7 @@ export function buildWinPowerShellInstallerScript() {
     "",
     "function Get-AppDirProcesses([string]$dir) {",
     "  if ([string]::IsNullOrWhiteSpace($dir)) { return @() }",
-    "  $prefix = $dir.TrimEnd('\\') + '\\'",
+    "  $prefix = ($dir -replace '\\\\+$', '') + '\\'",
     "  $found = @()",
     "  try {",
     "    $procs = @(Get-CimInstance -ClassName Win32_Process -ErrorAction Stop)",
@@ -473,7 +511,7 @@ export function buildWinPowerShellInstallerScript() {
     "}",
     "",
     "function Invoke-Installer([string]$exePath, [string]$argString) {",
-    "  $psi = New-Object System.Diagnostics.ProcessStartInfo",
+    "  $psi = New-Object -TypeName System.Diagnostics.ProcessStartInfo",
     "  $psi.FileName = $exePath",
     "  $psi.Arguments = $argString",
     "  $psi.UseShellExecute = $false",
@@ -491,7 +529,7 @@ export function buildWinPowerShellInstallerScript() {
     "    if ($msg -match 'elevation|740') {",
     "      Write-Log 'direct start requested elevation; retrying via ShellExecute'",
     "      try {",
-    "        $psi2 = New-Object System.Diagnostics.ProcessStartInfo",
+    "        $psi2 = New-Object -TypeName System.Diagnostics.ProcessStartInfo",
     "        $psi2.FileName = $exePath",
     "        $psi2.Arguments = $argString",
     "        $psi2.UseShellExecute = $true",
@@ -526,9 +564,16 @@ export function buildWinPowerShellInstallerScript() {
     "    }",
     "  }",
     "",
-    "  $effectiveDir = if ($effectiveExe) { [System.IO.Path]::GetDirectoryName($effectiveExe).TrimEnd('\\') } else { '' }",
-    "  $regMatchesDir = $regInfo -and $regInfo.InstallDir -and $effectiveDir -and [string]::Equals($regInfo.InstallDir.TrimEnd('\\'), $effectiveDir, [System.StringComparison]::OrdinalIgnoreCase)",
-    "  $stillOld = $prevNorm -and ($versions -contains $prevNorm) -and ($prevNorm -ne $expectedNorm)",
+    "  $effectiveDir = ''",
+    "  if ($effectiveExe) {",
+    "    $effectiveDir = ([System.IO.Path]::GetDirectoryName($effectiveExe)) -replace '\\\\+$', ''",
+    "  }",
+    "  $regDir = ''",
+    "  if ($regInfo -and $regInfo.InstallDir) {",
+    "    $regDir = ($regInfo.InstallDir) -replace '\\\\+$', ''",
+    "  }",
+    "  $regMatchesDir = [bool]($regDir -and $effectiveDir -and [string]::Equals($regDir, $effectiveDir, [System.StringComparison]::OrdinalIgnoreCase))",
+    "  $stillOld = [bool]($prevNorm -and ($versions -contains $prevNorm) -and ($prevNorm -ne $expectedNorm))",
     "",
     "  $matched = $false",
     "  if ($expectedNorm) {",
@@ -542,18 +587,20 @@ export function buildWinPowerShellInstallerScript() {
     "  }",
     "",
     "  if (-not $matched -and (Test-Path -LiteralPath $effectiveExe)) {",
-    "    $asarPath = Join-Path ([System.IO.Path]::GetDirectoryName($effectiveExe)) 'resources\\app.asar'",
+    "    $asarPath = [System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($effectiveExe), 'resources\\app.asar')",
     "    $afterAsarSig = Get-FileSignature $asarPath",
     "    if (-not $stillOld -and $afterAsarSig -and $afterAsarSig -ne $beforeAsarSig) {",
     "      $matched = $true",
     "    }",
     "  }",
     "",
+    "  $regVer = ''",
+    "  if ($regInfo -and $regInfo.DisplayVersion) { $regVer = [string]$regInfo.DisplayVersion }",
     "  return @{",
     "    Applied = $matched",
     "    LaunchExe = $effectiveExe",
     "    ObservedVersions = ($versions -join ',')",
-    "    RegistryVersion = if ($regInfo) { $regInfo.DisplayVersion } else { '' }",
+    "    RegistryVersion = $regVer",
     "  }",
     "}",
     "",
@@ -564,11 +611,12 @@ export function buildWinPowerShellInstallerScript() {
     "    if ($parent -and -not [System.IO.Directory]::Exists($parent)) {",
     "      [System.IO.Directory]::CreateDirectory($parent) | Out-Null",
     "    }",
-    "    $epoch = [DateTime]::SpecifyKind((New-Object DateTime(1970, 1, 1)), [DateTimeKind]::Utc)",
+    "    $epoch = ([DateTime]'1970-01-01T00:00:00Z').ToUniversalTime()",
+    "    $unixMs = [long]([Math]::Floor(([DateTime]::UtcNow - $epoch).TotalMilliseconds))",
     "    $payload = @{",
     "      from = $fromVer",
     "      to = $toVer",
-    "      at = [long][Math]::Floor(([DateTime]::UtcNow - $epoch).TotalMilliseconds)",
+    "      at = $unixMs",
     "      code = $exitCode",
     "      message = $message",
     "    } | ConvertTo-Json -Compress",
@@ -596,15 +644,28 @@ export function buildWinPowerShellInstallerScript() {
     "  return $false",
     "}",
     "",
+    "if ($SelfTest) {",
+    "  $null = Normalize-Version 'v0.0.1.0'",
+    "  $epochCheck = ([DateTime]'1970-01-01T00:00:00Z').ToUniversalTime()",
+    "  $null = [long]([Math]::Floor(([DateTime]::UtcNow - $epochCheck).TotalMilliseconds))",
+    "  Write-Output 'LANTERA_PS_OK'",
+    "  exit 0",
+    "}",
+    "",
     "try {",
+    "  if ([string]::IsNullOrWhiteSpace($JobFile)) {",
+    "    throw 'Missing required -JobFile parameter.'",
+    "  }",
     "  $rawJob = [System.IO.File]::ReadAllText($JobFile, [System.Text.Encoding]::UTF8)",
     "  $job = $rawJob | ConvertFrom-Json",
     "  $logFile = [string]$job.logFile",
     "  $oldPid = [int]$job.pid",
     "  $installer = [string]$job.installerPath",
     "  $appExe = [string]$job.appExePath",
-    "  $appDir = if ($job.appDir) { [string]$job.appDir } else { [System.IO.Path]::GetDirectoryName($appExe) }",
-    "  $exeName = if ($job.exeName) { [string]$job.exeName } else { [System.IO.Path]::GetFileName($appExe) }",
+    "  $appDir = [System.IO.Path]::GetDirectoryName($appExe)",
+    "  if ($job.appDir) { $appDir = [string]$job.appDir }",
+    "  $exeName = [System.IO.Path]::GetFileName($appExe)",
+    "  if ($job.exeName) { $exeName = [string]$job.exeName }",
     "  $targetDir = [string]$job.targetDir",
     "  $useCustomDir = [bool]$job.useCustomDir",
     "  $currentVersion = [string]$job.currentVersion",
@@ -641,11 +702,16 @@ export function buildWinPowerShellInstallerScript() {
     "    exit 1",
     "  }",
     "",
-    "  $expectedExe = if ($useCustomDir -and $targetDir) { Join-Path $targetDir $exeName } else { $appExe }",
-    "  $beforeAsarSig = Get-FileSignature (Join-Path ([System.IO.Path]::GetDirectoryName($expectedExe)) 'resources\\app.asar')",
-    "  $cleanTargetDir = if ($targetDir) { $targetDir.TrimEnd('\\') } else { '' }",
+    "  $expectedExe = $appExe",
+    "  if ($useCustomDir -and $targetDir) {",
+    "    $expectedExe = [System.IO.Path]::Combine($targetDir, $exeName)",
+    "  }",
+    "  $beforeAsarSig = Get-FileSignature ([System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($expectedExe), 'resources\\app.asar'))",
+    "  $cleanTargetDir = ''",
+    "  if ($targetDir) { $cleanTargetDir = $targetDir -replace '\\\\+$', '' }",
     "  # NSIS /D= must be the final parameter and must remain unquoted even when the path contains spaces.",
-    "  $argString = if ($useCustomDir -and $cleanTargetDir) { \"/S --updated /D=$cleanTargetDir\" } else { '/S --updated' }",
+    "  $argString = '/S --updated'",
+    "  if ($useCustomDir -and $cleanTargetDir) { $argString = \"/S --updated /D=$cleanTargetDir\" }",
     "",
     "  $applied = $false",
     "  $launchExe = $expectedExe",
@@ -684,7 +750,10 @@ export function buildWinPowerShellInstallerScript() {
     "    }",
     "  }",
     "",
-    "  $defaultInstalledExe = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA \"Programs\\Lantera\\$exeName\" } else { '' }",
+    "  $defaultInstalledExe = ''",
+    "  if ($env:LOCALAPPDATA) {",
+    "    $defaultInstalledExe = [System.IO.Path]::Combine($env:LOCALAPPDATA, 'Programs', 'Lantera', $exeName)",
+    "  }",
     "  if ($applied) {",
     "    if ($errorFile -and (Test-Path -LiteralPath $errorFile)) {",
     "      try { Remove-Item -LiteralPath $errorFile -Force -ErrorAction SilentlyContinue } catch {}",
@@ -788,62 +857,79 @@ export function launchWinInstaller({
   fsMod.mkdirSync(scriptDir, { recursive: true });
   fsMod.mkdirSync(path.dirname(logFile), { recursive: true });
   const stamp = `${pid}-${Date.now()}`;
+  const helperIo = openHelperStdio(logFile, fsMod);
 
-  if (runner === "powershell") {
-    const scriptPath = path.join(scriptDir, `apply-update-${stamp}.ps1`);
-    const jobPath = path.join(scriptDir, `apply-update-${stamp}.json`);
-    const psExe = powershellPath || defaultWindowsPowerShellPath(env);
-    const job = {
-      pid: Number(pid),
-      installerPath,
-      appExePath,
-      appDir: appDir || path.win32.dirname(String(appExePath || "").replace(/\//g, "\\")),
-      exeName: exeName || path.win32.basename(String(appExePath || "").replace(/\//g, "\\")) || "Lantera.exe",
-      targetDir: useCustomDir ? targetDir : "",
-      useCustomDir: Boolean(useCustomDir && targetDir),
-      currentVersion,
-      targetVersion,
+  try {
+    if (runner === "powershell") {
+      const scriptPath = path.join(scriptDir, `apply-update-${stamp}.ps1`);
+      const jobPath = path.join(scriptDir, `apply-update-${stamp}.json`);
+      const psExe = powershellPath || defaultWindowsPowerShellPath(env);
+      const job = {
+        pid: Number(pid),
+        installerPath,
+        appExePath,
+        appDir: appDir || path.win32.dirname(String(appExePath || "").replace(/\//g, "\\")),
+        exeName: exeName || path.win32.basename(String(appExePath || "").replace(/\//g, "\\")) || "Lantera.exe",
+        targetDir: useCustomDir ? targetDir : "",
+        useCustomDir: Boolean(useCustomDir && targetDir),
+        currentVersion,
+        targetVersion,
+        logFile,
+        errorFile,
+      };
+      fsMod.writeFileSync(scriptPath, buildWinPowerShellInstallerScript(), "utf8");
+      fsMod.writeFileSync(jobPath, JSON.stringify(job, null, 2), "utf8");
+      appendUpdaterLog(
+        logFile,
+        `spawning PowerShell helper: ps=${psExe} script=${scriptPath} job=${jobPath} from=${currentVersion} to=${targetVersion}`,
+        fsMod,
+      );
+      const child = spawnFn(
+        psExe,
+        [
+          "-NoProfile",
+          "-NonInteractive",
+          "-WindowStyle",
+          "Hidden",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          scriptPath,
+          "-JobFile",
+          jobPath,
+        ],
+        {
+          detached: true,
+          stdio: helperIo.stdio,
+          windowsHide: true,
+        },
+      );
+      child.unref?.();
+      return { runner: "powershell", scriptPath, jobPath, pid: child.pid ?? null };
+    }
+
+    const scriptPath = path.join(scriptDir, `apply-update-${stamp}.cmd`);
+    fsMod.writeFileSync(scriptPath, buildWinInstallerScript(), "utf8");
+    const cleanTargetDir = useCustomDir && targetDir ? targetDir.replace(/\\+$/, "") : "";
+    const rawArgs = [scriptPath, String(pid), installerPath, appExePath, logFile, cleanTargetDir];
+    // cmd.exe /s /c strips exactly one outer quote pair; windowsVerbatimArguments prevents libuv from re-quoting.
+    const quotedInner = rawArgs.map((arg) => `"${String(arg).replace(/"/g, "")}"`).join(" ");
+    appendUpdaterLog(
       logFile,
-      errorFile,
-    };
-    fsMod.writeFileSync(scriptPath, buildWinPowerShellInstallerScript(), "utf8");
-    fsMod.writeFileSync(jobPath, JSON.stringify(job, null, 2), "utf8");
-    const child = spawnFn(
-      psExe,
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-WindowStyle",
-        "Hidden",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        scriptPath,
-        "-JobFile",
-        jobPath,
-      ],
-      {
-        detached: true,
-        stdio: "ignore",
-        windowsHide: true,
-      },
+      `spawning cmd fallback helper: comspec=${comspec} script=${scriptPath} from=${currentVersion} to=${targetVersion}`,
+      fsMod,
     );
+    const child = spawnFn(comspec, ["/d", "/s", "/c", `"${quotedInner}"`], {
+      detached: true,
+      stdio: helperIo.stdio,
+      windowsHide: true,
+      windowsVerbatimArguments: true,
+    });
     child.unref?.();
-    return { runner: "powershell", scriptPath, jobPath, pid: child.pid ?? null };
+    return { runner: "cmd", scriptPath, pid: child.pid ?? null };
+  } finally {
+    if (helperIo.fd !== null && typeof fsMod.closeSync === "function") {
+      try { fsMod.closeSync(helperIo.fd); } catch {}
+    }
   }
-
-  const scriptPath = path.join(scriptDir, `apply-update-${stamp}.cmd`);
-  fsMod.writeFileSync(scriptPath, buildWinInstallerScript(), "utf8");
-  const cleanTargetDir = useCustomDir && targetDir ? targetDir.replace(/\\+$/, "") : "";
-  const rawArgs = [scriptPath, String(pid), installerPath, appExePath, logFile, cleanTargetDir];
-  // cmd.exe /s /c strips exactly one outer quote pair; windowsVerbatimArguments prevents libuv from re-quoting.
-  const quotedInner = rawArgs.map((arg) => `"${String(arg).replace(/"/g, "")}"`).join(" ");
-  const child = spawnFn(comspec, ["/d", "/s", "/c", `"${quotedInner}"`], {
-    detached: true,
-    stdio: "ignore",
-    windowsHide: true,
-    windowsVerbatimArguments: true,
-  });
-  child.unref?.();
-  return { runner: "cmd", scriptPath, pid: child.pid ?? null };
 }

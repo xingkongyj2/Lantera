@@ -1301,3 +1301,93 @@ test("re-applies desktop fit zoom unconditionally on navigation events and hidde
     }
   }
 });
+
+test("Windows Screen tab flushes hidden 1280x800 layout before metrics, screencast, and capture without flashing inside the app window", async () => {
+  for (const requireOffWindowFlush of [false, true]) {
+    const { send, panes, posted, electron } = setup({ platform: "win32" });
+    send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+    await tick();
+    send({ op: "create", browser: "bot:a", req: 1, url: "https://example.com" });
+    await tick();
+    const tabId = posted.find((m) => m.op === "created")?.tab;
+    assert.ok(tabId, "expected created tab id");
+
+    const [view] = electron.views;
+    const shownBounds = [];
+    let layoutSize = { width: 380, height: 238 };
+    const origSetVisible = view.setVisible.bind(view);
+    const origSetBounds = view.setBounds.bind(view);
+    let trackingHide = false;
+    view.setVisible = (v) => {
+      origSetVisible(v);
+      if (trackingHide && v) shownBounds.push({ ...view.bounds });
+      if (!requireOffWindowFlush && trackingHide && v) assert.fail("should not show view when capturePage wake already commits resize");
+    };
+    view.setBounds = (b) => {
+      origSetBounds(b);
+      if (trackingHide && view.visible) shownBounds.push({ ...b });
+    };
+    view.webContents.capturePage = async () => {
+      view.webContents.captured++;
+      if (trackingHide && !requireOffWindowFlush && view.bounds?.width === 1280 && view.bounds?.height === 800) {
+        layoutSize = { width: 1280, height: 800 };
+      }
+      if (trackingHide && requireOffWindowFlush && view.visible && view.bounds?.width === 1280 && view.bounds?.height === 800) {
+        layoutSize = { width: 1280, height: 800 };
+      }
+      return {
+        isEmpty: () => false,
+        getSize: () => ({ ...layoutSize }),
+        resize: ({ width, height }) => ({
+          isEmpty: () => false,
+          getSize: () => ({ width, height }),
+          toPNG: () => Buffer.from(`${width}x${height}`),
+          toJPEG: () => Buffer.from(`${width}x${height}`),
+        }),
+        toPNG: () => Buffer.from(`${layoutSize.width}x${layoutSize.height}`),
+        toJPEG: () => Buffer.from(`${layoutSize.width}x${layoutSize.height}`),
+      };
+    };
+    const origSendCommand = view.webContents.debugger.sendCommand.bind(view.webContents.debugger);
+    view.webContents.debugger.sendCommand = async (method, params, sessionId) => {
+      if (method === "Page.getLayoutMetrics") {
+        return {
+          cssVisualViewport: { clientWidth: layoutSize.width, clientHeight: layoutSize.height, zoom: 1, pageX: 0, pageY: 0 },
+          visualViewport: { clientWidth: layoutSize.width },
+        };
+      }
+      if (method === "Runtime.evaluate") return { result: { value: 1 } };
+      return origSendCommand(method, params, sessionId);
+    };
+
+    const panelBounds = { x: 900, y: 200, width: 380, height: 238 };
+    const showing = panes.show({ botId: "a", threadId: null, bounds: panelBounds, visible: true });
+    send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+    await showing;
+    assert.equal(view.visible, true);
+    assert.deepEqual(view.bounds, panelBounds);
+
+    trackingHide = true;
+    await panes.show({ botId: "a", threadId: null, bounds: null, visible: false });
+    assert.equal(view.visible, false);
+
+    // Passive Screen preview flow: startScreencast + getLayoutMetrics + captureScreenshot.
+    send({ op: "cdp", browser: "bot:a", req: 10, tab: tabId, method: "Page.startScreencast", params: { format: "jpeg" } });
+    send({ op: "cdp", browser: "bot:a", req: 11, tab: tabId, method: "Page.getLayoutMetrics", params: {} });
+    await new Promise((r) => setTimeout(r, requireOffWindowFlush ? 260 : 60));
+
+    const metricsAns = posted.findLast((m) => m.op === "answer" && m.req === 11);
+    assert.equal(metricsAns?.result?.cssVisualViewport?.clientWidth, 1280, `requireOffWindowFlush=${requireOffWindowFlush}`);
+    assert.equal(metricsAns?.result?.cssVisualViewport?.clientHeight, 800, `requireOffWindowFlush=${requireOffWindowFlush}`);
+
+    send({ op: "cdp", browser: "bot:a", req: 12, tab: tabId, method: "Page.captureScreenshot", params: { format: "png" } });
+    await new Promise((r) => setTimeout(r, 90));
+    const shotAns = posted.findLast((m) => m.op === "answer" && m.req === 12);
+    assert.equal(Buffer.from(shotAns?.result?.data ?? "", "base64").toString(), "1280x800");
+    assert.equal(view.visible, false);
+    assert.deepEqual(view.bounds, { x: 0, y: 0, width: 1280, height: 800 });
+    for (const b of shownBounds) {
+      assert.ok(b.x >= 1400 && b.y >= 900, `expected zero overlap with window [0..1400, 0..900], got ${JSON.stringify(b)}`);
+    }
+  }
+});
