@@ -19,12 +19,14 @@ describe("release helper script", () => {
     expect(parseReleaseArgs([])).toEqual({
       dryRun: false,
       watch: false,
+      skipCheck: false,
       version: "",
       notes: "",
     });
-    expect(parseReleaseArgs(["--dry-run", "-w", "-v", "v0.1.0", "-m", "Fix startup"])).toEqual({
+    expect(parseReleaseArgs(["--dry-run", "-w", "--skip-check", "-v", "v0.1.0", "-m", "Fix startup"])).toEqual({
       dryRun: true,
       watch: true,
+      skipCheck: true,
       version: "0.1.0",
       notes: "Fix startup",
     });

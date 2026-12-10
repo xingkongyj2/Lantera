@@ -43,6 +43,7 @@ export function parseReleaseArgs(argv) {
   const opts = {
     dryRun: false,
     watch: false,
+    skipCheck: false,
     version: "",
     notes: "",
   };
@@ -50,6 +51,7 @@ export function parseReleaseArgs(argv) {
     const arg = argv[i];
     if (arg === "--dry-run") opts.dryRun = true;
     else if (arg === "--watch" || arg === "-w") opts.watch = true;
+    else if (arg === "--skip-check") opts.skipCheck = true;
     else if (arg === "--version" || arg === "-v") {
       opts.version = (argv[++i] ?? "").trim().replace(/^v/, "");
       if (!opts.version) throw new Error(`${arg} requires a version value (e.g. 0.0.4).`);
@@ -60,13 +62,14 @@ export function parseReleaseArgs(argv) {
       console.log([
         "Usage: pnpm release [options]",
         "",
-        "Automatically bumps package.json version by +0.0.1, commits changes,",
+        "Automatically runs typecheck, bumps package.json version by +0.0.1, commits changes,",
         "creates tag v<version>, and pushes to origin to trigger 3-platform CI packaging.",
         "",
         "Options:",
         "  -m, --notes <text>     Release notes included in git tag, Bitiful latest.json, and GitHub Release",
         "  -v, --version <x.y.z>  Use an explicit version instead of auto +0.0.1",
         "  -w, --watch            Wait and stream GitHub Actions progress via gh CLI",
+        "  --skip-check           Skip local pnpm typecheck before committing",
         "  --dry-run              Print planned version and git commands without modifying anything",
       ].join("\n"));
       process.exit(0);
@@ -186,6 +189,16 @@ export async function runRelease(argv = process.argv.slice(2), { rootDir = ROOT 
   if (opts.dryRun) {
     console.log("\n[dry-run] No files modified, nothing committed or pushed.");
     return { currentVersion, nextVersion, tag, dryRun: true };
+  }
+
+  if (!opts.skipCheck) {
+    console.log("\nRunning local typecheck before release...");
+    const pnpmCmd = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
+    const check = spawnSync(pnpmCmd, ["typecheck"], { cwd: rootDir, stdio: "inherit" });
+    if (check.error) throw check.error;
+    if (check.status !== 0) {
+      throw new Error("Local pnpm typecheck failed. Fix the TypeScript errors above before releasing (or pass --skip-check).");
+    }
   }
 
   const updatedPkgRaw = replacePackageVersion(pkgRaw, nextVersion);
