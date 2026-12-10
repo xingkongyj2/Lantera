@@ -27,30 +27,9 @@ const OPENS_A_CONVERSATION: ReadonlySet<Action["type"]> = new Set(["select", "op
 const OPENS_A_ROOM_THREAD: ReadonlySet<Action["type"]> = new Set(["switchGroupTask", "newGroupTask", "sendGroup"]);
 /** Whether the page's first snapshot came in, or the person opened or wrote in a conversation here before it did. */
 let restoreSettled = false;
-/** The unread conversations this page put back on screen by itself when it loaded: the one it restored and, when launch
- * moved on to the bot's main thread, that one too, so a failed move that shows the first again still holds it. Nobody
- * chose to look at them, so they stay unread until the person opens a conversation here. */
+/** The unread conversations this page put on screen by itself when it loaded: the one it restored. Nobody chose to look
+ * at it, so it stays unread until the person opens a conversation here. */
 const restoredUnread = new Set<string>();
-
-/** Whether the page is opening, by itself, the conversation a bot opens to at launch. */
-let launching = false;
-
-/** A switch the page makes by itself at launch tells the server so: showing it is not the person opening it, so what
- * waits there for them stays unseen. */
-export const launchTagged = (action: Action): Action => (launching && action.type === "switchTask" ? { ...action, auto: true } : action);
-
-/** Runs the page's own move at launch to the conversation a bot opens to: it is not the person opening one, so a
- * conversation restored unread stays held, now on the thread the page moved to. */
-export function launchNavigation(navigate: () => void): void {
-  launching = true;
-  try { navigate(); } finally { launching = false; }
-}
-
-function threadIsUnread(state: AppState, botId: string, threadId: string): boolean {
-  const bot = state.bots.find((candidate) => candidate.id === botId);
-  const task = bot?.tasks?.find((candidate) => candidate.threadId === threadId);
-  return Boolean(task ? task.unread : bot?.unread);
-}
 
 function shownBotThread(state: AppState): string | undefined {
   if (state.activeView !== "chat" || (state.newChat && state.newChat.botId === state.selectedId)) return undefined;
@@ -70,11 +49,6 @@ function openedBotThread(action: Action, state: AppState): string | undefined {
  * this one included, write in one, or act from anywhere else in the app. The server's own mark ends only for the
  * conversation they open or write in. */
 export function holdMarkedUnread(action: Action, state: AppState): void {
-  if (launching) {
-    // The page moving to the bot's main thread by itself at launch: the hold covers it too, since nobody chose to look.
-    if (action.type === "switchTask" && threadIsUnread(state, action.botId, action.threadId)) restoredUnread.add(action.threadId);
-    return;
-  }
   if (OPENS_A_CONVERSATION.has(action.type) || OPENS_A_ROOM_THREAD.has(action.type)) {
     restoreSettled = true;
     restoredUnread.clear();

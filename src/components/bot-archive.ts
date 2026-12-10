@@ -56,7 +56,7 @@ export async function archiveBotWithNotice(bot: Bot, context: {
     dispatch({ type: "botPatched", bot: response.bot });
     if (context.selectedId === bot.id) {
       const next = activeBots.find((candidate) => candidate.id !== bot.id);
-      if (next) openBot(dispatch, next, context.showThreads);
+      if (next) openBot(dispatch, next);
     }
     notify({
       error: false,

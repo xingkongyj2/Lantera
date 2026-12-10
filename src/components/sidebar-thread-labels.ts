@@ -1,5 +1,5 @@
 import type { Bot, Task } from "@/state/store";
-import { botOpensTo } from "@/state/thread-navigation";
+import { mainThreadOf } from "@/state/thread-navigation";
 import { runningRoutineRuns, sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { isArchived, isSnoozed, isWorking, orderedThreadList, threadRecency } from "./SidebarThreadRow";
 
@@ -66,7 +66,7 @@ export function threadLabels(
   queued: Record<string, unknown[]>,
   { unfolded, current, rowThreadId, now }: { unfolded: boolean; current?: string; rowThreadId: string; now: number },
 ): ThreadLabels {
-  const main = botOpensTo(bot, false);
+  const main = mainThreadOf(bot);
   const attention: LabelTask[] = [...sidebarBotActivityTasks(bot as Bot, queued), ...runningRoutineRuns(bot as Bot)];
   const pins = pinnedThreads(bot).map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) }));
   const pinIds = new Set(pins.map((task) => task.threadId));

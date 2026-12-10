@@ -724,7 +724,7 @@ describe("screen reader announcements", () => {
   });
 });
 
-const { awayFromMainThread, openBot } = await import("@/state/store");
+const { awayFromMainThread, mainThreadOf } = await import("@/state/store");
 
 describe("the way back to the bot's own conversation", () => {
   const visiting: Bot = {
@@ -739,13 +739,11 @@ describe("the way back to the bot's own conversation", () => {
     try { return renderToStaticMarkup(createElement(ChatView, { bot: of })); } finally { fixture.showThreads = true; }
   };
 
-  it("offers it with threads hidden while a side thread is open, and opens the main thread", () => {
+  it("offers it with threads hidden while a side thread is open, and names the thread it goes to", () => {
     expect(header(false, visiting)).toContain("data-chathead-back");
     expect(header(false, visiting)).toContain("Back to your chat");
     expect(awayFromMainThread(visiting, false)).toBe(true);
-    fixture.dispatch.mockReset();
-    openBot(fixture.dispatch, visiting, false);
-    expect(fixture.dispatch.mock.calls.map(([action]) => action)).toContainEqual(expect.objectContaining({ threadId: "main" }));
+    expect(mainThreadOf(visiting)).toBe("main");
   });
 
   it("never with threads shown, nor in the main thread itself", () => {

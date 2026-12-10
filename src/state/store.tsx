@@ -17,16 +17,16 @@ import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-s
 import type { NotificationLogEntry } from "../../shared/notification";
 import { isNotificationFeedAction, reduceNotificationFeed, type NotificationFeedAction } from "./notification-feed";
 import { bumpThreadUpdatedAt, mergeTaskStamps, rewindThreadUpdatedAt } from "./thread-stamps";
-import { botOpensTo, closeTrayUnlessShown, closeUnpinnedTray, openBot, openThread, visibleNotificationThread, withRememberedTrayPin } from "./thread-navigation";
+import { closeTrayUnlessShown, closeUnpinnedTray, openThread, visibleNotificationThread, withRememberedTrayPin } from "./thread-navigation";
 import { patchGroupTask } from "./thread-edits"; import { unreadBeyondFrame, wholeBotFrame } from "./bot-thread-frame";
-import type { EngineInstall } from "./engine-install"; import { holdRestoredUnread, launchNavigation } from "./read-visible";
+import type { EngineInstall } from "./engine-install"; import { holdRestoredUnread } from "./read-visible";
 import { optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send";
 import { patchedGroups, roomAnswers, snapshotPatch } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
 import { hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, reconcileTranscript, switchBotBranch, visibleMessages } from "./snapshot-navigation";
 import { dropThreadRows, holdThreadRows, readThreadRows } from "./thread-rows";
 export { visibleMessages } from "./snapshot-navigation";
-export { awayFromMainThread, botOpensTo, markedThread, openBot, openBotRow, openBotThread, openRoomThread, openThread, visibleNotificationThread, type ThreadTarget } from "./thread-navigation";
+export { awayFromMainThread, mainThreadOf, markedThread, openBot, openBotRow, openBotThread, openRoomThread, openThread, visibleNotificationThread, type ThreadTarget } from "./thread-navigation";
 import type { TurnDigest } from "../../shared/digest";
 import type { ToolScope } from "../../shared/tool-scope";
 import type { ModelVariantOption, RuntimeEvent } from "../../shared/runtime-events";
@@ -52,7 +52,7 @@ import {
 import type { Routine, RoutineInput, RoutineRun, RoutineRunLimits, RoutineRunStatusFilter } from "@/lib/routines";
 import type { WebhookAttempt, WebhookIngressStatus, WebhookTrigger } from "@/lib/webhooks";
 import { duplicateBotProfile, restrictedCopyRequest } from "@/lib/bot-duplicate";
-import { holdMarkedUnread, launchTagged, markVisibleBotThreadsRead, markVisibleGroupThreadsRead, type ReadReason } from "./read-visible"; import { feedThreadAction, roomFeedShows } from "@/lib/room-feed";
+import { holdMarkedUnread, markVisibleBotThreadsRead, markVisibleGroupThreadsRead, type ReadReason } from "./read-visible"; import { feedThreadAction, roomFeedShows } from "@/lib/room-feed";
 import { applyWindowPref } from "@/lib/window-prefs"; import { applyThemeFrame } from "@/lib/theme/runtime";
 import { placeUnreadDivider, threadOpensUnread, threadReadCursor, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
 import type { ComputerStart } from "@/lib/computer-start";
@@ -669,7 +669,7 @@ export type Action =
       onError?: (message: string) => void;
     }
   | { type: "newTask"; botId: string; projectId?: string; cwd?: string; onCreated?: () => void; onError?: (message: string) => void; blankChat?: number }
-  | { type: "switchTask"; botId: string; threadId: string; whole?: true; auto?: true }
+  | { type: "switchTask"; botId: string; threadId: string; whole?: true }
   | { type: "switchTaskFailed"; botId: string; threadId: string }
   | { type: "taskSwitched"; bot: Bot }
   | { type: "renameTask"; botId: string; threadId: string; title: string }
@@ -2045,13 +2045,9 @@ function restoreBotSettingsSection(state: AppState): AppState {
 
 function StoreSideEffects({
   store,
-  dispatch,
-  showThreads,
   clearChatError,
 }: {
   store: { subscribe: (fn: () => void) => () => void; getState: () => AppState };
-  dispatch: (action: Action) => void;
-  showThreads: boolean;
   clearChatError: () => void;
 }) {
   const error = useSyncExternalStore(store.subscribe, () => store.getState().error, () => store.getState().error);
@@ -2059,11 +2055,6 @@ function StoreSideEffects({
   const settingsOpen = useSyncExternalStore(store.subscribe, () => store.getState().settingsOpen, () => store.getState().settingsOpen);
   const expandAccordion = useSyncExternalStore(store.subscribe, () => store.getState().botSettingsExpandAccordion, () => store.getState().botSettingsExpandAccordion);
   const botSettingsSection = useSyncExternalStore(store.subscribe, () => store.getState().botSettingsSection, () => store.getState().botSettingsSection);
-  const readyForLaunch = useSyncExternalStore(
-    store.subscribe,
-    () => Boolean(store.getState().hydrated && store.getState().config),
-    () => Boolean(store.getState().hydrated && store.getState().config),
-  );
   useChatErrorClear(error, clearChatError);
   useEffect(() => {
     if (selectedId) rememberConversation(selectedId);
@@ -2071,16 +2062,6 @@ function StoreSideEffects({
   useEffect(() => {
     if (settingsOpen && expandAccordion) rememberBotSection(botSettingsSection);
   }, [settingsOpen, expandAccordion, botSettingsSection]);
-  const launched = useRef(false);
-  useEffect(() => {
-    if (!readyForLaunch || launched.current) return;
-    launched.current = true;
-    const current = store.getState();
-    const bot = current.bots.find((candidate) => candidate.id === current.selectedId);
-    if (bot && current.activeView === "chat" && botOpensTo(bot, showThreads) !== bot.threadId) {
-      launchNavigation(() => openBot(dispatch, bot, showThreads));
-    }
-  }, [readyForLaunch, store, showThreads, dispatch]);
   return null;
 }
 
@@ -2240,7 +2221,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const wrapped: React.Dispatch<Action> = (action) => {
       store.flushFrames(); if (["select", "newTask", "switchTask", "newGroupTask", "switchGroupTask", "showChat", "showRoutines", "showTeamMap", "showWebPanel", "showPublishedApps", "showSkillBurgers"].includes(action.type)) selectionRevision.current++;
       // Pin before any await or optimistic state change.
-      action = pinBotThreadAction(action, stateRef.current.bots); action = launchTagged(action); holdMarkedUnread(action, stateRef.current); const fed = feedThreadAction(action, stateRef.current); if (!fed) return; action = fed;
+      action = pinBotThreadAction(action, stateRef.current.bots); holdMarkedUnread(action, stateRef.current); const fed = feedThreadAction(action, stateRef.current); if (!fed) return; action = fed;
       if (runNewChat(action)) return;
       if (action.type === "taskSwitched") action = { ...action, bot: withTaskWrites(action.bot) as Bot };
       if (action.type === "botPatched") action = { ...action, bot: withTaskWrites(action.bot) };
@@ -2778,7 +2759,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : Promise.resolve();
           void ready.then(() => api<{ bot: Bot }>(action.type === "newTask"
             ? `/api/bots/${action.botId}/tasks`
-            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? (action.auto ? "?seen=0" : "") : `?messages=${SWITCH_MESSAGE_COUNT}${action.auto ? "&seen=0" : ""}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd } : {}) }))
+            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? "" : `?messages=${SWITCH_MESSAGE_COUNT}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd } : {}) }))
             .then((r) => {
               if (action.type === "newTask") { settle(null); action.onCreated?.(); }
               if (navigation.get(action.botId) !== revision) return;
@@ -2786,7 +2767,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               const selectsAfterCreation = action.type === "newTask" && action.cwd !== undefined;
               if (selectsAfterCreation && selectionRevision.current !== selectedAtStart) return;
               dispatch({ type: "taskSwitched", bot: r.bot });
-              if (action.type === "switchTask" && !action.auto) syncInboxRead(action.threadId);
+              if (action.type === "switchTask") syncInboxRead(action.threadId);
               if (selectsAfterCreation) rawDispatch({ type: "select", id: action.botId });
             })
             .catch((error) => {
@@ -3297,7 +3278,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     <StoreRefContext value={ref}>
       <StoreSourceContext value={source}>
         <StoreContext.Provider value={null}>
-          <StoreSideEffects store={store} dispatch={dispatch} showThreads={showThreads} clearChatError={clearChatError} />
+          <StoreSideEffects store={store} clearChatError={clearChatError} />
           {children}
         </StoreContext.Provider>
       </StoreSourceContext>

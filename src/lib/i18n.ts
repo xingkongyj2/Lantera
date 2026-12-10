@@ -44,6 +44,7 @@ function show(resolved: string): string {
   const nextPack = locales[resolved] ?? fallbackPack();
   const changed = resolved !== active || nextPack !== activePack;
   activePack = nextPack;
+  activePackFilled = Object.keys(nextPack).length > 0;
   active = resolved;
   setBrandLocale(resolved);
   // Screen readers choose pronunciation from <html lang>, and index.html ships "en".
@@ -99,10 +100,12 @@ export function intlLocale(system: string | undefined = globalThis.navigator?.la
 
 let active = "en";
 let activePack: LocalePack = {};
+/** Whether `activePack` has any key, kept beside it: a lookup must not walk a pack of thousands of keys. */
+let activePackFilled = false;
 let switches = 0;
 
 function currentPack(): LocalePack {
-  return Object.keys(activePack).length > 0 ? activePack : (locales[active] ?? fallbackPack());
+  return activePackFilled ? activePack : (locales[active] ?? fallbackPack());
 }
 
 export function hasLocaleKey(key: string): key is LocaleKey {

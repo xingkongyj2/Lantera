@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from "react-dom";
 import { Archive, Check, ChevronRight, ClipboardCopy, Crown, FolderPlus, Loader2, MoreHorizontal, Pencil, Plus, Search, SquarePlus, TextQuote, Trash2, X } from "lucide-react";
 import { botPendingQueued, botRoutineRuns, sameBotRowProps, sameSidebarState, sidebarState } from "./sidebar-state"; import { useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { useStoreRef } from "@/state/store-ref"; import { sameDrawnBots } from "@/lib/drawn-bots";
-import { api, visibleMessages, currentTaskBot, botOpensTo, openBot, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
+import { api, visibleMessages, currentTaskBot, openBot, type Action, type AppState, type Bot, type BotProject, type Group, type InstanceInfo, type Message } from "@/state/store";
 import { approvalModeFor } from "../../shared/approval-mode";
 import { liveActivityLabel, sidebarMessage } from "@/lib/live-activity";
 import { SidebarWorkingStep } from "./SidebarWorkingStep"; import { FadeLine } from "./FadeLine";
@@ -852,7 +852,7 @@ export const BotListItem = memo(function BotListItem({ hero = false, ...props }:
     if (renaming) return;
     const insideRenameInput = event.target instanceof HTMLInputElement;
     if (botListItemPointerIntent(event.type, insideRenameInput) === "select") {
-      openBotRow(dispatch, bot, showThreads, selected);
+      openBotRow(dispatch, bot, showThreads);
     }
   };
 
@@ -882,7 +882,7 @@ export const BotListItem = memo(function BotListItem({ hero = false, ...props }:
           if (drag && stepKey(event)) { event.preventDefault(); drag.step(bot.id, stepKey(event)!); return; }
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            openBotRow(dispatch, bot, showThreads, selected);
+            openBotRow(dispatch, bot, showThreads);
           }
         }}
         onContextMenu={onContextMenu}
@@ -917,7 +917,7 @@ export const BotListItem = memo(function BotListItem({ hero = false, ...props }:
     {advanced && !iconOnly && showSidebarThreads && threadsOpen && hasThreadList && <BotThreadList {...props} hidden={!showSidebarThreads}
       activityLabel={liveActivityLabel(sidebarMessage(last))}
       query={bot.name.toLowerCase().includes(query.toLowerCase()) || bot.title.toLowerCase().includes(query.toLowerCase()) ? "" : query} />}
-    {!hideSidebarThreads && (simpleRow ? <SidebarThreadLabels bot={bot} selected={selected} drafting={props.drafting} rowThreadId={selected ? bot.threadId : botOpensTo(bot, showThreads)} pendingQueued={pendingQueued} dispatch={dispatch} /> : (advanced || (!iconOnly && (waiting || unread || bot.tasks?.some(runningRoutineRun)))) && <SidebarBotActivity bot={bot} rowThreadId={selected ? bot.threadId : botOpensTo(bot, showThreads)} density={density} pendingQueued={pendingQueued} dispatch={dispatch} waitingOnly={!advanced} runsOnly={expanded} />)}
+    {!hideSidebarThreads && (simpleRow ? <SidebarThreadLabels bot={bot} selected={selected} drafting={props.drafting} rowThreadId={bot.threadId} pendingQueued={pendingQueued} dispatch={dispatch} /> : (advanced || (!iconOnly && (waiting || unread || bot.tasks?.some(runningRoutineRun)))) && <SidebarBotActivity bot={bot} rowThreadId={bot.threadId} density={density} pendingQueued={pendingQueued} dispatch={dispatch} waitingOnly={!advanced} runsOnly={expanded} />)}
     {showSidebarThreads && creatingProject && <BotProjectDialog bot={bot} onClose={() => setCreatingProject(false)} />}
     </>
   );
@@ -1061,7 +1061,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
         body: JSON.stringify({ hidden: false }),
       });
       dispatch({ type: "botPatched", bot: response.bot });
-      openBot(dispatch, response.bot, showThreads);
+      openBot(dispatch, response.bot);
       setTeamFeedback({ error: false, text: t("sidebar.archived.restored", { name: bot.name }) });
     } catch (cause) {
       setTeamFeedback({ error: true, text: cause instanceof Error ? cause.message : String(cause) });
@@ -1151,7 +1151,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
       ref={importReturnRef}
       onClick={() => (topBar && rail ? setCreateHubOpen(true) : setPlusOpen((o) => !o))}
       aria-label={remoteClient ? t("sidebar.new") : t("sidebar.newOrShare")}
-      className={phone ? PHONE_TOP_BUTTON : rail ? cn(SIDEBAR_GHOST_BUTTON, "size-9 rounded-xl", createHubOpen && "bg-composer text-ink shadow-(--shadow-float)") : simple ? SIDEBAR_GHOST_BUTTON : cn(
+      className={phone ? PHONE_TOP_BUTTON : rail ? cn(SIDEBAR_GHOST_BUTTON, "size-9 rounded-xl") : simple ? SIDEBAR_GHOST_BUTTON : cn(
         "flex items-center justify-center text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
         density === "icons" ? "size-9 shrink-0 rounded-xl" : "size-8 rounded-full",
       )}
@@ -1374,7 +1374,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, besidePanel = fals
             </div>
           )}
           {unsectionedChief && (phone ? (
-            <PhoneHero bot={unsectionedChief} selected={botRow(unsectionedChief).selected} onOpen={() => openBotRow(dispatch, unsectionedChief, showThreads, botRow(unsectionedChief).selected)} onMenu={setMenu} />
+            <PhoneHero bot={unsectionedChief} selected={botRow(unsectionedChief).selected} onOpen={() => openBotRow(dispatch, unsectionedChief, showThreads)} onMenu={setMenu} />
           ) : density === "icons" ? (
             <div className="mb-1.5">
               <BotListItem {...botRow(unsectionedChief)} />

@@ -6,7 +6,7 @@ import { nextRename } from "@/lib/rename";
 import { localizedTaskTitle } from "@/lib/task-title";
 import { setThreadsUnfolded, useThreadsUnfolded } from "@/lib/thread-fold-preferences";
 import type { Action, AppState, Bot } from "@/state/store";
-import { botOpensTo } from "@/state/thread-navigation";
+import { mainThreadOf } from "@/state/thread-navigation";
 import { canUnfold, openThreadPinned, threadLabels, type LabelRow } from "./sidebar-thread-labels";
 import { isWorking } from "./SidebarThreadRow";
 import { showAllConversations } from "./bot-panel/Conversations";
@@ -106,7 +106,8 @@ export function SidebarThreadLabels({ bot, selected, drafting = false, rowThread
   const hideable = (row: LabelRow) => !row.main && !row.task.sharedChat && !isWorking(row.task);
   const hide = (row: LabelRow) => {
     if (!hideable(row)) return;
-    if (row.current) open(botOpensTo(bot, false));
+    const main = mainThreadOf(bot);
+    if (row.current && main) open(main);
     dispatch({ type: "updateTask", botId: bot.id, threadId: row.task.threadId, patch: { archivedAt: Date.now() } });
     setToast({ text: t("sidebar.threads.hidden"), undo: () => dispatch({ type: "updateTask", botId: bot.id, threadId: row.task.threadId, patch: { archivedAt: null } }) });
   };

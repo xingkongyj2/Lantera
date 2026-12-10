@@ -174,7 +174,7 @@ export function BotContextMenu({
   );
   const openForSettings = () => {
     if (state.selectedId === bot.id) dispatch({ type: "select", id: bot.id });
-    else openBot(dispatch, bot, showThreads);
+    else openBot(dispatch, bot);
   };
   const item = (
     icon: React.ReactNode,

@@ -230,18 +230,18 @@ describe("openChatLink", () => {
     ]);
   });
 
-  it("opens a bot-only link at the bot's main thread while threads are hidden, as its row would", async () => {
+  it("opens a bot-only link on the thread the bot was left on, threads hidden or shown", async () => {
     const left = { ...(await state()), bots: [{ ...scout, threadId: "qa-245", mainThreadId: "scout-main" }, ada] };
     const dispatch = vi.fn();
     expect(openChatLink(dispatch, "lantera://bot/scout", left, false)).toBe(true);
     expect(actions(dispatch)).toEqual([
-      { type: "switchTask", botId: "scout", threadId: "scout-main" },
-      { type: "revealThread", threadId: "scout-main" },
+      { type: "select", id: "scout" },
+      { type: "revealThread", threadId: "qa-245" },
     ]);
     const dead = vi.fn();
     expect(openChatLink(dead, "lantera://thread/gone?bot=scout", left, false)).toBe(true);
     expect(actions(dead)).toEqual([
-      { type: "switchTask", botId: "scout", threadId: "scout-main" },
+      { type: "select", id: "scout" },
       { type: "switchTask", botId: "scout", threadId: "gone" },
       { type: "revealThread", threadId: "gone" },
     ]);

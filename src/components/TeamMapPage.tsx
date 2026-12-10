@@ -37,7 +37,7 @@ export function EdgeRow({ edge, bots }: { edge: TeamMapEdge; bots: Bot[] }) {
       onClick={() => {
         if (!edge.groupId && edge.threadId) openThread(dispatch, { botId: target.id, threadId: edge.threadId }, state, showThreads);
         else if (edge.groupId) dispatch({ type: "select", id: edge.groupId });
-        else openBot(dispatch, target, showThreads);
+        else openBot(dispatch, target);
       }}
       className="flex w-full items-center gap-3 rounded-xl bg-composer px-3 py-2.5 text-left shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06] transition-colors hover:bg-ink/[0.03]"
     >

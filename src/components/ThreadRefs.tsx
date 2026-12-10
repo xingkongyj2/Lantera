@@ -3,7 +3,7 @@ import { parseAppLink } from "../../electron/app-link.mjs";
 import { openLocalApp } from "@/lib/local-apps";
 import type { MentionPeer } from "@/lib/mentions";
 import { createContext, Fragment, useContext, useMemo, useRef, type ReactNode } from "react";
-import { botOpensTo, openBot, openThread, useStore, type Action, type AppState, type Bot, type Group, type ThreadTarget } from "@/state/store";
+import { openBot, openThread, useStore, type Action, type AppState, type Bot, type Group, type ThreadTarget } from "@/state/store";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useStoreRef } from "@/state/store-ref";
 import { t } from "@/lib/i18n";
@@ -86,8 +86,8 @@ export function openChatLink(dispatch: (action: Action) => void, link: string, s
   const openOwner = (id: string) => {
     const bot = state.bots.find((candidate) => candidate.id === id);
     if (bot) {
-      openBot(dispatch, bot, threadsShown);
-      return { name: bot.name, threadId: botOpensTo(bot, threadsShown) };
+      openBot(dispatch, bot);
+      return { name: bot.name, threadId: bot.threadId };
     }
     const room = state.groups.find((group) => group.id === id && !group.dm);
     if (room) dispatch({ type: "select", id: room.id });

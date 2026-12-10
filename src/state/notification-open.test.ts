@@ -190,16 +190,14 @@ describe("following a notification", () => {
 });
 
 describe("opening a bot with threads hidden", () => {
-  it("opens its main thread from its row and leaves the thread it was left on unread, with an activity row", async () => {
+  it("reopens the thread the bot was left on, and asks the server for nothing", async () => {
     await threadsShown(false);
-    flushSync(() => openBot(dispatch, scoutNow(), false));
+    flushSync(() => openBot(dispatch, scoutNow()));
     await settle();
-    expect(sent().filter((request) => request.startsWith("/api/bots/scout/tasks/main-chat"))).toHaveLength(1);
-    expect(reads()).toEqual([]);
-    expect(scoutNow().threadId).toBe("main-chat");
-    expect(unread("left-behind")).toBe(true);
-    expect(threadsWhenTreeHidden(scoutNow(), {}).map((task) => task.threadId).filter((id) => id !== scoutNow().threadId))
-      .toEqual(expect.arrayContaining(["left-behind", "finished"]));
+    expect(sent().filter((request) => request.startsWith("/api/bots/scout/tasks/"))).toEqual([]);
+    expect(scoutNow().threadId).toBe("left-behind");
+    expect(unread("finished")).toBe(true);
+    expect(threadsWhenTreeHidden(scoutNow(), {}).map((task) => task.threadId)).toEqual(["finished"]);
   });
 
   it("lands on a search hit in another thread by the switch alone, with the whole thread", async () => {
@@ -219,7 +217,7 @@ describe("opening a bot with threads hidden", () => {
 describe("a click on a bot's message", () => {
   it("lands from a row on the unread thread its dot is about, and reads only that thread", async () => {
     await threadsShown(false);
-    flushSync(() => openBotRow(dispatch, scoutNow(), false, false));
+    flushSync(() => openBotRow(dispatch, scoutNow(), false));
     await settle();
     expect(state.selectedId).toBe("scout");
     expect(scoutNow().threadId).toBe("finished");
@@ -258,22 +256,13 @@ describe("launching the app on a bot", () => {
     await launch();
   }
 
-  it("opens its main thread while threads are hidden, leaving the reply the bot was left on unread", async () => {
-    await relaunch(false);
-    expect(state.selectedId).toBe("scout");
-    const switches = sent().filter((request) => request.startsWith("/api/bots/scout/tasks/"));
-    expect(switches).toHaveLength(1);
-    expect(switches[0]).toMatch(/^\/api\/bots\/scout\/tasks\/main-chat\b/);
-    expect(reads()).toEqual([]);
-    expect(scoutNow().threadId).toBe("main-chat");
-    expect(unread("left-behind")).toBe(true);
-    expect(threadsWhenTreeHidden(scoutNow(), {}).map((task) => task.threadId)).toContain("left-behind");
-  });
-
-  it("keeps the bot where it was while threads are shown, as it always has", async () => {
-    await relaunch(true);
+  it.each([false, true])("keeps the bot on the thread it was left on, threads shown: %s, and holds its unread reply", async (shown) => {
+    await relaunch(shown);
     expect(state.selectedId).toBe("scout");
     expect(sent().some((request) => request.startsWith("/api/bots/scout/tasks/"))).toBe(false);
     expect(scoutNow().threadId).toBe("left-behind");
+    expect(reads(), "showing the conversation the person restored is not reading it").toEqual([]);
+    expect(unread("left-behind")).toBe(true);
+    expect(threadsWhenTreeHidden(scoutNow(), {}).map((task) => task.threadId)).toContain("finished");
   });
 });

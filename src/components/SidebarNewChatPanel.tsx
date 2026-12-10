@@ -82,7 +82,7 @@ export function SidebarNewChatPanel({
 
   const start = (bot: Bot) => {
     if (showThreads) dispatch({ type: "newTask", botId: bot.id });
-    else openBot(dispatch, bot, false);
+    else openBot(dispatch, bot);
     onClose();
   };
   const activate = (index: number) => {

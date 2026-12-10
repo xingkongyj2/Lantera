@@ -369,11 +369,11 @@ describe("bot-first sidebar", () => {
     }
   });
 
-  it.each(densities)("opens the thread the person last wrote in when threads are hidden, %s density", (density) => {
+  it.each(densities)("stays on the thread the bot was left on, threads hidden or shown, %s density", (density) => {
     const used = { ...quiet, mainThreadId: "idle-history" };
     for (const enabled of [false, true]) {
       fixture.showThreads = enabled;
-      const opened = enabled ? { type: "select", id: bot.id } : { type: "switchTask", botId: bot.id, threadId: "idle-history" };
+      const opened = { type: "select", id: bot.id };
       const trees: ReactNode[] = [];
       function Capture() { const tree = [botRow(rowProps(density, used)), pinnedCircle(rowProps(density, used))]; trees.push(...tree); return tree; }
       renderToStaticMarkup(createElement(Capture));
@@ -678,7 +678,7 @@ describe("activity-only escape hatch", () => {
     }
   });
 
-  it("lists a reply in the thread a bot was left on, since its row opens the main thread", () => {
+  it("lists a reply beside the thread a bot was left on, since that is the one its row opens", () => {
     const left: Bot = { ...bot, threadId: "left-behind", mainThreadId: "main-chat", tasks: [
       { threadId: "left-behind", title: "Routine report", createdAt: 1, unread: true },
       { threadId: "main-chat", title: "Main chat", createdAt: 2, unread: true },
@@ -689,7 +689,7 @@ describe("activity-only escape hatch", () => {
     };
     fixture.advanced = true;
     fixture.showThreads = false;
-    expect(rows()).toEqual(["left-behind"]);
+    expect(rows()).toEqual(["main-chat"]);
     fixture.state.selectedId = left.id;
     expect(rows()).toEqual(["main-chat"]);
     fixture.showThreads = true;

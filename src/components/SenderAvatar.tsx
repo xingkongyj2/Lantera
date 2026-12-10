@@ -15,7 +15,6 @@ import { Crown, Folder, MessageSquare, Settings, Sparkles, User, X } from "lucid
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { normalizeState } from "@/lib/mascot";
-import { useShowThreads } from "@/lib/thread-preferences";
 import { openBot, type Bot } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { popoverClosesOnKey } from "@/hooks/use-popover-dismiss";
@@ -146,7 +145,6 @@ function BotDetailsBody({
   onClose: () => void;
 }) {
   const dispatch = useStoreDispatch();
-  const showThreads = useShowThreads();
   const botId = target.bot?.id ?? target.botId;
   const { liveBot, instances, activeView, selectedId } = useStoreSelector(
     (s) => ({
@@ -171,7 +169,7 @@ function BotDetailsBody({
 
   const openChat = () => {
     if (!liveBot) return;
-    openBot(dispatch, liveBot, showThreads);
+    openBot(dispatch, liveBot);
     onClose();
   };
 

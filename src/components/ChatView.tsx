@@ -22,8 +22,8 @@ import {
   type Bot,
   type InstanceInfo,
   type Message,
-  awayFromMainThread,
-  openBot,
+  mainThreadOf,
+  openBotThread,
 } from "@/state/store";
 import { EngineSetup, InboxCardSlot, SkillBurgerSlot, TemplateChatCard } from "./lazy-screens";
 import { CHATGPT_USAGE_URL, ManageUsageLink } from "./ChatGptPlanStatus";
@@ -868,6 +868,9 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
   const resultsThreadId = routineExecution?.resultsThreadId ?? routineExecution?.sourceThreadId;
   const canOpenResults = useStoreSelector((s) => Boolean(resultsThreadId) && [...s.bots, ...s.groups].some((owner) => owner.threadId === resultsThreadId || owner.tasks?.some((task) => task.threadId === resultsThreadId)));
   const isHome = !remoteClient && !inForkPanel && !switchPending && windowedMessages.length === 0 && !bot.busy;
+  // With the thread list hidden the row click stays where the person is, so a side thread needs its own way back.
+  const mainThread = mainThreadOf(profile);
+  const backToMain = !showThreads && mainThread !== undefined && mainThread !== profile.threadId ? mainThread : undefined;
   const composerElement = (
     <Composer
       key={bot.threadId}
@@ -964,11 +967,11 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
           )}
           {!phone && !simpleHead && !inTopBar && <ChatHeadRole bot={bot} />}<span role="status" className="sr-only" data-chathead-status>{bot.busy ? t("sidebar.preview.working") : ""}</span>
           {!simpleHead && !inTopBar && !bot.busy && bot.waitingForTeammates && <span className="truncate text-[12px] text-ink-secondary" role="status">{t("chat.teammatesWorking")}</span>}
-          {(advanced || remoteClient) && !inTopBar && awayFromMainThread(profile, showThreads) && (
+          {(advanced || remoteClient) && !inTopBar && backToMain && (
             <button
               type="button"
               data-chathead-back
-              onClick={() => openBot(dispatch, profile, false)}
+              onClick={() => openBotThread(dispatch, profile, backToMain, false)}
               className="shrink-0 whitespace-nowrap rounded-full bg-ink/[0.055] px-2.5 py-0.5 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.09] hover:text-ink"
             >
               {t("chat.backToMainThread")}

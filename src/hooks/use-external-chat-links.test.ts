@@ -81,7 +81,7 @@ describe("useExternalChatLinks", () => {
     ]);
   });
 
-  it("opens a bot's link as its row would: at its main thread while threads are hidden", () => {
+  it("opens a bot's link as its row would: on the thread it was left on, threads shown or hidden", () => {
     vi.stubGlobal("window", {});
     fixture.link = "lantera://bot/scout";
     fixture.showThreads = false;
@@ -90,8 +90,8 @@ describe("useExternalChatLinks", () => {
       tasks: [...scout.tasks!, { threadId: "scout-report", title: "Report", createdAt: 2, unread: true }] };
     render({ ...loaded, bots: [left] }, dispatch);
     expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
-      { type: "switchTask", botId: "scout", threadId: "scout-main" },
-      { type: "revealThread", threadId: "scout-main" },
+      { type: "select", id: "scout" },
+      { type: "revealThread", threadId: "scout-report" },
     ]);
   });
 

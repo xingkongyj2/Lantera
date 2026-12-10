@@ -27,23 +27,20 @@ export function visibleNotificationThread(
   return state.bots.find((candidate) => candidate.id === state.selectedId)?.threadId ?? room?.threadId ?? null;
 }
 
-export function botOpensTo(bot: Pick<NotificationThreadOwner, "threadId" | "mainThreadId" | "tasks">, threadsShown: boolean): string {
-  return !threadsShown && bot.mainThreadId && bot.tasks?.some((task) => task.threadId === bot.mainThreadId)
-    ? bot.mainThreadId : bot.threadId;
+/** The bot's own main conversation, while it still has one: what a thread the person drifted into is away from. */
+export function mainThreadOf(bot: Pick<NotificationThreadOwner, "mainThreadId" | "tasks">): string | undefined {
+  const main = bot.mainThreadId;
+  return main && bot.tasks?.some((task) => task.threadId === main) ? main : undefined;
 }
 
 export function awayFromMainThread(bot: Pick<NotificationThreadOwner, "threadId" | "mainThreadId" | "tasks">, threadsShown: boolean): boolean {
-  return !threadsShown && botOpensTo(bot, false) !== bot.threadId;
+  const main = mainThreadOf(bot);
+  return !threadsShown && main !== undefined && bot.threadId !== main;
 }
 
-export function openBot(
-  dispatch: (action: Action) => void,
-  bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
-  threadsShown: boolean,
-) {
-  const opened = botOpensTo(bot, threadsShown);
-  if (opened === bot.threadId) dispatch({ type: "select", id: bot.id });
-  else openBotThread(dispatch, bot, opened, threadsShown);
+/** A bot's row opens the conversation it was last on: switching away and back leaves the person where they left them. */
+export function openBot(dispatch: (action: Action) => void, bot: Pick<NotificationThreadOwner, "id">) {
+  dispatch({ type: "select", id: bot.id });
 }
 
 const markRank = (task: RowThread): number | null => {
@@ -55,9 +52,9 @@ const markRank = (task: RowThread): number | null => {
 };
 
 /** The thread a bot's row or tile is marked for: what waits on the person, then an unread reply, then work under way. The
- * thread the bot opens to wins a tie, then the newest. Null when the row has no mark. */
+ * thread the row calls its own wins a tie, then the newest. Null when the row has no mark. */
 export function markedThread(bot: Pick<NotificationThreadOwner, "threadId" | "mainThreadId" | "tasks">, threadsShown: boolean): string | null {
-  const home = botOpensTo(bot, threadsShown);
+  const home = threadsShown ? bot.threadId : mainThreadOf(bot) ?? bot.threadId;
   const stamp = (task: RowThread) => task.updatedAt ?? task.createdAt ?? 0;
   const marked = (bot.tasks ?? []).flatMap((task) => { const rank = markRank(task); return rank === null ? [] : [{ task, rank }]; })
     .sort((a, b) => a.rank - b.rank || Number(b.task.threadId === home) - Number(a.task.threadId === home) || stamp(b.task) - stamp(a.task));
@@ -68,10 +65,9 @@ export function openBotRow(
   dispatch: (action: Action) => void,
   bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
   threadsShown: boolean,
-  onScreen: boolean,
 ) {
   const marked = markedThread(bot, threadsShown);
-  if (!marked || marked === botOpensTo(bot, threadsShown) || (onScreen && marked === bot.threadId)) openBot(dispatch, bot, threadsShown);
+  if (!marked || marked === bot.threadId) openBot(dispatch, bot);
   else openBotThread(dispatch, bot, marked, threadsShown);
 }
 
@@ -120,7 +116,7 @@ export function openThread(
     if (roomFeedShows(state.config, group)) dispatch(openFeedThread(group.id, target.threadId));
     else if (group.threadId !== target.threadId) dispatch({ type: "switchGroupTask", groupId: group.id, threadId: target.threadId });
   } else if (owner) openBotThread(dispatch, owner, target.threadId, threadsShown);
-  else if (named) openBot(dispatch, named, threadsShown);
+  else if (named) openBot(dispatch, named);
   dispatch({ type: "revealThread", threadId: target.threadId });
   if (group || owner) return true;
   dispatch({ type: "notice", notice: { kind: "thread-gone", botName: named?.name ?? null } });

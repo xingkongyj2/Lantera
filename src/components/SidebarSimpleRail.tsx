@@ -227,7 +227,7 @@ export function SidebarRailTopBar({
             className={cn(
               "flex size-9 shrink-0 items-center justify-center rounded-xl transition-[background-color,box-shadow,color] duration-150",
               SIMPLE_ROW_FOCUS,
-              topBar && searchOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
+              "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
             )}
           >
             <Search size={17} strokeWidth={2} aria-hidden="true" />
@@ -244,7 +244,7 @@ export function SidebarRailTopBar({
               className={cn(
                 "flex size-9 shrink-0 items-center justify-center rounded-xl transition-[background-color,box-shadow,color] duration-150",
                 SIMPLE_ROW_FOCUS,
-                createOpen ? "bg-composer text-ink shadow-(--shadow-float)" : "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
+                "text-ink-secondary hover:bg-ink/[0.045] hover:text-ink",
               )}
             >
               <SquarePlus size={17} strokeWidth={2} aria-hidden="true" />

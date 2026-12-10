@@ -253,7 +253,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
       }
     } else if (entry.kind === "bot") {
       const bot = store.state().bots.find((candidate) => candidate.id === entry.bot.id);
-      if (bot) openBot(dispatch, bot, showThreads);
+      if (bot) openBot(dispatch, bot);
     } else {
       dispatch({ type: "select", id: entry.group.id });
     }

@@ -483,13 +483,13 @@ function Shell() {
         const target = bots[Number(e.key) - 1];
         if (target) {
           e.preventDefault();
-          openBot(dispatch, target, showThreads);
+          openBot(dispatch, target);
         }
       } else if (step !== null) {
         const next = nextShortcutBot(bots, current.selectedId, step);
         if (next) {
           e.preventDefault();
-          openBot(dispatch, next, showThreads);
+          openBot(dispatch, next);
         }
       } else if (unifiedTopBar && !e.shiftKey && !e.altKey && !e.repeat && (e.key === "[" || e.key === "]")) {
         e.preventDefault();
