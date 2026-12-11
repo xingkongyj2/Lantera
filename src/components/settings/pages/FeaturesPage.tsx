@@ -6,10 +6,10 @@ import { api, type ConfigStatus } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { SettingRow, SettingsGroup, SettingsRows, Switch } from "../../SettingsPrimitives";
 
-const COPY: Record<Feature, { title: LocaleKey; line: LocaleKey }> = {
-  skillBurger: { title: "settings.features.skillBurger", line: "settings.features.skillBurgerLine" },
-  threadTabs: { title: "settings.features.threadTabs", line: "settings.features.threadTabsLine" },
-  suggestedReplies: { title: "settings.features.suggestedReplies", line: "settings.features.suggestedRepliesLine" },
+const COPY: Record<Feature, LocaleKey> = {
+  skillBurger: "settings.features.skillBurger",
+  threadTabs: "settings.features.threadTabs",
+  suggestedReplies: "settings.features.suggestedReplies",
 };
 
 /** One switch kept in this place's config.json; shown once its server says it knows the switch. */
@@ -33,10 +33,10 @@ function FeatureRow({ name }: { name: Feature }) {
       setSaving(false);
     }
   };
-  const copy = COPY[name];
+  const title = t(COPY[name]);
   return (
-    <SettingRow title={t(copy.title)} subtitle={t(copy.line)} message={error ? <p role="alert" className="text-danger">{error}</p> : null}>
-      <Switch data-feature-switch={name} checked={on} aria-label={t(copy.title)} disabled={saving} onClick={() => void save(!on)}
+    <SettingRow title={title} message={error ? <p role="alert" className="text-danger">{error}</p> : null}>
+      <Switch data-feature-switch={name} checked={on} aria-label={title} disabled={saving} onClick={() => void save(!on)}
         className="disabled:cursor-wait disabled:opacity-50" />
     </SettingRow>
   );

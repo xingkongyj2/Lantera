@@ -289,7 +289,7 @@ describe("Settings → Features", () => {
     const html = render("features");
     expect(navPages(html)).toContain("features");
     expect(html).toContain("Skill Burger");
-    expect(html).toContain("Save a bot&#x27;s run as steps you can run again");
+    expect(html).not.toContain("Save a bot&#x27;s run as steps you can run again");
     expect(html).not.toContain("Saved in");
     expect(featureSwitches()).toEqual({ skillBurger: false, threadTabs: false });
     expect(html).not.toContain("Room feed");
@@ -303,12 +303,12 @@ describe("Settings → Features", () => {
     expect(api).toHaveBeenCalledWith("/api/config", { method: "PATCH", body: JSON.stringify({ features: { skillBurger: true } }) });
   });
 
-  it("shows Suggested replies on by default, says it uses a little of the plan, and saves it off", async () => {
+  it("shows Suggested replies on by default, with no description line, and saves it off", async () => {
     const { api } = await import("@/state/store");
     fixture.config = { features: { skillBurger: true, threadTabs: false, suggestedReplies: true } };
     const html = render("features");
     expect(html).toContain("Suggested replies");
-    expect(html).toContain("uses a little of your plan or API credit");
+    expect(html).not.toContain("uses a little of your plan or API credit");
     expect(featureSwitches()).toEqual({ skillBurger: true, threadTabs: false, suggestedReplies: true });
     fixture.switches.find((props) => (props as { "data-feature-switch"?: string })["data-feature-switch"] === "suggestedReplies")!.onClick!({} as never);
     expect(api).toHaveBeenCalledWith("/api/config", { method: "PATCH", body: JSON.stringify({ features: { suggestedReplies: false } }) });
