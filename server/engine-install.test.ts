@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { chmodSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StandaloneRelease } from "./contracts.ts";
-import { enginesBinDir, enginesPrefix, installNpmEngine, npmPackageOf, registerEnginesBinDir, serverInstallFor, standaloneEnginePath } from "./engine-install.ts";
+import { bundledNpmCli, enginesBinDir, enginesPrefix, ensureNodeShim, installNpmEngine, nodeShimDir, npmPackageOf, npmProcess, registerEnginesBinDir, serverInstallFor, standaloneEnginePath } from "./engine-install.ts";
 import { standaloneEngineDir, standalonePlatformKey } from "./engine-standalone.ts";
 import { augmentedPath, findCliCandidates, registerPathDir, resetPathCacheForTests } from "./env-path.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -134,6 +134,27 @@ describe.skipIf(process.platform === "win32")("installing with npm", () => {
     expect(augmentedPath().split(delimiter)[0]).toBe(enginesBinDir(ctx.base));
   });
 
+  it("installs with the app's own npm when the machine has none", async () => {
+    const resources = join(ctx.scratch, "resources");
+    const cli = join(resources, "npm", "bin", "npm-cli.js");
+    mkdirSync(dirname(cli), { recursive: true });
+    writeFileSync(cli, FAKE_NPM);
+    const ran = join(ctx.scratch, "app-node-ran");
+    const electron = join(ctx.scratch, "electron-node");
+    writeFileSync(electron, `#!/bin/sh\necho ran > "${ran}"\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
+    process.env.OMB_RESOURCES_PATH = resources;
+    process.env.OMB_ELECTRON_PATH = electron;
+    try {
+      await installNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin" });
+    } finally {
+      delete process.env.OMB_RESOURCES_PATH;
+      delete process.env.OMB_ELECTRON_PATH;
+    }
+    expect(existsSync(ran)).toBe(true);
+    expect(calls()).toHaveLength(1);
+    expect(existsSync(join(nodeShimDir(ctx.base), "node"))).toBe(true);
+  });
+
   it("coalesces concurrent clicks into one npm run", async () => {
     process.env.FAKE_NPM_MODE = "slow";
     await Promise.all([installNpmEngine("fake-engine", { baseDir: ctx.base }), installNpmEngine("fake-engine", { baseDir: ctx.base })]);
@@ -247,6 +268,51 @@ describe.skipIf(process.platform === "win32")("app-installed engines on PATH at 
     const path = augmentedPath().split(delimiter);
     expect(path[0]).toBe(enginesBinDir(base));
     expect(path.at(-1)).toBe(join(engine, "bin"));
+  });
+});
+
+describe("the npm the app ships", () => {
+  let scratch = "";
+  beforeEach(() => { scratch = mkdtempSync(join(tmpdir(), "omb-bundled-npm-")); });
+  afterEach(async () => {
+    delete process.env.OMB_RESOURCES_PATH;
+    delete process.env.OMB_ELECTRON_PATH;
+    resetPathCacheForTests();
+    await removeTempDir(scratch);
+  });
+  const resources = () => join(scratch, "resources");
+  const stage = () => {
+    const cli = join(resources(), "npm", "bin", "npm-cli.js");
+    mkdirSync(dirname(cli), { recursive: true });
+    writeFileSync(cli, "");
+    const electron = join(scratch, "electron");
+    writeFileSync(electron, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    return { cli, electron };
+  };
+
+  it("finds it in the app's resources, and only there", () => {
+    expect(bundledNpmCli({})).toBeNull();
+    expect(bundledNpmCli({ OMB_RESOURCES_PATH: resources() })).toBeNull();
+    const { cli } = stage();
+    expect(bundledNpmCli({ OMB_RESOURCES_PATH: resources() })).toBe(cli);
+  });
+
+  it("runs that npm on the app's Electron as Node", () => {
+    expect(npmProcess(["install"], {})).toEqual({ command: "npm", argv: ["install"] });
+    const { cli, electron } = stage();
+    expect(npmProcess(["install"], { OMB_RESOURCES_PATH: resources(), OMB_ELECTRON_PATH: electron }))
+      .toEqual({ command: electron, argv: [cli, "install"] });
+  });
+
+  it("writes the node its lifecycle scripts and the installed CLIs call", () => {
+    const base = join(scratch, "data");
+    const { electron } = stage();
+    expect(ensureNodeShim(base, { OMB_RESOURCES_PATH: resources() })).toBeNull();
+    const dir = ensureNodeShim(base, { OMB_RESOURCES_PATH: resources(), OMB_ELECTRON_PATH: electron });
+    expect(dir).toBe(nodeShimDir(base));
+    const body = readFileSync(join(dir!, process.platform === "win32" ? "node.cmd" : "node"), "utf8");
+    expect(body).toContain("ELECTRON_RUN_AS_NODE=1");
+    expect(body).toContain(electron);
   });
 });
 

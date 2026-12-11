@@ -92,7 +92,7 @@ export function chatgptPlanLink(value: string | null): string | null {
 
 const chatgptButton = "flex w-full items-center justify-center gap-2 rounded-lg border border-black/20 bg-white px-3 py-2 text-[13px] font-semibold text-black hover:opacity-85 disabled:opacity-50";
 
-export function DeviceSignInProgress({ auth, browserPkce = false, provider = "codex" }: { auth: DeviceSignInStatus; browserPkce?: boolean; provider?: DeviceSignInProvider }) {
+export function DeviceSignInProgress({ auth, browserPkce = false, provider = "codex", simple = false }: { auth: DeviceSignInStatus; browserPkce?: boolean; provider?: DeviceSignInProvider; simple?: boolean }) {
   const { state: codeCopy, copy: copyCode } = useCopyFeedback(auth.userCode ?? "");
   const copy = DEVICE_SIGN_IN_COPY[provider];
   const link = browserPkce ? chatgptPlanLink(auth.authorizationUrl) : deviceSignInLink(provider, auth.authorizationUrl, auth.userCode);
@@ -113,11 +113,11 @@ export function DeviceSignInProgress({ auth, browserPkce = false, provider = "co
   }
 
   // ChatGPT accounts can have device code sign-in off; say where to turn it on before the code is used.
-  const enableStep = provider === "codex" && codeShown;
+  const enableStep = provider === "codex" && codeShown && !simple;
   return (
     <div className="space-y-2 rounded-2xl bg-composer p-3.5 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]">
       {enableStep && <p data-device-enable-step className="text-[12px] leading-relaxed text-ink">1. {t("engineSetup.device.enableNote")}</p>}
-      {codeShown && <><p className="text-[12px] text-ink-secondary">{enableStep && "2. "}{t(copy.enterCode)}</p>
+      {codeShown && <>{!simple && <p className="text-[12px] text-ink-secondary">{enableStep && "2. "}{t(copy.enterCode)}</p>}
       <div className="flex items-center justify-between gap-2 rounded-xl bg-ink/[0.04] px-3 py-2 ring-1 ring-inset ring-ink/[0.06]">
         <code className="select-all font-mono text-lg font-semibold tracking-widest text-ink">{auth.userCode}</code>
         <button
@@ -139,7 +139,7 @@ export function DeviceSignInProgress({ auth, browserPkce = false, provider = "co
       <p role="status" className="flex items-center gap-1.5 text-[12px] text-ink-secondary">
         <Loader2 size={12} className="animate-spin" /> {t("engineSetup.device.waiting")}
       </p>
-      {auth.expiresAt && Number.isFinite(Date.parse(auth.expiresAt)) && (
+      {!simple && auth.expiresAt && Number.isFinite(Date.parse(auth.expiresAt)) && (
         <p className="text-[11px] text-ink-secondary">{t(!codeShown ? "engineSetup.chatgpt.expires" : "engineSetup.device.expires", { time: new Date(auth.expiresAt).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" }) })}</p>
       )}
     </div>
@@ -147,11 +147,12 @@ export function DeviceSignInProgress({ auth, browserPkce = false, provider = "co
 }
 
 /** `autoStart` begins at once; `onDone` hears the outcome so an account list can close the panel. */
-export function DeviceSignIn({ instanceId, browserPkce = false, provider = "codex", autoStart = false, onDone, onStart }: {
+export function DeviceSignIn({ instanceId, browserPkce = false, provider = "codex", autoStart = false, simple = false, onDone, onStart }: {
   instanceId: string;
   browserPkce?: boolean;
   provider?: DeviceSignInProvider;
   autoStart?: boolean;
+  simple?: boolean;
   onDone?: (signedIn: boolean) => void;
   /** A sign-in is starting. */
   onStart?: () => void;
@@ -248,7 +249,7 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
 
   return (
     <div className="mt-3 space-y-2" data-device-sign-in={provider} data-chatgpt-plan-sign-in={browserPkce || undefined}>
-      {auth && <DeviceSignInProgress auth={auth} browserPkce={browserPkce} provider={provider} />}
+      {auth && <DeviceSignInProgress auth={auth} browserPkce={browserPkce} provider={provider} simple={simple} />}
       {auth?.phase === "waiting" ? (
         <button type="button" disabled={busy} onClick={() => void cancel()} className="ui-button w-full rounded-xl px-3 py-2 text-[12px] font-medium">
           {busy ? t("engineSetup.device.cancelling") : t("engineSetup.device.cancel")}

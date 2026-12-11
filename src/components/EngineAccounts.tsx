@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, MoreHorizontal, Plus } from "lucide-react";
 import { api, useStore, type InstanceInfo } from "@/state/store";
 import { useShowInstances } from "@/state/use-show-instances";
@@ -8,18 +8,23 @@ import { cn } from "@/lib/cn";
 import type { LocaleKey } from "@/locales";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ClaudeSignIn } from "./ClaudeSignIn";
+import { DeviceSignIn, deviceSignInProvider } from "./DeviceSignIn";
 import { EngineCard, engineReady, providerName, type EngineCardSummary } from "./EngineLibrary";
-import { AntigravitySignIn, CommandRow, EngineSetup, EngineUpdateNotice, EngineWarningNotice } from "./EngineSetup";
+import { AntigravitySignIn, EngineSetup, EngineUpdateNotice, EngineWarningNotice } from "./EngineSetup";
 import { AntigravitySwitchCli } from "./AntigravitySwitchCli";
 import { AntigravityFreeSpace } from "./AntigravityFreeSpace";
 import { MENU_SHEET } from "./menu-recipe";
 
 /** Providers whose accounts are listed together on one card, each signed in on its own. */
-export type AccountGroup = "claude" | "antigravity";
+export type AccountGroup = "claude" | "chatgpt" | "antigravity";
 
 export function accountGroupOf(instance: InstanceInfo): AccountGroup | null {
   if (instance.readOnly || instance.access === "custom" || instance.access === "api") return null;
-  return instance.driverKind === "antigravityAgent" ? "antigravity" : null;
+  if (instance.driverKind === "claudeAgent") return "claude";
+  if (instance.driverKind === "antigravityAgent") return "antigravity";
+  const method = instance.authentication?.method;
+  return instance.snapshot.chatgptPlan === true || ((method === "device-code" || method === "browser-pkce") && deviceSignInProvider(instance.driverKind) === "codex")
+    ? "chatgpt" : null;
 }
 
 type AccountState = "signedIn" | "signedOut" | "unknown" | "unavailable";
@@ -31,6 +36,7 @@ function accountState(instance: InstanceInfo): AccountState {
 
 const COPY: Record<AccountGroup, Record<"title" | "add" | "removeBody", LocaleKey>> = {
   claude: { title: "accounts.claude", add: "accounts.addClaude", removeBody: "accounts.removeBodyClaude" },
+  chatgpt: { title: "accounts.chatgpt", add: "accounts.addChatgpt", removeBody: "accounts.removeBodyChatgpt" },
   antigravity: { title: "accounts.antigravity", add: "engineSetup.antigravity.addAccount", removeBody: "accounts.removeBodyAntigravity" },
 };
 
@@ -38,13 +44,17 @@ export function accountGroupTitle(group: AccountGroup): string {
   return t(COPY[group].title);
 }
 
-/** What an account's menu offers. Only extra accounts added here can be removed. */
+/** What an account's menu offers. Only extra accounts added here can be removed; each provider's first account stays, and
+ * ChatGPT's built-in rows (Codex, ChatGPT plan) can be hidden instead. A Claude account signed in at the computer offers
+ * no sign-in calls, yet still signs out; one signed in by a key or a token from its environment has nothing to sign out. */
 export function accountActions(group: AccountGroup, instance: InstanceInfo): { signOut: boolean; remove: boolean; hide: boolean } {
   const remove = group === "claude" ? instance.instanceId !== "claude" && instance.claudeAccount?.isDefault !== true : instance.instanceId.startsWith(`${group}-`);
+  const method = instance.snapshot.account?.method;
+  const signsOut = group === "claude" ? instance.authentication?.signOut !== false : instance.authentication?.signOut === true;
   return {
-    signOut: accountState(instance) === "signedIn" && instance.authentication?.signOut === true && instance.snapshot.account?.method !== "api-key",
+    signOut: accountState(instance) === "signedIn" && signsOut && method !== "api-key",
     remove,
-    hide: false,
+    hide: group === "chatgpt" && !remove,
   };
 }
 
@@ -190,9 +200,12 @@ function RenameForm({ instance, onDone }: { instance: InstanceInfo; onDone: () =
   );
 }
 
-function AccountRow({ group, instance, signingIn, onSignIn, onSignInDone }: {
+function AccountRow({ group, instance, several, simple, signingIn, onSignIn, onSignInDone }: {
   group: AccountGroup;
   instance: InstanceInfo;
+  /** The card lists more than one account, so a device code could be entered while ChatGPT shows another of them. */
+  several: boolean;
+  simple: boolean;
   signingIn: boolean;
   onSignIn: () => void;
   onSignInDone: () => void;
@@ -251,23 +264,20 @@ function AccountRow({ group, instance, signingIn, onSignIn, onSignInDone }: {
           </>
         )}
       </div>
-      {setsUp && <div data-account-setup={instance.instanceId} className="pl-9"><EngineSetup instance={instance} unframed /></div>}
+      {setsUp && <div data-account-setup={instance.instanceId} className="pl-9"><EngineSetup instance={instance} unframed simple={simple} /></div>}
       {signingIn && !setsUp && (
         <div ref={panelRef} className="pl-9">
           {group === "claude"
-            ? <>
-              <ClaudeSignIn instanceId={instance.instanceId} autoStart onDone={onSignInDone} />
-              {instance.claudeAccount?.signInCommand && (
-                <details className="mt-2 text-[12px] text-ink-secondary">
-                  <summary className="cursor-pointer select-none hover:text-ink">{t("engineSetup.preferTerminal")}</summary>
-                  <CommandRow command={instance.claudeAccount.signInCommand} actionLabel={t("engineSetup.openSignIn")} compact />
-                </details>
-              )}
-            </>
-            : <div data-account-sign-in={instance.instanceId}><AntigravitySignIn instance={instance} onDone={onSignInDone} /></div>}
+            ? <ClaudeSignIn instanceId={instance.instanceId} autoStart simple={simple} onDone={onSignInDone} />
+            : group === "antigravity"
+            ? <div data-account-sign-in={instance.instanceId}><AntigravitySignIn instance={instance} simple={simple} onDone={onSignInDone} /></div>
+            : <>
+              {several && !simple && instance.authentication?.method === "device-code" && <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("accounts.chatgptDeviceHint")}</p>}
+              <DeviceSignIn instanceId={instance.instanceId} provider="codex" browserPkce={instance.authentication?.method === "browser-pkce"} autoStart simple={simple} onDone={onSignInDone} />
+            </>}
         </div>
       )}
-      {group === "antigravity" && <div className="pl-9">
+      {group === "antigravity" && !simple && <div className="pl-9">
         <AntigravitySwitchCli instance={instance} />
         {instance.freeUpSpace && <AntigravityFreeSpace instance={instance} />}
       </div>}
@@ -345,7 +355,7 @@ export function AddAccount({ label, endpoint, extra, folder: offerFolder = false
 }
 
 /** One card for a provider's accounts: who is signed in, one button for whoever is not, and one way to add another. */
-export function AccountsCard({ group, accounts, advanced, bare = false }: { group: AccountGroup; accounts: InstanceInfo[]; advanced?: ReactNode; bare?: boolean }) {
+export function AccountsCard({ group, accounts, advanced, bare = false, simple = false }: { group: AccountGroup; accounts: InstanceInfo[]; advanced?: ReactNode; bare?: boolean; simple?: boolean }) {
   const [signingIn, setSigningIn] = useState<readonly string[]>([]);
   const startSignIn = (instanceId: string) => setSigningIn((current) => group === "antigravity" ? [...current.filter((id) => id !== instanceId), instanceId] : [instanceId]);
   const endSignIn = (instanceId: string) => setSigningIn((current) => current.includes(instanceId) ? current.filter((id) => id !== instanceId) : current);
@@ -357,28 +367,33 @@ export function AccountsCard({ group, accounts, advanced, bare = false }: { grou
     if (gone.length) setSigningIn((current) => current.filter((id) => !gone.includes(id)));
   });
   const primary = accounts[0]!;
+  // Only the browser sign-in can be refused by a ChatGPT organization; Codex's own device-code sign-in is not.
+  const browserAccounts = group === "chatgpt" && accounts.some((instance) => instance.snapshot.chatgptPlan === true || instance.authentication?.method === "browser-pkce");
+  const noteId = useId();
   const listed = group === "antigravity" || accounts.some((instance) => instance.snapshot.state === "available");
   return (
     <EngineCard instance={primary} summary={summaryFor(group, accounts)} bare={bare}>
-      {!listed ? <EngineSetup instance={primary} unframed /> : (
+      {!listed ? <EngineSetup instance={primary} unframed simple={simple} /> : (
         <div className="space-y-2">
           <ul data-accounts={group} className="divide-y divide-hairline/40 rounded-xl border border-hairline/50 bg-panel/40">
             {accounts.map((instance) => (
-              <AccountRow key={instance.instanceId} group={group} instance={instance}
+              <AccountRow key={instance.instanceId} group={group} instance={instance} several={accounts.length > 1} simple={simple}
                 signingIn={signingIn.includes(instance.instanceId)}
                 onSignIn={() => startSignIn(instance.instanceId)}
                 onSignInDone={() => endSignIn(instance.instanceId)} />
             ))}
           </ul>
-          {!primary.snapshot.authenticationUnavailableReason && (
+          {!primary.snapshot.authenticationUnavailableReason && <>
             <AddAccount label={t(COPY[group].add)} endpoint={`/api/instances/${group}-accounts`} folder={group === "claude"}
               extra={group === "antigravity" ? { sourceInstanceId: (accounts.find((instance) => instance.snapshot.state === "available") ?? primary).instanceId } : undefined}
-              onAdded={startSignIn} />
-          )}
+              describedBy={browserAccounts && !simple ? noteId : undefined} onAdded={startSignIn} />
+            {browserAccounts && !simple && <p id={noteId} className="px-2 text-[12px] leading-relaxed text-ink-secondary">{t("accounts.addChatgptWorkspaceNote")}</p>}
+          </>}
+          {group === "chatgpt" && !simple && <p data-codex-shared-setup className="px-2 text-[12px] leading-relaxed text-ink-secondary">{t("accounts.chatgptSharedSetupNote")}</p>}
         </div>
       )}
-      {primary.snapshot.update && <EngineUpdateNotice update={primary.snapshot.update} instance={primary} className="mt-3" quiet />}
-      {primary.snapshot.warning && <EngineWarningNotice warning={primary.snapshot.warning} className="mt-3" />}
+      {primary.snapshot.update && <EngineUpdateNotice update={primary.snapshot.update} instance={primary} className="mt-3" quiet simple={simple} />}
+      {primary.snapshot.warning && !simple && <EngineWarningNotice warning={primary.snapshot.warning} className="mt-3" />}
       {advanced}
     </EngineCard>
   );

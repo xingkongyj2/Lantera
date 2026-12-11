@@ -33,7 +33,7 @@ describe("Settings → Engines → Subscription providers", () => {
     expect(html).not.toContain('data-engine-card="deepseek"');
   });
 
-  it("renders inline DeviceSignIn for signed-out Codex and Kimi subscriptions", () => {
+  it("lists signed-out Codex under ChatGPT and Kimi on its own card, and both show the sign-in", () => {
     vi.stubGlobal("window", {});
     vi.stubGlobal("navigator", { userAgent: "Linux" });
     fixture.bots = [];
@@ -52,16 +52,15 @@ describe("Settings → Engines → Subscription providers", () => {
       },
     ];
     const html = renderToStaticMarkup(createElement(EnginesSettings));
-    expect(html).toContain('data-device-sign-in="codex"');
+    expect(html).toContain('data-accounts="chatgpt"');
+    expect(html).toContain('data-account="codex" data-account-state="signedOut"');
     expect(html).toContain('data-device-sign-in="kimi"');
-    expect(html).toContain("Sign in to Codex");
     expect(html).toContain("Sign in to Kimi");
 
     fixture.instances[0]!.snapshot.authenticated = true;
     const connected = renderToStaticMarkup(createElement(EnginesSettings));
-    expect(connected).not.toContain('data-device-sign-in="codex"');
-    expect(connected).not.toContain("Sign in to Codex");
-    expect(connected).toContain("Ready");
+    expect(connected).toContain('data-account="codex" data-account-state="signedIn"');
+    expect(connected).toContain("Sign in to Kimi");
   });
 });
 
@@ -340,8 +339,8 @@ describe("Settings → AI in Simple mode", () => {
       snapshot: { state: "available", version: "2.1.302 (Claude Code)" },
     }];
     const installedReady = renderToStaticMarkup(createElement(EnginesSettings));
-    expect(installedReady).toContain('data-claude-manage=""');
-    expect(installedReady).toContain("v2.1.302");
+    expect(installedReady).toContain('data-accounts="claude"');
+    expect(installedReady).toContain('data-account="claude" data-account-state="unknown"');
     expect(installedReady).toContain("Ready");
     expect(installedReady).not.toContain("Sign-in required");
     expect(installedReady).not.toContain("data-claude-sign-in");
@@ -356,8 +355,8 @@ describe("Settings → AI in Simple mode", () => {
       },
     }];
     const terminalReady = renderToStaticMarkup(createElement(EnginesSettings));
-    expect(terminalReady).toContain('data-claude-manage=""');
-    expect(terminalReady).toContain("api.deepseek.test · deepseek-chat");
+    expect(terminalReady).toContain('data-account="claude" data-account-state="signedIn"');
+    expect(terminalReady).toContain("API key");
     expect(terminalReady).not.toContain('data-engine-sign-out="claude"');
 
     fixture.instances = [{
@@ -370,9 +369,8 @@ describe("Settings → AI in Simple mode", () => {
       },
     }];
     const oauthReady = renderToStaticMarkup(createElement(EnginesSettings));
-    expect(oauthReady).toContain('data-claude-manage=""');
+    expect(oauthReady).toContain('data-account="claude" data-account-state="signedIn"');
     expect(oauthReady).toContain("person@example.test");
-    expect(oauthReady).toContain('data-engine-sign-out="claude"');
   });
 
   it("treats installed Codex as immediately ready and offers one-click install when missing", () => {

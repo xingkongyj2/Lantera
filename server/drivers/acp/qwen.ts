@@ -360,6 +360,7 @@ const support: AcpSupport = {
       linux: "curl -fsSL https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.sh | bash",
       win32: "irm https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1 | iex",
     },
+    npmPackage: "@qwen-code/qwen-code",
     signInCommand: "qwen",
     docsUrl: "https://qwenlm.github.io/qwen-code-docs/en/users/overview/",
   },

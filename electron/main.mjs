@@ -725,6 +725,8 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
     OMB_DESKTOP_LAUNCH_ID: desktopLaunchId,
     OMB_STATIC_DIR: path.join(process.resourcesPath, "ui"),
     OMB_RESOURCES_PATH: process.resourcesPath,
+    // The server runs engine installs on this executable as Node: the app's own runtime, not the person's.
+    OMB_ELECTRON_PATH: process.execPath,
     OMB_SKILLS_DIR: path.join(process.resourcesPath, "skills"),
     OMB_PORT: String(port),
     OMB_APP_VERSION: app.getVersion(),

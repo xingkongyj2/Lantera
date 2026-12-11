@@ -381,7 +381,7 @@ function AntigravityAddAccount({ source }: { source: InstanceInfo }) {
   </>;
 }
 
-export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: boolean }) {
+export function EngineRow({ instance, bare = false, simple = false }: { instance: InstanceInfo; bare?: boolean; simple?: boolean }) {
   if (instance.readOnly) return <EngineCard instance={instance} bare={bare}>
     <p className="text-[13px] leading-relaxed text-ink-secondary">{t("organization.managedEngine")}</p>
     {!engineReady(instance) && <p className="mt-2 text-[12px] text-ink-secondary">{t("organization.engineUnavailable")}</p>}
@@ -389,12 +389,12 @@ export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; 
 
   return (
     <EngineCard instance={instance} bare={bare}>
-      {!engineReady(instance) && <EngineSetup instance={instance} intent={instance.access === "custom" ? "inject" : "cloud"} unframed />}
+      {!engineReady(instance) && <EngineSetup instance={instance} intent={instance.access === "custom" ? "inject" : "cloud"} unframed simple={simple} />}
       {/* The setup panel that first said so is gone once the engine is Ready. */}
-      {engineReady(instance) && <AppCopyNotice instance={instance} className="mt-3" />}
-      {instance.snapshot.update && <EngineUpdateNotice update={instance.snapshot.update} instance={instance} className="mt-3" quiet />}
-      <AntigravitySwitchCli instance={instance} />
-      {instance.snapshot.warning && <EngineWarningNotice warning={instance.snapshot.warning} className="mt-3" />}
+      {engineReady(instance) && !simple && <AppCopyNotice instance={instance} className="mt-3" />}
+      {instance.snapshot.update && <EngineUpdateNotice update={instance.snapshot.update} instance={instance} className="mt-3" quiet simple={simple} />}
+      {!simple && <AntigravitySwitchCli instance={instance} />}
+      {instance.snapshot.warning && !simple && <EngineWarningNotice warning={instance.snapshot.warning} className="mt-3" />}
       {engineReady(instance) && instance.snapshot.authenticated === true && (
         instance.authentication?.method === "device-code"
           ? <p className="flex items-center gap-1.5 text-[12px] text-success"><Check size={13} />{t(DEVICE_SIGN_IN_COPY[deviceSignInProvider(instance.driverKind)].connectedAccount)}</p>
@@ -415,7 +415,7 @@ export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; 
                 {instance.models.options.length > 0 ? ` · ${t("engineSetup.claude.modelsCount", { count: String(instance.models.options.length) })}` : ""}
               </span>
             </p>
-            <CommandRow command={instance.install?.signInCommand ?? "claude"} actionLabel={t("engineSetup.claude.openTerminal")} compact />
+            {!simple && <CommandRow command={instance.install?.signInCommand ?? "claude"} actionLabel={t("engineSetup.claude.openTerminal")} compact />}
           </div>
         );
       })()}
@@ -432,7 +432,7 @@ export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; 
                 {instance.models.options.length > 0 ? ` · ${t("engineSetup.codex.modelsCount", { count: String(instance.models.options.length) })}` : ""}
               </span>
             </p>
-            <CommandRow command={instance.install?.signInCommand ?? "codex"} actionLabel={t("engineSetup.codex.openTerminal")} compact />
+            {!simple && <CommandRow command={instance.install?.signInCommand ?? "codex"} actionLabel={t("engineSetup.codex.openTerminal")} compact />}
           </div>
         );
       })()}
@@ -448,7 +448,7 @@ export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; 
                 : t("engineSetup.qwen.noModels")}
             </span>
           </p>
-          <CommandRow command={instance.install?.signInCommand ?? "qwen"} actionLabel={t("engineSetup.qwen.openTerminal")} compact />
+          {!simple && <CommandRow command={instance.install?.signInCommand ?? "qwen"} actionLabel={t("engineSetup.qwen.openTerminal")} compact />}
         </div>
       )}
       {/* Not for an engine a provider key signs in: removing its own sign-in would leave it connected. */}
@@ -464,7 +464,7 @@ export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; 
           {instance.instanceId.startsWith("antigravity-") && <EngineAccountAction instance={instance} action="remove" />}
         </div>
       )}
-      {instance.driverKind === "claudeAgent" && !instance.claudeEndpoint && !instance.claudeBedrock && (
+      {!simple && instance.driverKind === "claudeAgent" && !instance.claudeEndpoint && !instance.claudeBedrock && (
         <details className="mt-4 border-t border-hairline/40 pt-3">
           <summary className="cursor-pointer rounded-md py-1 text-[12px] font-medium text-ink-secondary outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">
             {t("engineSetup.claude.customEndpointsFold")}
@@ -472,7 +472,7 @@ export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; 
           <ClaudeEndpoints />
         </details>
       )}
-      <EngineAdvanced instance={instance} />
+      {!simple && <EngineAdvanced instance={instance} />}
     </EngineCard>
   );
 }
@@ -529,12 +529,7 @@ function SimpleEngines({ rows, isReady, renderEngine, more, accountsOnly = false
   const allHidden = useHiddenProviders();
   const hidden = accountsOnly
     ? []
-    : allHidden.filter(
-        (entry) =>
-          (!entry.driverKind || SUBSCRIPTION_DRIVERS.has(entry.driverKind))
-          && entry.instanceId !== "chatgpt"
-          && !entry.instanceId.startsWith("chatgpt-"),
-      );
+    : allHidden.filter((entry) => !entry.driverKind || SUBSCRIPTION_DRIVERS.has(entry.driverKind));
   const row = (instance: InstanceInfo, compact: boolean) => {
     const open = opened === instance.instanceId;
     return <ProviderRow key={instance.instanceId} instance={instance} ready={isReady(instance)} open={open} compact={compact}
@@ -596,7 +591,7 @@ export function AiSignInSettings() {
 export function EnginesSettings({ simple = false, more }: { simple?: boolean; more?: { id: string; open: boolean; onToggle: () => void } }) {
   const state = useStoreSelector((s) => ({ instances: s.instances }), sameFields);
   useEffect(() => forgetAppCopySwitches, []);
-  const listed = state.instances.filter((i) => isSubscriptionInstance(i) || i.claudeEndpoint !== undefined || i.claudeBedrock !== undefined);
+  const listed = state.instances.filter((i) => isSubscriptionInstance(i) || accountGroupOf(i) !== null || i.claudeEndpoint !== undefined || i.claudeBedrock !== undefined);
   const { groups, groupOf, rows } = groupedAccounts(listed);
   const hasBedrock = listed.some((instance) => instance.claudeBedrock !== undefined);
   const isReady = (instance: InstanceInfo) => { const group = groupOf(instance); return group ? accountsReady(groups.get(group)!) : engineReady(instance); };

@@ -998,7 +998,7 @@ const REMOVED_DRIVERS = new Set([
   "modelgo", "meta", "museCode", "minimax", "deepseekAgent", "geminiAgent", "customAcp",
   "ollama", "lmStudio",
 ]);
-const REMOVED_LEGACY_IDS = new Set(["openai", "openrouter", "chatgpt"]);
+const REMOVED_LEGACY_IDS = new Set(["openai", "openrouter"]);
 
 const BUILTIN_API_INSTANCES = new Map<string, { section: "deepseek" | "qwenApi" | "openaiCompat"; env: string }>([
   [DEEPSEEK_API_INSTANCE, { section: "deepseek", env: "OMB_DEEPSEEK_API_KEY" }],
@@ -1064,10 +1064,7 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
       || Object.hasOwn(configured, "codex") || Object.hasOwn(configured, "kimi")
       || Object.hasOwn(configured, "qwen") || Object.hasOwn(configured, "antigravity");
     for (const [id, entry] of Object.entries(map)) {
-      const authMode = typeof entry.config === "object" && entry.config !== null && !Array.isArray(entry.config)
-        ? (entry.config as Record<string, unknown>).authMode
-        : undefined;
-      if (REMOVED_DRIVERS.has(entry.driver) || (hadFleet && REMOVED_LEGACY_IDS.has(id)) || id === "chatgpt" || id.startsWith("chatgpt-") || authMode === "chatgpt-plan") {
+      if (REMOVED_DRIVERS.has(entry.driver) || (hadFleet && REMOVED_LEGACY_IDS.has(id))) {
         delete map[id];
       }
     }

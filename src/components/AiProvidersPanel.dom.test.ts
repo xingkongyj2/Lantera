@@ -54,7 +54,7 @@ const click = (el: Element) => flushSync(() => el.dispatchEvent(new MouseEvent("
 const dialog = () => document.body.querySelector("[data-vendor-dialog]");
 
 describe("Settings → AI providers", () => {
-  it("lists one row per vendor and folds Qwen's subscription and API key into that row", () => {
+  it("lists one row per vendor and folds Qwen's CLI and API key into that row", () => {
     fixture.instances = [engine("qwen", "qwenAgent", { displayName: "Qwen" }), engine("codex", "codex", { displayName: "Codex" })];
     render();
     expect(rowKeys()).toEqual(["qwen", "codex", "deepseek", "openaiCompat"]);
@@ -64,7 +64,7 @@ describe("Settings → AI providers", () => {
     expect(qwen.querySelector("button")!.textContent).toBe("Manage");
   });
 
-  it("keeps the Qwen API key as its own row when no Qwen subscription exists", () => {
+  it("keeps the Qwen API key as its own row when no Qwen CLI account exists", () => {
     render();
     expect(rowKeys()).toEqual(["deepseek", "qwenApi", "openaiCompat"]);
   });
@@ -75,8 +75,8 @@ describe("Settings → AI providers", () => {
     click(document.querySelector('[data-vendor-toggle="qwen"]')!);
     expect(dialog()!.getAttribute("data-vendor-dialog")).toBe("qwen");
     const methods = [...document.querySelectorAll('[data-settings-segmented] [role="radio"]')].map((option) => option.textContent);
-    expect(methods).toEqual(["Subscription", "API"]);
-    expect(document.querySelector('[data-settings-segmented] [aria-checked="true"]')!.textContent).toBe("Subscription");
+    expect(methods).toEqual(["CLI sign-in", "API"]);
+    expect(document.querySelector('[data-settings-segmented] [aria-checked="true"]')!.textContent).toBe("CLI sign-in");
     expect(dialog()!.querySelector('[data-engine-card="qwen"]')).not.toBeNull();
 
     click(document.querySelectorAll('[data-settings-segmented] [role="radio"]')[1]!);
@@ -88,12 +88,69 @@ describe("Settings → AI providers", () => {
     expect(dialog()!.querySelector('[data-api-setup="qwenApi"]')).toBeNull();
   });
 
-  it("shows an API-only vendor's key form straight away, with no method switch", () => {
+  it("shows an API-only vendor's key form under a single API tab", () => {
     render();
     click(document.querySelector('[data-vendor-toggle="deepseek"]')!);
     expect(dialog()!.getAttribute("data-vendor-dialog")).toBe("deepseek");
-    expect(document.querySelector("[data-settings-segmented]")).toBeNull();
+    const methods = [...document.querySelectorAll('[data-settings-segmented] [role="radio"]')].map((option) => option.textContent);
+    expect(methods).toEqual(["API"]);
     expect(dialog()!.querySelector('[data-api-setup="deepseek"]')).not.toBeNull();
+  });
+
+  it("opens each vendor's web sign-in as its account card, Claude and ChatGPT alike", () => {
+    fixture.instances = [
+      engine("claude", "claudeAgent", { displayName: "Claude" }),
+      engine("claude-work", "claudeAgent", {
+        displayName: "Work",
+        claudeAccount: { configDir: "/tmp/claude-work", signInCommand: "claude", signInShell: "sh", isDefault: false },
+      }),
+      engine("chatgpt", "codex", {
+        displayName: "ChatGPT plan",
+        snapshot: { state: "available", authenticated: false, chatgptPlan: true },
+        authentication: { method: "browser-pkce" },
+      }),
+    ];
+    render();
+    expect(rowKeys()).toEqual(["claude", "chatgpt", "deepseek", "qwenApi", "openaiCompat"]);
+
+    click(document.querySelector('[data-vendor-toggle="claude"]')!);
+    expect(dialog()!.getAttribute("data-vendor-dialog")).toBe("claude");
+    expect([...document.querySelectorAll('[data-settings-segmented] [role="radio"]')].map((option) => option.textContent)).toEqual(["Web sign-in"]);
+    expect(dialog()!.querySelector('[data-accounts="claude"] [data-account="claude"]')).not.toBeNull();
+    expect(dialog()!.querySelector('[data-accounts="claude"] [data-account="claude-work"]')).not.toBeNull();
+    expect(dialog()!.textContent).toContain("Add another Claude account");
+
+    click(document.querySelector('[data-vendor-toggle="chatgpt"]')!);
+    expect(dialog()!.getAttribute("data-vendor-dialog")).toBe("chatgpt");
+    expect(dialog()!.querySelector('[data-accounts="chatgpt"] [data-account="chatgpt"]')).not.toBeNull();
+    expect(dialog()!.textContent).toContain("Add another ChatGPT account");
+  });
+
+  it("splits ChatGPT into web and CLI tabs, with no notes or update banner", () => {
+    fixture.instances = [
+      engine("chatgpt", "codex", {
+        displayName: "ChatGPT plan",
+        snapshot: { state: "available", authenticated: false, chatgptPlan: true },
+        authentication: { method: "browser-pkce" },
+      }),
+      engine("codex", "codex", {
+        displayName: "Codex",
+        snapshot: { state: "available", authenticated: false, update: { title: "Update", message: "long", command: "codex update" } },
+        authentication: { method: "device-code" },
+        install: { server: { package: "@openai/codex" } },
+      }),
+    ];
+    render();
+    click(document.querySelector('[data-vendor-toggle="chatgpt"]')!);
+    const radios = () => [...document.querySelectorAll('[data-settings-segmented] [role="radio"]')];
+    expect(radios().map((option) => option.textContent)).toEqual(["Web sign-in", "CLI sign-in"]);
+    expect(dialog()!.querySelector('[data-accounts="chatgpt"]')).not.toBeNull();
+    expect(dialog()!.querySelector("[data-codex-shared-setup]")).toBeNull();
+
+    click(radios()[1]!);
+    expect(dialog()!.querySelector('[data-engine-card="codex"]')).not.toBeNull();
+    expect(dialog()!.querySelector('[data-accounts="chatgpt"]')).toBeNull();
+    expect(dialog()!.querySelector("[data-engine-update-notice]")).toBeNull();
   });
 
   it("offers Set up until one of the ways in is ready", () => {

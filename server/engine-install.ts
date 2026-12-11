@@ -1,6 +1,6 @@
 // No sudo, no shell, no terminal: the package name comes from the driver's own install descriptor, never a request, and
 // npm runs with a fixed argument list as this process's user into an app-owned prefix.
-import { mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { EngineInstall, StandaloneRelease } from "./contracts.ts";
@@ -8,7 +8,7 @@ import { DATA_DIR, stripWorkspaceCredentialEnv } from "./config.ts";
 import { npmEnginesPrefix } from "./engine-roots.ts";
 import { registerStandaloneBinDirs, standaloneAssetFor, standaloneRunEnv } from "./engine-standalone.ts";
 import { STANDALONE_RELEASES } from "./standalone-releases.ts";
-import { augmentedPath, findCliCandidates, registerPathDir, resetPathCache } from "./env-path.ts";
+import { augmentedPath, findCliCandidates, registerFallbackPathDir, registerPathDir, resetPathCache } from "./env-path.ts";
 import { botBox } from "./bot-box/box.ts";
 import { orderImageEngines } from "./image-engines.ts";
 import { execCli, killCliTree, spawnCli } from "./procs.ts";
@@ -50,6 +50,8 @@ export function npmCopyVersion(pkg: string, baseDir = DATA_DIR): string | null {
  * person installs themselves takes over. */
 export function registerEnginesBinDir(baseDir = DATA_DIR, releases: readonly StandaloneRelease[] = STANDALONE_RELEASES): void {
   registerPathDir(enginesBinDir(baseDir));
+  const nodeShim = ensureNodeShim(baseDir);
+  if (nodeShim) registerFallbackPathDir(nodeShim);
   orderImageEngines(baseDir);
   registerStandaloneBinDirs(baseDir, releases);
 }
@@ -83,8 +85,46 @@ export function npmPackageOf(install: EngineInstall | undefined): string | null 
   return match ? match[1]! : null;
 }
 
+/** The npm CLI shipped in the app's resources (`resources/npm`): machines that never had Node.js can still install an
+ * engine. Null in development and the npm package, where the person's own npm is the only one. */
+export function bundledNpmCli(env: NodeJS.ProcessEnv = process.env): string | null {
+  const resources = env.OMB_RESOURCES_PATH;
+  const cli = resources ? join(resources, "npm", "bin", "npm-cli.js") : null;
+  return cli && existsSync(cli) ? cli : null;
+}
+
+/** The Electron executable, which runs as Plain Node under ELECTRON_RUN_AS_NODE. */
+function appNode(env: NodeJS.ProcessEnv = process.env): string | null {
+  const executable = env.OMB_ELECTRON_PATH;
+  return executable && existsSync(executable) ? executable : null;
+}
+
+export function nodeShimDir(baseDir = DATA_DIR): string {
+  return join(baseDir, "tools", "node-bin");
+}
+
+/** Writes `node` (POSIX) or `node.cmd` (Windows) that starts the app's Electron as Node: npm's lifecycle scripts and
+ * the installed CLIs' `#!/usr/bin/env node` ask for it by name. Null without a bundled npm. */
+export function ensureNodeShim(baseDir = DATA_DIR, env: NodeJS.ProcessEnv = process.env): string | null {
+  const executable = appNode(env);
+  if (!bundledNpmCli(env) || !executable) return null;
+  const dir = nodeShimDir(baseDir);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform === "win32") {
+    const file = join(dir, "node.cmd");
+    const body = `@set ELECTRON_RUN_AS_NODE=1\r\n@"${executable}" %*\r\n`;
+    if (!existsSync(file) || readFileSync(file, "utf8") !== body) writeFileSync(file, body);
+  } else {
+    const file = join(dir, "node");
+    const body = `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec "${executable}" "$@"\n`;
+    if (!existsSync(file) || readFileSync(file, "utf8") !== body) writeFileSync(file, body, { mode: 0o755 });
+    chmodSync(file, 0o755);
+  }
+  return dir;
+}
+
 export function npmAvailable(): boolean {
-  return findCliCandidates("npm").length > 0;
+  return findCliCandidates("npm").length > 0 || bundledNpmCli() !== null;
 }
 
 export type ServerInstall = NonNullable<EngineInstall["server"]>;
@@ -142,9 +182,10 @@ export function npmServerHome(baseDir = DATA_DIR): { home: string; userconfig: s
  * runs and the CLI checked after it never read a config, a cache or anything else from there: `script-shell`, a
  * registry or a cached package a bot left would otherwise run, or be installed, outside the box. */
 export function npmEnvironment(base: NodeJS.ProcessEnv = process.env, path: string = augmentedPath(), boxed = botBox.enabled(), baseDir = DATA_DIR): NodeJS.ProcessEnv {
+  const nodeShim = ensureNodeShim(baseDir, base);
   const env: NodeJS.ProcessEnv = {
     ...base,
-    PATH: path,
+    PATH: nodeShim ? `${nodeShim}${delimiter}${path}` : path,
     NO_COLOR: "1",
     npm_config_update_notifier: "false",
     npm_config_fund: "false",
@@ -188,6 +229,9 @@ async function installOnce(pkg: string, options: InstallOptions): Promise<void> 
   await runInstall(pkg, args, env, prefix, timeoutMs);
   const binDir = enginesBinDir(options.baseDir);
   registerPathDir(binDir);
+  // The CLI's `#!/usr/bin/env node` finds the app's Node even before the next boot registers the shim.
+  const nodeShim = ensureNodeShim(options.baseDir);
+  if (nodeShim) registerFallbackPathDir(nodeShim);
   orderImageEngines(options.baseDir ?? DATA_DIR);
   resetPathCache();
   if (!options.cli) return;
@@ -230,13 +274,25 @@ export function tail(output: string): string {
   return `\n${lines.join("\n").slice(-600)}`;
 }
 
+/** The npm to run: the app's own CLI on the app's Node, so an install needs no Node.js on the machine, else the
+ * person's npm. */
+export function npmProcess(args: string[], env: NodeJS.ProcessEnv = process.env): { command: string; argv: string[] } {
+  const bundled = bundledNpmCli(env);
+  const node = appNode(env);
+  return bundled && node ? { command: node, argv: [bundled, ...args] } : { command: "npm", argv: args };
+}
+
 export function runNpm(args: string[], env: NodeJS.ProcessEnv, cwd: string, timeoutMs: number): Promise<{ code: number | null; output: string }> {
   return new Promise((resolveRun, rejectRun) => {
+    const { command, argv } = npmProcess(args, env);
+    const ownNpm = command !== "npm";
     let child: ReturnType<typeof spawnCli>;
     try {
-      child = spawnCli("npm", args, { env, cwd, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawnCli(command, argv, { env, cwd, stdio: ["pipe", "pipe", "pipe"] });
     } catch {
-      rejectRun(new Error("npm could not start on this server. Install Node.js with npm for the user running Lantera, then try again."));
+      rejectRun(new Error(ownNpm
+        ? "The app's own npm could not start. Reinstall Lantera, then try again."
+        : "npm could not start on this server. Install Node.js with npm for the user running Lantera, then try again."));
       return;
     }
     child.stdin.end();
@@ -259,9 +315,11 @@ export function runNpm(args: string[], env: NodeJS.ProcessEnv, cwd: string, time
     child.once("error", (error: NodeJS.ErrnoException) => {
       if (timedOut) return;
       clearTimeout(timer);
-      rejectRun(new Error(error.code === "ENOENT"
-        ? "npm is not installed on this server. Install Node.js with npm for the user running Lantera, then try again."
-        : "npm could not start on this server. Check that Node.js is installed for the user running Lantera."));
+      rejectRun(new Error(ownNpm
+        ? "The app's own npm could not start. Reinstall Lantera, then try again."
+        : error.code === "ENOENT"
+          ? "npm is not installed on this server. Install Node.js with npm for the user running Lantera, then try again."
+          : "npm could not start on this server. Check that Node.js is installed for the user running Lantera."));
     });
     child.once("close", (code) => {
       clearTimeout(timer);

@@ -8,79 +8,91 @@ import { t } from "@/lib/i18n";
 import { InstanceProviderMark } from "./ProviderIcons";
 import { Segmented, SettingsFoldRow, SettingsGroup, SettingsMark, SettingsRows, StatusDot } from "./SettingsPrimitives";
 import { SettingsDialog } from "./settings/SettingsDialog";
-import { RefreshEngines, engineReady } from "./EngineLibrary";
-import { AccountsCard, accountGroupTitle, accountsReady, type AccountGroup } from "./EngineAccounts";
-import { EngineRow, SUBSCRIPTION_DRIVERS, accountsAdvanced, groupedAccounts, isSubscriptionInstance, simpleStatus } from "./EnginesSettings";
+import { RefreshEngines } from "./EngineLibrary";
+import { AccountsCard, accountGroupOf, accountGroupTitle, accountsReady, type AccountGroup } from "./EngineAccounts";
+import { EngineRow, SUBSCRIPTION_DRIVERS, groupedAccounts, isSubscriptionInstance, simpleStatus } from "./EnginesSettings";
 import { ApiProviderSetup, apiProviderStatus, isApiProviderReady, isApiProviderSetUp } from "./ApiProviderSetup";
 import { HiddenProviderRows, useHiddenProviders } from "./HiddenProviders";
 import { ClaudeBedrockEndpoints } from "./ClaudeBedrock";
 
-type Method = "code" | "api";
+type Method = "web" | "cli" | "api";
 
 interface Vendor {
   key: string;
   title: string;
   mark: Pick<InstanceInfo, "driverKind" | "icon">;
-  code?: { instance: InstanceInfo; group: AccountGroup | null; accounts: InstanceInfo[] };
+  web?: { group: AccountGroup; accounts: InstanceInfo[] };
+  cli?: { instance: InstanceInfo; accounts: InstanceInfo[] };
   api?: ApiProviderId;
 }
 
-function codeReady(vendor: Vendor): boolean {
-  if (!vendor.code) return false;
-  return vendor.code.group ? accountsReady(vendor.code.accounts) : engineReady(vendor.code.instance);
+function webReady(vendor: Vendor): boolean {
+  return vendor.web ? accountsReady(vendor.web.accounts) : false;
 }
 
-function apiReady(vendor: Vendor, config: ConfigStatus | null | undefined): boolean {
-  return vendor.api ? isApiProviderReady(vendor.api, config?.[vendor.api]) : false;
+function cliReady(vendor: Vendor): boolean {
+  return vendor.cli ? accountsReady(vendor.cli.accounts) : false;
 }
 
 /** The row says whichever way in works: the subscription first, then the API key. */
 function vendorStatus(vendor: Vendor, config: ConfigStatus | null | undefined): { tone: "success" | "warning" | null; text: string } {
-  if (vendor.code && codeReady(vendor)) return simpleStatus(vendor.code.instance, true);
+  if (webReady(vendor)) return simpleStatus(vendor.web!.accounts[0]!, true);
+  if (cliReady(vendor)) return simpleStatus(vendor.cli!.instance, true);
   const api = vendor.api ? apiProviderStatus(vendor.api, config?.[vendor.api]) : null;
   if (api?.ready) return api;
-  if (vendor.code) {
-    const status = simpleStatus(vendor.code.instance, false);
+  const primary = vendor.web?.accounts[0] ?? vendor.cli?.instance;
+  if (primary) {
+    const status = simpleStatus(primary, false);
     if (status.tone === "warning") return status;
   }
   if (vendor.api && api && isApiProviderSetUp(vendor.api, config?.[vendor.api])) return api;
   return { tone: null, text: t("settings.ai.notSetUp") };
 }
 
-function CodeSetup({ code }: { code: NonNullable<Vendor["code"]> }) {
-  return code.group
-    ? <AccountsCard group={code.group} accounts={code.accounts} bare advanced={accountsAdvanced(code.group, code.accounts)} />
-    : <EngineRow instance={code.instance} bare />;
+function methodsOf(vendor: Vendor): Method[] {
+  return [
+    ...(vendor.web ? ["web" as const] : []),
+    ...(vendor.cli ? ["cli" as const] : []),
+    ...(vendor.api ? ["api" as const] : []),
+  ];
 }
 
-/** One vendor's dialog: pick the way in (subscription or API key), then set it up. */
+function defaultMethod(vendor: Vendor, config: ConfigStatus | null | undefined): Method {
+  if (webReady(vendor)) return "web";
+  if (cliReady(vendor)) return "cli";
+  if (vendor.api && isApiProviderReady(vendor.api, config?.[vendor.api])) return "api";
+  return methodsOf(vendor)[0]!;
+}
+
+/** One vendor's dialog: a tab per way in (web sign-in, CLI, API key), then just the action for the picked way. */
 function VendorDialog({ vendor, config, apiInstance, onClose }: {
   vendor: Vendor;
   config: ConfigStatus | null | undefined;
   apiInstance: InstanceInfo | undefined;
   onClose: () => void;
 }) {
-  const [method, setMethod] = useState<Method>(() =>
-    codeReady(vendor) ? "code" : apiReady(vendor, config) ? "api" : vendor.code ? "code" : "api");
+  const methods = methodsOf(vendor);
+  const [picked, setPicked] = useState<Method>(() => defaultMethod(vendor, config));
+  const method = methods.includes(picked) ? picked : methods[0]!;
   return (
     <SettingsDialog title={vendor.title} onClose={onClose}>
       <div data-vendor-dialog={vendor.key} className="flex flex-col gap-4">
-        {vendor.code && vendor.api && (
-          <Segmented
-            value={method}
-            onChange={setMethod}
-            label={t("settings.ai.signInMethod")}
-            options={[
-              { value: "code", label: t("settings.ai.subscription") },
-              { value: "api", label: t("settings.ai.api") },
-            ]}
-          />
-        )}
-        {method === "code" && vendor.code
-          ? <CodeSetup code={vendor.code} />
-          : vendor.api
-            ? <ApiProviderSetup id={vendor.api} status={config?.[vendor.api]} instance={apiInstance} />
-            : null}
+        <Segmented
+          value={method}
+          onChange={setPicked}
+          label={t("settings.ai.signInMethod")}
+          options={methods.map((item) => ({
+            value: item,
+            label: t(item === "web" ? "settings.ai.web" : item === "cli" ? "settings.ai.cli" : "settings.ai.api"),
+          }))}
+        />
+        {method === "web" && vendor.web
+          ? <AccountsCard group={vendor.web.group} accounts={vendor.web.accounts} bare simple />
+          : method === "cli" && vendor.cli
+            ? <EngineRow instance={vendor.cli.instance} bare simple />
+            : method === "api" && vendor.api
+              ? <ApiProviderSetup id={vendor.api} status={config?.[vendor.api]} instance={apiInstance} />
+              : null}
       </div>
     </SettingsDialog>
   );
@@ -94,14 +106,9 @@ export function AiProvidersPanel() {
   const [opened, setOpened] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const allHidden = useHiddenProviders();
-  const hidden = allHidden.filter(
-    (entry) =>
-      (!entry.driverKind || SUBSCRIPTION_DRIVERS.has(entry.driverKind))
-      && entry.instanceId !== "chatgpt"
-      && !entry.instanceId.startsWith("chatgpt-"),
-  );
+  const hidden = allHidden.filter((entry) => !entry.driverKind || SUBSCRIPTION_DRIVERS.has(entry.driverKind));
 
-  const listed = state.instances.filter((i) => isSubscriptionInstance(i) || i.claudeEndpoint !== undefined || i.claudeBedrock !== undefined);
+  const listed = state.instances.filter((i) => isSubscriptionInstance(i) || accountGroupOf(i) !== null || i.claudeEndpoint !== undefined || i.claudeBedrock !== undefined);
   const { groups, groupOf, rows } = groupedAccounts(listed);
   const hasBedrock = listed.some((instance) => instance.claudeBedrock !== undefined);
 
@@ -111,13 +118,24 @@ export function AiProvidersPanel() {
     const group = groupOf(instance);
     const api = instance.driverKind === "qwenAgent" ? "qwenApi" as const : undefined;
     if (api) merged.add(api);
-    vendors.push({
+    const accounts = group ? groups.get(group)! : [instance];
+    const vendor: Vendor = {
       key: instance.instanceId,
       title: group ? accountGroupTitle(group) : instance.displayName,
       mark: instance,
-      code: { instance, group, accounts: group ? groups.get(group)! : [instance] },
       api,
-    });
+    };
+    if (group === "chatgpt") {
+      const web = accounts.filter((item) => item.snapshot.chatgptPlan === true || item.authentication?.method === "browser-pkce");
+      const cli = accounts.filter((item) => !web.includes(item));
+      if (web.length) vendor.web = { group, accounts: web };
+      if (cli.length) vendor.cli = { instance: cli[0]!, accounts: cli };
+    } else if (group) {
+      vendor.web = { group, accounts };
+    } else {
+      vendor.cli = { instance, accounts };
+    }
+    vendors.push(vendor);
   }
   for (const id of API_PROVIDER_ORDER) {
     if (merged.has(id)) continue;

@@ -59,12 +59,20 @@ export const API_KEY_FLEET: InstanceConfigMap = {
   },
 };
 
+export const CHATGPT_PLAN_INSTANCE = "chatgpt";
+
 export const SUBSCRIPTION_FLEET: InstanceConfigMap = {
   claude: { driver: "claudeAgent", displayName: "Claude", access: "subscription" },
   kimi: { driver: "kimiAgent", displayName: "Kimi", access: "subscription" },
   codex: { driver: "codex", displayName: "Codex", access: "subscription" },
   qwen: { driver: "qwenAgent", displayName: "Qwen", access: "subscription" },
   antigravity: { driver: "antigravityAgent", displayName: "Google Gemini", access: "subscription" },
+  [CHATGPT_PLAN_INSTANCE]: {
+    driver: "codex",
+    displayName: "ChatGPT plan",
+    access: "subscription",
+    config: { authMode: "chatgpt-plan" },
+  },
 };
 
 export const DEFAULT_FLEET: InstanceConfigMap = {

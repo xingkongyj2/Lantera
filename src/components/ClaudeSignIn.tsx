@@ -35,9 +35,10 @@ export function looksLikeEmailedCode(value: string): boolean {
 }
 
 /** `autoStart` begins at once and opens Anthropic's page; `onDone` hears the outcome so an account list can close it. */
-export function ClaudeSignIn({ instanceId, autoStart = false, onDone, onStart }: {
+export function ClaudeSignIn({ instanceId, autoStart = false, simple = false, onDone, onStart }: {
   instanceId: string;
   autoStart?: boolean;
+  simple?: boolean;
   onDone?: (signedIn: boolean) => void;
   /** A sign-in is starting. */
   onStart?: () => void;
@@ -146,7 +147,7 @@ export function ClaudeSignIn({ instanceId, autoStart = false, onDone, onStart }:
     return (
       <form data-claude-sign-in className="mt-3 space-y-3 rounded-xl border border-hairline/50 bg-app p-3" onSubmit={(event) => { event.preventDefault(); void finish(); }}>
         <div className="space-y-1.5">
-          <p className="text-[12px] font-medium text-ink">{t("accounts.claude.step1")}</p>
+          {!simple && <p className="text-[12px] font-medium text-ink">{t("accounts.claude.step1")}</p>}
           <a href={link} target="_blank" rel="noopener noreferrer" onClick={(event) => {
             if (window.ogb?.openExternal) { event.preventDefault(); void openExternalLink(link); }
           }} className="flex w-fit items-center gap-1.5 rounded-lg bg-control px-3 py-1.5 text-[12px] font-medium text-ink hover:bg-raised-hover">
@@ -154,7 +155,7 @@ export function ClaudeSignIn({ instanceId, autoStart = false, onDone, onStart }:
           </a>
         </div>
         <div className="space-y-1.5">
-          <label className="block text-[12px] font-medium text-ink" htmlFor={`claude-code-${instanceId}`}>{t("accounts.claude.step2")}</label>
+          <label className={simple ? "sr-only" : "block text-[12px] font-medium text-ink"} htmlFor={`claude-code-${instanceId}`}>{t("accounts.claude.step2")}</label>
           <div className="flex gap-2">
             <input
               id={`claude-code-${instanceId}`}

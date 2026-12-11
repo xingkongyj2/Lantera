@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { agentEndpointAddress, discoverAgentEndpointModels, hasExplicitModel, isGatewayEndpoint } from "../agent-endpoint-models.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
 import { signInReasonOf } from "../../shared/sign-in-outcome.ts";
@@ -282,6 +283,27 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       providerConfigBusy.set(true);
       try {
         const { instanceId, instances } = newClaudeAccount(cfg, parsed.data);
+        await persistProviderInstance(instanceId, instances);
+        return json(res, 201, { instanceId, instances: await describeInstances() });
+      } finally { providerConfigBusy.set(false); }
+    }
+
+    if (method === "POST" && path === "/api/instances/chatgpt-accounts") {
+      if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+        return json(res, 415, { error: "content-type must be application/json" });
+      }
+      const parsed = createClaudeAccountSchema.pick({ displayName: true }).safeParse(await readBody(req, 8192));
+      if (!parsed.success) return json(res, 400, { error: "Enter an account name (up to 80 characters)." });
+      if (providerConfigBusy.get()) return json(res, 409, { error: "provider settings are already being updated" });
+      providerConfigBusy.set(true);
+      try {
+        const instances = persistableInstanceConfigs(cfg);
+        const instanceId = `chatgpt-${randomUUID()}`;
+        // Reuse the selected executable, never another account's environment.
+        const cli = (instances.chatgpt?.config as { cli?: unknown } | undefined)?.cli
+          ?? (instances.codex?.config as { cli?: unknown } | undefined)?.cli;
+        instances[instanceId] = { driver: "codex", displayName: parsed.data.displayName,
+          config: { authMode: "chatgpt-plan", ...(typeof cli === "string" && cli ? { cli } : {}) } };
         await persistProviderInstance(instanceId, instances);
         return json(res, 201, { instanceId, instances: await describeInstances() });
       } finally { providerConfigBusy.set(false); }
@@ -592,12 +614,23 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       try {
         const instances = persistableInstanceConfigs(cfg);
         if (!Object.hasOwn(instances, instanceId)) return json(res, 404, { error: "unknown instance" });
+        const addedChatgpt = instances[instanceId].driver === "codex" && instanceId.startsWith("chatgpt-");
         const addedAntigravity = instances[instanceId].driver === "antigravityAgent" && instanceId.startsWith("antigravity-");
-        if (!addedAntigravity && !isAddedEndpoint(instanceId, instances[instanceId]) && (instances[instanceId].driver !== "claudeAgent" || instanceId === "claude")) {
+        if (!addedChatgpt && !addedAntigravity && !isAddedEndpoint(instanceId, instances[instanceId]) && (instances[instanceId].driver !== "claudeAgent" || instanceId === "claude")) {
           return json(res, 400, { error: "Only added accounts and custom endpoints can be removed here." });
         }
         if (providerInUse(instanceId)) {
           return json(res, 409, { error: "Choose another account for the bots and default model using this account before removing it." });
+        }
+        // A ChatGPT account's sign-in lives in Lantera's data folder: removing the account clears it.
+        const live = addedChatgpt ? registry.get(instanceId) : undefined;
+        if (live?.signOut) {
+          try { await providerAuthSessions.signOut(live, signInOwner()); }
+          catch (error) {
+            if ((error as { code?: unknown }).code !== "chatgpt_revocation_unconfirmed") {
+              return json(res, 409, { error: error instanceof Error ? error.message : String(error), ...userErrorFields(error) });
+            }
+          }
         }
         delete instances[instanceId];
         await persistProviderInstance(instanceId, instances);

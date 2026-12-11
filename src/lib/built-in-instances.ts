@@ -3,6 +3,7 @@ export const BUILT_IN_INSTANCE_DRIVERS: Readonly<Record<string, string>> = {
   claude: "claudeAgent",
   kimi: "kimiAgent",
   codex: "codex",
+  chatgpt: "codex",
   qwen: "qwenAgent",
   antigravity: "antigravityAgent",
   deepseek: "openai-compat",

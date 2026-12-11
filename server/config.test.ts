@@ -838,11 +838,12 @@ describe("saving the newer sections", () => {
 });
 
 describe("default fleet", () => {
-  it("ships only the four subscription engines and three API engines", () => {
+  it("ships the subscription engines (Claude, Kimi, Codex, ChatGPT plan, Qwen, Google Gemini) and three API engines", () => {
     const map = instanceConfigs({});
-    expect(Object.keys(map).sort()).toEqual(["antigravity", "codex", "deepseek", "kimi", "openaiCompat", "qwen", "qwenApi"]);
+    expect(Object.keys(map).sort()).toEqual(["antigravity", "chatgpt", "claude", "codex", "deepseek", "kimi", "openaiCompat", "qwen", "qwenApi"]);
     expect(map.kimi).toEqual({ driver: "kimiAgent", displayName: "Kimi", access: "subscription", environment: {} });
     expect(map.codex).toEqual({ driver: "codex", displayName: "Codex", access: "subscription", environment: {} });
+    expect(map.chatgpt).toEqual({ driver: "codex", displayName: "ChatGPT plan", access: "subscription", config: { authMode: "chatgpt-plan" }, environment: {} });
     expect(map.qwen).toEqual({ driver: "qwenAgent", displayName: "Qwen", access: "subscription", environment: {} });
     expect(map.antigravity).toEqual({ driver: "antigravityAgent", displayName: "Google Gemini", access: "subscription", environment: {} });
     expect(map.deepseek.driver).toBe("openai-compat");
@@ -861,7 +862,7 @@ describe("default fleet", () => {
         codex: { driver: "codex" },
       },
     });
-    expect(map).not.toHaveProperty("claude");
+    expect(map).toMatchObject({ claude: { driver: "claudeAgent" } });
     expect(map).not.toHaveProperty("grok");
     expect(map).not.toHaveProperty("cursor");
     expect(map).not.toHaveProperty("opencode");

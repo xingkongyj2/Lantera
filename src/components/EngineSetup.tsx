@@ -135,7 +135,7 @@ export function CommandRow({
   );
 }
 
-function ServerEngineInstall({ instance, mode, command, quiet = false }: { instance: InstanceInfo; mode: "install" | "update"; command: string | null; quiet?: boolean }) {
+function ServerEngineInstall({ instance, mode, command, quiet = false, simple = false }: { instance: InstanceInfo; mode: "install" | "update"; command: string | null; quiet?: boolean; simple?: boolean }) {
   const { dispatch, refreshModels } = useStore();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -180,16 +180,16 @@ function ServerEngineInstall({ instance, mode, command, quiet = false }: { insta
           ? t("engineSetup.serverInstalling")
           : t(mode === "update" ? "engineSetup.serverUpdate" : "engineSetup.serverInstall", { name: engineDisplayName(instance) })}
       </button>
-      {standalone && mode === "install" && !busy && !done && (
+      {standalone && mode === "install" && !busy && !done && !simple && (
         <p className="text-center text-[11px] text-ink-tertiary">
           {/* Decimal megabytes, as macOS and Windows show file sizes. */}
           {t("engineSetup.standaloneDownloadNote", { mb: Math.max(1, Math.round(standalone.downloadBytes / 1_000_000)) })}
         </p>
       )}
       {done && !busy && <p role="status" className="text-center text-[11px] text-success">{t("engineSetup.installVerified")}</p>}
-      {!busy && <AppCopyNotice instance={instance} />}
+      {!busy && !simple && <AppCopyNotice instance={instance} />}
       {error && <p role="alert" className="whitespace-pre-wrap text-[12px] leading-relaxed text-danger">{error}</p>}
-      {terminalCommand && (
+      {terminalCommand && !simple && (
         <details className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
           <summary className="cursor-pointer select-none">{t("engineSetup.preferTerminal")}</summary>
           <CommandRow command={terminalCommand} actionLabel={t(mode === "update" ? "engineSetup.openUpdate" : "engineSetup.openInstall")} compact allowTerminal />
@@ -205,12 +205,19 @@ export function EngineUpdateNotice({
   instance,
   className,
   quiet = false,
+  simple = false,
 }: {
   update: NonNullable<InstanceInfo["snapshot"]["update"]>;
   instance?: InstanceInfo;
   className?: string;
   quiet?: boolean;
+  simple?: boolean;
 }) {
+  if (simple) {
+    return update.command && instance?.install?.server && update.serverInstall !== false
+      ? <ServerEngineInstall instance={instance} mode="update" command={update.command} quiet simple />
+      : null;
+  }
   return (
     <div
       data-engine-update-notice
@@ -265,8 +272,8 @@ function installsAntigravityCli(instance: InstanceInfo): boolean {
   return instance.driverKind === "antigravityAgent" && !/^agy_acp_server$/iu.test(instance.cli?.trim() ?? "");
 }
 
-export function AntigravitySignIn({ instance, onDone }: { instance: InstanceInfo; onDone: () => void }) {
-  return instance.install?.managed ? <ManagedEngineSetup instance={instance} signInOnly autoStart onDone={onDone} /> : <EngineSetup instance={instance} unframed />;
+export function AntigravitySignIn({ instance, simple = false, onDone }: { instance: InstanceInfo; simple?: boolean; onDone: () => void }) {
+  return instance.install?.managed ? <ManagedEngineSetup instance={instance} signInOnly autoStart simple={simple} onDone={onDone} /> : <EngineSetup instance={instance} unframed simple={simple} />;
 }
 
 type GoogleStart = { auth: { phase: string; flowId?: string; authorizationUrl?: string; kind?: string } };
@@ -274,10 +281,11 @@ type GoogleFlow = { flowId: string; authorizationUrl: string; pastedCode: boolea
 const googleFlow = (auth: GoogleStart["auth"]): GoogleFlow | null =>
   auth.flowId && auth.authorizationUrl ? { flowId: auth.flowId, authorizationUrl: auth.authorizationUrl, pastedCode: auth.kind === "pasted-code" } : null;
 
-function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }: {
+function ManagedEngineSetup({ instance, signInOnly, autoStart = false, simple = false, onDone }: {
   instance: InstanceInfo;
   signInOnly: boolean;
   autoStart?: boolean;
+  simple?: boolean;
   onDone?: () => void;
 }) {
   const { refreshInstances, refreshModels } = useStore();
@@ -429,7 +437,7 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
             ? t(installsAntigravityCli(instance) ? "engineSetup.installAntigravityCli" : "engineSetup.installClassicRuntime")
             : managed.label}
         </button>
-        {!managed.sizeUnknown && <p className="mt-1.5 text-center text-[11px] text-ink-tertiary">
+        {!simple && !managed.sizeUnknown && <p className="mt-1.5 text-center text-[11px] text-ink-tertiary">
           {t("engineSetup.downloadNote", { mb: Math.ceil(managed.downloadBytes / 1024 / 1024) })}
         </p>}
         {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
@@ -453,10 +461,10 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
             ? t("engineSetup.openGoogleAgain")
             : t("engineSetup.signInGoogle")}
       </button>
-      {busy === "signin" && <p role="status" className="text-[12px] text-ink-secondary">{t("engineSetup.antigravitySlow")}</p>}
+      {busy === "signin" && !simple && <p role="status" className="text-[12px] text-ink-secondary">{t("engineSetup.antigravitySlow")}</p>}
       {flow?.pastedCode && (
         <div data-code-paste className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
-          <p className="leading-relaxed">{t("engineSetup.pasteCodeHint")}</p>
+          {!simple && <p className="leading-relaxed">{t("engineSetup.pasteCodeHint")}</p>}
           <input
             value={callbackUrl}
             onChange={(event) => setCallbackUrl(event.target.value)}
@@ -483,8 +491,8 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
             {busy === "check" ? t("common.checking") : t("engineSetup.finishedSignIn")}
           </button>
           <div data-redirect-paste className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
-            <p>{t("engineSetup.otherComputer")}</p>
-            <p className="mt-2 leading-relaxed">{t("engineSetup.otherComputerHint")}</p>
+            {!simple && <><p>{t("engineSetup.otherComputer")}</p>
+            <p className="mt-2 leading-relaxed">{t("engineSetup.otherComputerHint")}</p></>}
             <input
               value={callbackUrl}
               onChange={(event) => setCallbackUrl(event.target.value)}
@@ -565,6 +573,7 @@ export function EngineSetup({
   description: descriptionOverride,
   quiet = false,
   onHost = false,
+  simple = false,
 }: {
   instance: InstanceInfo;
   className?: string;
@@ -574,6 +583,8 @@ export function EngineSetup({
   quiet?: boolean;
   /** A paired desktop: sign-in and setup happen on the host, whose AIs it uses. */
   onHost?: boolean;
+  /** No terminal recipes: only buttons that finish set-up and sign-in here. */
+  simple?: boolean;
 }) {
   const install = instance.install;
   const installCommand = installCommandFor(install);
@@ -648,17 +659,19 @@ export function EngineSetup({
 
   return (
     <div className={cn(!unframed && "rounded-xl border border-hairline/40 bg-control/30 p-3", className)}>
-      <div className="flex items-start gap-2.5">
-        <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-secondary">
-          {signInOnly ? <LogIn size={14} /> : <Download size={14} />}
-        </span>
-        <div className="min-w-0">
-          <div className="text-[13px] font-semibold text-ink">{title}</div>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{description}</p>
+      {!simple && (
+        <div className="flex items-start gap-2.5">
+          <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-inset text-ink-secondary">
+            {signInOnly ? <LogIn size={14} /> : <Download size={14} />}
+          </span>
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold text-ink">{title}</div>
+            <p className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">{description}</p>
+          </div>
         </div>
-      </div>
+      )}
 
-      {instance.snapshot.state === "unavailable" && instance.snapshot.reason && (quiet ? (
+      {!simple && instance.snapshot.state === "unavailable" && instance.snapshot.reason && (quiet ? (
         <details data-engine-setup-reason className="mt-2 text-[12px] leading-4 text-ink-tertiary">
           <summary className="cursor-pointer select-none hover:text-ink-secondary">{t("engineSetup.details")}</summary>
           <p className="mt-1 whitespace-pre-wrap">{instance.snapshot.reason}</p>
@@ -673,8 +686,8 @@ export function EngineSetup({
         <EngineBrowserSignIn key={instance.instanceId} instanceId={instance.instanceId} name={engineDisplayName(instance)} />
       ) : deviceSignIn || browserSignIn ? (
         <>
-          <DeviceSignIn key={instance.instanceId} instanceId={instance.instanceId} browserPkce={browserSignIn} provider={provider} />
-          {deviceSignIn && provider !== "codex" && signInCommand && serverTerminal(false) && (
+          <DeviceSignIn key={instance.instanceId} instanceId={instance.instanceId} browserPkce={browserSignIn} provider={provider} simple={simple} />
+          {deviceSignIn && provider !== "codex" && signInCommand && !simple && serverTerminal(false) && (
             <details className="mt-2 rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
               <summary className="cursor-pointer select-none">{t("engineSetup.preferTerminal")}</summary>
               <CommandRow command={signInCommand} actionLabel={t("engineSetup.openSignIn")} compact />
@@ -682,12 +695,12 @@ export function EngineSetup({
           )}
         </>
       ) : pasteSignIn ? (
-        <ClaudeSignIn key={instance.instanceId} instanceId={instance.instanceId} />
+        <ClaudeSignIn key={instance.instanceId} instanceId={instance.instanceId} simple={simple} />
       ) : install.server && !signInOnly ? (
-        <ServerEngineInstall instance={instance} mode="install" command={installCommand} />
+        <ServerEngineInstall instance={instance} mode="install" command={installCommand} simple={simple} />
       ) : install.managed ? (
-        <ManagedEngineSetup instance={instance} signInOnly={signInOnly} />
-      ) : command ? (
+        <ManagedEngineSetup instance={instance} signInOnly={signInOnly} simple={simple} />
+      ) : command && !simple ? (
         <CommandRow
           command={command}
           actionLabel={signInOnly
@@ -701,13 +714,13 @@ export function EngineSetup({
             : t("engineSetup.openInstall")}
           allowTerminal
         />
-      ) : (
+      ) : simple ? null : (
         <p className="mt-3 rounded-lg bg-inset px-2.5 py-2 text-[12px] leading-relaxed text-ink-secondary">
           {t("engineSetup.noInstaller")}
         </p>
       )}
 
-      {!signInOnly && install.needsNode && !install.server && (
+      {!simple && !signInOnly && install.needsNode && !install.server && (
         <p className="mt-2 text-[11px] leading-relaxed text-ink-tertiary">
           {t("engineSetup.needsNode").split("{npm}").flatMap((part, index) =>
             index === 0
@@ -717,13 +730,13 @@ export function EngineSetup({
         </p>
       )}
 
-      {(install.command || signInCommand) && !deviceSignIn && !browserSignIn && !pasteSignIn && !install.managed && (
+      {!simple && (install.command || signInCommand) && !deviceSignIn && !browserSignIn && !pasteSignIn && !install.managed && (
         <div className="mt-3 border-t border-hairline/40 pt-2">
           <RefreshEngines key={instance.instanceId} />
         </div>
       )}
 
-      {install.docsUrl && (
+      {!simple && install.docsUrl && (
         <a
           href={install.docsUrl}
           target="_blank"
