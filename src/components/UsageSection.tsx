@@ -317,7 +317,6 @@ export function UsageSection() {
     if (!list?.next) return;
     void fetchTraces(range, list.next).then((page) => setList((current) => current ? { ...page, roots: [...current.roots, ...page.roots] } : page));
   };
-  const untimed = list?.roots.some((root) => !root.timed);
   const choosePeriod = (next: UsagePeriod) => { setPeriod(next); setOpen(null); };
   const controls = (
     <div className="flex flex-wrap items-center gap-2" data-testid="usage-controls">
@@ -348,7 +347,7 @@ export function UsageSection() {
           {error && <p role="alert" className="px-1 text-[12px] text-danger">{error}</p>}
           {insights}
           <CostCaveats summary={summary} />
-          <SettingsGroup label={t("usage.page.runs")} block="runs" footnote={untimed ? t("usage.page.untimedNote") : undefined}>
+          <SettingsGroup label={t("usage.page.runs")} block="runs">
             <SettingsRows>
               {list && !list.roots.length && <SettingsEmptyRow>{t("usage.page.runsEmpty")}</SettingsEmptyRow>}
               {list?.roots.length ? <ul className="flex flex-col p-1">{list.roots.map((root) => <RunRow key={root.id} root={root} onOpen={() => setOpen({ id: root.id, at: root.startedAt })} />)}</ul> : null}
@@ -365,7 +364,6 @@ export function UsageSection() {
 
   return (
     <div className="flex flex-col gap-4" data-testid="usage-page">
-      <p className="text-[13px] leading-relaxed text-ink-secondary">{t("usage.page.subtitle")}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         {controls}
         <a href={usageExportHref(range)} download className="ui-button ui-button-md rounded-full">
@@ -387,7 +385,6 @@ export function UsageSection() {
           <section className="rounded-2xl bg-composer p-2 shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.06]" aria-label={t("usage.page.runs")}>
             <div className="px-3 pb-1 pt-3">
               <h3 className="text-[15px] font-medium text-ink">{t("usage.page.runs")}</h3>
-              <p className="mt-0.5 text-[13px] text-ink-secondary">{t("usage.page.runsHint")}</p>
             </div>
             {list && !list.roots.length && <p className="px-3 py-3 text-[13px] text-ink-secondary">{t("usage.page.runsEmpty")}</p>}
             <ul className="mt-1 flex flex-col">
@@ -396,7 +393,6 @@ export function UsageSection() {
             {list?.next !== undefined && (
               <button type="button" onClick={more} className="m-2 rounded-lg px-3 py-1.5 text-[13px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink">{t("usage.page.more")}</button>
             )}
-            {untimed && <p className="px-3 pb-3 pt-1 text-[12px] text-ink-tertiary">{t("usage.page.untimedNote")}</p>}
           </section>
         </>
       )}

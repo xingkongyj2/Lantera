@@ -70,7 +70,7 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
   const tone = budgetTone(budget);
   const monthlyLabel = t("usage.budget.monthlyCny");
   return (
-    <Card title={t("usage.budget.title")} subtitle={t("usage.budget.subtitle")}>
+    <Card title={t("usage.budget.title")}>
       {budget ? (
         <div className="mb-4">
           <div className="mb-1 flex items-baseline justify-between text-[13px]">
@@ -99,7 +99,6 @@ export function BudgetCard({ budget }: { budget: BudgetState | null }) {
           {saving && <Loader2 size={13} className="animate-spin" />}{t("common.save")}
         </button>
       </form>
-      <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("usage.budget.hint")}</p>
       {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
     </Card>
   );
@@ -162,7 +161,7 @@ export function PricesCard() {
 
   const cell = "w-full rounded-lg border border-hairline/40 bg-inset px-2 py-1.5 text-[13px] tabular-nums text-ink focus:outline-none disabled:opacity-50";
   return (
-    <Card title={t("usage.prices.title")} subtitle={t("usage.prices.subtitle")}>
+    <Card title={t("usage.prices.title")}>
       <div className="mb-3 flex items-center gap-2 text-[12px] text-ink-secondary">
         <label className="flex items-center gap-2">
           {t("usage.prices.currency")}
@@ -191,7 +190,6 @@ export function PricesCard() {
           {saving && <Loader2 size={13} className="animate-spin" />}{t("common.save")}
         </button>
       </div>
-      <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("usage.prices.hint")}</p>
       {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
     </Card>
   );

@@ -170,7 +170,7 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
   };
 
   return (
-    <Card title={t("usage.caps.title")} subtitle={t("usage.caps.subtitle")}>
+    <Card title={t("usage.caps.title")}>
       {view.caps.length ? (
         <ul className="mb-4 flex flex-col gap-3">
           {view.caps.map((cap) => <CapUse key={cap.id} cap={cap} name={cap.scope === "server" ? t("usage.caps.server") : botName(cap.botId)} />)}
@@ -215,7 +215,6 @@ function CapsForm({ view, onSaved }: { view: UsageCapView; onSaved?: () => void 
           </button>
         </div>
       </form>
-      <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("usage.caps.hintCny")}</p>
       {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
     </Card>
   );

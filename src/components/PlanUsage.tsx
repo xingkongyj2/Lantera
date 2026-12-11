@@ -266,7 +266,7 @@ export function PlanUsage() {
   }
 
   return (
-    <Card title={t("planUsage.title")} subtitle={t("planUsage.subtitle")}>
+    <Card title={t("planUsage.title")}>
       <div className="mb-3 flex justify-end">
         <button
           type="button"
