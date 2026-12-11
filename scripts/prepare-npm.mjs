@@ -2,46 +2,45 @@
 // app can install engine CLIs on a machine that never had Node.js: the server
 // runs this npm on Electron's own Node and records the shim as `node`.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "dist-native", "npm");
+const REGISTRY = "https://registry.npmmirror.com";
 
 const valid = (dir) => existsSync(join(dir, "bin", "npm-cli.js"));
 
-/** Windows ships npm as npm.cmd, which CreateProcess cannot launch without a shell. */
-function npm(args, opts) {
-  if (process.platform !== "win32") return execFileSync("npm", args, opts);
-  return execFileSync(["npm", ...args].map((part) => `"${part}"`).join(" "), { ...opts, shell: true });
-}
-
-/** The npm that installed the Node.js running this build: no network, same CLI the build itself uses. */
-function installedNpm() {
-  try {
-    const dir = join(npm(["root", "-g"], { encoding: "utf8" }).trim(), "npm");
-    return valid(dir) ? dir : null;
-  } catch {
-    return null;
+// Never shell out to `npm`: on Windows it is npm.cmd, whose shim resolves its own
+// files from %~dp0 and breaks when PATH finds it through a wrapper. Run the CLI
+// with the build's node directly.
+function bundledNpm() {
+  const nodeDir = dirname(process.execPath);
+  // Official Node builds ship npm beside node.exe; Homebrew and distro packages
+  // put it under lib/node_modules.
+  for (const dir of [join(nodeDir, "node_modules", "npm"), join(nodeDir, "..", "lib", "node_modules", "npm")]) {
+    if (valid(dir)) return dir;
   }
+  return null;
 }
 
 /** A fresh npm from the registry, for builds whose Node has no npm of its own (corepack, a slim CI image). */
-function packedNpm() {
+async function packedNpm() {
   const stage = mkdtempSync(join(tmpdir(), "lantera-npm-"));
-  npm(["pack", "npm@latest", "--pack-destination", stage], { stdio: "inherit" });
-  const tarball = readdirSync(stage).find((name) => name.endsWith(".tgz"));
-  if (!tarball) throw new Error(`npm pack wrote no tarball into ${stage}`);
-  execFileSync("tar", ["-xzf", join(stage, tarball), "-C", stage], { stdio: "inherit" });
+  const meta = await (await fetch(`${REGISTRY}/npm/latest`)).json();
+  const res = await fetch(meta.dist.tarball);
+  if (!res.ok) throw new Error(`npm tarball download failed: ${res.status} ${meta.dist.tarball}`);
+  writeFileSync(join(stage, "npm.tgz"), Buffer.from(await res.arrayBuffer()));
+  execFileSync("tar", ["-xzf", join(stage, "npm.tgz"), "-C", stage], { stdio: "inherit" });
   return { dir: join(stage, "package"), cleanup: () => rmSync(stage, { recursive: true, force: true }) };
 }
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(dirname(out), { recursive: true });
-const local = installedNpm();
-const packed = local ? null : packedNpm();
+const local = bundledNpm();
+const packed = local ? null : await packedNpm();
 try {
   cpSync(local ?? packed.dir, out, { recursive: true, dereference: true });
 } finally {
