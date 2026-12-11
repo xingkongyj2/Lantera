@@ -114,7 +114,7 @@ describe("old links", () => {
     const where = (id: AppSettingsSection) => resolveSettingsTarget(id, ctx);
     expect(where("phone")).toEqual({ page: "devices", anchor: "phones" });
     expect(where("companion")).toEqual({ page: "devices", anchor: "phones" });
-    expect(where("remote")).toEqual({ page: "devices", anchor: "reach" });
+    expect(where("remote")).toEqual({ page: "devices", anchor: "phones" });
     expect(resolveSettingsTarget("remote", fullContext({ client: true }))).toEqual({ page: "app", anchor: "your-computers" });
     expect(where("engines")).toEqual({ page: "ai", anchor: "providers" });
     expect(where("connections")).toEqual({ page: "ai", anchor: "api-providers" });

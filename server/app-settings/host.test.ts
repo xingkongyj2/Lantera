@@ -362,7 +362,7 @@ describe("owner-only tier", () => {
     const { host, set, turn, cards, saved, routeCalls } = fixture();
     const got = await host.handle({ action: "get", id: "vault.logins" }, turn);
     expect(JSON.parse(String(got.body.text))).toMatchObject({ tier: "owner-only", change: "only the person, in Settings → Vault" });
-    for (const id of ["cloud.account", "vault.logins", "phone.pairing", "data.backups", "people.signIn", "remote.domain", "remote.httpsAddress"]) {
+    for (const id of ["cloud.account", "vault.logins", "phone.pairing", "data.backups", "people.signIn", "remote.domain"]) {
       const refused = await set(id, "on");
       expect(refused.status, id).toBe(403);
       expect(refused.body.error, id).toMatch(/ is changed only by the person, in Settings → .+\. Tell them where in one line; do not try another way\.$/);
@@ -453,8 +453,8 @@ describe("Simple mode: a bot changes settings in the background and never switch
     expect(got.where).not.toContain("appearance.advanced");
     const found = JSON.parse(String((await fx.host.handle({ action: "find", query: "parallel threads" }, fx.turn)).body.text)) as Array<{ id: string; inSimple?: string }>;
     expect(found.find((hit) => hit.id === "threads.maxConcurrentPerBot")?.inSimple).toBe("set it as usual; never switch modes for it");
-    const personOnly = JSON.parse(String((await fx.host.handle({ action: "get", id: "remote.httpsAddress" }, fx.turn)).body.text)) as Record<string, unknown>;
-    expect(personOnly).toMatchObject({ change: "only the person, in Settings → Devices → How your phone reaches this computer → HTTPS address (shown in Advanced mode; the switch is at the bottom of Settings; only in the desktop app, on this computer's own page)" });
+    const personOnly = JSON.parse(String((await fx.host.handle({ action: "get", id: "remote.domain" }, fx.turn)).body.text)) as Record<string, unknown>;
+    expect(personOnly).toMatchObject({ change: "only the person, in Settings → (the place's own name, at the top) → Address (shown in Advanced mode; the switch is at the bottom of Settings; only in a server's own page)" });
     expect(personOnly).not.toHaveProperty("inSimple");
     expect((await fx.set("threads.maxConcurrentPerBot", "5")).status).toBe(200);
     expect(fx.cfg.threads?.maxConcurrentPerBot).toBe(5);

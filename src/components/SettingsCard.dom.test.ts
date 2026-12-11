@@ -50,7 +50,7 @@ afterEach(() => {
 
 async function show(row: Message = message) {
   flushSync(() => root.render(createElement(RichMessageRow, { botId: "kiwi", botName: "Kiwi", threadId: "t-kiwi", message: row })));
-  await vi.waitFor(() => expect(host.querySelector("[data-settings-card] [data-route-row], [data-settings-card-elsewhere], p")).not.toBeNull());
+  await vi.waitFor(() => expect(host.querySelector("[data-settings-card] [data-network-switch], [data-settings-card-elsewhere], p")).not.toBeNull());
   return host;
 }
 const rowOf = (within: ParentNode) => within.querySelector('[data-settings-block="computers"]');
@@ -68,7 +68,7 @@ describe("a settings card in chat", () => {
     expect(chat.textContent).not.toContain(TEXT);
     expect(inChat.textContent).toContain("Your other computers");
     expect(inChat.textContent).toContain("Needs 节点小宝 on both");
-    const toggle = inChat.querySelector<HTMLButtonElement>('[data-route-row="jdxb-computers"] [role="switch"]')!;
+    const toggle = inChat.querySelector<HTMLButtonElement>("[data-network-switch]")!;
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     toggle.click();
     expect(f.act).toHaveBeenCalledTimes(1);
@@ -77,14 +77,22 @@ describe("a settings card in chat", () => {
   it("shows the state the app has now when the row is drawn again later", async () => {
     f.state = state({ on: true, since: 1, address: "10.20.30.2", computers: true }, { privateNetShare: { on: true, origin: "http://10.20.30.2:8799", https: false, problem: null } });
     const chat = await show();
-    expect(chat.querySelector('[data-route-row="jdxb-computers"] [role="switch"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(chat.querySelector("[data-network-switch]")!.getAttribute("aria-checked")).toBe("true");
     expect(chat.querySelector('[data-pairing-card="computer"]')).not.toBeNull();
+  });
+
+  it("is the private network's own switch: on with the route, with no separate let-my-other-computers control", async () => {
+    f.state = state({ on: true, since: 1, address: "10.20.30.2", computers: false });
+    const chat = await show();
+    expect(chat.querySelectorAll("[data-network-switch]")).toHaveLength(1);
+    expect(chat.querySelector("[data-network-switch]")!.getAttribute("aria-checked")).toBe("true");
+    expect(chat.textContent).not.toContain("Let my other computers connect");
   });
 
   it("on a Cloud's page, a browser or another computer's window, says where it is set and draws no switch", async () => {
     f.here = false;
     const chat = await show();
-    expect(chat.querySelector("[data-settings-card-elsewhere]")!.textContent).toBe("This is set on the computer itself: open MausBot there, then Settings → Devices → Private network → Your other computers.");
+    expect(chat.querySelector("[data-settings-card-elsewhere]")!.textContent).toBe("This is set on the computer itself: open Lantera there, then Settings → Devices → Private network.");
     expect(chat.querySelector('[role="switch"]')).toBeNull();
     expect(chat.querySelector("button")).toBeNull();
     expect(rowOf(chat)).toBeNull();

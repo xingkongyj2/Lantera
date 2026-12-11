@@ -13,7 +13,6 @@ import {
   type RemoteAccessFacts,
 } from "@/lib/remote-access-diagnosis";
 import type { CompanionAccountState, CompanionState } from "@/lib/companion-types";
-import { SettingsFoldRow } from "./SettingsPrimitives";
 
 const ICON = { ok: Check, failed: X, unchecked: Circle } as const;
 
@@ -67,16 +66,4 @@ export function RemoteAccessSteps({ diagnosis, className }: { diagnosis: RemoteA
 /** Under the pairing screen's failure message: the same model as Settings, without a second headline. */
 export function PairingFailureCheck({ account, state, setupTimedOut }: { account: CompanionAccountState | null; state: CompanionState | null; setupTimedOut: boolean }) {
   return <RemoteAccessSteps className="mt-4" diagnosis={diagnoseRemoteAccess(remoteAccessFacts(account, state, setupTimedOut, true))} />;
-}
-
-/** Settings → Devices: a closed row whose value is the headline; open, the steps. */
-export function RemoteAccessCheckRow({ account, state }: { account: CompanionAccountState | null; state: CompanionState }) {
-  const [open, setOpen] = useState(false);
-  const diagnosis = diagnoseRemoteAccess(remoteAccessFacts(account, state));
-  return (
-    <SettingsFoldRow id="connection-check" title={t("remote.diagnosis.title")} open={open} onToggle={() => setOpen(!open)}
-      subtitle={<span data-remote-access-headline="" className={cn(diagnosis.failed && "text-danger")}>{diagnosis.headline}</span>}>
-      <div className="px-4 py-3"><RemoteAccessSteps diagnosis={diagnosis} /></div>
-    </SettingsFoldRow>
-  );
 }

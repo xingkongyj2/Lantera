@@ -6,7 +6,7 @@ import { groupByKind, type Device, type DeviceGroup, type PrivateNetwork } from 
 import type { LocaleKey } from "@/locales";
 import { networkMark } from "./DeviceRows";
 import { BotFaces, botsLabel, markOf, routeOf, StatusMark, useBotsOn } from "./device-parts";
-import { kindLabel, networkStateLabel, statusText } from "./device-words";
+import { kindLabel, networkShort, statusText } from "./device-words";
 
 /** The picture of this place's devices above the list. Flip to false to ship the page without it. */
 export const SHOW_DEVICE_MAP = true;
@@ -33,7 +33,7 @@ const NODE = "relative flex min-w-0 max-w-full cursor-pointer items-center gap-1
 /** This place, where every line starts: its mark, name, the bots on it and, on This computer, the private network as part of it. */
 function Hub({ device, mark, network, onOpen }: { device: Device; mark: ReactNode; network: PrivateNetwork | null; onOpen: (id: string) => void }) {
   const bots = useBotsOn(device);
-  const badge = network ? t("devicesPage.map.networkBadge", { status: networkStateLabel(network) }) : null;
+  const badge = network ? t("devicesPage.map.networkBadge", { status: networkShort(network) }) : null;
   const label = [device.name, badge, botsLabel(bots)].filter(Boolean).join(", ");
   return (
     <button type="button" data-map-node="here" aria-label={label} title={device.name} onClick={() => onOpen(device.id)}

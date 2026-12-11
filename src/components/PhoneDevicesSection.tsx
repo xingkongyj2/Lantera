@@ -5,7 +5,6 @@ import type { CompanionAccountState } from "../lib/companion-types";
 import {
   PhoneSetupFlowView,
   companionAccountActionError,
-  companionBridge,
   loadCompanionBridgeState,
   shouldHydrateCompanionEmail,
   type CompanionBridge,
@@ -15,8 +14,7 @@ import {
 } from "./PhoneSetupFlow";
 import { companionPairingMode } from "../lib/phone-setup";
 import { showTunnelRetiredNotice } from "../lib/phone-link";
-import { RemoteAccessCheckRow } from "./RemoteAccessCheck";
-import { SettingRow, SettingsGroup, SettingsLinkRow, SettingsRows, Switch } from "./SettingsPrimitives";
+import { SettingRow } from "./SettingsPrimitives";
 import { DialogTitle } from "./settings/SettingsDialog";
 export { DialogTitle };
 import { productName } from "../lib/brand";
@@ -61,16 +59,15 @@ export function deriveJdxbPairingStatus(
     : { kind: "waiting", title, detail: t("remote.jdxb.linkOff") };
 }
 
-/** The control plane gives a build with the encrypted connection no free web address (`relay_capable`): there the row
- * shows only while the route is on or the account still holds an address. `renewPairing` is what such a build's bridge adds. */
-export function showHttpsAddressRow(_state: Pick<CompanionState, "routes">, _account: Pick<CompanionAccountState, "endpoint"> | null, _bridge: Pick<CompanionBridge, "renewPairing"> | null): boolean {
-  return false;
-}
-
 /** Older app builds have no switch: on falls back to the check that turns it on, and off cannot be asked of them. */
 export function setCompanionJdxb(companion: CompanionBridge, on: boolean): Promise<CompanionState> {
   if (companion.setJdxb) return companion.setJdxb(on);
   return on ? companion.refreshJdxb() : companion.state();
+}
+
+/** The private network's one switch: on lets the person's other computers reach this computer too, off turns the whole route off. */
+export function setPrivateNetwork(companion: CompanionBridge, on: boolean): Promise<CompanionState> {
+  return on ? (companion.setJdxbComputers?.(true) ?? companion.refreshJdxb()) : setCompanionJdxb(companion, false);
 }
 
 const NOTICE_KEY = {
@@ -154,14 +151,6 @@ export const relative = (at: number) => {
   const hours = Math.round(minutes / 60);
   if (hours < 24) return t("remote.time.hours", { count: hours });
   return t("remote.time.days", { count: Math.round(hours / 24) });
-};
-
-const endpointHost = (url: string): string => {
-  try {
-    return new URL(url).host;
-  } catch {
-    return url;
-  }
 };
 
 const ROUTE_TEXT = {
@@ -315,60 +304,6 @@ export function reachLine(state: Pick<CompanionState, "routes">): string {
   ].filter((way): way is string => Boolean(way));
   if (ways.length === 0) return t("devices.reach.none");
   return t("devices.reach.line", { ways: new Intl.ListFormat(undefined, { type: "conjunction" }).format(ways) });
-}
-
-/** How a phone reaches this computer: nothing paired and no way on reads as one closed row. The private network is the
- * row in "You're here"; the HTTPS address shows in Advanced or once it is on. Sign in and HTTPS Set up open Add a
- * phone's steps at what they asked for. */
-export function ReachSection({ c, state, simple, moreWaysAsked, managedBy, onPair }: {
-  c: PhoneSetupController; state: CompanionState; simple: boolean; managedBy: string | null; onPair: (ask: PairAsk) => void;
-  /** search or a link asked for the HTTPS address, which Simple leaves out until it is on */
-  moreWaysAsked: boolean;
-}) {
-  const [showRoutes, setShowRoutes] = useState(false);
-  const accountActionError = companionAccountActionError(c.account, c.accountError);
-  const httpsOn = state.routes?.https?.on === true;
-  const hosted = state.endpoints?.find((endpoint) => endpoint.kind === "hosted");
-  const anyRoute = companionRoutesOn(state);
-  const httpsPeek = simple && moreWaysAsked && !httpsOn;
-  const httpsShown = (!simple || httpsOn || httpsPeek) && showHttpsAddressRow(state, c.account, companionBridge());
-  if (!(showRoutes || state.devices.length > 0 || anyRoute || moreWaysAsked)) {
-    return (
-      <SettingsGroup label={t("phone.reach.title")} block="reach">
-        <SettingsRows>
-          <SettingsLinkRow title={t("phone.reach.offAdding")} onClick={() => setShowRoutes(true)} data={{ "data-reach-fold": "" }} />
-        </SettingsRows>
-        <span data-settings-block="more-ways" className="contents" />
-      </SettingsGroup>
-    );
-  }
-  return (
-    <SettingsGroup label={t("phone.reach.title")} block="reach">
-      <SettingsRows>
-        <SettingRow title={t("remote.keepAwake")} inert={!anyRoute ? t("remote.keepAwakeNeedsRoute") : undefined}>
-          <Switch checked={state.keepAwake} aria-label={t("remote.keepAwakeAria")} disabled={c.busy || !anyRoute}
-            onClick={() => void c.act((companion) => companion.keepAwake(!state.keepAwake))} />
-        </SettingRow>
-        <RemoteAccessCheckRow account={c.account} state={state} />
-        <div data-settings-block="more-ways" className="contents">
-          {httpsShown && <SettingRow title={t("devices.route.https")} tag={httpsPeek ? t("settings.advancedSetting") : undefined} subtitle={t("devices.route.httpsDetail", { app: productName() })}
-            message={(httpsOn && hosted) || c.account?.status === "ready" || accountActionError ? <>
-              {httpsOn && hosted ? t("devices.route.httpsOn", { address: endpointHost(hosted.url) }) : null}
-              {c.account?.status === "ready" && <span className="block">{t("devices.route.httpsAccount", { app: productName() })}</span>}
-              {accountActionError && <span className="block text-danger">{accountActionError}</span>}
-            </> : undefined}>
-            <span data-route-row="https" className="contents">
-              {httpsOn ? (
-                <button type="button" className="ui-button" disabled={c.busy} onClick={() => void c.act((companion) => setRoute(companion, "https", false))}>{t("devices.route.turnOff")}</button>
-              ) : (
-                <button type="button" className="ui-button" disabled={c.busy || c.accountBusy || Boolean(managedBy)} onClick={() => onPair("https")}>{t("devices.route.setUp")}</button>
-              )}
-            </span>
-          </SettingRow>}
-        </div>
-      </SettingsRows>
-    </SettingsGroup>
-  );
 }
 
 /** Your phone: one row in an untitled plain card. Where to get the phone app is said in plain words, with no link: the

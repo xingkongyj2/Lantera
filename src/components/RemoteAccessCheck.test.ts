@@ -4,17 +4,11 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const copied: string[] = [];
-vi.mock("@/lib/copy-text", () => ({
-  copyText: vi.fn(async (text: string) => {
-    copied.push(text);
-    return "copied";
-  }),
-}));
+vi.mock("@/lib/copy-text", () => ({ copyText: vi.fn(async () => "copied") }));
 
 import { setLocale } from "@/lib/i18n";
-import type { CompanionState, CompanionAccountState } from "@/lib/companion-types";
-import { PairingFailureCheck, RemoteAccessCheckRow } from "./RemoteAccessCheck";
+import type { CompanionState } from "@/lib/companion-types";
+import { PairingFailureCheck } from "./RemoteAccessCheck";
 
 const state: CompanionState = {
   enabled: true,
@@ -28,13 +22,11 @@ const state: CompanionState = {
   e2e: { enabled: true, relay: "connecting", node: null, relayProblem: "no_answer", descriptor: null },
   relayToken: { state: "ready", code: null },
 };
-const account: CompanionAccountState = { available: true, status: "ready", email: "ada@example.com", endpoint: "https://c-opaque.lantera.com" };
 
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   setLocale("en");
-  copied.length = 0;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -47,54 +39,11 @@ afterEach(() => {
 const button = (label: string) => [...host.querySelectorAll("button")].find((node) => node.textContent?.includes(label)) ?? null;
 
 describe("the connection check", () => {
-  it("in Settings, shows the headline closed, and the steps and Copy diagnostics open", async () => {
-    flushSync(() => root.render(createElement(RemoteAccessCheckRow, { account, state })));
-    expect(host.querySelector("[data-remote-access-headline]")?.textContent).toBe("Lantera Relay didn't answer.");
-    expect(host.querySelector("[data-remote-access-check]")).toBeNull();
-    flushSync(() => button("Connection check")!.click());
-    const steps = [...host.querySelectorAll("[data-step]")].map((node) => `${node.getAttribute("data-step")}=${node.getAttribute("data-result")}`);
-    expect(steps).toEqual(["computer=ok", "account=ok", "relay=failed", "route=ok"]);
-    flushSync(() => button("Copy diagnostics")!.click());
-    await vi.waitFor(() => expect(host.textContent).toContain("Copied"));
-    expect(copied).toHaveLength(1);
-    for (const secret of ["ada@example.com", "c-opaque", "192.168.1.34", "482913", "omb_pair_secret", "device-secret-id", "Ana's iPhone"]) {
-      expect(copied[0]).not.toContain(secret);
-      expect(host.textContent).not.toContain(secret);
-    }
-  });
-
   it("under the pairing screen's failure message, lists the steps without a second headline", () => {
     flushSync(() => root.render(createElement(PairingFailureCheck, { account: { available: false, status: "signed-out" }, state, setupTimedOut: false })));
     expect(host.querySelector("[data-remote-access-headline]")).toBeNull();
     expect(host.querySelector('[data-step="account"]')?.getAttribute("data-result")).toBe("failed");
     expect(host.textContent).toContain("This computer can't reach Lantera right now.");
     expect(button("Copy diagnostics")).not.toBeNull();
-  });
-
-  it("in local standby (routes on, no paired phone yet), shows ready without red error or cloud relay rows", () => {
-    setLocale("zh");
-    const standby: CompanionState = {
-      enabled: false,
-      keepAwake: true,
-      port: 8810,
-      devices: [],
-      pairing: null,
-      routes: {
-        wifi: { on: true, since: 1 },
-        relay: { on: false, since: null },
-        jdxb: { on: true, since: 1, address: "10.235.60.237", computers: true },
-        https: { on: false, since: null },
-      },
-    };
-    flushSync(() => root.render(createElement(RemoteAccessCheckRow, { account: null, state: standby })));
-    const headline = host.querySelector("[data-remote-access-headline]")!;
-    expect(headline.textContent).toBe("已开启「内网」与「节点小宝」，点击「添加手机」即可配对。");
-    expect(headline.className).not.toContain("text-danger");
-    flushSync(() => button("连接检查")!.click());
-    const steps = [...host.querySelectorAll("[data-step]")].map((node) => `${node.getAttribute("data-step")}=${node.getAttribute("data-result")}`);
-    expect(steps).toEqual(["computer=ok", "route=ok"]);
-    expect(host.textContent).toContain("已就绪（待机中，添加手机时自动启动）。");
-    expect(host.textContent).not.toContain("账号");
-    expect(host.textContent).not.toContain("中继");
   });
 });

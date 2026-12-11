@@ -57,7 +57,7 @@ export function windowEntries(windowPref: WindowPref, read: (id: WindowPrefId) =
       "Let your paired phones reach this computer on the same Wi-Fi"),
     wayIn("remote.jdxb", "节点小宝", "Paired devices reach this computer over your 节点小宝 private network.", "private-network", ["jdxb", "节点小宝", "iepose", "private network", "remote access"],
       "Let your devices reach this computer over 节点小宝"),
-    flag("remote.keepAwake", "Keep awake", "Keep this computer awake while a way in is on, so paired phones can reach it.", "keep-awake", ["sleep", "awake", "overnight"],
-      "Keep this computer awake so paired phones can reach it", "Let this computer sleep"),
+    flag("remote.keepAwake", "Keep awake", "Keep this computer awake so scheduled routines can run on time; it holds the computer awake the hour before one is due, plugged in only.", "keep-awake", ["sleep", "awake", "overnight", "scheduled"],
+      "Keep this computer awake for scheduled routines", "Let this computer sleep"),
   ];
 }

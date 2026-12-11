@@ -61,10 +61,7 @@ const NETWORK_SHORT: Record<PrivateNetworkState, LocaleKey> = {
   ready: "devicesPage.network.short.ready",
 };
 /** Two or three words for the map. */
-export const networkShort = (network: PrivateNetwork): string => (network.state === "ready" && !network.shared ? t("devicesPage.network.short.computersOff") : t(NETWORK_SHORT[network.state]));
-
-/** The configured state alone (On even while the computer share is off), for the hub badge's parentheses. */
-export const networkStateLabel = (network: PrivateNetwork): string => t(NETWORK_SHORT[network.state]);
+export const networkShort = (network: PrivateNetwork): string => t(NETWORK_SHORT[network.state]);
 
 /** The Devices anchor that opens a named SSH server's row, from wherever else the server is listed. */
 export const sshServerAnchor = (alias: string) => `ssh:${alias}`;

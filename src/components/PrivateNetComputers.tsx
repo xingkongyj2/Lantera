@@ -3,7 +3,7 @@ import { productName } from "../lib/brand";
 import type { PrivateNetShareState } from "../lib/companion-types";
 import { JDXB_DOWNLOAD_URL } from "../../electron/private-network.mjs";
 import { usePhoneSetupController, type CompanionState, type PhoneSetupController } from "./PhoneSetupFlow";
-import { deriveJdxbPairingStatus, type JdxbPairingStatus } from "./PhoneDevicesSection";
+import { deriveJdxbPairingStatus, setPrivateNetwork, type JdxbPairingStatus } from "./PhoneDevicesSection";
 import { useStore } from "@/state/store";
 import { ServerPairingCard } from "./ServerPairingCard";
 import { SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
@@ -21,9 +21,9 @@ function jdxbTrouble(status: JdxbPairingStatus): string | null {
   return status.detail ? `${status.title} ${status.detail}` : status.title;
 }
 
-/** Your other computers: lets them open this one over 节点小宝, and makes them a pairing link. */
+/** Your other computers: the private network's one switch, and the pairing link it makes. */
 export function PrivateNetComputers({ c, state, blocked, simple, status }: { c: PhoneSetupController; state: CompanionState; blocked: string | null; simple: boolean; status: JdxbPairingStatus }) {
-  const on = state.routes?.jdxb?.on === true && state.routes.jdxb.computers === true;
+  const on = state.routes?.jdxb?.on === true;
   const trouble = jdxbTrouble(status);
   const line = on && !(trouble && !state.privateNetShare?.origin) ? privateNetShareLine(state.privateNetShare) : null;
   const address = on ? state.privateNetShare?.origin ?? null : null;
@@ -33,10 +33,10 @@ export function PrivateNetComputers({ c, state, blocked, simple, status }: { c: 
         <SettingsRows>
           <SettingRow title={t("devices.computers.title")} subtitle={t("devices.computers.detail")}
             message={line || trouble || blocked ? <span data-private-net-share={line ? "" : undefined} data-private-net-trouble={!line && trouble ? status.kind : undefined} className="break-words" aria-live="polite">{line ?? trouble ?? blocked}</span> : undefined}>
-            <span data-route-row="jdxb-computers" className="contents">
+            <span className="contents">
               {!on && status.kind === "not-installed" && <a href={JDXB_DOWNLOAD_URL} target="_blank" rel="noreferrer" className="ui-button">{t("remote.jdxb.getIt")}</a>}
-              <Switch checked={on} aria-label={t("devices.computers.title")} disabled={c.busy || c.accountBusy || (Boolean(blocked) && !on)} title={blocked ?? undefined}
-                onClick={() => void c.act((companion) => companion.setJdxbComputers?.(!on) ?? companion.state())} />
+              <Switch checked={on} aria-label={t("devices.computers.title")} data-network-switch={on ? "on" : "off"} disabled={c.busy || c.accountBusy || (Boolean(blocked) && !on)} title={blocked ?? undefined}
+                onClick={() => void c.act((companion) => setPrivateNetwork(companion, !on))} />
             </span>
           </SettingRow>
         </SettingsRows>

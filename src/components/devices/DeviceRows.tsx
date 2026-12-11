@@ -73,19 +73,15 @@ function DeviceRow({ device, mark, opened, onAction, now }: {
 }
 
 const NETWORK_MARK: Partial<Record<PrivateNetwork["state"], Device["status"]>> = { ready: "online", unknown: "unknown" };
-/** The private network's mark: a choice left off reads as away, not as needing the person. */
-export const networkMark = (network: PrivateNetwork): Device["status"] => (network.state === "ready" && !network.shared ? "offline" : NETWORK_MARK[network.state] ?? "attention");
+export const networkMark = (network: PrivateNetwork): Device["status"] => NETWORK_MARK[network.state] ?? "attention";
 /** 节点小宝 is missing, not running, or needs a virtual IP/tunnel address: the row, notice, and nav mark say so. */
 export const networkNeedsPerson = (network: PrivateNetwork | null): network is PrivateNetwork => Boolean(network && networkMark(network) === "attention");
 
-/** Your other computers on 节点小宝, as a switch once ready: on lets them open this computer. */
-export interface NetworkShare {
+/** One way in, as one switch: on lets phones and the person's other computers reach this computer. */
+export interface NetworkToggle {
   on: boolean;
   busy: boolean;
-  blocked: boolean;
   onToggle: () => void;
-  /** 节点小宝 stays on for phones after the computer share is off: this turns it off for them too. */
-  onPhonesOff: (() => void) | null;
 }
 
 /** Manual or one-click address entry for 节点小宝 virtual IP / HTTPS tunnel origin. */
@@ -181,13 +177,12 @@ export function NetworkAddressEditor({ network, config, onClose, autoFocus = fal
   );
 }
 
-/** The private network (节点小宝) on this computer: its state, active address, inline editor, and share switch. */
-function NetworkRow({ network, line, action, secondary, share, addressConfig }: {
-  network: PrivateNetwork; line: string | null; action: NetworkAction | null; secondary?: ReactNode; share?: NetworkShare | null; addressConfig?: NetworkAddressConfig | null;
+/** The private network (节点小宝) on this computer: its state, active address, inline editor, and its one switch. */
+function NetworkRow({ network, line, action, secondary, toggle, addressConfig }: {
+  network: PrivateNetwork; line: string | null; action: NetworkAction | null; secondary?: ReactNode; toggle?: NetworkToggle | null; addressConfig?: NetworkAddressConfig | null;
 }) {
-  const shareLabel = t("devicesPage.network.shareSwitch");
-  const phonesOff = network.state === "ready" && !network.shared ? share?.onPhonesOff ?? null : null;
-  const mark = phonesOff ? "online" : networkMark(network);
+  const title = t("devicesPage.network.title");
+  const mark = networkMark(network);
   const shown = line || null;
   const addressLabel = network.state === "ready" && network.address ? shortName(network.address) : null;
   const autoOpenEditor = network.state === "needs-address" || network.state === "invalid-address";
@@ -205,11 +200,11 @@ function NetworkRow({ network, line, action, secondary, share, addressConfig }: 
           <div className="flex min-w-[min(100%,14rem)] flex-1 items-center gap-3">
             <span aria-hidden="true" className={SLOT}><SettingsMark><Waypoints /></SettingsMark></span>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-[14px] leading-5 text-ink">{t("devicesPage.network.title")}</span>
+              <span className="text-[14px] leading-5 text-ink">{title}</span>
               <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px]">
                 <span data-network-state={network.state} aria-live="polite" className={cn("inline-flex min-w-0 items-center gap-x-1.5", mark === "attention" ? "text-ink" : "text-ink-secondary")}>
                   {mark !== "unknown" && <span className="flex h-[18px] shrink-0 items-center"><StatusMark status={mark} /></span>}
-                  <span className="min-w-0">{phonesOff ? t("devicesPage.network.short.onPhonesOnly") : networkShort(network)}</span>
+                  <span className="min-w-0">{networkShort(network)}</span>
                 </span>
                 {addressLabel && (
                   <>
@@ -227,19 +222,11 @@ function NetworkRow({ network, line, action, secondary, share, addressConfig }: 
                 {network.state === "ready" ? t("devicesPage.network.changeAddress") : t("devicesPage.network.manualAddress")}
               </button>
             )}
-            {phonesOff && share && (
-              <button type="button" data-network-phones-off="" title={t("devicesPage.network.turnOffHint")} disabled={share.busy} onClick={phonesOff}
-                className="ui-button ui-button-sm">{t("devicesPage.network.turnOff")}</button>
-            )}
             {action && (action.href
               ? <a href={action.href} target="_blank" rel="noreferrer" className="ui-button ui-button-sm" data-network-action="">{action.label}</a>
               : <button type="button" className="ui-button ui-button-sm" data-network-action="" disabled={action.busy} onClick={action.run}>{action.label}</button>)}
             {secondary}
-            {share && <label className="flex cursor-pointer items-center gap-2 text-[13px] leading-[18px] text-ink">
-              {shareLabel}
-              <Switch checked={share.on} aria-label={shareLabel} data-network-share={share.on ? "on" : "off"}
-                disabled={share.busy || (share.blocked && !share.on)} onClick={share.onToggle} />
-            </label>}
+            {toggle && <Switch checked={toggle.on} aria-label={title} data-network-switch={toggle.on ? "on" : "off"} disabled={toggle.busy} onClick={toggle.onToggle} />}
           </span>
         </div>
         {showEditor && addressConfig && (
@@ -264,11 +251,8 @@ function NetworkRow({ network, line, action, secondary, share, addressConfig }: 
 }
 
 /** This computer's local network (same Wi-Fi): its detected address and the switch that lets phones reach it here. */
-export interface LanConfig {
-  on: boolean;
-  busy: boolean;
+export interface LanConfig extends NetworkToggle {
   address: string | null;
-  onToggle: () => void;
 }
 
 function LanRow({ on, busy, address, onToggle }: LanConfig) {
@@ -305,7 +289,7 @@ function LanRow({ on, busy, address, onToggle }: LanConfig) {
 /** This place first: its row (open like any other) and, on This computer, the private network and local network under it. */
 export function HereSection({ device, mark, network, lan, pending = false, opened, onAction, now, more, titled = true }: {
   device: Device; mark: ReactNode; opened: Opened; onAction: (device: Device, action: DeviceAction) => void; now: number;
-  network: { network: PrivateNetwork; line: string | null; action: NetworkAction | null; secondary?: ReactNode; share?: NetworkShare | null; addressConfig?: NetworkAddressConfig | null } | null;
+  network: { network: PrivateNetwork; line: string | null; action: NetworkAction | null; secondary?: ReactNode; toggle?: NetworkToggle | null; addressConfig?: NetworkAddressConfig | null } | null;
   lan?: LanConfig | null;
   pending?: boolean;
   more?: ReactNode;

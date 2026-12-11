@@ -135,6 +135,8 @@ export interface AddDeviceProps {
   onConnected: () => void;
   /** On This computer: its own steps for a phone, shown here in place of a code. */
   phoneSteps: ReactNode | null;
+  /** On This computer: what a phone needs to get through, under Add a phone's title. */
+  phoneConditions?: ReactNode;
   /** Advanced mode: a Cloud's or server's phone code may be for chat and approvals only. */
   advanced?: boolean;
   canConnectServer: boolean;
@@ -179,10 +181,10 @@ export function AddDevicePanel(props: AddDeviceProps) {
   };
   const backTo = kind && !start ? t("devicesPage.add") : t("settings.page.devices");
   const joined = kind && known ? devices.find((device) => !known.has(device.id) && GROUP_OF[kind](device)) : undefined;
-  const shared = network?.state === "ready" && network.shared;
-  const networkReady = Boolean(shared && privateNetAddress);
-  // On and shared, but nothing answers at the address yet: the step is to check again.
-  const stepAction: NetworkAction | null = shared && !privateNetAddress ? (onCheck ? { label: t("remote.checkAgain"), run: onCheck, busy: checking } : null) : networkAction;
+  const ready = network?.state === "ready";
+  const networkReady = Boolean(ready && privateNetAddress);
+  // On, but nothing answers at the address yet: the step is to check again.
+  const stepAction: NetworkAction | null = ready && !privateNetAddress ? (onCheck ? { label: t("remote.checkAgain"), run: onCheck, busy: checking } : null) : networkAction;
   const title = kind ? t(TITLE[kind]) : t("devicesPage.add");
   const lede = kind === "phone" ? null : kind ? t(LEDE[kind], { app: productName() }) : t("devicesPage.addFlow.chooseLede");
   const backRef = useRef(back);
@@ -216,6 +218,7 @@ export function AddDevicePanel(props: AddDeviceProps) {
           {lede && <p className={BODY}>{lede}</p>}
         </div>
       )}
+      {kind === "phone" && props.phoneConditions}
       {!kind && (
         <SettingsRows icons>
           <SettingsLinkRow leading={<SettingsMark><Smartphone /></SettingsMark>} title={t("devicesPage.add.phone")} subtitle={t("devicesPage.add.phoneLine", { app: productName() })} onClick={() => choose("phone")} data={{ "data-add-kind": "phone" }} />
@@ -232,7 +235,7 @@ export function AddDevicePanel(props: AddDeviceProps) {
               ? <p className={BODY}>{t("devicesPage.addFlow.computerCloud", { app: productName() })}</p>
               : <Steps>
                 {here && network && <Step n={1} title={t("devicesPage.addFlow.networkFirst")} state={networkReady ? "done" : "now"}>
-                  {!networkReady && <NetworkStep network={network} action={stepAction} waiting={Boolean(shared && !privateNetAddress)} onCheck={onCheck} onSaveAddress={onSaveAddress} checking={checking} />}
+                  {!networkReady && <NetworkStep network={network} action={stepAction} waiting={Boolean(ready && !privateNetAddress)} onCheck={onCheck} onSaveAddress={onSaveAddress} checking={checking} />}
                 </Step>}
                 <Step n={here && network ? 2 : 1} title={t(here && network ? "devicesPage.addFlow.installOther" : "devicesPage.addFlow.installStep", { app: productName() })} state={!here || networkReady ? "now" : "later"}>
                   <span className="flex flex-wrap gap-2">

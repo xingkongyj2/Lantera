@@ -12,21 +12,20 @@ import { api } from "@/state/api";
 import { useStoreSelector } from "@/state/store-select";
 import { JDXB_DOWNLOAD_URL, JDXB_PC_DOWNLOAD_URL } from "../../../../electron/private-network.mjs";
 import { AddDevicePanel, lastInputWasKeys, withinPage, type AddKind } from "../../devices/AddDevicePanel";
-import { DevicesAttention, DevicesNotice, GroupSection, HereSection, networkNeedsPerson, type LanConfig, type NetworkAction, type NetworkAddressConfig, type NetworkShare, type Opened } from "../../devices/DeviceRows";
+import { DevicesAttention, DevicesNotice, GroupSection, HereSection, networkNeedsPerson, type LanConfig, type NetworkAction, type NetworkAddressConfig, type NetworkToggle, type Opened } from "../../devices/DeviceRows";
 import { PhoneCodeInline } from "../../devices/CodeCard";
 import { DeviceMap, deviceMapShown } from "../../devices/DeviceMap";
 import { usePairAccess } from "../../devices/PairCodePanel";
 import { ComputerNameMore, OtherPlacesSection, PhoneAppFacts, ServerPhoneNotes } from "../../devices/PhoneSections";
 import { needsFirst, needsPerson } from "../../devices/device-parts";
 import { networkLine, sshAliasOfAnchor } from "../../devices/device-words";
-import { AlwaysOnHomeSection } from "../../AlwaysOnHomeSection";
 import { PhoneControls } from "../../PairedPhones";
-import { OpenCodeRow, PairPhoneSteps, ReachSection, RouteNotices, setCompanionJdxb, setRoute, shouldResumePausedAddress, type PairAsk } from "../../PhoneDevicesSection";
+import { OpenCodeRow, PairPhoneSteps, RouteNotices, setPrivateNetwork, setRoute, shouldResumePausedAddress, type PairAsk } from "../../PhoneDevicesSection";
+import { PhoneConditions } from "../../devices/PhoneConditions";
 import { companionAccountBridge, usePhoneSetupController } from "../../PhoneSetupFlow";
 import { canPairDevices, pairingBlockedReason } from "../../ServerPairingCard";
-import { SettingsGroup, SettingsMark } from "../../SettingsPrimitives";
+import { SettingsMark } from "../../SettingsPrimitives";
 import { PlaceBadge } from "../SettingsNav";
-import { SettingsSkeletonCard } from "../SettingsStates";
 import { devicesPlaceKey, setDevicesSignal } from "../devices-signal";
 import { useSettingsShell } from "../settings-shell";
 
@@ -41,15 +40,15 @@ export function nextNetworkStep(network: PrivateNetwork | null, run: { check: ()
   switch (network.state) {
     case "unknown": return { label: t("devicesPage.network.setUpJdxb"), run: run.check, busy: opts.busy };
     case "not-installed": return { label: t("remote.jdxb.getIt"), href: jdxbDownload(opts.platform) };
-    case "ready": return network.shared ? null : { label: t("devicesPage.network.allow"), run: run.check, busy: opts.busy };
+    case "ready": return null;
     default: return { label: t("remote.checkAgain"), run: run.check, busy: opts.busy };
   }
 }
 
 const RECHECK_MS = 5_000;
 
-const ADD_LABEL: Record<DeviceGroup, Parameters<typeof t>[0]> = { phones: "devicesPage.addGroup.phone", computers: "devicesPage.addGroup.computer", servers: "devicesPage.addGroup.cloudOrServer" };
-const ADD_KIND: Record<DeviceGroup, AddKind | null> = { phones: "phone", computers: "computer", servers: null };
+const ADD_LABEL: Record<DeviceGroup, Parameters<typeof t>[0]> = { phones: "devicesPage.addGroup.phone", computers: "devicesPage.addGroup.computer", servers: "devicesPage.addGroup.server" };
+const ADD_KIND: Record<DeviceGroup, AddKind> = { phones: "phone", computers: "computer", servers: "server" };
 const PHONES_ADD = "[data-add-group=phones]";
 
 type Adding = { start: AddKind | null; from: string; keys: boolean; ask?: PairAsk };
@@ -78,7 +77,7 @@ export function DevicesPage() {
     asked.current = Date.now();
     const route = companion?.routes?.jdxb;
     const ask = route?.on && (!route.address || route.computers || problem) ? "refresh" : "share";
-    const next = await c.act((bridge) => (ask === "refresh" ? bridge.refreshJdxb() : bridge.setJdxbComputers?.(true) ?? bridge.refreshJdxb()));
+    const next = await c.act((bridge) => (ask === "refresh" ? bridge.refreshJdxb() : setPrivateNetwork(bridge, true)));
     if (next) setProblem(next.jdxbProblem ?? null);
     refresh();
   }, [c, refresh, companion, problem]);
@@ -261,9 +260,12 @@ export function DevicesPage() {
     const phoneSteps = !ctx.here ? null
       : c.state ? <PairPhoneSteps c={c} state={c.state} ask={adding.ask} codeView={<PhoneCodeInline c={c} started={adding.ask === "https"} />} />
       : <p aria-busy="true" className="text-ink-secondary"><Loader2 size={14} aria-hidden="true" className="motion-safe:animate-spin" /></p>;
+    const phoneConditions = ctx.here
+      ? <PhoneConditions lanOn={companion?.routes?.wifi?.on === true} network={network} onOpen={(place) => go(place.page, place.anchor)} />
+      : null;
     return <AddDevicePanel here={ctx.here} cloud={false} devices={devices} loaded={loaded} network={network} networkAction={networkAction}
       privateNetAddress={companion?.privateNetShare?.origin ?? null} start={adding.start} viaKeys={adding.keys} onBack={leave} onConnected={refresh}
-      phoneSteps={phoneSteps} advanced={ctx.advanced} setSub={setSub}
+      phoneSteps={phoneSteps} phoneConditions={phoneConditions} advanced={ctx.advanced} setSub={setSub}
       canConnectServer={Boolean(workspaces?.add)} onCheck={() => void check()} onSaveAddress={(address) => void saveAddress(address)} checking={c.busy}
       onGetCloud={null} />;
   }
@@ -281,10 +283,9 @@ export function DevicesPage() {
   const secondary = network && networkAction?.href
     ? <button type="button" className="settings-quiet cursor-pointer" disabled={c.busy} onClick={() => void check()}>{c.busy ? t("common.checking") : t("remote.checkAgain")}</button> : null;
   const jdxbOn = companion?.routes?.jdxb?.on === true;
-  const share: NetworkShare | null = network && (network.state === "ready" || network.shared || jdxbOn) ? {
-    on: network.shared, busy: c.busy, blocked: false,
-    onToggle: () => void (network.shared ? c.act((bridge) => bridge.setJdxbComputers?.(false) ?? bridge.state()).then(refresh) : check()),
-    onPhonesOff: jdxbOn && !network.shared ? () => void c.act((bridge) => setCompanionJdxb(bridge, false)).then(refresh) : null,
+  const networkToggle: NetworkToggle | null = network ? {
+    on: jdxbOn, busy: c.busy,
+    onToggle: () => void (jdxbOn ? c.act((bridge) => setPrivateNetwork(bridge, false)).then(refresh) : check()),
   } : null;
   const addressConfig: NetworkAddressConfig | null = network ? {
     busy: c.busy,
@@ -301,7 +302,6 @@ export function DevicesPage() {
   const phoneNotes: ReactNode = ctx.here ? <>
     {state && showTunnelRetiredNotice(c.account, state) && <p role="status" data-devices-notice="tunnel-retired" className="px-4 text-[12px] leading-4 text-warning">{t("remote.devices.retiredShort")}</p>}
   </> : <ServerPhoneNotes session={access.session} pairingCodes={access.pairingCodes} />;
-  const startPhone = (ask: PairAsk) => startAdding("phone", PHONES_ADD, ask);
   const error = failure ?? (ctx.here ? c.error ?? state?.error ?? null : null);
   const noticeLine = notice && <DevicesNotice text={notice.text} onDismiss={() => setNotice(null)} />;
   const mapShown = deviceMapShown();
@@ -313,7 +313,7 @@ export function DevicesPage() {
     <DevicesAttention needing={needing} network={network} now={now} onOpen={openRow} onNetwork={openNetwork} />
     {mapShown && <DeviceMap devices={devices} mark={mark} network={network} loaded={loaded} onOpen={openRow} now={now} />}
     <HereSection device={here} mark={mark} opened={opened} onAction={onAction} now={now} titled={!mapShown}
-      network={network && { network, line: networkLine(network) || null, action: network.state === "ready" ? null : networkAction, secondary, share, addressConfig }} lan={lan} pending={ctx.here}
+      network={network && { network, line: networkLine(network) || null, action: network.state === "ready" ? null : networkAction, secondary, toggle: networkToggle, addressConfig }} lan={lan} pending={ctx.here}
       more={!ctx.here && ctx.advanced && access.pairingCodes === true && canPairDevices(access.session) ? <ComputerNameMore /> : null} />
     {groups.map((entry) => {
       const phones = entry.group === "phones";
@@ -323,14 +323,8 @@ export function DevicesPage() {
           lead={phones && ctx.here ? <>{state && <OpenCodeRow c={c} state={state} />}</> : undefined}
           addLabel={phones && !canAddPhone ? null : t(ADD_LABEL[entry.group])}
           onAdd={() => startAdding(ADD_KIND[entry.group], `[data-add-group="${entry.group}"]`)} />
-        {phones && ctx.here && (state
-          ? <ReachSection c={c} state={state} simple={!ctx.advanced} moreWaysAsked={anchor === "more-ways"} managedBy={null} onPair={startPhone} />
-          : <SettingsGroup label={t("phone.reach.title")} block="reach"><SettingsSkeletonCard place={place.name} /><span data-settings-block="more-ways" className="contents" /></SettingsGroup>)}
       </div>;
     })}
-    {ctx.here && (state
-      ? <AlwaysOnHomeSection onConnect={() => startAdding("server", "[data-always-on-connect]")} />
-      : <span data-settings-block="always-on" className="contents" />)}
     <OtherPlacesSection devices={devices} />
   </>;
 }

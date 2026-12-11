@@ -318,25 +318,22 @@ export interface PrivateNetwork {
   address: string | null;
   /** True when the configured address is an HTTPS 节点小宝 tunnel origin. */
   https: boolean;
-  /** Other computers on 节点小宝 may open this one (Your other computers is on). */
-  shared: boolean;
   /** Detected candidate virtual private-network IPs on this computer. */
   candidates: string[];
 }
 
 /** `problem`: the reason the last Check again or Save gave, which only that answer carries. */
 export function privateNetwork(
-  companion: Pick<CompanionState, "routes" | "privateNetShare" | "jdxbCandidates"> | null | undefined,
+  companion: Pick<CompanionState, "routes" | "jdxbCandidates"> | null | undefined,
   problem: CompanionState["jdxbProblem"] | null,
 ): PrivateNetwork | null {
   if (!companion) return null;
   const route = companion.routes?.jdxb;
-  const shared = route?.on === true && route.computers === true;
   const candidates = companion.jdxbCandidates ?? [];
-  if (problem) return { state: problem, address: route?.address ?? null, https: route?.https === true, shared, candidates };
-  if (!route?.on) return { state: "unknown", address: null, https: false, shared: false, candidates };
-  if (!route.address) return { state: "needs-address", address: null, https: false, shared, candidates };
-  return { state: "ready", address: route.address, https: route.https === true || /^https:\/\//i.test(route.address), shared, candidates };
+  if (problem) return { state: problem, address: route?.address ?? null, https: route?.https === true, candidates };
+  if (!route?.on) return { state: "unknown", address: null, https: false, candidates };
+  if (!route.address) return { state: "needs-address", address: null, https: false, candidates };
+  return { state: "ready", address: route.address, https: route.https === true || /^https:\/\//i.test(route.address), candidates };
 }
 
 /** The map's groups, by what a person calls each device. */

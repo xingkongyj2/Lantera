@@ -47,7 +47,7 @@ describe("window preferences", () => {
   it("reads and switches a remote route through the companion bridge on this computer's page", async () => {
     const routes = { wifi: { on: false, since: null }, relay: { on: true, since: 1 } };
     const setRoute = vi.fn(async (route: "wifi" | "relay", on: boolean) => { routes[route].on = on; return { routes } as never; });
-    const ogb = { companion: { state: async () => ({ routes, keepAwake: false }), setRoute } };
+    const ogb = { companion: { state: async () => ({ routes, keepAwake: false }), setRoute }, routines: { wakeState: async () => ({ keepAwake: false }), keepAwake: vi.fn() } };
     vi.stubGlobal("window", { ogb });
     vi.stubGlobal("ogb", ogb);
     expect(await windowPrefValues()).toMatchObject({ "remote.wifi": false, "remote.relay": true, "remote.keepAwake": false });

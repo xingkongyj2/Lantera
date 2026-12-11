@@ -38,7 +38,7 @@ let phoneApps: unknown[];
 let saved: Array<{ id: string; kind: string; name: string; origin?: string; home?: boolean }>;
 let account: Record<string, unknown>;
 let vpsState: string;
-let alwaysOn: Record<string, unknown> | null;
+let routinesKeepAwake = false;
 
 const reply = async () => companion;
 function install(jdxbProblem?: CompanionState["jdxbProblem"]) {
@@ -81,8 +81,11 @@ function install(jdxbProblem?: CompanionState["jdxbProblem"]) {
   vi.stubGlobal("ogb", undefined);
   (window as unknown as { ogb: unknown }).ogb = {
     platform: "darwin", app: { version: "0.1.180" }, companion: bridge, environments, workspaces, lendComputer: { wish: lendWish, state: async () => null, set: async () => null },
+    routines: {
+      wakeState: async () => ({ keepAwake: routinesKeepAwake, hold: false, reason: "", at: null, onBattery: false }),
+      keepAwake: vi.fn(async (on: boolean) => { routinesKeepAwake = on; return { keepAwake: on, hold: false, reason: "", at: null, onBattery: false }; }),
+    },
     companionAccount: { state: async () => account, prepare: vi.fn(async () => account) },
-    ...(alwaysOn ? { alwaysOnHome: { state: async () => alwaysOn, set: vi.fn(async () => alwaysOn) } } : {}),
   };
 }
 
@@ -98,7 +101,7 @@ beforeEach(() => {
   config = { profile: { email: "ada@example.com" }, managedPolicy: null };
   account = { available: true, status: "ready", email: "ada@example.com" };
   vpsState = "cantReach";
-  alwaysOn = null;
+  routinesKeepAwake = false;
   companion = {
     enabled: true, keepAwake: false, port: 8810, pairing: null,
     devices: [
@@ -186,7 +189,7 @@ describe("the Devices page", () => {
     await render();
     expect($("[data-device-node=here]")?.textContent).toContain("This computer");
     expect([...document.querySelectorAll("section:is([data-settings-block=phones], [data-settings-block^=group-]) > div h3")].map((heading) => heading.textContent))
-      .toEqual(["Phones and tablets", "Computers", "Clouds and your own servers"]);
+      .toEqual(["Phones and tablets", "Computers", "Servers"]);
     const iphone = $("[data-device-row='phone:iphone']")!;
     expect(iphone.getAttribute("data-device-status")).toBe("online");
     expect(iphone.querySelector("[data-device-state]")?.getAttribute("data-device-state")).toBe("online");
@@ -223,7 +226,6 @@ describe("the Devices page", () => {
     await click("[data-device-row='phone:iphone'] [data-row-action=turn-on-way]");
     await wait(20);
     expect(document.activeElement?.closest("[data-settings-block=lan]")).not.toBeNull();
-    expect($("[data-remote-access-headline]")?.textContent).toBeTruthy();
   });
 
   it("puts the one thing a device needs on its row, and leads its details with it once they are open", async () => {
@@ -393,7 +395,7 @@ describe("the Devices page", () => {
     companion = { ...companion, devices: [], connectedDeviceIds: [] };
     await render();
     expect([...document.querySelectorAll("[data-add-empty]")].map((one) => [one.getAttribute("data-add-empty"), one.textContent]))
-      .toEqual([["phones", "Add a phone"], ["computers", "Add a computer"], ["servers", "Add a Cloud or own server"]]);
+      .toEqual([["phones", "Add a phone"], ["computers", "Add a computer"], ["servers", "Add a server"]]);
     expect($("[data-add-empty=computers]")?.closest("[data-settings-empty]")?.querySelector("[data-devices-empty=computers]")).not.toBeNull();
     expect(document.querySelectorAll("[data-add-group=computers]")).toHaveLength(1);
     expect($("[data-add-empty=computers]")?.className).toContain("settings-quiet");
@@ -401,6 +403,9 @@ describe("the Devices page", () => {
     expect($("[data-settings-actions] [data-add-group]")).toBeNull();
     await click("[data-add-empty=computers]");
     expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("computer");
+    await click("[data-add-back]");
+    await click("[data-add-empty=servers]");
+    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("server");
   });
 
   it("puts a group's quiet Add beside its title while it has devices, on the title's line however long the title", async () => {
@@ -464,7 +469,7 @@ describe("the private network", () => {
     expect($("[data-network-line]")).toBeNull();
   });
 
-  it("says when it is ready, by this computer's 节点小宝 address, with nothing left to press but the share switch", async () => {
+  it("says when it is ready, by this computer's 节点小宝 address, with nothing left to press but its one switch", async () => {
     companion = {
       ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: true } },
       devices: [...companion.devices, { id: "tab", name: "Tablet", createdAt: NOW, lastSeenAt: NOW, cloudDesktopAccess: false, route: "jdxb" }], connectedDeviceIds: ["iphone", "tab"],
@@ -475,6 +480,7 @@ describe("the private network", () => {
     expect($("[data-device-row='phone:tab'] [data-device-route]")?.textContent).toBe("Private network");
     expect($("[data-network-line]")).toBeNull();
     expect($("[data-network-action]")).toBeNull();
+    expect($("[data-network-switch]")?.getAttribute("aria-checked")).toBe("true");
     expect(bridge.setJdxbComputers).not.toHaveBeenCalled();
   });
 
@@ -522,7 +528,7 @@ describe("Add a device, in the page", () => {
     await render();
     expect($("[data-settings-block=add] [data-add-device]")).not.toBeNull();
     expect($("[data-settings-block=here] [data-add-device]"), "You're here has no Add of its own").toBeNull();
-    for (const [opener, step] of [["[data-add-device]", "choose"], ["[data-add-group=phones]", "phone"], ["[data-add-group=computers]", "computer"], ["[data-add-group=servers]", "choose"]] as const) {
+    for (const [opener, step] of [["[data-add-device]", "choose"], ["[data-add-group=phones]", "phone"], ["[data-add-group=computers]", "computer"], ["[data-add-group=servers]", "server"]] as const) {
       await click(opener);
       expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe(step);
       expect(layers()).toBe(0);
@@ -537,6 +543,18 @@ describe("Add a device, in the page", () => {
       await click("[data-add-back]");
       await click("[data-add-back]");
     }
+  });
+
+  it("Add a server opens the server's own two steps at once, and its back returns to the list", async () => {
+    await render();
+    await click("[data-add-group=servers]");
+    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("server");
+    expect($("[data-add-title]")?.textContent).toBe("Add your own server");
+    expect(document.querySelectorAll("[data-server-command]")).toHaveLength(2);
+    expect($("[data-own-server-link]")).not.toBeNull();
+    expect(layers()).toBe(0);
+    await click("[data-add-back]");
+    expect($("[data-add-panel]")).toBeNull();
   });
 
   it("steps back one level on Escape, to the choice just left and then to the list, never closing Settings", async () => {
@@ -789,13 +807,12 @@ describe("the private network's next step", () => {
   const run = { check: vi.fn() };
   it("is one button per state, none once everything is on, and none where an organization turned remote access off", () => {
     const step = (state: Parameters<typeof nextNetworkStep>[0], blocked = false) => nextNetworkStep(state, run, { busy: false, blocked, platform: "win32" });
-    const base = { address: null, https: false, shared: false, candidates: [] };
+    const base = { address: null, https: false, candidates: [] };
     expect(step({ ...base, state: "unknown" })?.label).toBe("Set up 节点小宝");
     expect(step({ ...base, state: "not-installed" })?.href).toBe("https://www.iepose.com/jdxb/pc/");
     expect(step({ ...base, state: "not-running" })?.label).toBe("Check again");
     expect(step({ ...base, state: "needs-address" })?.label).toBe("Check again");
-    expect(step({ ...base, state: "ready", address: "10.20.30.2", shared: false })?.label).toBe("Allow my other computers");
-    expect(step({ ...base, state: "ready", address: "10.20.30.2", shared: true })).toBeNull();
+    expect(step({ ...base, state: "ready", address: "10.20.30.2" })).toBeNull();
     expect(step({ ...base, state: "unknown" }, true)).toBeNull();
     expect(jdxbDownload("darwin")).toBe("https://www.iepose.com");
     expect(jdxbDownload("win32")).toBe("https://www.iepose.com/jdxb/pc/");
@@ -803,12 +820,10 @@ describe("the private network's next step", () => {
 });
 
 describe("phones and how they reach this computer, on Devices", () => {
-  it("lays the page out in one order: here, phones, how they reach it, computers, servers, always-on home, other places", async () => {
-    alwaysOn = { available: true, on: false, platform: "darwin", openAtLogin: false, awake: "off", updates: "by-itself" };
-    install();
+  it("lays the page out in one order: here, phones, computers, servers, other places", async () => {
     await render();
     const blocks = [...document.querySelectorAll("section[data-settings-block]")].map((section) => section.getAttribute("data-settings-block"));
-    expect(blocks).toEqual(["attention", "here", "phones", "reach", "group-computers", "group-servers", "always-on", "other-places"]);
+    expect(blocks).toEqual(["attention", "here", "phones", "group-computers", "group-servers", "other-places"]);
     expect($("[data-settings-header] [data-settings-block=add]")?.compareDocumentPosition($("[data-settings-block=attention]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect($("[data-settings-block=phones] [data-add-group=phones]")?.hasAttribute("data-phone-pairing-action")).toBe(true);
   });
@@ -858,42 +873,10 @@ describe("phones and how they reach this computer, on Devices", () => {
     expect($("[data-add-group=phones]")).toBeNull();
   });
 
-  it("reads as one closed row while nothing is paired and no way is on, and opens in place", async () => {
-    companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, relay: off, jdxb: off, https: off } };
-    await render();
-    expect($("[data-settings-block=reach] [data-reach-fold]")).not.toBeNull();
-    expect($("[data-settings-block=more-ways]")).not.toBeNull();
-    expect($("[data-settings-block=here] [data-lan-row]")).not.toBeNull();
-    await click("[data-reach-fold]");
-    expect($("[data-route-row=wifi]")).toBeNull();
-    expect($("[data-settings-block=reach]")?.textContent).toContain("Keep this computer awake");
-  });
-
-  it("turns each way in on and off with the calls the phone link already has", async () => {
+  it("turns the local network on and off with the call the phone link already has", async () => {
     await render({ advanced: true });
     await click("[data-lan-row] [role=switch]");
     expect(bridge.setRoute).toHaveBeenCalledWith("wifi", false);
-    await click("[data-settings-block=reach] [role=switch][aria-label^='Keep this computer awake']");
-    expect(bridge.keepAwake).toHaveBeenCalledWith(true);
-    expect($("[data-route-row=jdxb]")).toBeNull();
-    expect($("[data-settings-disclosure=more-ways]")).toBeNull();
-    expect(layers()).toBe(0);
-  });
-
-  it("opens Add a phone in the page from Anywhere's Sign in, at the sign-in", async () => {
-    account = { available: true, status: "signed-out" };
-    await render();
-    await click("[data-relay-sign-in]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-    expect($("[data-pair-turn-on]")).toBeNull();
-    expect(layers()).toBe(0);
-  });
-
-  it("opens Add a phone in the page from the HTTPS address's Set up, never a Wi-Fi code", async () => {
-    await render({ advanced: true });
-    await click("[data-route-row=https] button");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-    expect($("[data-pair-turn-on]")).toBeNull();
     expect(layers()).toBe(0);
   });
 
@@ -906,6 +889,45 @@ describe("phones and how they reach this computer, on Devices", () => {
   });
 });
 
+describe("connection conditions under Add a phone", () => {
+  const conditions = () => [...document.querySelectorAll("[data-phone-condition]")].map((node) => ({ id: node.getAttribute("data-phone-condition"), ok: node.hasAttribute("data-ok") }));
+  const openPhone = async () => {
+    await render();
+    await click("[data-add-group=phones]");
+    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
+  };
+
+  it("marks one way in and keeping awake as met, under their title, with nothing left to press", async () => {
+    routinesKeepAwake = true;
+    await openPhone();
+    expect($("[data-settings-block=conditions]")?.textContent).toContain("Connection conditions");
+    expect(conditions()).toEqual([{ id: "way", ok: true }, { id: "wake", ok: true }]);
+    expect(document.querySelector("[data-phone-condition] button")).toBeNull();
+  });
+
+  it("counts the private network alone as a way in", async () => {
+    companion = { ...companion, routes: { wifi: off, relay: off, jdxb: { on: true, since: NOW, address: "10.20.30.2" }, https: off } };
+    await openPhone();
+    expect(conditions().find((condition) => condition.id === "way")).toEqual({ id: "way", ok: true });
+  });
+
+  it("opens Devices' local network from a failed way in and Features from failed keeping awake", async () => {
+    companion = { ...companion, routes: { wifi: off, relay: off, jdxb: off, https: off } };
+    await openPhone();
+    expect(conditions()).toEqual([{ id: "way", ok: false }, { id: "wake", ok: false }]);
+    await click("[data-phone-condition=way] button");
+    expect(go).toHaveBeenCalledWith("devices", "lan");
+    await click("[data-phone-condition=wake] button");
+    expect(go).toHaveBeenCalledWith("features", "features");
+  });
+
+  it("leaves keeping awake out where this computer's bridge has no routines", async () => {
+    delete (window as unknown as { ogb: { routines?: unknown } }).ogb.routines;
+    await openPhone();
+    expect(conditions()).toEqual([{ id: "way", ok: true }]);
+  });
+});
+
 describe("a paused web address", () => {
   it("comes back once when Devices opens with a phone paired, and says so in the phone's details", async () => {
     account = { ...account, paused: true };
@@ -915,7 +937,7 @@ describe("a paused web address", () => {
     expect(prepare).toHaveBeenCalledOnce();
     await click("[data-device-node='phone:iphone']");
     expect($("[data-phone-controls=iphone]")?.textContent).toContain("Paused after 30 days unused.");
-    await render({}, { anchor: "reach" });
+    await render({}, { anchor: "lan" });
     expect(prepare).toHaveBeenCalledOnce();
   });
 
@@ -928,60 +950,56 @@ describe("a paused web address", () => {
   });
 });
 
-describe("Your other computers, on the private network row", () => {
-  it("is the row's switch once 节点小宝 is on, and turning it off asks for exactly that", async () => {
+describe("the private network's one switch", () => {
+  it("is on with the route, and turning it off turns the whole route off", async () => {
     companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: true } } };
     await render();
-    expect($("[data-network-share]")?.getAttribute("aria-checked")).toBe("true");
+    expect($("[data-network-switch]")?.getAttribute("aria-checked")).toBe("true");
     expect($("[data-network-action]")).toBeNull();
-    await click("[data-network-share]");
-    expect(bridge.setJdxbComputers).toHaveBeenCalledWith(false);
+    await click("[data-network-switch]");
+    expect(bridge.setJdxb).toHaveBeenCalledWith(false);
+    expect(bridge.setJdxbComputers).not.toHaveBeenCalled();
     expect(bridge.refreshJdxb).not.toHaveBeenCalled();
   });
 
-  it("turns on from the same switch when 节点小宝 is on but the share is not", async () => {
-    companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: false } } };
+  it("turns the route on from off, and lets the person's other computers in with it", async () => {
     await render();
-    expect($("[data-network-share]")?.getAttribute("aria-checked")).toBe("false");
-    await click("[data-network-share]");
+    expect($("[data-network-switch]")?.getAttribute("aria-checked")).toBe("false");
+    await click("[data-network-switch]");
     expect(bridge.setJdxbComputers).toHaveBeenCalledWith(true);
+    expect($("[data-network-switch]")?.getAttribute("aria-checked")).toBe("true");
+    expect($("[data-network-state]")?.textContent).toBe("On");
   });
 
-  it("says in words that agree with the switch when 节点小宝 is on but the share is off, and turns it off for phones from one button", async () => {
+  it("reads as On while the route is on, with no separate words or button about other computers", async () => {
     companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: false } } };
     await render();
     const row = $("[data-private-network]")!;
-    // The same shape as every state: a short status beside the title, then one line.
     const state = $("[data-network-state]")!;
-    expect(state.textContent).toBe("On · your other computers can’t connect yet");
+    expect(state.textContent).toBe("On");
     expect(state.querySelector(".bg-success")).not.toBeNull();
     expect(state.parentElement?.parentElement?.firstChild?.textContent).toBe("Private network");
+    expect($("[data-network-switch]")?.getAttribute("aria-checked")).toBe("true");
     expect(row.querySelector("[data-network-line]")).toBeNull();
-    expect(row.querySelector("label")?.textContent).toBe("Let my other computers connect");
-    expect(row.textContent).not.toMatch(/tailnet|\.ts\.net|\bhost\b/);
-    expect(row.textContent).not.toContain("Turn on Let my other computers connect");
-    const off = row.querySelector<HTMLButtonElement>("[data-network-phones-off]")!;
-    expect(off.textContent).toBe("Turn 节点小宝 off");
-    expect(off.title).toBe("Phones stop reaching this computer through 节点小宝.");
-    await click("[data-network-phones-off]");
+    expect(row.querySelector("label")).toBeNull();
+    expect(row.textContent).not.toMatch(/other computers|tailnet|\.ts\.net|\bhost\b/);
+    await click("[data-network-switch]");
     expect(bridge.setJdxb).toHaveBeenCalledWith(false);
-    expect(bridge.setJdxbComputers).not.toHaveBeenCalled();
   });
 
-  it("keeps a 节点小宝 problem's own words and next step while 节点小宝 is still on for phones", async () => {
+  it("says why when turning it on finds 节点小宝 not running, and stays off", async () => {
     install("not-running");
-    companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: false } } };
     await render();
-    await click("[data-network-share]");
+    await click("[data-network-switch]");
+    expect(bridge.setJdxbComputers).toHaveBeenCalledWith(true);
     expect($("[data-network-state]")?.textContent).toBe("Not running");
     expect($("[data-network-line]")).toBeNull();
+    expect($("[data-network-switch]")?.getAttribute("aria-checked")).toBe("false");
   });
 
-  it("is the one place 节点小宝 is turned on or off: How your phone reaches it has no switch of its own", async () => {
+  it("keeps tailnet wording off the page", async () => {
     companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: true } } };
     await render({ advanced: true });
-    expect($("[data-settings-block=reach]")?.textContent).not.toContain("节点小宝");
-    expect($("[data-network-phones-off]")).toBeNull();
     expect(document.body.textContent).not.toMatch(/tailnet|\.ts\.net|\bhost\b|being paired/);
   });
 
@@ -989,24 +1007,10 @@ describe("Your other computers, on the private network row", () => {
     config = { ...config, managedPolicy: { remoteAccess: false, organizationName: "Acme" } };
     companion = { ...companion, routes: { ...companion.routes!, jdxb: { on: true, since: NOW, address: "10.20.30.2", computers: true } } };
     await render();
-    expect($<HTMLButtonElement>("[data-network-share]")?.disabled).toBe(false);
-    await click("[data-network-share]");
-    expect(bridge.setJdxbComputers).toHaveBeenCalledWith(false);
+    expect($<HTMLButtonElement>("[data-network-switch]")?.disabled).toBe(false);
+    await click("[data-network-switch]");
+    expect(bridge.setJdxb).toHaveBeenCalledWith(false);
   });
-});
-
-describe("Always-on home, on Devices", () => {
-  const home = { available: true, platform: "darwin", openAtLogin: true, awake: "holding", updates: "by-itself" };
-  it("adds an always-on computer with Add your own server's steps in the page", async () => {
-    alwaysOn = { ...home, on: false };
-    install();
-    await render();
-    await click("[data-settings-disclosure=add-always-on] button");
-    await click("[data-always-on-connect]");
-    expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("server");
-    expect(layers()).toBe(0);
-  });
-
 });
 
 describe("pairing asked for from elsewhere", () => {
@@ -1017,9 +1021,9 @@ describe("pairing asked for from elsewhere", () => {
     expect(layers()).toBe(0);
     await render({}, { anchor: "phones" }, 1);
     expect($("[data-add-panel]")?.getAttribute("data-add-step")).toBe("phone");
-    await render({}, { anchor: "reach" }, 1);
+    await render({}, { anchor: "lan" }, 1);
     expect($("[data-add-panel]")).toBeNull();
-    expect($("[data-settings-block=reach]")).not.toBeNull();
+    expect($("[data-settings-block=lan]")).not.toBeNull();
   });
 
   it("brings Phones and tablets' Add a phone forward without opening it when no link asked for the code", async () => {
@@ -1071,7 +1075,7 @@ describe("what a server's page says about pairing", () => {
 describe("Settings sends every old phone address to its block on Devices", () => {
   const ctx = fullContext({ advanced: false });
   it.each([
-    ["phone", "phones"], ["companion", "phones"], ["remote", "reach"],
+    ["phone", "phones"], ["companion", "phones"], ["remote", "phones"],
   ] as const)("the old section %s opens Devices at %s, and that block is on the page in every state", async (section, anchor) => {
     expect(resolveSettingsTarget(section, ctx)).toMatchObject({ page: "devices", anchor });
     companion = { ...companion, devices: [], connectedDeviceIds: [], routes: { wifi: off, relay: off, jdxb: off, https: off } };
@@ -1084,21 +1088,13 @@ describe("Settings sends every old phone address to its block on Devices", () =>
   });
 
   it.each([
-    ["phone", "phones"], ["pair", "phones"], ["jdxb", "network"], ["wifi", "lan"], ["always on", "always-on"],
+    ["phone", "phones"], ["pair", "phones"], ["jdxb", "network"], ["wifi", "lan"],
   ] as const)("search for %s lands on Devices at %s first", async (query, anchor) => {
     const [first] = searchSettings(query, ctx, (entry) => entry.id, (page) => page.id);
     expect(first?.entry).toMatchObject({ page: "devices", anchor });
-    alwaysOn = { available: true, on: false, platform: "darwin", openAtLogin: false, awake: "off", updates: "by-itself" };
     install();
     await render();
     expect($(`[data-settings-block=${anchor}]`)).not.toBeNull();
-  });
-
-  it("finds the HTTPS address under Devices, shown when asked for even in Simple", async () => {
-    expect(searchSettings("https", { ...ctx, advanced: true }, (entry) => entry.id, (page) => page.id).find((hit) => hit.entry.id === "https-address")?.entry)
-      .toMatchObject({ page: "devices", anchor: "more-ways" });
-    await render({}, { anchor: "more-ways" });
-    expect($("[data-settings-block=more-ways] [data-route-row=https]")).not.toBeNull();
   });
 });
 

@@ -179,13 +179,12 @@ describe("the Settings window", () => {
     expect(fixture.setAdvancedMode).toHaveBeenCalledWith(true);
   });
 
-  it("opens an old phone link on Devices, under its title, with the phones and how they reach this computer while they load", () => {
+  it("opens an old phone link on Devices, under its title, with its phones while the rest loads", () => {
     vi.stubGlobal("ogb", desktopHere().ogb);
     const html = render("phone");
     expect(html).toMatch(/data-settings-page-open="devices"/);
     expect(html).toMatch(/<h2[^>]*>Devices<\/h2>/);
     expect(html).toContain('data-settings-block="phones"');
-    expect(html).toContain('data-settings-block="reach"');
   });
 
   it("on My Cloud's page in the window: Devices keeps its name and lists the Cloud's phones, and This app rows it can't reach say so", () => {
@@ -196,7 +195,6 @@ describe("the Settings window", () => {
     expect(phone).not.toContain("This server");
     expect(phone).toContain("My Cloud");
     expect(phone).toContain('data-settings-block="phones"');
-    expect(phone).not.toContain('data-settings-block="reach"');
     expect(render("overview")).toContain("Always on");
     fixture.advanced = true;
     const app = render("general");

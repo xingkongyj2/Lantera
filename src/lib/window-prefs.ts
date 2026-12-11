@@ -98,7 +98,7 @@ const PREFS: { [I in WindowPrefId]: Pref<I> } = {
   "remote.wifi": route("wifi"),
   "remote.relay": route("relay"),
   "remote.jdxb": route("jdxb"),
-  "remote.keepAwake": { read: async () => (await companion()?.state())?.keepAwake, write: (on) => companion()?.keepAwake(on) },
+  "remote.keepAwake": { read: async () => (await ogb()?.routines?.wakeState())?.keepAwake, write: (on) => ogb()?.routines?.keepAwake(on) },
 };
 
 export function applyWindowPref(frame: WindowPrefFrame): void {
