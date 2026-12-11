@@ -88,27 +88,11 @@ function draftsMatch(a: ApiDraft, b: ApiDraft): boolean {
 export function apiProviderStatus(
   id: ApiProviderId,
   status: ApiProviderStatus | undefined,
-): { ready: boolean; tone: "success" | null; text: string } {
-  const preset = API_PROVIDER_PRESETS[id];
+): { ready: boolean; tone: "success" | "warning" | null; text: string } {
   const configured = status?.configured === true;
   const savedUrl = status?.url?.trim() ?? "";
-  const ready = isApiProviderReady(id, status);
-  if (ready) {
-    const rawModel = status?.model?.trim() ?? "";
-    const resolvedId = preset.fixedModels
-      ? (preset.models.some((entry) => entry.id === rawModel) ? rawModel : preset.defaultModel)
-      : rawModel;
-    const modelLabel = preset.models.find((entry) => entry.id === resolvedId)?.label || resolvedId || savedUrl;
-    const parts = [t("settings.ai.ready"), ...(modelLabel ? [modelLabel] : [])];
-    if (configured && status?.last4) parts.push(t("apiProviders.apiKeySaved", { last4: status.last4 }));
-    return { ready: true, tone: "success", text: parts.join(" · ") };
-  }
-  if (configured || (id === "openaiCompat" && savedUrl)) {
-    const text = configured && status?.last4
-      ? `${t("apiProviders.disabled")} · ${t("apiProviders.apiKeySaved", { last4: status.last4 })}`
-      : t("apiProviders.disabled");
-    return { ready: false, tone: null, text };
-  }
+  if (isApiProviderReady(id, status)) return { ready: true, tone: "success", text: t("settings.ai.statusSetUp") };
+  if (configured || (id === "openaiCompat" && savedUrl)) return { ready: false, tone: "warning", text: t("settings.ai.statusPending") };
   return { ready: false, tone: null, text: t("settings.ai.notSetUp") };
 }
 

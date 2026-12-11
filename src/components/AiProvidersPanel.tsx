@@ -113,29 +113,48 @@ export function AiProvidersPanel() {
   const hasBedrock = listed.some((instance) => instance.claudeBedrock !== undefined);
 
   const vendors: Vendor[] = [];
+  const byKey = new Map<string, Vendor>();
   const merged = new Set<ApiProviderId>();
+  const vendorFor = (key: string, instance: InstanceInfo, title: string): Vendor => {
+    const existing = byKey.get(key);
+    if (existing) return existing;
+    const vendor: Vendor = { key, title, mark: instance };
+    byKey.set(key, vendor);
+    vendors.push(vendor);
+    return vendor;
+  };
   for (const instance of rows) {
     const group = groupOf(instance);
-    const api = instance.driverKind === "qwenAgent" ? "qwenApi" as const : undefined;
-    if (api) merged.add(api);
     const accounts = group ? groups.get(group)! : [instance];
-    const vendor: Vendor = {
-      key: instance.instanceId,
-      title: group ? accountGroupTitle(group) : instance.displayName,
-      mark: instance,
-      api,
-    };
-    if (group === "chatgpt") {
+    // Codex is ChatGPT's CLI: even uninstalled it joins that vendor instead of getting a row of its own.
+    const codexCli = instance.driverKind === "codex" && !instance.readOnly && instance.access !== "custom" && !instance.codexEndpoint;
+    if (group === "chatgpt" || codexCli) {
+      const vendor = vendorFor("chatgpt", accounts[0]!, accountGroupTitle("chatgpt"));
       const web = accounts.filter((item) => item.snapshot.chatgptPlan === true || item.authentication?.method === "browser-pkce");
       const cli = accounts.filter((item) => !web.includes(item));
+      vendor.web = { group: "chatgpt", accounts: [...(vendor.web?.accounts ?? []), ...web] };
+      if (cli.length) vendor.cli = { instance: vendor.cli?.instance ?? cli[0]!, accounts: [...(vendor.cli?.accounts ?? []), ...cli] };
+      continue;
+    }
+    if (instance.driverKind === "qwenAgent") {
+      merged.add("qwenApi");
+      const vendor = vendorFor(instance.instanceId, instance, instance.displayName);
+      vendor.api = "qwenApi";
+      vendor.cli = { instance, accounts };
+      continue;
+    }
+    if (group === "claude") {
+      // A key or a custom endpoint is Claude Code itself, not the browser sign-in.
+      const vendor = vendorFor(instance.instanceId, instance, accountGroupTitle(group));
+      const cli = accounts.filter((item) => item.snapshot.account?.method === "api-key");
+      const web = accounts.filter((item) => !cli.includes(item));
       if (web.length) vendor.web = { group, accounts: web };
       if (cli.length) vendor.cli = { instance: cli[0]!, accounts: cli };
-    } else if (group) {
-      vendor.web = { group, accounts };
-    } else {
-      vendor.cli = { instance, accounts };
+      continue;
     }
-    vendors.push(vendor);
+    const vendor = vendorFor(instance.instanceId, instance, group ? accountGroupTitle(group) : instance.displayName);
+    if (group) vendor.web = { group, accounts };
+    else vendor.cli = { instance, accounts };
   }
   for (const id of API_PROVIDER_ORDER) {
     if (merged.has(id)) continue;

@@ -21,7 +21,7 @@ const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require('node
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 const mode = process.env.FAKE_NPM_MODE || 'ok';
-appendFileSync(process.env.FAKE_NPM_LOG, JSON.stringify({ args, cwd: process.cwd(), secret: process.env.XAI_API_KEY ?? null }) + '\\n');
+appendFileSync(process.env.FAKE_NPM_LOG, JSON.stringify({ args, cwd: process.cwd(), secret: process.env.XAI_API_KEY ?? null, registry: process.env.npm_config_registry ?? null }) + '\\n');
 if (mode === 'fail') { console.error('npm ERR! code E404\\nnpm ERR! 404 Not Found - registry-token-fixture'); process.exit(1); }
 if (mode === 'hang' || mode === 'stubborn') { setInterval(() => {}, 1000); }
 else {
@@ -79,7 +79,7 @@ function useFakeNpm() {
     resetPathCacheForTests();
     await removeTempDir(ctx.scratch);
   });
-  const calls = () => readFileSync(join(ctx.scratch, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { args: string[]; cwd: string; secret: string | null });
+  const calls = () => readFileSync(join(ctx.scratch, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { args: string[]; cwd: string; secret: string | null; registry: string | null });
   return { ctx, calls };
 }
 
@@ -124,9 +124,11 @@ describe.skipIf(process.platform === "win32")("installing with npm", () => {
   it("installs into the app's prefix with a fixed argument list and no workspace credentials", async () => {
     expect(serverInstallFor({ command: { linux: "npm install -g fake-engine" } })).toEqual({ package: "fake-engine" });
     registerPathDir(enginesBinDir(ctx.base));
-    await installNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin", env: { ...process.env, XAI_API_KEY: "workspace-secret" } });
+    await installNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin", env: { ...process.env, XAI_API_KEY: "workspace-secret", npm_config_registry: "https://registry.npmjs.org" } });
     expect(calls()).toHaveLength(1);
     expect(calls()[0]!.args).toEqual(["install", "-g", "--prefix", enginesPrefix(ctx.base), "--loglevel=error", "--include=optional", "--allow-scripts=fake-engine", "fake-engine@latest"]);
+    // The mirror wins over whatever registry the person's environment or .npmrc names.
+    expect(calls()[0]!.registry).toBe("https://registry.npmmirror.com");
     // The child reports its cwd resolved; macOS puts the temp dir under /private.
     expect(realpathSync(calls()[0]!.cwd)).toBe(realpathSync(enginesPrefix(ctx.base)));
     expect(calls()[0]!.secret).toBeNull();

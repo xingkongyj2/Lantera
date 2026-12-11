@@ -100,7 +100,7 @@ async function openSimpleCard() {
   await click(container.querySelector('[data-simple-engine="antigravity"] button') ?? undefined);
 }
 
-describe("Google Gemini (Antigravity) accounts share one card", () => {
+describe("Antigravity accounts share one card", () => {
   it("lists an added account under the first one, even with other providers between them in the config", async () => {
     fixture.state.instances = [fixture.state.instances[0]!, other("opencodeGo", "OpenCode"), google("antigravity-work", "Work", { account: { email: "work@example.test" } })];
     await openSimpleCard();
@@ -114,7 +114,7 @@ describe("Google Gemini (Antigravity) accounts share one card", () => {
   it("keeps the provider's name on its row when the first account is renamed", async () => {
     fixture.state.instances = [google("antigravity", "Personal"), google("antigravity-work", "Work")];
     await render("simple");
-    expect(container.querySelector('[data-simple-engine="antigravity"]')?.textContent).toContain("Google Gemini (Antigravity)");
+    expect(container.querySelector('[data-simple-engine="antigravity"]')?.textContent).toContain("Antigravity");
     expect(container.querySelector('[data-simple-engine="antigravity"]')?.textContent).not.toContain("Personal");
   });
 

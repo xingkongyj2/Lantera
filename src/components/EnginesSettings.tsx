@@ -404,7 +404,7 @@ export function EngineRow({ instance, bare = false, simple = false }: { instance
       )}
       {instance.driverKind === "claudeAgent" && !instance.claudeEndpoint && !instance.claudeBedrock && engineReady(instance) && (() => {
         const version = instance.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0];
-        const detail = instance.snapshot.account?.email ?? (version ? `v${version}` : undefined);
+        const detail = simple ? undefined : instance.snapshot.account?.email ?? (version ? `v${version}` : undefined);
         return (
           <div data-claude-manage="" className="space-y-2">
             <p className="flex items-center gap-1.5 text-[12px] text-success">
@@ -412,7 +412,7 @@ export function EngineRow({ instance, bare = false, simple = false }: { instance
               <span>
                 {t("engineSetup.claude.terminalConnected")}
                 {detail ? ` · ${detail}` : ""}
-                {instance.models.options.length > 0 ? ` · ${t("engineSetup.claude.modelsCount", { count: String(instance.models.options.length) })}` : ""}
+                {!simple && instance.models.options.length > 0 ? ` · ${t("engineSetup.claude.modelsCount", { count: String(instance.models.options.length) })}` : ""}
               </span>
             </p>
             {!simple && <CommandRow command={instance.install?.signInCommand ?? "claude"} actionLabel={t("engineSetup.claude.openTerminal")} compact />}
@@ -421,7 +421,7 @@ export function EngineRow({ instance, bare = false, simple = false }: { instance
       })()}
       {instance.driverKind === "codex" && !instance.codexEndpoint && !instance.snapshot.chatgptPlan && engineReady(instance) && (() => {
         const version = instance.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0];
-        const detail = instance.snapshot.account?.email ?? (version ? `v${version}` : undefined);
+        const detail = simple ? undefined : instance.snapshot.account?.email ?? (version ? `v${version}` : undefined);
         return (
           <div data-codex-manage="" className="space-y-2">
             <p className="flex items-center gap-1.5 text-[12px] text-success">
@@ -429,7 +429,7 @@ export function EngineRow({ instance, bare = false, simple = false }: { instance
               <span>
                 {t("engineSetup.codex.terminalConnected")}
                 {detail ? ` · ${detail}` : ""}
-                {instance.models.options.length > 0 ? ` · ${t("engineSetup.codex.modelsCount", { count: String(instance.models.options.length) })}` : ""}
+                {!simple && instance.models.options.length > 0 ? ` · ${t("engineSetup.codex.modelsCount", { count: String(instance.models.options.length) })}` : ""}
               </span>
             </p>
             {!simple && <CommandRow command={instance.install?.signInCommand ?? "codex"} actionLabel={t("engineSetup.codex.openTerminal")} compact />}
@@ -442,10 +442,12 @@ export function EngineRow({ instance, bare = false, simple = false }: { instance
             <Check size={13} />
             <span>
               {t("engineSetup.qwen.connected")}
-              {" · "}
-              {instance.models.options.length > 0
-                ? t("engineSetup.qwen.modelsCount", { count: String(instance.models.options.length) })
-                : t("engineSetup.qwen.noModels")}
+              {!simple && <>
+                {" · "}
+                {instance.models.options.length > 0
+                  ? t("engineSetup.qwen.modelsCount", { count: String(instance.models.options.length) })
+                  : t("engineSetup.qwen.noModels")}
+              </>}
             </span>
           </p>
           {!simple && <CommandRow command={instance.install?.signInCommand ?? "qwen"} actionLabel={t("engineSetup.qwen.openTerminal")} compact />}
@@ -477,17 +479,10 @@ export function EngineRow({ instance, bare = false, simple = false }: { instance
   );
 }
 
-/** "Ready", "Not set up", "Needs attention": the status first, with its 6 px dot. */
+/** "Set up", "Not set up", "Pending": just the state, with its 6 px dot. */
 export function simpleStatus(instance: InstanceInfo, ready: boolean): { tone: "success" | "warning" | null; text: string } {
-  if (ready) {
-    const email = instance.snapshot.authenticated === true ? instance.snapshot.account?.email : undefined;
-    const version = !email && (instance.driverKind === "claudeAgent" || instance.driverKind === "codex")
-      ? instance.snapshot.version?.match(/\d+\.\d+(?:\.\d+)?(?:[-+][\w.-]+)?/)?.[0]
-      : undefined;
-    const detail = email ?? (version ? `v${version}` : undefined);
-    return { tone: "success", text: detail ? `${t("settings.ai.ready")} · ${detail}` : t("settings.ai.ready") };
-  }
-  if (instance.snapshot.state === "available" && instance.snapshot.authenticated === false) return { tone: "warning", text: t("settings.ai.attention") };
+  if (ready) return { tone: "success", text: t("settings.ai.statusSetUp") };
+  if (instance.snapshot.state === "available" && instance.snapshot.authenticated === false) return { tone: "warning", text: t("settings.ai.statusPending") };
   return { tone: null, text: t("settings.ai.notSetUp") };
 }
 

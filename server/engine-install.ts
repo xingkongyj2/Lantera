@@ -16,6 +16,8 @@ import { execCli, killCliTree, spawnCli } from "./procs.ts";
 const MAX_OUTPUT = 64 * 1024;
 export const NPM_INSTALL_TIMEOUT_MS = 10 * 60_000;
 export const PROBE_TIMEOUT_MS = 30_000;
+/** The people running this app are in mainland China, where npm's default registry is slow or unreachable. */
+export const NPM_REGISTRY = "https://registry.npmmirror.com";
 
 export function enginesPrefix(baseDir = DATA_DIR): string {
   return npmEnginesPrefix(baseDir);
@@ -187,6 +189,7 @@ export function npmEnvironment(base: NodeJS.ProcessEnv = process.env, path: stri
     ...base,
     PATH: nodeShim ? `${nodeShim}${delimiter}${path}` : path,
     NO_COLOR: "1",
+    npm_config_registry: NPM_REGISTRY,
     npm_config_update_notifier: "false",
     npm_config_fund: "false",
     npm_config_audit: "false",

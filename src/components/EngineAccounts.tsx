@@ -220,11 +220,16 @@ function AccountRow({ group, instance, several, simple, signingIn, onSignIn, onS
     return () => { focusWasInPanel.current = node.contains(document.activeElement); };
   }, []);
   const wasSigningIn = useRef(false);
-  const state = accountState(instance);
+  const webAccount = group === "chatgpt" && (instance.snapshot.chatgptPlan === true || instance.authentication?.method === "browser-pkce");
+  const state = webAccount && instance.snapshot.authenticated !== undefined
+    ? instance.snapshot.authenticated ? "signedIn" : "signedOut"
+    : accountState(instance);
   const account = instance.snapshot.account;
   // This server cannot run the provider's sign-in (a remote browser for a local-only flow): say why, offer nothing.
   const blocked = instance.snapshot.authenticationUnavailableReason;
-  const detail = blocked && state !== "signedIn" ? blocked : state === "signedIn"
+  const detail = simple
+    ? t(state === "signedIn" ? "settings.ai.statusSetUp" : state === "signedOut" ? "settings.ai.statusPending" : "settings.ai.notSetUp")
+    : blocked && state !== "signedIn" ? blocked : state === "signedIn"
     ? account?.method === "api-key" ? t("accounts.apiKey") : [account?.email, account?.organization].filter(Boolean).join(" · ") || t(group === "antigravity" ? "engineSetup.antigravity.signedInGoogle" : "accounts.signedIn")
     : state === "signedOut" ? t("accounts.notSignedIn")
     : state === "unknown" ? t("accounts.unknown")
@@ -286,12 +291,13 @@ function AccountRow({ group, instance, several, simple, signingIn, onSignIn, onS
 }
 
 /** Names a new account and hands its id back, so the caller can start its sign-in at once. */
-export function AddAccount({ label, endpoint, extra, folder: offerFolder = false, describedBy, onAdded }: {
+export function AddAccount({ label, endpoint, extra, folder: offerFolder = false, describedBy, primary = false, onAdded }: {
   label: string;
   endpoint: string;
   extra?: Record<string, unknown>;
   folder?: boolean;
   describedBy?: string;
+  primary?: boolean;
   onAdded: (instanceId: string) => void;
 }) {
   const { dispatch } = useStore();
@@ -321,7 +327,11 @@ export function AddAccount({ label, endpoint, extra, folder: offerFolder = false
   };
 
   if (!open) {
-    return (
+    return primary ? (
+      <button type="button" onClick={() => setOpen(true)} aria-describedby={describedBy} className="ui-button ui-button-primary w-full">
+        {label}
+      </button>
+    ) : (
       <button type="button" onClick={() => setOpen(true)} aria-describedby={describedBy} className="flex min-h-8 w-fit items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-medium text-ink-secondary outline-none hover:bg-control hover:text-ink focus-visible:ring-2 focus-visible:ring-accent">
         <Plus size={14} />{label}
       </button>
@@ -366,11 +376,18 @@ export function AccountsCard({ group, accounts, advanced, bare = false, simple =
     wereShown.current = shown;
     if (gone.length) setSigningIn((current) => current.filter((id) => !gone.includes(id)));
   });
-  const primary = accounts[0]!;
+  const primary = accounts[0];
   // Only the browser sign-in can be refused by a ChatGPT organization; Codex's own device-code sign-in is not.
   const browserAccounts = group === "chatgpt" && accounts.some((instance) => instance.snapshot.chatgptPlan === true || instance.authentication?.method === "browser-pkce");
   const noteId = useId();
-  const listed = group === "antigravity" || accounts.some((instance) => instance.snapshot.state === "available");
+  const listed = group === "antigravity" || browserAccounts || accounts.some((instance) => instance.snapshot.state === "available");
+  if (!primary) {
+    return (
+      <div data-engine-card={group} className="min-w-0">
+        <AddAccount primary label={t("accounts.signIn")} endpoint={`/api/instances/${group}-accounts`} onAdded={startSignIn} />
+      </div>
+    );
+  }
   return (
     <EngineCard instance={primary} summary={summaryFor(group, accounts)} bare={bare}>
       {!listed ? <EngineSetup instance={primary} unframed simple={simple} /> : (
