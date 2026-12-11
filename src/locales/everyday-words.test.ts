@@ -94,6 +94,9 @@ const ALLOWED: Record<string, string> = {
   "rail.local": "the owner's own name for the ＋ choice that adds a workspace of this computer's own",
   "rail.localNumbered": "a new workspace's first name, which the person may change, in the owner's word for it",
   "devicesPage.map.servers": "the device map's narrow column header, which the owner asked to keep short; the list under it says your own servers",
+  "devicesPage.group.servers": "the group's own name, which the owner asked to shorten to Servers",
+  "devicesPage.empty.servers": "the group's empty line, in the owner's short name for the group",
+  "devicesPage.addGroup.server": "the group's one action, in the owner's short name for the group",
 };
 
 const prefixes = Object.values(EVERYDAY_PREFIXES).flat();

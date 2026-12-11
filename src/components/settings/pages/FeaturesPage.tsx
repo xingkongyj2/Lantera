@@ -87,6 +87,33 @@ function RoutineWakeRow() {
   );
 }
 
+/** On this computer: one switch makes it an always-on home, so the bots keep running while it is closed or away. */
+function AutoStartRow() {
+  const bridge = typeof window !== "undefined" ? window.ogb?.alwaysOnHome : undefined;
+  const [home, setHome] = useState<AlwaysOnHomeState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!bridge) return;
+    let cancelled = false;
+    void bridge.state().then((next) => { if (!cancelled) setHome(next); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [bridge]);
+  if (!bridge || !home) return null;
+  const title = t("alwaysOn.title");
+  const set = (on: boolean) => {
+    setBusy(true);
+    setFailed(false);
+    void bridge.set(on).then(setHome, () => setFailed(true)).finally(() => setBusy(false));
+  };
+  return (
+    <SettingRow title={title} message={failed ? <span role="alert" className="text-danger">{t("alwaysOn.failed")}</span> : undefined}>
+      <Switch data-feature-switch="autoStart" checked={home.on} disabled={busy} aria-label={title} onClick={() => set(!home.on)}
+        className="disabled:cursor-wait disabled:opacity-50" />
+    </SettingRow>
+  );
+}
+
 export function FeaturesPage() {
   return (
     <SettingsGroup block="features">
@@ -95,6 +122,7 @@ export function FeaturesPage() {
         <FeatureRow name="threadTabs" />
         <FeatureRow name="suggestedReplies" />
         <RoutineWakeRow />
+        <AutoStartRow />
       </SettingsRows>
     </SettingsGroup>
   );
