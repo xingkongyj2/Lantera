@@ -13,6 +13,17 @@ export function byLanguage<T>(table: { en: T } & Partial<Record<string, T>>, lan
   return table.en;
 }
 
+/** The language's English name, for telling a model which language to write in; English when none is set. */
+export function languageName(code: string | undefined): string {
+  const normalized = (code ?? "").trim();
+  if (!normalized) return "English";
+  try {
+    return new Intl.DisplayNames(["en"], { type: "language" }).of(normalized) ?? normalized;
+  } catch {
+    return normalized;
+  }
+}
+
 /** The locale dates and times are formatted in: the language set in Settings, else US English. */
 export function intlLocale(language: string | undefined): string {
   try {
