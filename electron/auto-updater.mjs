@@ -800,7 +800,6 @@ export function createAutoUpdater({
     emit();
 
     let preparedMac = null;
-    let preparedWin = null;
     try {
       if (readyUpdate.kind === "mac-zip") {
         preparedMac = await prepareMacInstallFn({
@@ -811,17 +810,13 @@ export function createAutoUpdater({
           fsMod,
         });
       } else if (readyUpdate.kind === "win-nsis") {
-        preparedWin = await prepareWinInstallFn({
+        await prepareWinInstallFn({
           installerPath: readyUpdate.filePath,
           appExePath: execPath,
-          updatesDir,
           logFile,
           pid: process.pid,
           fsMod,
         });
-        if (preparedWin?.runner === "cmd" && preparedWin.fallbackReason) {
-          log(`updater: Windows PowerShell helper unavailable (${preparedWin.fallbackReason}); using cmd fallback`);
-        }
       }
     } catch (error) {
       installing = false;
@@ -853,27 +848,15 @@ export function createAutoUpdater({
           fsMod,
         });
       } else if (readyUpdate.kind === "win-nsis") {
-        launchWinInstallerFn({
-          pid: process.pid,
+        await launchWinInstallerFn({
           installerPath: readyUpdate.filePath,
-          appExePath: execPath,
           logFile,
-          scriptDir: updatesDir,
-          currentVersion,
-          targetVersion: readyUpdate.version,
-          errorFile: lastUpdateErrorFile,
-          appDir: preparedWin?.appDir,
-          exeName: preparedWin?.exeName,
-          targetDir: preparedWin?.targetDir,
-          useCustomDir: preparedWin?.useCustomDir,
-          runner: preparedWin?.runner,
-          powershellPath: preparedWin?.powershellPath,
           fsMod,
         });
       } else {
         throw new Error(`Unsupported update kind: ${readyUpdate.kind}`);
       }
-      log(`updater: launched ${readyUpdate.kind} helper for v${readyUpdate.version}; quitting app`);
+      log(`updater: started ${readyUpdate.kind} install for v${readyUpdate.version}; quitting app`);
       quitApp();
       return { ok: true, state: snapshot() };
     } catch (error) {

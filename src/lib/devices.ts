@@ -322,24 +322,21 @@ export interface PrivateNetwork {
   shared: boolean;
   /** Detected candidate virtual private-network IPs on this computer. */
   candidates: string[];
-  /** Detected LAN IPs usable with 节点小宝 subnet/gateway mode. */
-  lanCandidates: string[];
 }
 
 /** `problem`: the reason the last Check again or Save gave, which only that answer carries. */
 export function privateNetwork(
-  companion: Pick<CompanionState, "routes" | "privateNetShare" | "jdxbCandidates" | "jdxbLanCandidates"> | null | undefined,
+  companion: Pick<CompanionState, "routes" | "privateNetShare" | "jdxbCandidates"> | null | undefined,
   problem: CompanionState["jdxbProblem"] | null,
 ): PrivateNetwork | null {
   if (!companion) return null;
   const route = companion.routes?.jdxb;
   const shared = route?.on === true && route.computers === true;
   const candidates = companion.jdxbCandidates ?? [];
-  const lanCandidates = companion.jdxbLanCandidates ?? [];
-  if (problem) return { state: problem, address: route?.address ?? null, https: route?.https === true, shared, candidates, lanCandidates };
-  if (!route?.on) return { state: "unknown", address: null, https: false, shared: false, candidates, lanCandidates };
-  if (!route.address) return { state: "needs-address", address: null, https: false, shared, candidates, lanCandidates };
-  return { state: "ready", address: route.address, https: route.https === true || /^https:\/\//i.test(route.address), shared, candidates, lanCandidates };
+  if (problem) return { state: problem, address: route?.address ?? null, https: route?.https === true, shared, candidates };
+  if (!route?.on) return { state: "unknown", address: null, https: false, shared: false, candidates };
+  if (!route.address) return { state: "needs-address", address: null, https: false, shared, candidates };
+  return { state: "ready", address: route.address, https: route.https === true || /^https:\/\//i.test(route.address), shared, candidates };
 }
 
 /** The map's groups, by what a person calls each device. */

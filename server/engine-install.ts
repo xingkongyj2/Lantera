@@ -1,10 +1,10 @@
 // No sudo, no shell, no terminal: the package name comes from the driver's own install descriptor, never a request, and
 // npm runs with a fixed argument list as this process's user into an app-owned prefix.
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { EngineInstall, StandaloneRelease } from "./contracts.ts";
-import { DATA_DIR, stripWorkspaceCredentialEnv } from "./config.ts";
+import { DATA_DIR, PROVIDER_CREDENTIAL_ENV, stripWorkspaceCredentialEnv } from "./config.ts";
 import { npmEnginesPrefix } from "./engine-roots.ts";
 import { registerStandaloneBinDirs, standaloneAssetFor, standaloneRunEnv } from "./engine-standalone.ts";
 import { STANDALONE_RELEASES } from "./standalone-releases.ts";
@@ -88,16 +88,17 @@ export function npmPackageOf(install: EngineInstall | undefined): string | null 
 }
 
 /** The npm CLI shipped in the app's resources (`resources/npm`): machines that never had Node.js can still install an
- * engine. Null in development and the npm package, where the person's own npm is the only one. */
+ * engine. Null in development and the npm package, where the person's own npm is the only one. The app's own paths are
+ * read from this process even when a caller hands over an env with them stripped. */
 export function bundledNpmCli(env: NodeJS.ProcessEnv = process.env): string | null {
-  const resources = env.OMB_RESOURCES_PATH;
+  const resources = env.OMB_RESOURCES_PATH ?? process.env.OMB_RESOURCES_PATH;
   const cli = resources ? join(resources, "npm", "bin", "npm-cli.js") : null;
   return cli && existsSync(cli) ? cli : null;
 }
 
 /** The Electron executable, which runs as Plain Node under ELECTRON_RUN_AS_NODE. */
 function appNode(env: NodeJS.ProcessEnv = process.env): string | null {
-  const executable = env.OMB_ELECTRON_PATH;
+  const executable = env.OMB_ELECTRON_PATH ?? process.env.OMB_ELECTRON_PATH;
   return executable && existsSync(executable) ? executable : null;
 }
 
@@ -160,12 +161,27 @@ export function installNpmEngine(pkg: string, options: InstallOptions = {}): Pro
   return oneNpmRunPer(pkg, options.baseDir, () => installOnce(pkg, options));
 }
 
+const prefixRuns = new Map<string, Promise<void>>();
+
+/** One npm prefix at a time: npm reify prunes what a concurrent run in the same prefix just added, then skips the bin
+ * shims whose target it pruned. */
+export function queueNpmRun(baseDir: string, start: () => Promise<void>): Promise<void> {
+  const prev = prefixRuns.get(baseDir) ?? Promise.resolve();
+  const run = prev.then(start, start);
+  const tail = run.then(() => {}, () => {});
+  prefixRuns.set(baseDir, tail);
+  void tail.then(() => {
+    if (prefixRuns.get(baseDir) === tail) prefixRuns.delete(baseDir);
+  });
+  return run;
+}
+
 /** Installs and updates of one package in one prefix never overlap: a second caller joins the run in flight. */
 export function oneNpmRunPer(pkg: string, baseDir: string | undefined, start: () => Promise<void>): Promise<void> {
   const key = `${baseDir ?? DATA_DIR} ${pkg}`;
   const existing = running.get(key);
   if (existing) return existing;
-  const run = start().finally(() => running.delete(key));
+  const run = queueNpmRun(baseDir ?? DATA_DIR, start).finally(() => running.delete(key));
   running.set(key, run);
   return run;
 }
@@ -194,8 +210,10 @@ export function npmEnvironment(base: NodeJS.ProcessEnv = process.env, path: stri
     npm_config_fund: "false",
     npm_config_audit: "false",
   };
-  // Workspace credentials (xai/box/voice keys) are not npm's to see.
-  stripWorkspaceCredentialEnv(env as Record<string, string | undefined>);
+  // Workspace and provider credentials are not npm's to see: an install script runs vendor code.
+  const record = env as Record<string, string | undefined>;
+  stripWorkspaceCredentialEnv(record);
+  for (const key of PROVIDER_CREDENTIAL_ENV) delete record[key];
   if (boxed) {
     const own = npmServerHome(baseDir);
     mkdirSync(own.cache, { recursive: true, mode: 0o700 });
@@ -238,7 +256,14 @@ async function installOnce(pkg: string, options: InstallOptions): Promise<void> 
   orderImageEngines(options.baseDir ?? DATA_DIR);
   resetPathCache();
   if (!options.cli) return;
-  const installed = findCliCandidates(options.cli).find((path) => path.startsWith(binDir));
+  let installed = findCliCandidates(options.cli).find((path) => path.startsWith(binDir));
+  if (!installed) {
+    // npm calls a half-extracted tree up to date and skips shims whose target is missing; only a fresh extraction relinks them.
+    rmSync(join(npmModulesIn(prefix), ...pkg.split("/")), { recursive: true, force: true });
+    await runInstall(pkg, args, env, prefix, timeoutMs);
+    resetPathCache();
+    installed = findCliCandidates(options.cli).find((path) => path.startsWith(binDir));
+  }
   if (!installed) {
     throw new Error(`${pkg} installed, but it did not provide a \`${options.cli}\` command. Check the package name in this engine's install descriptor.`);
   }

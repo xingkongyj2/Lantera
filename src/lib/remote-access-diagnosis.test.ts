@@ -39,7 +39,7 @@ describe("the remote access diagnosis", () => {
     expect(diagnosis.steps.map((step) => step.id)).toEqual(["computer", "route"]);
     expect(diagnosis.steps.map((step) => step.result)).toEqual(["failed", "unchecked"]);
     expect(diagnosis.headline).toBe("The phone link is off.");
-    expect(diagnosis.next).toEqual(["Turn on Same Wi-Fi or Private network (节点小宝)."]);
+    expect(diagnosis.next).toEqual(["Turn on Local network or Private network."]);
   });
 
   it("reports standby (not failed) and hides cloud steps when local routes are on with no paired phone yet", () => {
@@ -49,7 +49,7 @@ describe("the remote access diagnosis", () => {
     });
     expect(standbyWifi.failed).toBe(false);
     expect(standbyWifi.steps.map((step) => `${step.id}=${step.result}`)).toEqual(["computer=ok", "route=ok"]);
-    expect(standbyWifi.headline).toBe("Same Wi-Fi is ready. Click Add phone to pair.");
+    expect(standbyWifi.headline).toBe("Local network is ready. Click Add phone to pair.");
     expect(remoteAccessDiagnosisText(standbyWifi)).toContain("phone_link: standby");
 
     const standbyBoth = diagnoseRemoteAccess({
@@ -57,7 +57,7 @@ describe("the remote access diagnosis", () => {
       companion: companion({ enabled: false, endpoints: [], devices: [], routes: { wifi: route(true), relay: route(false), jdxb: route(true, "10.235.60.237"), https: route(false) } }),
     });
     expect(standbyBoth.failed).toBe(false);
-    expect(standbyBoth.headline).toBe("Same Wi-Fi and 节点小宝 are ready. Click Add phone to pair.");
+    expect(standbyBoth.headline).toBe("Local network and 节点小宝 are ready. Click Add phone to pair.");
   });
 
   it("fails and asks to restart when a paired phone exists yet the sidecar is stopped", () => {

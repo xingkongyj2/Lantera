@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, join, relative } from "node:path";
+import { delimiter, dirname, join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -14,6 +14,7 @@ import {
   resetPathCache,
   resetPathCacheForTests,
   splitCliString,
+  unregisterPathDir,
   userHome,
   waitForLoginShellProbe,
 } from "./env-path.ts";
@@ -535,6 +536,140 @@ printf '__OMB_PATH__%s__OMB_END__' '${rcOnlyBin}'
       resetPathCacheForTests();
       rmSync(programFiles, { recursive: true, force: true });
     }
+  });
+});
+
+// A fresh Windows machine can carry a node.exe older than an engine needs (kimi-code wants zstd, Node >= 22.15).
+// Simulated so it runs on every platform; the extensionless sh shim is one of the two shapes npm writes.
+describe("node choice for Windows shims", () => {
+  const realPlatform = process.platform;
+  let scratch = "";
+  let prefix = "";
+  let oldNode = "";
+  let electron = "";
+  const previous: Record<string, string | undefined> = {};
+
+  beforeEach(() => {
+    scratch = mkdtempSync(join(tmpdir(), "omb-win-node-"));
+    prefix = join(scratch, "tools", "npm");
+    oldNode = join(scratch, "old-node");
+    electron = join(scratch, "Lantera.exe");
+    mkdirSync(prefix, { recursive: true });
+    mkdirSync(oldNode);
+    writeFileSync(electron, "");
+    writeFileSync(join(oldNode, "node.exe"), "");
+    for (const key of ["PATH", "PATHEXT", "OMB_ELECTRON_PATH"]) previous[key] = process.env[key];
+    Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+    process.env.PATHEXT = ".com;.exe;.bat;.cmd";
+    process.env.PATH = oldNode;
+    process.env.OMB_ELECTRON_PATH = electron;
+    resetPathCacheForTests();
+  });
+
+  afterEach(() => {
+    Object.defineProperty(process, "platform", { value: realPlatform, configurable: true });
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    unregisterPathDir(prefix);
+    resetPathCacheForTests();
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  const writeShim = (dir: string, name: string) => {
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, name), "#!/usr/bin/env node\nconsole.log('fixture');\n");
+  };
+
+  it("runs an app-installed engine on the app's Node, not the machine's older node.exe", () => {
+    writeShim(prefix, "kimi-fixture");
+    registerPathDir(prefix);
+    resetPathCache();
+    const resolved = resolveCli("kimi-fixture", ["--version"]);
+    expect(resolved.command).toBe(electron);
+    expect(resolved.env).toEqual({ ELECTRON_RUN_AS_NODE: "1" });
+    expect(resolved.args).toEqual([join(prefix, "kimi-fixture"), "--version"]);
+  });
+
+  it("leaves a CLI the person installed themselves on their own node.exe", () => {
+    const own = join(scratch, "own-bin");
+    writeShim(own, "kimi-fixture");
+    process.env.PATH = `${oldNode}${delimiter}${own}`;
+    resetPathCache();
+    const resolved = resolveCli("kimi-fixture", ["--version"]);
+    expect(resolved.command).toBe(join(oldNode, "node.exe"));
+    expect(resolved.args).toEqual([join(own, "kimi-fixture"), "--version"]);
+  });
+
+  it("runs a shim in a staging prefix, before it is renamed into place, on the app's Node too", () => {
+    const staging = join(scratch, "tools", ".npm-staging-fixture");
+    writeShim(staging, "kimi-fixture");
+    registerPathDir(prefix);
+    resetPathCache();
+    const resolved = resolveCli(join(staging, "kimi-fixture"), ["--version"]);
+    expect(resolved.command).toBe(electron);
+    expect(resolved.args).toEqual([join(staging, "kimi-fixture"), "--version"]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("node choice for app-installed scripts", () => {
+  let scratch = "";
+  let base = "";
+  let electron = "";
+  let previousElectron: string | undefined;
+
+  beforeEach(() => {
+    scratch = mkdtempSync(join(tmpdir(), "omb-posix-node-"));
+    base = join(scratch, "data");
+    electron = join(scratch, "Lantera");
+    writeFileSync(electron, "");
+    previousElectron = process.env.OMB_ELECTRON_PATH;
+    process.env.OMB_ELECTRON_PATH = electron;
+    resetPathCacheForTests();
+  });
+
+  afterEach(() => {
+    if (previousElectron === undefined) delete process.env.OMB_ELECTRON_PATH;
+    else process.env.OMB_ELECTRON_PATH = previousElectron;
+    unregisterPathDir(join(base, "tools", "npm", "bin"));
+    resetPathCacheForTests();
+    rmSync(scratch, { recursive: true, force: true });
+  });
+
+  const writeScript = (file: string, body: string) => {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, body, { mode: 0o755 });
+  };
+
+  it("runs a script in the app's npm prefix, or staged beside it, on the app's Node", () => {
+    const live = join(base, "tools", "npm", "bin", "fakebin");
+    const staged = join(base, "tools", ".npm-staging-fixture", "bin", "fakebin");
+    for (const file of [live, staged]) writeScript(file, "#!/usr/bin/env node\nconsole.log('fixture');\n");
+    registerPathDir(join(base, "tools", "npm", "bin"));
+    resetPathCache();
+    for (const file of [live, staged]) {
+      const resolved = resolveCli(file, ["--version"]);
+      expect(resolved.command).toBe(electron);
+      expect(resolved.env).toEqual({ ELECTRON_RUN_AS_NODE: "1" });
+      expect(resolved.args).toEqual([file, "--version"]);
+    }
+  });
+
+  it("leaves a Node script the person installed themselves alone", () => {
+    const own = join(scratch, "own-bin", "fakebin");
+    writeScript(own, "#!/usr/bin/env node\nconsole.log('fixture');\n");
+    expect(resolveCli(own, ["--version"])).toEqual({ command: own, args: ["--version"] });
+  });
+
+  it("runs a bare command name from the app's npm prefix on the app's Node", () => {
+    const file = join(base, "tools", "npm", "bin", "fakebin");
+    writeScript(file, "#!/usr/bin/env node\nconsole.log('fixture');\n");
+    registerPathDir(join(base, "tools", "npm", "bin"));
+    resetPathCache();
+    const resolved = resolveCli("fakebin", ["--version"]);
+    expect(resolved.command).toBe(electron);
+    expect(resolved.args).toEqual([file, "--version"]);
   });
 });
 

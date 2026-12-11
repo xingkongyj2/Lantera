@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronRight, CircleAlert, Waypoints, X } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, Waypoints, Wifi, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { Device, DeviceAction, DeviceGroup, PrivateNetwork } from "@/lib/devices";
@@ -114,7 +114,6 @@ export function NetworkAddressEditor({ network, config, onClose, autoFocus = fal
   };
 
   const hasVirtual = network.candidates.length > 0;
-  const hasLan = network.lanCandidates.length > 0;
   const invalid = network.state === "invalid-address";
   return (
     <div data-jdxb-editor="" className="flex w-full flex-col gap-2 rounded-lg bg-ink/[0.03] p-3 shadow-[inset_0_0_0_0.5px_var(--settings-edge)]">
@@ -153,7 +152,7 @@ export function NetworkAddressEditor({ network, config, onClose, autoFocus = fal
           )}
         </div>
       </div>
-      {(hasVirtual || hasLan) && (
+      {hasVirtual && (
         <div className="flex flex-wrap items-center gap-1.5" data-jdxb-candidates="">
           <span className="text-[12px] leading-4 text-ink-tertiary">{t("devicesPage.network.detectedAddresses")}</span>
           {network.candidates.map((ip) => {
@@ -173,26 +172,6 @@ export function NetworkAddressEditor({ network, config, onClose, autoFocus = fal
               >
                 {active && <Check size={12} strokeWidth={2.25} aria-hidden="true" className="shrink-0 text-success" />}
                 <span className="font-mono tabular-nums">{ip}</span>
-              </button>
-            );
-          })}
-          {network.lanCandidates.map((ip) => {
-            const active = trimmed === ip;
-            return (
-              <button
-                key={`l:${ip}`}
-                type="button"
-                data-jdxb-lan-candidate={ip}
-                data-active={active ? "" : undefined}
-                disabled={config.busy}
-                onClick={() => { setDraft(ip); config.onSave(ip); }}
-                className={cn(
-                  "inline-flex cursor-pointer items-center gap-1 rounded-full bg-ink/[0.06] px-2.5 py-0.5 text-[12px] leading-5 tabular-nums text-ink-secondary shadow-[inset_0_0_0_0.5px_var(--settings-edge)] transition-colors hover:bg-ink/[0.11] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none",
-                  active && "font-medium text-ink",
-                )}
-              >
-                {active && <Check size={12} strokeWidth={2.25} aria-hidden="true" className="shrink-0 text-success" />}
-                <span>{t("devicesPage.network.lanTag", { ip })}</span>
               </button>
             );
           })}
@@ -284,10 +263,50 @@ function NetworkRow({ network, line, action, secondary, share, addressConfig }: 
   );
 }
 
-/** This place first: its row (open like any other) and, on This computer, the private network under it. */
-export function HereSection({ device, mark, network, pending = false, opened, onAction, now, more, titled = true }: {
+/** This computer's local network (same Wi-Fi): its detected address and the switch that lets phones reach it here. */
+export interface LanConfig {
+  on: boolean;
+  busy: boolean;
+  address: string | null;
+  onToggle: () => void;
+}
+
+function LanRow({ on, busy, address, onToggle }: LanConfig) {
+  const title = t("devicesPage.lan.title");
+  const mark: Device["status"] = on ? "online" : "offline";
+  const addressLabel = on && address ? shortName(address) : null;
+  return (
+    <div data-settings-block="lan" data-lan-row="" className="flex scroll-mt-4 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+      <div className="flex min-w-[min(100%,14rem)] flex-1 items-center gap-3">
+        <span aria-hidden="true" className={SLOT}><SettingsMark><Wifi /></SettingsMark></span>
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="text-[14px] leading-5 text-ink">{title}</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] leading-[18px] text-ink-secondary">
+            <span data-lan-state={on ? "on" : "off"} aria-live="polite" className="inline-flex min-w-0 items-center gap-x-1.5">
+              <span className="flex h-[18px] shrink-0 items-center"><StatusMark status={mark} /></span>
+              <span className="min-w-0">{on ? t("devicesPage.network.short.ready") : t("devicesPage.lan.off")}</span>
+            </span>
+            {addressLabel && (
+              <>
+                <span aria-hidden="true" className="text-ink-tertiary">·</span>
+                <span data-lan-address="" className="min-w-0 truncate font-mono text-[12px] text-ink-secondary">{addressLabel}</span>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+      <span className="ms-auto flex shrink-0 items-center ps-11 @min-[480px]/rows:ps-0">
+        <Switch checked={on} aria-label={title} data-lan-switch={on ? "on" : "off"} disabled={busy} onClick={onToggle} />
+      </span>
+    </div>
+  );
+}
+
+/** This place first: its row (open like any other) and, on This computer, the private network and local network under it. */
+export function HereSection({ device, mark, network, lan, pending = false, opened, onAction, now, more, titled = true }: {
   device: Device; mark: ReactNode; opened: Opened; onAction: (device: Device, action: DeviceAction) => void; now: number;
   network: { network: PrivateNetwork; line: string | null; action: NetworkAction | null; secondary?: ReactNode; share?: NetworkShare | null; addressConfig?: NetworkAddressConfig | null } | null;
+  lan?: LanConfig | null;
   pending?: boolean;
   more?: ReactNode;
   titled?: boolean;
@@ -297,6 +316,7 @@ export function HereSection({ device, mark, network, pending = false, opened, on
       <SettingsRows icons>
         <DeviceRow device={device} mark={mark} opened={opened} onAction={onAction} now={now} />
         {network && <NetworkRow {...network} />}
+        {lan && <LanRow {...lan} />}
         {more}
       </SettingsRows>
       {!network && pending && <span data-settings-block="network" className="contents"><span data-settings-block="computers" className="contents" /></span>}

@@ -11,7 +11,7 @@ import { stripVTControlCharacters } from "node:util";
 
 import { DATA_DIR } from "./config.ts";
 import {
-  enginesPrefix, npmBinIn, npmEnvironment, npmInstallArgs, npmModulesIn, NPM_INSTALL_TIMEOUT_MS, oneNpmRunPer, PROBE_TIMEOUT_MS, runNpm, tail,
+  enginesPrefix, npmBinIn, npmEnvironment, npmInstallArgs, npmModulesIn, NPM_INSTALL_TIMEOUT_MS, oneNpmRunPer, PROBE_TIMEOUT_MS, queueNpmRun, runNpm, tail,
 } from "./engine-install.ts";
 import { replaceFile } from "./engine-standalone.ts";
 import { resetPathCache } from "./env-path.ts";
@@ -179,7 +179,11 @@ async function stagedOnce(options: StagedNpmUpdate, baseDir: string): Promise<vo
 }
 
 /** Removes an npm copy the app no longer uses: its commands that lead into it, then its folder. */
-export async function removeNpmCopy(pkg: string, baseDir = DATA_DIR): Promise<void> {
+export function removeNpmCopy(pkg: string, baseDir = DATA_DIR): Promise<void> {
+  return queueNpmRun(baseDir, () => removeNpmCopyOnce(pkg, baseDir));
+}
+
+async function removeNpmCopyOnce(pkg: string, baseDir: string): Promise<void> {
   const prefix = enginesPrefix(baseDir);
   const live = packageDir(prefix, pkg);
   if (!existsSync(live)) return;
@@ -209,7 +213,11 @@ export async function removeNpmCopy(pkg: string, baseDir = DATA_DIR): Promise<vo
 
 /** An interrupted switch leaves the old folder aside with nothing in its place: it goes back. Staging folders and
  * anything else aside are removed. */
-export async function sweepNpmLeftovers(baseDir = DATA_DIR): Promise<void> {
+export function sweepNpmLeftovers(baseDir = DATA_DIR): Promise<void> {
+  return queueNpmRun(baseDir, () => sweepNpmLeftoversOnce(baseDir));
+}
+
+async function sweepNpmLeftoversOnce(baseDir: string): Promise<void> {
   const tools = toolsDir(baseDir);
   let names: string[];
   try {

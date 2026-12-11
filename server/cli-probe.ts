@@ -57,9 +57,11 @@ function runVersion(cli: string, driver: (typeof BUILT_IN_DRIVERS)[number] | und
   });
 }
 
-/** Only PATH: never hand inherited credentials to an arbitrary wrapper selected through Settings. */
+/** Only PATH: never hand inherited credentials to an arbitrary wrapper selected through Settings. Every OMB_ variable is
+ * Lantera's own control setting or credential, so none of them goes to a wrapper. */
 export function cliProbeEnvironment(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: augmentedPath() };
+  for (const key of Object.keys(env)) if (key.startsWith("OMB_")) delete env[key];
   stripWorkspaceCredentialEnv(env);
   for (const key of PROVIDER_CREDENTIAL_ENV) delete env[key];
   return env;

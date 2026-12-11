@@ -53,10 +53,12 @@ describe("How your phone reaches this computer", () => {
     expect(page(false)).not.toContain('data-route-row="wifi"');
   });
 
-  it("in Advanced, with a way on, shows the ways in and the HTTPS address, and no 节点小宝 switch: the private network row has it", () => {
+  it("in Advanced, with a way on, keeps awake and the connection check, and no route switch of its own: the private network and local network rows have them", () => {
     f.state = state({ routes: routes({ wifi: true }) });
     const html = page(false);
-    expect(html).toMatch(/data-route-row="wifi"[\s\S]*?data-route-row="relay"[\s\S]*?Keep this computer awake[\s\S]*?data-settings-block="more-ways"[\s\S]*?HTTPS address/);
+    expect(html).toContain("Keep this computer awake");
+    expect(html).toContain('data-settings-block="more-ways"');
+    expect(html).not.toContain('data-route-row="wifi"');
     expect(html).not.toContain('data-route-row="jdxb"');
     expect(html).not.toContain("More ways in");
   });
@@ -68,16 +70,14 @@ describe("How your phone reaches this computer", () => {
     expect(page(false)).not.toContain("Advanced setting");
   });
 
-  it("shows each route on as a switch, open once a phone is paired", () => {
+  it("holds no route switch of its own (the local network row has it), and opens once a phone is paired", () => {
     f.state = state({ routes: routes({ wifi: true, jdxb: true }) });
     let html = page(true);
-    expect(html).toMatch(/Same Wi-Fi[\s\S]*?data-route-row="wifi"[\s\S]*?aria-checked="true"/);
-    expect(html).not.toContain("Works when your phone is on the same Wi-Fi as this computer.");
-    expect(html).not.toContain("On · waiting for a paired device");
+    expect(html).not.toContain('data-route-row="wifi"');
     expect(html).not.toContain('data-route-row="jdxb"');
+    expect(html).not.toContain("Works when your phone is on the same Wi-Fi as this computer.");
     f.state = state({ enabled: true, routes: routes({ wifi: true }), devices: [phone] });
     html = page(true);
-    expect(html, "a switch that is on needs no line saying so").not.toContain("On · since");
     expect(html).not.toContain("data-reach-fold");
   });
 });

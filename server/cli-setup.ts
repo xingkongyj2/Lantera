@@ -41,6 +41,7 @@ async function inspect(id: string, entry: InstanceConfig): Promise<Inspection> {
 /** Native CLIs own their OAuth flow; no tokens pass through our prompts. */
 export async function runSetupCli(cli: string, args: string[], environment: Record<string, string> = {}): Promise<void> {
   const env: NodeJS.ProcessEnv = { ...process.env, ...environment, PATH: augmentedPath() };
+  for (const key of Object.keys(env)) if (key.startsWith("OMB_")) delete env[key];
   stripWorkspaceCredentialEnv(env);
   for (const key of PROVIDER_CREDENTIAL_ENV) delete env[key];
   delete env.CLAUDECODE;

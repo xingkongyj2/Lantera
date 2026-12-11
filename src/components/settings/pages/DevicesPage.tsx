@@ -12,7 +12,7 @@ import { api } from "@/state/api";
 import { useStoreSelector } from "@/state/store-select";
 import { JDXB_DOWNLOAD_URL, JDXB_PC_DOWNLOAD_URL } from "../../../../electron/private-network.mjs";
 import { AddDevicePanel, lastInputWasKeys, withinPage, type AddKind } from "../../devices/AddDevicePanel";
-import { DevicesAttention, DevicesNotice, GroupSection, HereSection, networkNeedsPerson, type NetworkAction, type NetworkAddressConfig, type NetworkShare, type Opened } from "../../devices/DeviceRows";
+import { DevicesAttention, DevicesNotice, GroupSection, HereSection, networkNeedsPerson, type LanConfig, type NetworkAction, type NetworkAddressConfig, type NetworkShare, type Opened } from "../../devices/DeviceRows";
 import { PhoneCodeInline } from "../../devices/CodeCard";
 import { DeviceMap, deviceMapShown } from "../../devices/DeviceMap";
 import { usePairAccess } from "../../devices/PairCodePanel";
@@ -21,7 +21,7 @@ import { needsFirst, needsPerson } from "../../devices/device-parts";
 import { networkLine, sshAliasOfAnchor } from "../../devices/device-words";
 import { AlwaysOnHomeSection } from "../../AlwaysOnHomeSection";
 import { PhoneControls } from "../../PairedPhones";
-import { OpenCodeRow, PairPhoneSteps, ReachSection, RouteNotices, setCompanionJdxb, shouldResumePausedAddress, type PairAsk } from "../../PhoneDevicesSection";
+import { OpenCodeRow, PairPhoneSteps, ReachSection, RouteNotices, setCompanionJdxb, setRoute, shouldResumePausedAddress, type PairAsk } from "../../PhoneDevicesSection";
 import { companionAccountBridge, usePhoneSetupController } from "../../PhoneSetupFlow";
 import { canPairDevices, pairingBlockedReason } from "../../ServerPairingCard";
 import { SettingsGroup, SettingsMark } from "../../SettingsPrimitives";
@@ -106,10 +106,10 @@ export function DevicesPage() {
     void accountAct((remote) => remote.prepare?.() ?? remote.state());
   }, [resumePaused, accountAct]);
 
-  const showReach = () => window.requestAnimationFrame(() => {
-    const reach = document.querySelector<HTMLElement>("[data-settings-block=reach]");
-    reach?.scrollIntoView?.({ block: "start" });
-    reach?.querySelector<HTMLElement>("[role=switch]:not([disabled])")?.focus({ preventScroll: true });
+  const showWayIn = () => window.requestAnimationFrame(() => {
+    const lan = document.querySelector<HTMLElement>("[data-settings-block=lan]");
+    lan?.scrollIntoView?.({ block: "start" });
+    lan?.querySelector<HTMLElement>("[role=switch]:not([disabled])")?.focus({ preventScroll: true });
   });
   const focusNode = (id: string) => window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-device-node="${CSS.escape(id)}"]`)?.focus());
   const startAdding = useCallback((start: AddKind | null, from: string, ask: PairAsk = null) => { setNotice(null); setFailure(null); setAdding({ start, from, keys: lastInputWasKeys(), ask }); }, []);
@@ -190,7 +190,7 @@ export function DevicesPage() {
         case "copy-address": await copyText(action.address); return;
         case "copy-update": setOpen(device.id); setPairing(false); return;
         case "manage": go(action.page, action.anchor); return;
-        case "turn-on-way": showReach(); return;
+        case "turn-on-way": showWayIn(); return;
         case "remove": {
           const sources = device.kind === "phone" ? device.actions.flatMap((one) => (one.type === "remove" ? [one.source] : [])) : [action.source];
           for (const source of sources) {
@@ -290,6 +290,12 @@ export function DevicesPage() {
     busy: c.busy,
     onSave: (address) => void saveAddress(address),
   } : null;
+  const wifiOn = companion?.routes?.wifi?.on === true;
+  const lan: LanConfig | null = ctx.here && companion ? {
+    on: wifiOn, busy: c.busy,
+    address: companion.jdxbLanCandidates?.[0] ?? null,
+    onToggle: () => void c.act((bridge) => setRoute(bridge, "wifi", !wifiOn)).then(refresh),
+  } : null;
   const canAddPhone = ctx.here ? true : access.pairingCodes !== false && pairingBlockedReason(access.session) !== "chat-only";
   const state = ctx.here ? c.state : null;
   const phoneNotes: ReactNode = ctx.here ? <>
@@ -307,7 +313,7 @@ export function DevicesPage() {
     <DevicesAttention needing={needing} network={network} now={now} onOpen={openRow} onNetwork={openNetwork} />
     {mapShown && <DeviceMap devices={devices} mark={mark} network={network} loaded={loaded} onOpen={openRow} now={now} />}
     <HereSection device={here} mark={mark} opened={opened} onAction={onAction} now={now} titled={!mapShown}
-      network={network && { network, line: networkLine(network) || null, action: network.state === "ready" ? null : networkAction, secondary, share, addressConfig }} pending={ctx.here}
+      network={network && { network, line: networkLine(network) || null, action: network.state === "ready" ? null : networkAction, secondary, share, addressConfig }} lan={lan} pending={ctx.here}
       more={!ctx.here && ctx.advanced && access.pairingCodes === true && canPairDevices(access.session) ? <ComputerNameMore /> : null} />
     {groups.map((entry) => {
       const phones = entry.group === "phones";

@@ -177,30 +177,6 @@ export function setRoute(companion: CompanionBridge, route: CompanionRoute, on: 
 
 const ROUTE_LINE = { wifi: "phone.reach.wifiLine", relay: "phone.reach.anywhereLine" } as const;
 
-function RouteRow({ c, state, route, blocked, onSignIn }: { c: PhoneSetupController; state: CompanionState; route: "wifi" | "relay"; blocked: string | null; onSignIn?: () => void }) {
-  const current = state.routes?.[route];
-  // Anywhere needs a free MausBot sign-in: signed out, it stays in place, inert, with the way to sign in under it.
-  const needsSignIn = route === "relay" && c.account?.available !== false && c.account?.status !== "ready";
-  if (needsSignIn && !current?.on && !blocked) {
-    return (
-      <SettingRow title={t(ROUTE_TEXT[route].name, { app: productName() })} inertText={t("phone.pair.needsSignInLine", { app: productName() })}
-        inert={<>{t("phone.pair.needsSignInLine", { app: productName() })}{onSignIn && <>{" "}<button type="button" className="pointer-events-auto cursor-pointer text-accent-text hover:underline" data-relay-sign-in="" onClick={onSignIn}>{t("phone.pair.signIn")}</button></>}</>}>
-        <span data-route-row={route} className="contents"><Switch checked={false} aria-label={t(ROUTE_TEXT[route].name, { app: productName() })} tabIndex={-1} /></span>
-      </SettingRow>
-    );
-  }
-  const inert = Boolean(blocked) && !current?.on;
-  return (
-    <SettingRow title={t(ROUTE_TEXT[route].name, { app: productName() })}
-      message={inert ? blocked : undefined}>
-      <span data-route-row={route} className="contents">
-        <Switch checked={current?.on === true} aria-label={t(ROUTE_TEXT[route].name, { app: productName() })} disabled={c.busy || inert} title={blocked ?? undefined}
-          onClick={() => void c.act((companion) => setRoute(companion, route, !current?.on))} />
-      </span>
-    </SettingRow>
-  );
-}
-
 export type PairStep = "consent" | "sign-in" | "pairing";
 type PairRoute = "wifi" | "relay";
 const PAIR_ROUTES: readonly PairRoute[] = ["wifi", "relay"];
@@ -369,7 +345,6 @@ export function ReachSection({ c, state, simple, moreWaysAsked, managedBy, onPai
   return (
     <SettingsGroup label={t("phone.reach.title")} block="reach">
       <SettingsRows>
-        <RouteRow c={c} state={state} route="wifi" blocked={managedBy} />
         <SettingRow title={t("remote.keepAwake")} inert={!anyRoute ? t("remote.keepAwakeNeedsRoute") : undefined}>
           <Switch checked={state.keepAwake} aria-label={t("remote.keepAwakeAria")} disabled={c.busy || !anyRoute}
             onClick={() => void c.act((companion) => companion.keepAwake(!state.keepAwake))} />

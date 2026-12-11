@@ -88,7 +88,7 @@ describe("the connection check", () => {
     };
     flushSync(() => root.render(createElement(RemoteAccessCheckRow, { account: null, state: standby })));
     const headline = host.querySelector("[data-remote-access-headline]")!;
-    expect(headline.textContent).toBe("已开启「同一 Wi-Fi」与「节点小宝」，点击「添加手机」即可配对。");
+    expect(headline.textContent).toBe("已开启「内网」与「节点小宝」，点击「添加手机」即可配对。");
     expect(headline.className).not.toContain("text-danger");
     flushSync(() => button("连接检查")!.click());
     const steps = [...host.querySelectorAll("[data-step]")].map((node) => `${node.getAttribute("data-step")}=${node.getAttribute("data-result")}`);

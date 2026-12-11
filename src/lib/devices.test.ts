@@ -215,12 +215,12 @@ describe("the private network (节点小宝)", () => {
   });
   it("is not shown without the desktop's phone link, and unknown until the person asks", () => {
     expect(privateNetwork(null, null)).toBeNull();
-    expect(privateNetwork({ routes: routes({}) }, null)).toEqual({ state: "unknown", address: null, https: false, shared: false, candidates: [], lanCandidates: [] });
+    expect(privateNetwork({ routes: routes({}) }, null)).toEqual({ state: "unknown", address: null, https: false, shared: false, candidates: [] });
   });
   it("takes the last check's reason, then needs-address, then ready with this computer's 节点小宝 address", () => {
     expect(privateNetwork({ routes: routes({}) }, "not-installed")?.state).toBe("not-installed");
-    expect(privateNetwork({ routes: routes({ on: true, computers: true }) }, null)).toEqual({ state: "needs-address", address: null, https: false, shared: true, candidates: [], lanCandidates: [] });
-    expect(privateNetwork({ routes: routes({ on: true, address: "10.20.30.2", computers: true }) }, null)).toEqual({ state: "ready", address: "10.20.30.2", https: false, shared: true, candidates: [], lanCandidates: [] });
+    expect(privateNetwork({ routes: routes({ on: true, computers: true }) }, null)).toEqual({ state: "needs-address", address: null, https: false, shared: true, candidates: [] });
+    expect(privateNetwork({ routes: routes({ on: true, address: "10.20.30.2", computers: true }) }, null)).toEqual({ state: "ready", address: "10.20.30.2", https: false, shared: true, candidates: [] });
   });
   it("explains invalid address errors cleanly", () => {
     setLocale("en");

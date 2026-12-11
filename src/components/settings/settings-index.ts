@@ -165,7 +165,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   { id: "pair", page: "devices", anchor: "phones", labelKey: "devicesPage.addGroup.phone", sectionKey: "devicesPage.group.phonesTablets", topFor: ["phone", "pair", "pairing", "qr", "iphone", "android", "this server", "pair a device", "connect your phone"],
     synonyms: ["code", "mobile", "tablet", "companion", "get the phone app"] },
   { id: "paired", page: "devices", anchor: "phones", labelKey: "devicesPage.group.phonesTablets", synonyms: ["paired", "phones", "remove", "revoke", "pair again"] },
-  { id: "wifi", page: "devices", anchor: "reach", labelKey: "devices.route.wifi", sectionKey: "phone.reach.title", when: hereOnly, synonyms: ["wifi", "wi-fi", "lan", "local network"] },
+  { id: "wifi", page: "devices", anchor: "lan", labelKey: "devicesPage.lan.title", when: hereOnly, synonyms: ["wifi", "wi-fi", "lan", "local network", "same wi-fi", "同一 wi-fi", "内网", "局域网"] },
   { id: "relay", page: "devices", anchor: "reach", labelKey: "devices.route.relay", sectionKey: "phone.reach.title", when: hereOnly, synonyms: ["anywhere", "relay", "away"] },
   { id: "keep-awake", page: "devices", anchor: "reach", labelKey: "remote.keepAwake", sectionKey: "phone.reach.title", when: hereOnly, synonyms: ["sleep", "awake", "overnight", "scheduled"] },
   { id: "always-on", page: "devices", anchor: "always-on", labelKey: "alwaysOn.title", sectionKey: "alwaysOn.section", when: hereOnly,

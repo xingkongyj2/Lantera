@@ -380,13 +380,38 @@ export function whichWin(cli: string, env?: NodeJS.ProcessEnv): string | null {
   return null;
 }
 
+/** The app's own Node, for engines it installed: the machine's PATH may offer an older node.exe than the CLI needs. */
+function appNodeSpawn(env?: NodeJS.ProcessEnv): ResolvedSpawn | null {
+  const executable = (env ?? process.env).OMB_ELECTRON_PATH ?? process.env.OMB_ELECTRON_PATH;
+  return executable && isFile(executable) ? { command: executable, args: [], env: { ELECTRON_RUN_AS_NODE: "1" } } : null;
+}
+
+function underDir(path: string, dir: string): boolean {
+  const a = path.toLowerCase();
+  const b = dir.toLowerCase();
+  return a === b || a.startsWith(`${b}\\`) || a.startsWith(`${b}/`);
+}
+
+/** A folder the app installs engines into, its own npm prefix and the staging prefixes beside it, where an older node
+ * on the machine's PATH must not run the CLI. */
+function appManagedDir(dir: string): boolean {
+  return registeredDirs.some((registered) => {
+    const tools = basename(registered) === "npm" ? dirname(registered) : dirname(dirname(registered));
+    return underDir(dir, tools);
+  });
+}
+
 /** In a packaged app process.execPath is Electron and must never be mistaken for node.exe. */
-function nodeExe(near: string, env?: NodeJS.ProcessEnv): string | null {
+function nodeExe(near: string, env?: NodeJS.ProcessEnv): ResolvedSpawn | null {
   const local = join(near, "node.exe");
-  if (isFile(local)) return local;
+  if (isFile(local)) return { command: local, args: [] };
+  if (appManagedDir(near)) {
+    const app = appNodeSpawn(env);
+    if (app) return app;
+  }
   const onPath = whichWin("node.exe", env);
-  if (onPath && extname(onPath).toLowerCase() === ".exe") return onPath;
-  return (process.versions as Record<string, string | undefined>).electron ? null : process.execPath;
+  if (onPath && extname(onPath).toLowerCase() === ".exe") return { command: onPath, args: [] };
+  return (process.versions as Record<string, string | undefined>).electron ? null : { command: process.execPath, args: [] };
 }
 
 const POWERSHELL_NAMES = new Set(["powershell.exe", "pwsh.exe"]);
@@ -491,7 +516,7 @@ function parseCmdShim(shim: string, env?: NodeJS.ProcessEnv): ResolvedSpawn | nu
   const script = targets.find((p) => /\.[cm]?js$/i.test(p));
   if (script) {
     const node = nodeExe(dir, env);
-    if (node) return { command: node, args: [script] };
+    if (node) return { ...node, args: [...node.args, script] };
   }
   const exe = targets.find((p) => extname(p).toLowerCase() === ".exe");
   if (exe) return { command: exe, args: [] };
@@ -502,16 +527,15 @@ function parseCmdShim(shim: string, env?: NodeJS.ProcessEnv): ResolvedSpawn | nu
   return parsePowerShellFileShim(shim, text, env);
 }
 
-function parseNodeShebang(file: string, env?: NodeJS.ProcessEnv): ResolvedSpawn | null {
-  let head = "";
+function hasNodeShebang(file: string): boolean {
   let fd: number | null = null;
   try {
     fd = openSync(file, "r");
     const buf = Buffer.alloc(128);
     const n = readSync(fd, buf, 0, buf.length, 0);
-    head = buf.subarray(0, n).toString("utf8").split("\n", 1)[0];
+    return /^#!.*\bnode(\.exe)?\b/.test(buf.subarray(0, n).toString("utf8").split("\n", 1)[0]);
   } catch {
-    return null;
+    return false;
   } finally {
     if (fd !== null) {
       try {
@@ -520,14 +544,31 @@ function parseNodeShebang(file: string, env?: NodeJS.ProcessEnv): ResolvedSpawn 
       }
     }
   }
-  if (!/^#!.*\bnode(\.exe)?\b/.test(head)) return null;
-  const node = nodeExe(dirname(file), env);
-  return node ? { command: node, args: [file] } : null;
 }
 
-/** One command word's platform spawn rules: identity except on win32, since POSIX resolves PATH and #! itself. */
+function parseNodeShebang(file: string, env?: NodeJS.ProcessEnv): ResolvedSpawn | null {
+  if (!hasNodeShebang(file)) return null;
+  const node = nodeExe(dirname(file), env);
+  return node ? { ...node, args: [...node.args, file] } : null;
+}
+
+/** A Node script the app installed runs on the app's Node: the machine's node may be older than the CLI requires. */
+function appNodeScript(file: string, env?: NodeJS.ProcessEnv): ResolvedSpawn | null {
+  if (!isFile(file) || !appManagedDir(dirname(file)) || !hasNodeShebang(file)) return null;
+  return appNodeSpawn(env);
+}
+
+/** One command word's platform spawn rules: POSIX resolves PATH and #! itself, except that an app-installed Node script
+ * goes through the app's Node. */
 function resolveWord(cli: string, args: string[], env?: NodeJS.ProcessEnv): ResolvedSpawn {
-  if (process.platform !== "win32") return { command: cli, args };
+  if (process.platform !== "win32") {
+    const file = isFile(cli) ? cli : findCliCandidates(cli)[0];
+    if (file) {
+      const node = appNodeScript(file, env);
+      if (node) return { ...node, args: [...node.args, file, ...args] };
+    }
+    return { command: cli, args };
+  }
   const file = whichWin(cli, env);
   if (!file) return { command: cli, args };
   const ext = extname(file).toLowerCase();
@@ -537,7 +578,7 @@ function resolveWord(cli: string, args: string[], env?: NodeJS.ProcessEnv): Reso
   }
   if (ext === ".exe" || ext === ".com") return { command: file, args };
   const viaNode = parseNodeShebang(file, env);
-  return viaNode ? { command: viaNode.command, args: [...viaNode.args, ...args] } : { command: file, args };
+  return viaNode ? { ...viaNode, args: [...viaNode.args, ...args] } : { command: file, args };
 }
 
 export function resolveCliSpawn(cli: string, args: string[], env?: NodeJS.ProcessEnv): ResolvedSpawn {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -15,8 +16,6 @@ import {
 } from "./auto-updater.mjs";
 import {
   buildMacSwapScript,
-  buildWinInstallerScript,
-  buildWinPowerShellInstallerScript,
   launchWinInstaller,
   prepareMacZipInstall,
   prepareWinInstall,
@@ -166,7 +165,7 @@ test("Windows auto-update end-to-end: minimal manifest auto-downloads without sh
       defaultFeedUrl: `${server.baseUrl}/releases`,
       autoRestartDelayMs: 60,
       prepareForInstall: async () => { prepared = true; },
-      launchWinInstallerFn: (args) => { launchedArgs = args; return { scriptPath: "helper.cmd", pid: 999 }; },
+      launchWinInstallerFn: (args) => { launchedArgs = args; return { pid: 999 }; },
       quitApp: () => { quitCalled = true; },
       onState: (state) => events.push(state.status),
     });
@@ -348,36 +347,11 @@ test("cancelAutoRestart stops the automatic restart countdown and caches verifie
   }
 });
 
-test("macOS and Windows helper scripts avoid broken cmd/timeout patterns and verify updates", () => {
+test("macOS swap script replaces the bundle and rolls back on failure", () => {
   const macScript = buildMacSwapScript();
   assert.match(macScript, /BACKUP_APP=/);
   assert.match(macScript, /open -n "\$TARGET_APP"/);
   assert.match(macScript, /rolling back/);
-
-  const psScript = buildWinPowerShellInstallerScript();
-  // Pure ASCII ensures Windows PowerShell 5.1 parses the .ps1 identically on Chinese/non-UTF-8 OEM codepages.
-  assert.equal([...psScript].every((ch) => ch.codePointAt(0) <= 0x7f), true, "PowerShell helper script must stay pure ASCII");
-  // Guard against PowerShell 5.1 parse errors that break script execution before line 1 runs.
-  assert.doesNotMatch(psScript, /\bNew-Object\s+[A-Za-z0-9_.]+\s*\(/, "New-Object must use -TypeName / -ArgumentList");
-  assert.doesNotMatch(psScript, /=\s*if\s*\(/, "avoid inline if-assignment expressions in PowerShell 5.1");
-  assert.doesNotMatch(psScript, /\[[A-Za-z0-9_.]+\]\[[A-Za-z0-9_.]+\]::/, "parenthesize static calls before type casts");
-  assert.match(psScript, /\[switch\]\$SelfTest/);
-  assert.match(psScript, /Get-AppDirProcesses/);
-  assert.match(psScript, /Stop-AppDirProcesses/);
-  assert.match(psScript, /Test-UpdateApplied/);
-  assert.match(psScript, /Write-FailureMarker/);
-  assert.match(psScript, /-LiteralPath/);
-  assert.match(psScript, /-WindowStyle Normal/);
-  assert.match(psScript, /\/S --updated \/D=/);
-  assert.doesNotMatch(psScript, /--force-run/);
-
-  const winCmdScript = buildWinInstallerScript();
-  assert.match(winCmdScript, /setlocal DisableDelayedExpansion/);
-  assert.match(winCmdScript, /\/FO CSV \/NH/);
-  assert.match(winCmdScript, /ping -n 2 127\.0\.0\.1/);
-  assert.doesNotMatch(winCmdScript, /\btimeout\b/, "timeout.exe fails immediately when stdin is NUL");
-  assert.match(winCmdScript, /\/S --updated \/D=%TARGET_DIR%/);
-  assert.match(winCmdScript, /start "" "%APP_EXE%"/);
 });
 
 test("resolveWinInstallTarget detects dedicated Lantera dirs, protects generic dirs, and blocks read-only installs", () => {
@@ -414,54 +388,27 @@ test("resolveWinInstallTarget detects dedicated Lantera dirs, protects generic d
   }
 });
 
-test("prepareWinInstall selects PowerShell when probe passes and falls back to cmd when policy blocks scripts", async () => {
+test("prepareWinInstall validates the installer and resolves the install target", () => {
   const tempDir = makeTempDir("lantera-win-prep-");
   try {
-    const updatesDir = path.join(tempDir, "updates");
-    fs.mkdirSync(updatesDir, { recursive: true });
-    const installerPath = path.join(updatesDir, "Lantera-0.0.4-win32-x64-setup.exe");
+    const installerPath = path.join(tempDir, "Lantera-0.0.4-win32-x64-setup.exe");
     fs.writeFileSync(installerPath, Buffer.from("MZ-valid-nsis-installer"));
-
     const logFile = path.join(tempDir, "logs", "updater.log");
-    const psOk = await prepareWinInstall({
+
+    const prepared = prepareWinInstall({
       installerPath,
       appExePath: "C:\\Users\\张 三\\AppData\\Local\\Programs\\Lantera\\Lantera.exe",
-      updatesDir,
       logFile,
-      execFileFn: (_file, args, _opts, cb) => {
-        assert.ok(args.includes("-ExecutionPolicy"));
-        assert.ok(args.includes("Bypass"));
-        assert.ok(args.includes("-SelfTest"), "preflight must self-test the real PowerShell helper script");
-        const scriptFile = args[args.indexOf("-File") + 1];
-        assert.match(fs.readFileSync(scriptFile, "utf8"), /Test-UpdateApplied/);
-        cb(null, "LANTERA_PS_OK\r\n", "");
-      },
     });
-    assert.equal(psOk.runner, "powershell");
-    assert.equal(psOk.useCustomDir, true);
-    assert.equal(psOk.targetDir, "C:\\Users\\张 三\\AppData\\Local\\Programs\\Lantera");
-    assert.match(fs.readFileSync(logFile, "utf8"), /preflight complete: runner=powershell/);
-    assert.equal(
-      fs.readdirSync(updatesDir).filter((name) => name.startsWith("apply-update-probe-")).length,
-      0,
-      "probe script must be cleaned up",
-    );
+    assert.equal(prepared.ok, true);
+    assert.equal(prepared.useCustomDir, true);
+    assert.equal(prepared.targetDir, "C:\\Users\\张 三\\AppData\\Local\\Programs\\Lantera");
+    assert.match(fs.readFileSync(logFile, "utf8"), /Windows install preflight ok: appDir=C:\\Users\\张 三/);
 
-    const psBlocked = await prepareWinInstall({
-      installerPath,
-      appExePath: "C:\\Users\\alice\\AppData\\Local\\Programs\\Lantera\\Lantera.exe",
-      updatesDir,
-      logFile,
-      execFileFn: (_file, _args, _opts, cb) => cb(new Error("AuthorizationManager check failed"), "", "blocked by GPO"),
-    });
-    assert.equal(psBlocked.runner, "cmd");
-    assert.match(psBlocked.fallbackReason ?? "", /blocked by GPO/);
-    assert.match(fs.readFileSync(logFile, "utf8"), /preflight complete: runner=cmd/);
-
-    const badInstaller = path.join(updatesDir, "corrupt.exe");
+    const badInstaller = path.join(tempDir, "corrupt.exe");
     fs.writeFileSync(badInstaller, Buffer.from("NOT-PE"));
-    await assert.rejects(
-      () => prepareWinInstall({ installerPath: badInstaller, appExePath: "C:\\Lantera\\Lantera.exe", updatesDir }),
+    assert.throws(
+      () => prepareWinInstall({ installerPath: badInstaller, appExePath: "C:\\Lantera\\Lantera.exe" }),
       /missing or invalid/,
     );
   } finally {
@@ -469,126 +416,49 @@ test("prepareWinInstall selects PowerShell when probe passes and falls back to c
   }
 });
 
-test("launchWinInstaller writes UTF-8 JSON job for PowerShell and uses windowsVerbatimArguments for cmd fallback", () => {
+test("launchWinInstaller starts the NSIS installer directly with silent force-run arguments", async () => {
   const tempDir = makeTempDir("lantera-win-launch-");
   try {
-    const updatesDir = path.join(tempDir, "with space (1)", "updates");
-    const logFile = path.join(tempDir, "with space (1)", "logs", "updater.log");
-    const spacedInstaller = "C:\\Users\\张 三 (work)\\AppData\\Roaming\\Lantera\\updates\\Lantera-0.0.4-setup.exe";
-    const spacedExe = "C:\\Users\\张 三 (work)\\AppData\\Local\\Programs\\Lantera\\Lantera.exe";
+    const logFile = path.join(tempDir, "logs", "updater.log");
+    const installerPath = "C:\\Users\\张 三 (work)\\AppData\\Roaming\\Lantera\\updates\\Lantera-0.0.4-setup.exe";
 
-    const psCalls = [];
-    const psLaunch = launchWinInstaller({
-      pid: 4321,
-      installerPath: spacedInstaller,
-      appExePath: spacedExe,
+    const calls = [];
+    const launched = await launchWinInstaller({
+      installerPath,
       logFile,
-      scriptDir: updatesDir,
-      currentVersion: "0.0.3",
-      targetVersion: "0.0.4",
-      errorFile: "C:\\Users\\张 三 (work)\\AppData\\Roaming\\Lantera\\last-update-error.json",
-      targetDir: "C:\\Users\\张 三 (work)\\AppData\\Local\\Programs\\Lantera",
-      useCustomDir: true,
-      runner: "powershell",
       spawnFn: (cmd, args, opts) => {
-        psCalls.push({ cmd, args, opts });
+        calls.push({ cmd, args, opts });
         return { pid: 8888, unref() {} };
       },
     });
-    assert.equal(psLaunch.runner, "powershell");
-    assert.equal(psCalls.length, 1);
-    assert.match(psCalls[0].cmd, /powershell\.exe$/i);
-    assert.deepEqual(psCalls[0].args.slice(0, 8), [
-      "-NoProfile",
-      "-NonInteractive",
-      "-WindowStyle",
-      "Hidden",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      psLaunch.scriptPath,
-    ]);
-    assert.equal(psCalls[0].args[8], "-JobFile");
-    assert.equal(psCalls[0].args[9], psLaunch.jobPath);
-    assert.equal(psCalls[0].opts.detached, true);
-    assert.equal(psCalls[0].opts.windowsHide, true);
-    assert.equal(Array.isArray(psCalls[0].opts.stdio), true, "helper stdout/stderr must be captured to log file");
-    assert.equal(psCalls[0].opts.stdio[0], "ignore");
-    assert.equal(typeof psCalls[0].opts.stdio[1], "number");
-    assert.match(fs.readFileSync(logFile, "utf8"), /spawning PowerShell helper/);
-    assert.equal(fs.existsSync(path.join(path.dirname(logFile), "updater-helper-output.log")), true);
-    const job = JSON.parse(fs.readFileSync(psLaunch.jobPath, "utf8"));
-    assert.equal(job.installerPath, spacedInstaller);
-    assert.equal(job.appExePath, spacedExe);
-    assert.equal(job.targetVersion, "0.0.4");
-    assert.equal(job.useCustomDir, true);
-
-    const cmdCalls = [];
-    const cmdLaunch = launchWinInstaller({
-      pid: 4321,
-      installerPath: spacedInstaller,
-      appExePath: spacedExe,
-      logFile,
-      scriptDir: updatesDir,
-      targetDir: "C:\\Users\\张 三 (work)\\AppData\\Local\\Programs\\Lantera",
-      useCustomDir: true,
-      runner: "cmd",
-      comspec: "C:\\Windows\\system32\\cmd.exe",
-      spawnFn: (cmd, args, opts) => {
-        cmdCalls.push({ cmd, args, opts });
-        return { pid: 7777, unref() {} };
-      },
-    });
-    assert.equal(cmdLaunch.runner, "cmd");
-    assert.equal(cmdCalls.length, 1);
-    assert.equal(cmdCalls[0].opts.windowsVerbatimArguments, true);
-    assert.deepEqual(cmdCalls[0].args.slice(0, 3), ["/d", "/s", "/c"]);
-    assert.ok(cmdCalls[0].args[3].startsWith('""') && cmdCalls[0].args[3].endsWith('""'), "cmd /s /c must wrap quoted command in one outer quote pair");
-    assert.ok(cmdCalls[0].args[3].includes(spacedInstaller));
-    assert.match(fs.readFileSync(logFile, "utf8"), /spawning cmd fallback helper/);
+    assert.equal(launched.pid, 8888);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].cmd, installerPath);
+    assert.deepEqual(calls[0].args, ["--updated", "/S", "--force-run"]);
+    assert.equal(calls[0].opts.detached, true);
+    assert.equal(calls[0].opts.stdio, "ignore");
+    assert.equal(calls[0].opts.windowsHide, true);
+    assert.match(fs.readFileSync(logFile, "utf8"), /starting silent NSIS installer/);
+    assert.match(fs.readFileSync(logFile, "utf8"), /--updated \/S --force-run/);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
 });
 
-test("Windows PowerShell 5.1 parses and self-tests the real updater helper script (Windows)", { skip: process.platform !== "win32" }, async () => {
-  const tempDir = makeTempDir("lantera-win-ps51-");
+test("launchWinInstaller rejects when the OS refuses to start the installer", async () => {
+  const tempDir = makeTempDir("lantera-win-launch-fail-");
   try {
-    const updatesDir = path.join(tempDir, "updates");
     const logFile = path.join(tempDir, "logs", "updater.log");
-    const fakeInstallDir = path.join(tempDir, "Lantera");
-    fs.mkdirSync(updatesDir, { recursive: true });
-    fs.mkdirSync(path.join(fakeInstallDir, "resources"), { recursive: true });
-    fs.writeFileSync(path.join(fakeInstallDir, "Uninstall Lantera.exe"), "MZ");
-    fs.writeFileSync(path.join(fakeInstallDir, "resources", "app.asar"), "asar");
-    const installerPath = path.join(updatesDir, "Lantera-0.0.5-win32-x64-setup.exe");
-    fs.writeFileSync(installerPath, Buffer.from("MZ-fake-installer"));
-
-    const scriptPath = path.join(updatesDir, "ast-check.ps1");
-    fs.writeFileSync(scriptPath, buildWinPowerShellInstallerScript(), "utf8");
-    const psExe = path.win32.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-
-    const astOut = execFileSync(
-      psExe,
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `$tokens = $null; $errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('${scriptPath.replace(/'/g, "''")}', [ref]$tokens, [ref]$errors); if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }; Write-Output 'AST_OK'`,
-      ],
-      { encoding: "utf8", windowsHide: true },
-    );
-    assert.match(astOut, /AST_OK/);
-
-    const prepared = await prepareWinInstall({
-      installerPath,
-      appExePath: path.join(fakeInstallDir, "Lantera.exe"),
-      updatesDir,
+    const fakeChild = Object.assign(new EventEmitter(), { pid: undefined, unref() {} });
+    const pending = launchWinInstaller({
+      installerPath: "C:\\Users\\demo\\Lantera-0.0.4-setup.exe",
       logFile,
+      spawnFn: () => fakeChild,
     });
-    assert.equal(prepared.runner, "powershell", `expected real Windows PowerShell 5.1 self-test to pass, got fallback: ${prepared.fallbackReason}`);
-    assert.equal(prepared.useCustomDir, true);
-    assert.match(fs.readFileSync(logFile, "utf8"), /preflight complete: runner=powershell/);
+    assert.equal(typeof pending.then, "function");
+    fakeChild.emit("error", new Error("EPERM: operation not permitted"));
+    await assert.rejects(pending, /failed to start: EPERM/);
+    assert.match(fs.readFileSync(logFile, "utf8"), /installer spawn failed: EPERM/);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }

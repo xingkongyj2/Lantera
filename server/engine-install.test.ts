@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StandaloneRelease } from "./contracts.ts";
 import { bundledNpmCli, enginesBinDir, enginesPrefix, ensureNodeShim, installNpmEngine, nodeShimDir, npmPackageOf, npmProcess, registerEnginesBinDir, serverInstallFor, standaloneEnginePath } from "./engine-install.ts";
 import { standaloneEngineDir, standalonePlatformKey } from "./engine-standalone.ts";
+import { sweepNpmLeftovers } from "./engine-npm-update.ts";
 import { augmentedPath, findCliCandidates, registerPathDir, resetPathCacheForTests } from "./env-path.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import * as procs from "./procs.ts";
@@ -21,7 +22,9 @@ const { appendFileSync, mkdirSync, readFileSync, writeFileSync } = require('node
 const { join } = require('node:path');
 const args = process.argv.slice(2);
 const mode = process.env.FAKE_NPM_MODE || 'ok';
-appendFileSync(process.env.FAKE_NPM_LOG, JSON.stringify({ args, cwd: process.cwd(), secret: process.env.XAI_API_KEY ?? null, registry: process.env.npm_config_registry ?? null }) + '\\n');
+appendFileSync(process.env.FAKE_NPM_LOG, JSON.stringify({ args, cwd: process.cwd(), secret: process.env.XAI_API_KEY ?? null, provider: process.env.ANTHROPIC_API_KEY ?? null, registry: process.env.npm_config_registry ?? null }) + '\\n');
+const trace = (phase) => { if (process.env.FAKE_NPM_TRACE) appendFileSync(process.env.FAKE_NPM_TRACE, JSON.stringify({ phase, pkg: args[args.length - 1] }) + '\\n'); };
+trace('start');
 if (mode === 'fail') { console.error('npm ERR! code E404\\nnpm ERR! 404 Not Found - registry-token-fixture'); process.exit(1); }
 if (mode === 'hang' || mode === 'stubborn') { setInterval(() => {}, 1000); }
 else {
@@ -30,16 +33,17 @@ else {
   // launcher is there but cannot start. 'broken-once' does it on run one only.
   const runs = readFileSync(process.env.FAKE_NPM_LOG, 'utf8').trim().split('\\n').length;
   const broken = mode === 'broken' || (mode === 'broken-once' && runs === 1);
-  if (mode !== 'no-bin' && process.platform === 'win32') {
+  const noBin = mode === 'no-bin' || (mode === 'no-bin-once' && runs === 1);
+  if (!noBin && process.platform === 'win32') {
     writeFileSync(join(prefix, 'fakebin.js'), broken ? "throw new Error('Missing optional dependency fake-engine-platform.');\\n" : "console.log('fixture');\\n");
     writeFileSync(join(prefix, 'fakebin.cmd'), '@echo off\\r\\nnode "%~dp0\\\\fakebin.js" %*\\r\\n');
-  } else if (mode !== 'no-bin') {
+  } else if (!noBin) {
     mkdirSync(join(prefix, 'bin'), { recursive: true });
     writeFileSync(join(prefix, 'bin', 'fakebin'), broken
       ? '#!/bin/sh\\necho "fakebin.js:1" >&2\\necho "Error: Missing optional dependency fake-engine-platform." >&2\\nexit 1\\n'
       : '#!/bin/sh\\necho fixture\\n', { mode: 0o755 });
   }
-  if (mode === 'slow') setTimeout(() => process.exit(0), 300); else process.exit(0);
+  if (mode === 'slow') setTimeout(() => { trace('end'); process.exit(0); }, 300); else { trace('end'); process.exit(0); }
 }
 `;
 
@@ -79,7 +83,7 @@ function useFakeNpm() {
     resetPathCacheForTests();
     await removeTempDir(ctx.scratch);
   });
-  const calls = () => readFileSync(join(ctx.scratch, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { args: string[]; cwd: string; secret: string | null; registry: string | null });
+  const calls = () => readFileSync(join(ctx.scratch, "calls.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { args: string[]; cwd: string; secret: string | null; provider: string | null; registry: string | null });
   return { ctx, calls };
 }
 
@@ -109,6 +113,12 @@ describe("checking the installed command starts", () => {
     for (const call of calls()) expect(call.args).toContain("--include=optional");
   });
 
+  it("re-extracts a package whose bin shims a pruned install left missing", async () => {
+    process.env.FAKE_NPM_MODE = "no-bin-once";
+    await installNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin" });
+    expect(calls()).toHaveLength(2);
+  });
+
   it("reports a command that still does not start, in its own words", async () => {
     process.env.FAKE_NPM_MODE = "broken";
     const failure = await installNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin" }).catch((error: Error) => error.message);
@@ -118,13 +128,46 @@ describe("checking the installed command starts", () => {
   });
 });
 
+describe("installing two engines at once", () => {
+  const { ctx, calls } = useFakeNpm();
+
+  it("queues different packages in one prefix so one npm run never reifies over another", async () => {
+    const traceFile = join(ctx.scratch, "trace.jsonl");
+    process.env.FAKE_NPM_MODE = "slow";
+    process.env.FAKE_NPM_TRACE = traceFile;
+    try {
+      await Promise.all([
+        installNpmEngine("fake-a", { baseDir: ctx.base }),
+        installNpmEngine("fake-b", { baseDir: ctx.base }),
+      ]);
+    } finally {
+      delete process.env.FAKE_NPM_TRACE;
+    }
+    const phases = readFileSync(traceFile, "utf8").trim().split("\n").map((line) => (JSON.parse(line) as { phase: string }).phase);
+    expect(phases).toEqual(["start", "end", "start", "end"]);
+    expect(calls()).toHaveLength(2);
+  });
+
+  it("holds a leftover sweep until an install in the same prefix finishes", async () => {
+    const leftover = join(ctx.base, "tools", ".npm-staging-leftover");
+    mkdirSync(leftover, { recursive: true });
+    process.env.FAKE_NPM_MODE = "slow";
+    const install = installNpmEngine("fake-engine", { baseDir: ctx.base });
+    const sweep = sweepNpmLeftovers(ctx.base);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(existsSync(leftover)).toBe(true);
+    await Promise.all([install, sweep]);
+    expect(existsSync(leftover)).toBe(false);
+  });
+});
+
 describe.skipIf(process.platform === "win32")("installing with npm", () => {
   const { ctx, calls } = useFakeNpm();
 
   it("installs into the app's prefix with a fixed argument list and no workspace credentials", async () => {
     expect(serverInstallFor({ command: { linux: "npm install -g fake-engine" } })).toEqual({ package: "fake-engine" });
     registerPathDir(enginesBinDir(ctx.base));
-    await installNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin", env: { ...process.env, XAI_API_KEY: "workspace-secret", npm_config_registry: "https://registry.npmjs.org" } });
+    await installNpmEngine("fake-engine", { baseDir: ctx.base, cli: "fakebin", env: { ...process.env, XAI_API_KEY: "workspace-secret", ANTHROPIC_API_KEY: "provider-secret", npm_config_registry: "https://registry.npmjs.org" } });
     expect(calls()).toHaveLength(1);
     expect(calls()[0]!.args).toEqual(["install", "-g", "--prefix", enginesPrefix(ctx.base), "--loglevel=error", "--include=optional", "--allow-scripts=fake-engine", "fake-engine@latest"]);
     // The mirror wins over whatever registry the person's environment or .npmrc names.
@@ -132,6 +175,7 @@ describe.skipIf(process.platform === "win32")("installing with npm", () => {
     // The child reports its cwd resolved; macOS puts the temp dir under /private.
     expect(realpathSync(calls()[0]!.cwd)).toBe(realpathSync(enginesPrefix(ctx.base)));
     expect(calls()[0]!.secret).toBeNull();
+    expect(calls()[0]!.provider).toBeNull();
     expect(realpathSync(findCliCandidates("fakebin")[0]!)).toBe(realpathSync(join(enginesBinDir(ctx.base), "fakebin")));
     expect(augmentedPath().split(delimiter)[0]).toBe(enginesBinDir(ctx.base));
   });
@@ -297,6 +341,16 @@ describe("the npm the app ships", () => {
     expect(bundledNpmCli({ OMB_RESOURCES_PATH: resources() })).toBeNull();
     const { cli } = stage();
     expect(bundledNpmCli({ OMB_RESOURCES_PATH: resources() })).toBe(cli);
+  });
+
+  it("still finds the app's npm when a caller hands over an env with its own paths stripped", () => {
+    const { cli } = stage();
+    process.env.OMB_RESOURCES_PATH = resources();
+    try {
+      expect(bundledNpmCli({ PATH: "/usr/bin" })).toBe(cli);
+    } finally {
+      delete process.env.OMB_RESOURCES_PATH;
+    }
   });
 
   it("runs that npm on the app's Electron as Node", () => {
