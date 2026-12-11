@@ -33,7 +33,7 @@ vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => false, setAdvanc
 vi.mock("@/lib/analytics", () => ({ analyticsEnabled: () => false, setAnalyticsEnabled: vi.fn(), track: vi.fn() }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("../DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({ capabilities: {} }) }));
-vi.mock("../EnginesSettings", () => ({ EnginesSettings: marker("engines") }));
+vi.mock("../EnginesSettings", async (importOriginal) => ({ ...await importOriginal<typeof import("../EnginesSettings")>(), EnginesSettings: marker("engines") }));
 vi.mock("../keys/KeysPage", () => ({ KeysPage: marker("keys") }));
 vi.mock("../AutomaticRecoverySettings", () => ({ AutomaticRecoverySettings: marker("backup-model") }));
 vi.mock("../DecisionModelSettings", () => ({ DecisionModelSettings: marker("routing") }));

@@ -8000,6 +8000,8 @@
   "settings.welcome.appTourLine": "A short walk through the main window.",
   "settings.app.computersLine": "Switching places doesn't move your bots or conversations.",
   "settings.ai.moreProviders": "More providers",
+  "settings.ai.providers": "Providers",
+  "settings.ai.signInMethod": "Sign-in method",
   "settings.ai.ready": "Ready",
   "settings.ai.notSetUp": "Not set up",
   "settings.ai.attention": "Needs attention",

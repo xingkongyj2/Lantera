@@ -13,7 +13,8 @@ const OFF_SCALE = /(?<![\w-])(?:border-hairline(?:\/\d+)?|bg-inset|leading-relax
 const FILES = [
   "src/components/AboutMeSettings.tsx",
   "src/components/ActivitySection.tsx",
-  "src/components/ApiProvidersPanel.tsx",
+  "src/components/ApiProviderSetup.tsx",
+  "src/components/AiProvidersPanel.tsx",
   "src/components/AppSettingsRows.tsx",
   "src/components/AppearanceSelectRows.tsx",
   "src/components/AttachmentStorageSettings.tsx",

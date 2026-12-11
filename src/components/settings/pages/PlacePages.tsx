@@ -4,11 +4,10 @@ import { productName } from "@/lib/brand";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useStoreSelector } from "@/state/store-select";
 import { AutomaticRecoverySettings } from "../../AutomaticRecoverySettings";
-import { ApiProvidersPanel } from "../../ApiProvidersPanel";
+import { AiProvidersPanel } from "../../AiProvidersPanel";
 import { BrowserControlModeRow, BrowserProxyRow, BrowserWorkerModelRow, BuiltInBrowserRow, NewBrowserSettings, ServerSitesRow } from "../../BrowserSettingsRows";
 import { CacheKeepWarmSettings } from "../../CacheKeepWarmSettings";
 import { DecisionModelSettings } from "../../DecisionModelSettings";
-import { EnginesSettings } from "../../EnginesSettings";
 import { ImageGenerationSettings } from "../../ImageGenerationSettings";
 import { LocalComputerSection } from "../../LocalComputerSection";
 import { McpCallTimeoutSettings } from "../../McpCallTimeoutSettings";
@@ -27,13 +26,9 @@ import { useSettingsShell } from "../settings-shell";
 import { AdvancedPagePart, AdvancedSection } from "../AdvancedSection";
 
 export function AiPage() {
-  const [more, setMore] = useState(false);
   return <>
-    <div data-settings-block="providers" className="flex scroll-mt-4 flex-col gap-6">
-      <EnginesSettings simple more={{ id: "ai-more", open: more, onToggle: () => setMore((open) => !open) }} />
-      <div data-settings-block="api-providers" className="scroll-mt-4">
-        <ApiProvidersPanel />
-      </div>
+    <div data-settings-block="providers" className="scroll-mt-4">
+      <AiProvidersPanel />
     </div>
     <SettingsGroup label={t("keys.section.helpers")} block="ai-keys">
       <KeysPage bare flat only={["helpers"]} />

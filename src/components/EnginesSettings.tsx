@@ -381,7 +381,7 @@ function AntigravityAddAccount({ source }: { source: InstanceInfo }) {
   </>;
 }
 
-function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: boolean }) {
+export function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: boolean }) {
   if (instance.readOnly) return <EngineCard instance={instance} bare={bare}>
     <p className="text-[13px] leading-relaxed text-ink-secondary">{t("organization.managedEngine")}</p>
     {!engineReady(instance) && <p className="mt-2 text-[12px] text-ink-secondary">{t("organization.engineUnavailable")}</p>}
@@ -478,7 +478,7 @@ function EngineRow({ instance, bare = false }: { instance: InstanceInfo; bare?: 
 }
 
 /** "Ready", "Not set up", "Needs attention": the status first, with its 6 px dot. */
-function simpleStatus(instance: InstanceInfo, ready: boolean): { tone: "success" | "warning" | null; text: string } {
+export function simpleStatus(instance: InstanceInfo, ready: boolean): { tone: "success" | "warning" | null; text: string } {
   if (ready) {
     const email = instance.snapshot.authenticated === true ? instance.snapshot.account?.email : undefined;
     const version = !email && (instance.driverKind === "claudeAgent" || instance.driverKind === "codex")
@@ -512,8 +512,8 @@ function ProviderRow({ instance, ready, open, onToggle, compact, children }: {
   </>;
 }
 
-const SUBSCRIPTION_DRIVERS = new Set(["claudeAgent", "kimiAgent", "codex", "qwenAgent", "antigravityAgent"]);
-const isSubscriptionInstance = (instance: InstanceInfo) =>
+export const SUBSCRIPTION_DRIVERS = new Set(["claudeAgent", "kimiAgent", "codex", "qwenAgent", "antigravityAgent"]);
+export const isSubscriptionInstance = (instance: InstanceInfo) =>
   SUBSCRIPTION_DRIVERS.has(instance.driverKind)
   && instance.instanceId !== "chatgpt"
   && !instance.instanceId.startsWith("chatgpt-");
@@ -555,7 +555,7 @@ function SimpleEngines({ rows, isReady, renderEngine, more, accountsOnly = false
   );
 }
 
-function accountsAdvanced(group: AccountGroup, accounts: InstanceInfo[]): ReactNode {
+export function accountsAdvanced(group: AccountGroup, accounts: InstanceInfo[]): ReactNode {
   if (group === "antigravity") return accounts.map((account) => (
     <EngineAdvanced key={account.instanceId} instance={account} accountName={accounts.length > 1 ? engineDisplayName(account) : undefined} />
   ));
@@ -564,7 +564,7 @@ function accountsAdvanced(group: AccountGroup, accounts: InstanceInfo[]): ReactN
 }
 
 /** A provider's accounts share one card, which takes the place of its first account. */
-function groupedAccounts(listed: InstanceInfo[]) {
+export function groupedAccounts(listed: InstanceInfo[]) {
   const groups = new Map<AccountGroup, InstanceInfo[]>();
   for (const instance of listed) {
     const group = accountGroupOf(instance);

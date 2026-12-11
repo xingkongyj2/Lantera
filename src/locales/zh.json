@@ -8000,6 +8000,8 @@
   "settings.welcome.appTourLine": "简短浏览主窗口。",
   "settings.app.computersLine": "切换场所不会移动你的机器人或对话。",
   "settings.ai.moreProviders": "更多提供方",
+  "settings.ai.providers": "提供方",
+  "settings.ai.signInMethod": "登录方式",
   "settings.ai.ready": "就绪",
   "settings.ai.notSetUp": "未设置",
   "settings.ai.attention": "需要处理",
