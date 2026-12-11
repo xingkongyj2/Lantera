@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Re
 
 import { THEME_ASSET_PREFIX, themeCssProblem, THEME_LIMITS, type ThemeExport, type ThemeFile, type ThemeHistoryItem, type ThemeList } from "../../shared/theme";
 import { t, tFromServer } from "@/lib/i18n";
-import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import { relativeTime } from "@/lib/memory";
 import { SKINS } from "@/lib/skins";
 import { chooseTheme, loadTheme, resetLook, safeLook, subscribeTheme, wornTheme } from "@/lib/theme/runtime";
@@ -186,10 +185,9 @@ export function CustomThemesSettings() {
         {t("common.undo")}
       </button></>);
   });
-  const keys = isMacPlatform() ? "⌘⌥⇧R" : "Ctrl+Alt+Shift+R";
 
   return (<>
-    <SettingsGroup label={t("settings.customThemes.title")} block="custom-themes" description={t("settings.customThemes.description")}
+    <SettingsGroup label={t("settings.customThemes.title")} block="custom-themes"
       actions={<>
         <button type="button" className="ui-button" onClick={() => importRef.current?.click()}>{t("settings.customThemes.import")}</button>
         <button type="button" className="ui-button" onClick={() => void create()}>{t("settings.customThemes.new")}</button>
@@ -214,7 +212,7 @@ export function CustomThemesSettings() {
               </SettingRow>
             )
         ))}
-        <SettingRow title={t("settings.customThemes.reset")} subtitle={t("settings.customThemes.resetHint", { keys })}>
+        <SettingRow title={t("settings.customThemes.reset")}>
           <button type="button" className="ui-button" onClick={() => { resetLook(); void refresh(); }}>{t("settings.customThemes.reset")}</button>
         </SettingRow>
       </SettingsRows>

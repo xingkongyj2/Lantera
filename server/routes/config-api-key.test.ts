@@ -18,6 +18,7 @@ async function get(auth: RequestAuth, id: string, headers: Record<string, string
       openaiCompat: { key: "sk-custom" },
       decider: { key: "sk-jev-secret", customKey: "sk-custom-decider" },
       imageGen: { aliyunKey: "sk-aliyun-secret" },
+      box: { token: "e2b-box-secret" },
     },
   } as unknown as ConfigRouteDeps);
   await route({
@@ -35,6 +36,7 @@ describe("GET /api/config/api-key", () => {
     expect(await get(desktop, "jev")).toEqual({ status: 200, body: { key: "sk-jev-secret" } });
     expect(await get(desktop, "customDecider")).toEqual({ status: 200, body: { key: "sk-custom-decider" } });
     expect(await get(desktop, "aliyunImage")).toEqual({ status: 200, body: { key: "sk-aliyun-secret" } });
+    expect(await get(desktop, "box")).toEqual({ status: 200, body: { key: "e2b-box-secret" } });
   });
 
   it("returns an empty string when no key is saved", async () => {
@@ -50,6 +52,7 @@ describe("GET /api/config/api-key", () => {
     expect((await get(desktop, "deepseek", phoneHeaders))?.status).toBe(403);
     expect((await get(desktop, "jev", phoneHeaders))?.status).toBe(403);
     expect((await get(desktop, "aliyunImage", phoneHeaders))?.status).toBe(403);
+    expect((await get(desktop, "box", phoneHeaders))?.status).toBe(403);
     expect((await get({ ...desktop, companionDevice: "phone-1" }, "deepseek", phoneHeaders))?.status).toBe(403);
   });
 

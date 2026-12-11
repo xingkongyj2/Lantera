@@ -193,10 +193,10 @@ export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, 
       </div>
       <div ref={listRef} onKeyDown={moveFocus} className={cn("settings-scroll flex min-h-0 flex-1 flex-col overflow-y-auto", narrow ? "px-2 pb-4 pt-1" : "px-3 pb-3 pt-3")}>
         {searching ? <SearchResults ctx={ctx} place={place} hits={hits} keyHits={keyHits} onKey={onKey} query={query} onHit={onHit} /> : OWNERS.map((owner, index) => {
-          const group = pages.filter((page) => page.owner === owner && page.id !== lines[owner].page);
+          const group = pages.filter((page) => (page.navGroup ?? page.owner) === owner && page.id !== lines[owner].page);
           const identity = lines[owner];
           return (
-            <div key={owner} role="group" aria-label={identity.name} data-settings-group={owner} className={cn("flex flex-col gap-0.5", index > 0 && "mt-4")}>
+            <div key={owner} role="group" aria-label={identity.name} data-settings-group={owner} className={cn("flex flex-col gap-0.5", index > 0 && "mt-0.5")}>
               <IdentityRow page={identity.page} current={current === identity.page} badge={identity.badge} name={identity.name} narrow={narrow} onOpen={() => onOpen(identity.page)} />
               <div className="mt-0.5 flex flex-col gap-0.5">
                 {group.map((page) => narrow ? (

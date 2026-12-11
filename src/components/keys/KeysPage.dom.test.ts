@@ -67,6 +67,7 @@ function paste(input: HTMLInputElement, text: string) {
 beforeEach(() => {
   setLocale("en");
   fx.api.mockReset();
+  fx.api.mockImplementation(async (path: string) => (path.startsWith("/api/config/api-key") ? { key: "" } : {}));
   fx.dispatch.mockReset();
   fx.refreshModels.mockReset();
   fx.refreshModels.mockResolvedValue(undefined);
@@ -237,17 +238,21 @@ describe("the keys page", () => {
     expect(row("openai")!.querySelector("[data-key-replace]")).not.toBeNull();
   });
 
-  it("confirms a key the server checked on save as Connected", async () => {
-    fx.api.mockImplementation(async () => ({ ...fx.config, box: { configured: true, last4: "c3d4" } }));
+  it("saves the cloud desktop key from its panel and shows it Connected", async () => {
+    fx.api.mockImplementation(async (path: string) => (path.startsWith("/api/config/api-key")
+      ? { key: "e2b_fixture_c3d4" }
+      : { ...fx.config, box: { configured: true, last4: "c3d4" } }));
     setConfig({ ...fx.config });
     page();
     flushSync(() => section("computers").querySelector<HTMLButtonElement>("button[aria-expanded]")!.click());
     const input = row("box")!.querySelector<HTMLInputElement>("[data-key-input]")!;
-    type(input, "boat_dummy_fixture_key_c3d4");
+    type(input, "e2b_fixture_c3d4");
     flushSync(() => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    await vi.waitFor(() => expect(row("box")!.querySelector("[data-key-masked]")?.textContent).toContain("••••••••c3d4"));
-    expect(row("box")!.textContent).toContain("Connected");
-    expect(fx.api).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(row("box")!.textContent).toContain("Connected"));
+    expect(row("box")!.querySelector<HTMLInputElement>("[data-key-input]")!.value).toBe("e2b_fixture_c3d4");
+    const puts = fx.api.mock.calls.filter(([path, init]) => path === "/api/config" && (init as RequestInit | undefined)?.method === "PUT");
+    expect(puts).toHaveLength(1);
+    expect(JSON.parse(String((puts[0]![1] as RequestInit).body))).toEqual({ box: { token: "e2b_fixture_c3d4" } });
   });
 });
 
@@ -539,7 +544,7 @@ describe("Your own servers (SSH)", () => {
     const office = rowFor("office-vps");
     expect(office.textContent).toContain("office-vps");
     expect(field("Office memory (GB)").value).toBe("");
-    expect(field("Office memory (GB)").placeholder).toBe("6 (default)");
+    expect(field("Office memory (GB)").placeholder).toBe("");
     expect(field("Office CPU cores").value).toBe("4");
     expect(button(office, "Save").disabled).toBe(true);
     type(field("office-vps server name"), "HQ");
@@ -619,7 +624,7 @@ describe("Your own servers (SSH)", () => {
     setConfig(status({ sshAlias: "production-vps", memoryGb: 16 }));
     fx.api.mockRejectedValueOnce(new Error("spare has about 8 GB of memory. Choose 8 GB or less."));
     render(() => createElement(VpsConnection, { key: "vps" }));
-    expect(field("Memory (GB)").placeholder).toBe("16 (default)");
+    expect(field("Memory (GB)").placeholder).toBe("");
     type(field("Server name"), "Spare");
     type(field("Server SSH config alias"), "spare");
     await answered(() => button(host, "Add").click());

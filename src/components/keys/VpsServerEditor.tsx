@@ -59,13 +59,13 @@ export function Field({ id, label, wide = false, children }: { id: string; label
   );
 }
 
-export function LimitField({ id, value, onChange, range, placeholder, disabled, onEnter }: {
-  id: string; value: string; onChange: (value: string) => void; range: Range; placeholder: number; disabled: boolean; onEnter: () => void;
+export function LimitField({ id, value, onChange, range, disabled, onEnter }: {
+  id: string; value: string; onChange: (value: string) => void; range: Range; disabled: boolean; onEnter: () => void;
 }) {
   return (
     <input id={id} type="number" inputMode="numeric" min={range.min} max={range.max} step={1} value={value}
       onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onEnter()} disabled={disabled}
-      placeholder={t("keys.vps.field.inherited", { value: placeholder })} aria-invalid={limitValue(value, range) === null}
+      aria-invalid={limitValue(value, range) === null}
       className={cn(KEY_FIELD, "tabular-nums")} />
   );
 }
@@ -166,10 +166,10 @@ export function VpsServerEditor({ onRemoved, hint = true, ...which }: VpsServerE
           {!isDefault && <span id={`${fieldId}-ssh`} data-vps-ssh-name="" className="break-all text-[12px] leading-4 text-ink-secondary">{t("keys.vps.sshSettingsName", { alias })}</span>}
         </Field>
         <Field id={ids.memory} label={t("keys.vps.field.memory")}>
-          <LimitField id={ids.memory} value={memory} onChange={setMemory} range={MEMORY_GB} placeholder={inherited.memoryGb} disabled={busy} onEnter={submit} />
+          <LimitField id={ids.memory} value={memory} onChange={setMemory} range={MEMORY_GB} disabled={busy} onEnter={submit} />
         </Field>
         <Field id={ids.cpus} label={t("keys.vps.field.cpus")}>
-          <LimitField id={ids.cpus} value={cpus} onChange={setCpus} range={CPUS} placeholder={inherited.cpus} disabled={busy} onEnter={submit} />
+          <LimitField id={ids.cpus} value={cpus} onChange={setCpus} range={CPUS} disabled={busy} onEnter={submit} />
         </Field>
       </div>
       {hint && <p data-vps-limits-line="" className="text-[12px] leading-4 text-ink-secondary">{t("keys.vps.limitsLine", { memory: inherited.memoryGb, cpus: inherited.cpus })}</p>}

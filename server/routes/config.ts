@@ -118,6 +118,7 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
         jev: () => cfg.decider?.key,
         customDecider: () => cfg.decider?.customKey,
         aliyunImage: () => cfg.imageGen?.aliyunKey,
+        box: () => cfg.box?.token,
       };
       const read = id ? readers[id] : undefined;
       if (!read) return json(res, 400, { error: "Unknown API provider" });

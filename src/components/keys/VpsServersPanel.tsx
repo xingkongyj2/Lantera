@@ -45,7 +45,6 @@ function AddDefault({ onNotice }: { onNotice: (notice: string | null) => void })
           value={alias}
           onChange={(e) => { setError(null); setAlias(e.target.value); }}
           onKeyDown={(e) => e.key === "Enter" && add()}
-          placeholder="my-vps"
           aria-label={t("keys.vps.field.sshSettingsName")}
           autoComplete="off"
           spellCheck={false}
@@ -83,7 +82,6 @@ function ServerLink({ server }: { server: VpsNamedServer }) {
 /** Named servers a bot can be put on from its own settings. Saving the list never moves a bot. */
 function VpsServers() {
   const servers = useStoreSelector((s) => s.config?.vps?.servers ?? NO_SERVERS);
-  const inherited = useStoreSelector((s) => ({ memoryGb: s.config?.vps?.memoryGb ?? MEMORY_GB.fallback, cpus: s.config?.vps?.cpus ?? CPUS.fallback }), (a, b) => a.memoryGb === b.memoryGb && a.cpus === b.cpus);
   const save = useVpsSave();
   const saving = useVpsSaving();
   const [name, setName] = useState("");
@@ -115,17 +113,17 @@ function VpsServers() {
         <div className="grid grid-cols-1 gap-3 @min-[22rem]/vps:grid-cols-2">
           <Field id={ids.name} label={t("keys.vps.field.name")}>
             <input id={ids.name} type="text" value={name} onChange={(e) => { setError(null); setName(e.target.value); }} onKeyDown={(e) => e.key === "Enter" && add()}
-              disabled={saving !== null} placeholder={t("keys.vps.servers.namePlaceholder")} autoComplete="off" className={KEY_FIELD} />
+              disabled={saving !== null} autoComplete="off" className={KEY_FIELD} />
           </Field>
           <Field id={ids.alias} label={t("keys.vps.field.sshSettingsName")}>
             <input id={ids.alias} type="text" value={alias} onChange={(e) => { setError(null); setAlias(e.target.value); }} onKeyDown={(e) => e.key === "Enter" && add()}
-              disabled={saving !== null} placeholder="home-lab" autoComplete="off" spellCheck={false} className={cn(KEY_FIELD, "font-mono")} />
+              disabled={saving !== null} autoComplete="off" spellCheck={false} className={cn(KEY_FIELD, "font-mono")} />
           </Field>
           <Field id={ids.memory} label={t("keys.vps.field.memory")}>
-            <LimitField id={ids.memory} value={memory} onChange={(next) => { setError(null); setMemory(next); }} range={MEMORY_GB} placeholder={inherited.memoryGb} disabled={saving !== null} onEnter={add} />
+            <LimitField id={ids.memory} value={memory} onChange={(next) => { setError(null); setMemory(next); }} range={MEMORY_GB} disabled={saving !== null} onEnter={add} />
           </Field>
           <Field id={ids.cpus} label={t("keys.vps.field.cpus")}>
-            <LimitField id={ids.cpus} value={cpus} onChange={(next) => { setError(null); setCpus(next); }} range={CPUS} placeholder={inherited.cpus} disabled={saving !== null} onEnter={add} />
+            <LimitField id={ids.cpus} value={cpus} onChange={(next) => { setError(null); setCpus(next); }} range={CPUS} disabled={saving !== null} onEnter={add} />
           </Field>
         </div>
         <div>

@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { useAutoUpdater } from "@/hooks/use-auto-updater";
 import { productName } from "@/lib/brand";
 import { t } from "@/lib/i18n";
@@ -6,15 +5,6 @@ import { SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimi
 
 export function AppUpdatesSection() {
   const { bridge, state, remainingSeconds } = useAutoUpdater();
-  const [feedDraft, setFeedDraft] = useState("");
-  const [feedDirty, setFeedDirty] = useState(false);
-  const [savingFeed, setSavingFeed] = useState(false);
-  const [feedMessage, setFeedMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-
-  useEffect(() => {
-    if (!state || feedDirty) return;
-    setFeedDraft(state.feedUrl);
-  }, [state, feedDirty]);
 
   if (!bridge || !state) return null;
 
@@ -24,7 +14,6 @@ export function AppUpdatesSection() {
 
   const statusLine = (() => {
     if (!state.supported) return t("settings.updates.unsupported", { target: state.target });
-    if (!state.packaged) return t("settings.updates.devOnly");
     if (!state.feedUrl) return t("settings.updates.noFeed");
     const ver = state.latestVersion ? `v${state.latestVersion}` : "";
     switch (state.status) {
@@ -54,22 +43,6 @@ export function AppUpdatesSection() {
         return null;
     }
   })();
-
-  const saveFeed = async (value: string | null) => {
-    if (savingFeed) return;
-    setSavingFeed(true);
-    setFeedMessage(null);
-    try {
-      const next = await bridge.configure({ feedUrl: value });
-      setFeedDraft(next.feedUrl);
-      setFeedDirty(false);
-      setFeedMessage({ kind: "ok", text: t("settings.updates.savedFeed") });
-    } catch (error) {
-      setFeedMessage({ kind: "error", text: error instanceof Error ? error.message : String(error) });
-    } finally {
-      setSavingFeed(false);
-    }
-  };
 
   return (
     <SettingsGroup label={t("settings.updates.title")} block="updates">
@@ -136,54 +109,6 @@ export function AppUpdatesSection() {
               void bridge.configure({ autoRestart: !state.autoRestart }).catch(() => {});
             }}
           />
-        </SettingRow>
-
-        <SettingRow
-          title={t("settings.updates.feedUrlTitle")}
-          message={feedMessage ? (
-            <p role={feedMessage.kind === "error" ? "alert" : "status"} className={feedMessage.kind === "error" ? "text-danger" : "text-success"}>
-              {feedMessage.text}
-            </p>
-          ) : undefined}
-        >
-          <div className="flex w-full max-w-[360px] items-center gap-2">
-            <input
-              type="url"
-              value={feedDraft}
-              placeholder={t("settings.updates.feedUrlPlaceholder")}
-              aria-label={t("settings.updates.feedUrlTitle")}
-              onChange={(event) => {
-                setFeedDraft(event.target.value);
-                setFeedDirty(true);
-                setFeedMessage(null);
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void saveFeed(feedDraft);
-                }
-              }}
-              className="ui-input min-w-0 flex-1"
-            />
-            <button
-              type="button"
-              className="ui-button"
-              disabled={savingFeed || !feedDirty}
-              onClick={() => void saveFeed(feedDraft)}
-            >
-              {t("settings.updates.saveFeed")}
-            </button>
-            {state.feedUrlOverridden && state.defaultFeedUrl && (
-              <button
-                type="button"
-                className="ui-button"
-                disabled={savingFeed}
-                onClick={() => void saveFeed(null)}
-              >
-                {t("settings.updates.resetFeed")}
-              </button>
-            )}
-          </div>
         </SettingRow>
       </SettingsRows>
     </SettingsGroup>

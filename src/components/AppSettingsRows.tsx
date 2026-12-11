@@ -295,7 +295,6 @@ export function ToolCallsRow() {
   return (
     <SettingRow
       title={t("settings.toolCalls.title")}
-      subtitle={t("settings.toolCalls.short")}
       message={error ? <p role="alert" className="text-danger">{error}</p> : null}
     >
       <Switch

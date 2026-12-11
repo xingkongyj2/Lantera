@@ -22,12 +22,12 @@ type Busy = "saving" | "testing" | null;
 type Notice = { ok: boolean; text: string };
 type SavedHint = { configured: boolean; last4?: string };
 
-function errorText(cause: unknown): string {
+export function errorText(cause: unknown): string {
   return cause instanceof Error ? cause.message.replace(/^Error invoking remote method '[^']*': (?:\w+: )?/, "") : String(cause);
 }
 
 /** Security: the one read-back of a saved key, for the eye toggle. The route refuses paired phones. */
-function useSavedKey(id: "jev" | "customDecider" | "aliyunImage", configured: boolean) {
+export function useSavedKey(id: "jev" | "customDecider" | "aliyunImage" | "box", configured: boolean) {
   const [savedKey, setSavedKey] = useState<string | null>(null);
   useEffect(() => {
     if (!configured) {
@@ -45,7 +45,7 @@ function useSavedKey(id: "jev" | "customDecider" | "aliyunImage", configured: bo
   return [savedKey, setSavedKey] as const;
 }
 
-function keyChanged(draft: string, savedKey: string | null): boolean {
+export function keyChanged(draft: string, savedKey: string | null): boolean {
   return cleanKey(draft) !== (savedKey === null ? "" : cleanKey(savedKey));
 }
 
@@ -53,7 +53,7 @@ function maskedHint(saved: SavedHint, savedKey: string | null): string | undefin
   return saved.configured && savedKey === null ? `••••••••${saved.last4 ?? ""}` : undefined;
 }
 
-function KeyInput({
+export function KeyInput({
   id,
   value,
   saved,
@@ -105,7 +105,7 @@ function KeyInput({
   );
 }
 
-function PanelActions({
+export function PanelActions({
   notice,
   error,
   busy,
@@ -117,7 +117,7 @@ function PanelActions({
   error: string | null;
   busy: Busy;
   saveDisabled: boolean;
-  onTest: () => void;
+  onTest?: () => void;
   onSave: () => void;
 }) {
   return (
@@ -127,9 +127,11 @@ function PanelActions({
         {error && <div role="alert" className="text-danger">{error}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <button type="button" onClick={onTest} disabled={busy !== null} className="ui-button">
-          {busy === "testing" ? <Loader2 size={12} className="animate-spin" /> : t("keys.test")}
-        </button>
+        {onTest && (
+          <button type="button" onClick={onTest} disabled={busy !== null} className="ui-button">
+            {busy === "testing" ? <Loader2 size={12} className="animate-spin" /> : t("keys.test")}
+          </button>
+        )}
         <button type="button" onClick={onSave} disabled={busy !== null || saveDisabled} className="ui-button ui-button-primary">
           {busy === "saving" ? <Loader2 size={12} className="animate-spin" /> : t("common.save")}
         </button>

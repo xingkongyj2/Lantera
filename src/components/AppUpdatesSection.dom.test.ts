@@ -101,11 +101,11 @@ describe("AppUpdatesSection and AutoUpdateBanner", () => {
     expect(install).toHaveBeenCalledOnce();
   });
 
-  it("allows toggling auto-update and saving a Bitiful feed URL in settings", async () => {
+  it("allows toggling auto-update in settings, with no feed URL row and no dev-only note", async () => {
     let listener: ((next: AutoUpdaterState) => void) | null = null;
-    const initial = baseState({ feedUrl: "" });
+    const initial = baseState({ packaged: false });
     const configure = vi.fn(async (patch) => {
-      const next = baseState({ ...initial, ...patch, feedUrl: patch.feedUrl ?? initial.feedUrl });
+      const next = baseState({ ...initial, ...patch });
       listener?.(next);
       return next;
     });
@@ -136,17 +136,9 @@ describe("AppUpdatesSection and AutoUpdateBanner", () => {
     await act(async () => { switches[0]!.click(); });
     expect(configure).toHaveBeenCalledWith({ enabled: false, autoDownload: false });
 
-    const input = host.querySelector<HTMLInputElement>('input[type="url"]');
-    expect(input).toBeTruthy();
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-      setter.call(input!, "https://mayjfiles.s3.bitiful.net/lantera/releases");
-      input!.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const saveBtn = [...host.querySelectorAll<HTMLButtonElement>("button")].find((btn) => btn.textContent === "保存");
-    expect(saveBtn?.disabled).toBe(false);
-    await act(async () => { saveBtn!.click(); });
-    expect(configure).toHaveBeenCalledWith({ feedUrl: "https://mayjfiles.s3.bitiful.net/lantera/releases" });
+    expect(host.querySelector('input[type="url"]')).toBeNull();
+    expect([...host.querySelectorAll("button")].some((btn) => btn.textContent === "保存")).toBe(false);
+    expect(host.textContent).not.toContain("仅打包后的桌面应用支持自动更新");
   });
 
   it("SidebarUpdateButton stays hidden when idle/up-to-date, shows percent while downloading, and restarts only after confirmation", async () => {

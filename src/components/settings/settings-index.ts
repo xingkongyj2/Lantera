@@ -31,6 +31,8 @@ export interface SettingsContext {
 export interface SettingsPage {
   id: SettingsPageId;
   owner: SettingsOwner;
+  /** the nav group to list it under when that differs from its owner (Appearance is app-wide but sits with the place's pages) */
+  navGroup?: SettingsOwner;
   /** the nav label; an identity page's label is its owner's (the place's name, This app) */
   labelKey: LocaleKey;
   icon?: LucideIcon;
@@ -72,7 +74,7 @@ export const SETTINGS_PAGES: readonly SettingsPage[] = [
     synonyms: ["this app", "version", "help", "about", "servers", "your computers", "environments", "diagnostics", "logs", "tour"] },
   { id: "general", owner: "app", labelKey: "settings.section.general", icon: SlidersHorizontal, when: advancedOnly(() => true),
     synonyms: ["general", "language", "typing", "send", "enter", "notifications", "sounds", "startup", "login"] },
-  { id: "appearance", owner: "app", labelKey: "settings.section.appearance", icon: Palette, when: () => true,
+  { id: "appearance", owner: "app", navGroup: "place", labelKey: "settings.section.appearance", icon: Palette, when: () => true,
     synonyms: ["appearance", "theme", "skin", "looks", "dark mode", "light mode", "font", "chat width", "layout", "threads", "pins"] },
 ];
 

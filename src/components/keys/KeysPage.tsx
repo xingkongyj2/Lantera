@@ -9,6 +9,7 @@ import { KEY_CATALOG, KEY_SECTIONS, keyHidden, keyMatches, savedState, type KeyE
 import { finishKeyFocus, useKeyFocus, type KeyFocusRequest } from "./key-focus";
 import { AnthropicEveryClaudeBot, OpenAiCompatUrl } from "./KeyPanels";
 import { AliyunImagePanel, JevDeciderPanel } from "./HelperPanels";
+import { BoxPanel } from "./BoxPanel";
 import { VpsConnection } from "./VpsServersPanel";
 import { KEY_CONTENT, KEY_ROW, KeyRow, MaskedKey, RowHeading, type KeyStatus } from "./KeyRow";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -17,6 +18,7 @@ const CARD = "rounded-xl bg-card in-data-[settings-look=simple]:rounded-[12px] i
 const HIGHLIGHT_MS = 1600;
 
 const PANELS: Partial<Record<KeyId, (visible: boolean) => ReactNode>> = {
+  box: () => <BoxPanel />,
   vps: () => <VpsConnection />,
   jev: () => <JevDeciderPanel />,
   imageAliyun: () => <AliyunImagePanel />,

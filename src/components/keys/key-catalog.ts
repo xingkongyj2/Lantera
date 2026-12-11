@@ -86,7 +86,7 @@ export const KEY_CATALOG: readonly KeyEntry[] = [
     target: { patch: (value) => ({ openaiCompat: { key: value } }), slot: "openaiCompatApiKey", saved: (config) => flag(config.openaiCompat),
       placeholder: "…", placeholderKey: "keys.openaiCompat.placeholder", test: "openaiCompat", testAt: (config) => config.openaiCompat?.url } },
   { id: "box", section: "computers", labelKey: "keys.boat.label", purposeKey: "keys.purpose.box", name: "云端桌面（阿里云 / PPIO / E2B）", env: ["BOX_TOKEN", "E2B_API_KEY", "PPIO_API_KEY"],
-    words: ["e2b", "agent sandbox", "sandbox", "aliyun", "alibaba", "ppio", "派欧", "阿里云", "智能体沙箱", "极速版", "云端桌面", "云电脑", "cloud desktop", "cloud computer", "box"], mark: { icon: Monitor }, kind: "key",
+    words: ["e2b", "agent sandbox", "sandbox", "aliyun", "alibaba", "ppio", "派欧", "阿里云", "智能体沙箱", "极速版", "云端桌面", "云电脑", "cloud desktop", "cloud computer", "box"], mark: { icon: Monitor }, kind: "panel",
     target: { patch: (value) => ({ box: { token: value } }), slot: "boxToken", verifiedOnSave: true,
       saved: (config) => flag(config.box),
       placeholder: "e2b_…", href: "https://console.aliyun.com/sandbox", shape: /^(?:e2b_|sk_)/ } },

@@ -6,9 +6,6 @@ import type { LocaleKey } from "@/locales";
 import {
   ALIYUN_SANDBOX_REGIONS,
   CLOUD_SANDBOX_PROVIDERS,
-  DEFAULT_ALIYUN_DESKTOP_TEMPLATE,
-  DEFAULT_CUSTOM_E2B_DOMAIN,
-  DEFAULT_E2B_DESKTOP_TEMPLATE,
   type CloudSandboxProvider,
 } from "../../../shared/cloud-sandbox";
 import { Select } from "../Select";
@@ -142,7 +139,6 @@ export function CloudSandboxProviderBar({
                 type="text"
                 value={draft.template}
                 disabled={disabled}
-                placeholder={t("keys.sandbox.aliyunTemplatePlaceholder", { name: DEFAULT_ALIYUN_DESKTOP_TEMPLATE })}
                 onChange={(event) => onChange({ ...draft, template: event.target.value }, false)}
                 onBlur={() => onChange(draft, true)}
                 className={cn(
@@ -165,7 +161,6 @@ export function CloudSandboxProviderBar({
                 type="text"
                 value={draft.domain}
                 disabled={disabled}
-                placeholder={DEFAULT_CUSTOM_E2B_DOMAIN}
                 onChange={(event) => onChange({ ...draft, domain: event.target.value }, false)}
                 onBlur={() => onChange(draft, true)}
                 className={cn(
@@ -181,7 +176,6 @@ export function CloudSandboxProviderBar({
                 type="text"
                 value={draft.template}
                 disabled={disabled}
-                placeholder={DEFAULT_E2B_DESKTOP_TEMPLATE}
                 onChange={(event) => onChange({ ...draft, template: event.target.value }, false)}
                 onBlur={() => onChange(draft, true)}
                 className={cn(
