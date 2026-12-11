@@ -12,10 +12,16 @@ const out = join(root, "dist-native", "npm");
 
 const valid = (dir) => existsSync(join(dir, "bin", "npm-cli.js"));
 
+/** Windows ships npm as npm.cmd, which CreateProcess cannot launch without a shell. */
+function npm(args, opts) {
+  if (process.platform !== "win32") return execFileSync("npm", args, opts);
+  return execFileSync(["npm", ...args].map((part) => `"${part}"`).join(" "), { ...opts, shell: true });
+}
+
 /** The npm that installed the Node.js running this build: no network, same CLI the build itself uses. */
 function installedNpm() {
   try {
-    const dir = join(execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim(), "npm");
+    const dir = join(npm(["root", "-g"], { encoding: "utf8" }).trim(), "npm");
     return valid(dir) ? dir : null;
   } catch {
     return null;
@@ -25,7 +31,7 @@ function installedNpm() {
 /** A fresh npm from the registry, for builds whose Node has no npm of its own (corepack, a slim CI image). */
 function packedNpm() {
   const stage = mkdtempSync(join(tmpdir(), "lantera-npm-"));
-  execFileSync("npm", ["pack", "npm@latest", "--pack-destination", stage], { stdio: "inherit" });
+  npm(["pack", "npm@latest", "--pack-destination", stage], { stdio: "inherit" });
   const tarball = readdirSync(stage).find((name) => name.endsWith(".tgz"));
   if (!tarball) throw new Error(`npm pack wrote no tarball into ${stage}`);
   execFileSync("tar", ["-xzf", join(stage, tarball), "-C", stage], { stdio: "inherit" });
