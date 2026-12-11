@@ -2,7 +2,7 @@ import { useState } from "react";
 import { api, type ConfigStatus } from "@/state/store";
 import { builtInBrowserEnabled, showToolCallsEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
 import { localeChoices } from "@/locales";
-import { activeLocale, activePackComplete, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { withTourReset } from "@/lib/guided-tour";
 import { completionPatch } from "@/lib/onboarding";
 import { BrowserProfilesManager } from "./BrowserProfilesManager";
@@ -147,10 +147,7 @@ export function LanguageRow({ simple = false }: { simple?: boolean }) {
   const current = effectiveLanguage(useLanguageChoice(), state.config?.language);
 
   return (
-    <SettingRow
-      title={t("settings.language.title")}
-      subtitle={activePackComplete() ? t("settings.language.subtitleComplete") : simple ? activeLocale() === "en" ? undefined : t("settings.simple.language.partial") : t("settings.language.subtitle")}
-    >
+    <SettingRow title={t("settings.language.title")}>
       <Select size="sm" variant={simple ? "ghost" : "field"} className={simple ? undefined : "w-full max-w-[240px]"}
         value={current}
         aria-label={t("settings.language.aria")}

@@ -10,7 +10,7 @@ import { deleteSecret, listVault } from "@/lib/vault";
 import { Segmented } from "./bot-panel/rows";
 import { KeysPage } from "./keys/KeysPage";
 import { LoginBotPicker, LoginForm } from "./LoginForm";
-import { LearnMore, SETTINGS_INPUT, SettingsEmptyRow, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
+import { SETTINGS_INPUT, SettingsEmptyRow, SettingsGroup, SettingsRows } from "./SettingsPrimitives";
 import { EnvImportForm, SecretForm } from "./VaultSecretForms";
 import { useBotsApartFromTurns } from "@/state/apart-from-turns";
 
@@ -47,7 +47,6 @@ export function VaultSettings() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [menu, setMenu] = useState(false);
-  const [more, setMore] = useState(false);
   const [adding, setAdding] = useState<Adding>(null);
   const [site, setSite] = useState("");
   const [addBots, setAddBots] = useState<LoginBots>("all");
@@ -203,8 +202,7 @@ export function VaultSettings() {
               ))}
             </div>
           )}
-        </div>}
-        footnote={<>{t("settings.vault.limitsShort")}{" "}<LearnMore onClick={() => setMore((open) => !open)} />{more && <span className="mt-1 block">{t("settings.logins.limits")}</span>}</>}>
+        </div>}>
         {!empty && (
           <div className="flex flex-wrap items-center gap-3 px-4">
             <Segmented label={t("settings.vault.filter")} attr="data-vault-filter" value={filter} onChange={setFilter}

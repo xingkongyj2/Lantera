@@ -20,9 +20,9 @@ type Node = ReactElement<{ children?: ReactNode; type?: string; disabled?: boole
 function nodes(value: ReactNode): Node[] {
   if (!isValidElement(value)) return [];
   const node = value as Node;
-  // A row's description and message lines hold controls too (Learn more).
-  const extra = node.props as { subtitle?: ReactNode; message?: ReactNode };
-  return [node, ...Children.toArray(node.props.children).flatMap(nodes), ...Children.toArray(extra.subtitle).flatMap(nodes), ...Children.toArray(extra.message).flatMap(nodes)];
+  // A row's message line holds controls too (download again, retry).
+  const extra = node.props as { message?: ReactNode };
+  return [node, ...Children.toArray(node.props.children).flatMap(nodes), ...Children.toArray(extra.message).flatMap(nodes)];
 }
 function render(recovery: boolean | "restart" | "cloud" = false) {
   fixture.index = 0; fixture.refIndex = 0; fixture.effects = [];
@@ -52,21 +52,15 @@ const open = (which: "export" | "import") => { render().nodes.find((node) => (no
 const formOf = (id: string) => render().nodes.find((node) => node.type === "form" && (node.props as { id?: string }).id === id)!;
 
 describe("Settings full backups", () => {
-  it("shows two rows, each opening a dialog with its file input or password fields, the details behind Learn more, and a validated summary with warnings", async () => {
+  it("shows two rows, each opening a dialog with its file input or password fields, and a validated summary with warnings", async () => {
     await ready();
     let html = render().html;
-    expect(html).toContain("Password-protected. Saved logins are not included.");
     expect(html).not.toContain('type="password"');
     expect(html).not.toContain('type="file"');
-    render().nodes.find((node) => (node.type as { name?: string }).name === "LearnMore")!.props.onClick!();
     open("export"); open("import");
     html = render().html;
     expect(html).toContain('type="file" accept=".ombbackup"');
     expect(html.match(/type="password"/g)).toHaveLength(3);
-    expect(html).toContain("the disks of remote desktops");
-    expect(html).toContain("Saved account credentials and connections are not included");
-    expect(html).toContain("existing credentials on the destination stay unchanged");
-    expect(html).toContain("not automatically redacted");
     expect(html).not.toContain("Replace installation");
     const preview = renderToStaticMarkup(createElement(WorkspaceBackupSummaryView, { summary }));
     for (const text of ["Validated backup", "0.1.71", "Bots", "Threads", "Messages", "Fixture warning", "External CLI sign-ins"]) expect(preview).toContain(text);

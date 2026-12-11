@@ -106,7 +106,7 @@ export function AiAppsImportView({ local, detection, chosen, status, result, onC
   if (settings && local && (detection === null || status === "failed")) {
     return (
       <div data-import-section="apps" className="contents">
-        <SettingRow title={t("settings.import.appsTitle")} subtitle={t("settings.import.appsShort")}
+        <SettingRow title={t("settings.import.appsTitle")}
           message={<span role="alert" className="text-danger">{t(detection === null ? "settings.import.lookFailed" : "settings.import.bringFailed")}
             {onRetry && <>{" "}<button type="button" data-import-retry="" className="cursor-pointer text-accent-text hover:underline focus-visible:underline" onClick={onRetry}>{t("common.tryAgain")}</button></>}</span>}>
           {onSkip && <button type="button" data-import-skip="" className="settings-quiet cursor-pointer" onClick={onSkip}>{t("settings.import.skip")}</button>}
@@ -161,7 +161,7 @@ export function AiAppsImportView({ local, detection, chosen, status, result, onC
     // Only the desktop app on the computer running MausBot can read that computer's AI apps: the row stays, inert.
     return (
       <div data-import-section="apps" className="contents">
-        <SettingRow title={t("settings.import.appsTitle")} subtitle={t("settings.import.appsShort")} inert={t("settings.import.appsLocalOnly")} inertText={t("settings.import.appsLocalOnly")}>
+        <SettingRow title={t("settings.import.appsTitle")} inert={t("settings.import.appsLocalOnly")} inertText={t("settings.import.appsLocalOnly")}>
           <button type="button" className="ui-button" tabIndex={-1}>{t("settings.import.choose")}</button>
         </SettingRow>
       </div>
@@ -170,10 +170,7 @@ export function AiAppsImportView({ local, detection, chosen, status, result, onC
   if (settings) {
     return (
       <div data-import-section="apps" className="flex flex-col gap-2 px-4 py-3">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-[14px] leading-5 text-ink">{t("settings.import.appsTitle")}</span>
-          <span className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.import.appsShort")}</span>
-        </div>
+        <span className="text-[14px] leading-5 text-ink">{t("settings.import.appsTitle")}</span>
         {body}
       </div>
     );

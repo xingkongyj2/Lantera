@@ -13,7 +13,7 @@ type SavedWorkspaces = Awaited<ReturnType<NonNullable<NonNullable<Window["ogb"]>
 
 
 /** Your computers (the places list, with its label), then Environments on this computer as a section of its own. */
-export function ConnectedWorkspacesSettings({ label, description }: { label?: string; description?: string } = {}) {
+export function ConnectedWorkspacesSettings({ label }: { label?: string } = {}) {
   const advanced = useAdvancedMode();
   const [newOpen, setNewOpen] = useState(false);
   const bridge = window.ogb?.environments;
@@ -87,14 +87,14 @@ export function ConnectedWorkspacesSettings({ label, description }: { label?: st
   // The first one is "Default" here: "This computer" already names the place in Your computers just above.
   const envLabel = (entry: { name: string; dataDir?: string | null }) => (entry.dataDir ? entry.name : t("connectedWorkspaces.defaultName"));
   return <>
-    <SettingsGroup label={label} description={description} block="your-computers">
+    <SettingsGroup label={label} block="your-computers">
       {!saved ? <SettingsRows><SettingRow title={t(error ? "servers.yours.loadFailed" : "servers.yours.loading")}>{null}</SettingRow></SettingsRows> :
         <ServerList saved={saved} busy={busy} sharingOffered={sharingOffered} ownServers={ownServers} appVersion={window.ogb?.app?.version ?? null}
           onSwitch={(id) => void perform(async () => { await bridge.switch(id); return true; })} onForget={(id) => void perform(() => bridge.forget(id))} onComputerAccess={setComputerId} />}
       {saved && error && <p role="alert" className="px-4 text-[12px] leading-4 text-danger">{error}</p>}
     </SettingsGroup>
     {advanced && saved?.packaged && (
-      <SettingsGroup label={t("connectedWorkspaces.localTitle")} description={t("connectedWorkspaces.localSubtitle")} block="environments">
+      <SettingsGroup label={t("connectedWorkspaces.localTitle")} block="environments">
         <SettingsRows icons>
           {locals.map((entry) => {
             const active = entry.id === saved.activeId;

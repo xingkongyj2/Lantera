@@ -13,13 +13,13 @@ import {
 import { requestNotificationPermission } from "@/lib/notify";
 import { SettingRow, Switch } from "./SettingsPrimitives";
 
-export function NotificationRows({ simple = false }: { simple?: boolean }) {
+export function NotificationRows() {
   return (
     <>
-      <DeviceNotificationsRow simple={simple} />
-      <ReportNotificationsRow simple={simple} />
-      <NotificationSoundsRow simple={simple} />
-      <NotificationFeedRow simple={simple} />
+      <DeviceNotificationsRow />
+      <ReportNotificationsRow />
+      <NotificationSoundsRow />
+      <NotificationFeedRow />
     </>
   );
 }
@@ -52,7 +52,7 @@ function useNotificationPermission() {
 }
 
 /** A browser shows nothing until it is asked from a click. */
-export function DeviceNotificationsRow({ simple = false }: { simple?: boolean }) {
+export function DeviceNotificationsRow() {
   const [permission, setPermission] = useNotificationPermission();
   const enabled = useFinishedNotifications();
   if (typeof Notification === "undefined") return null;
@@ -69,7 +69,7 @@ export function DeviceNotificationsRow({ simple = false }: { simple?: boolean })
   return (
     <SettingRow
       title={t("settings.deviceNotifications.title")}
-      subtitle={t(blocked ? "settings.deviceNotifications.blocked" : simple ? "settings.simple.deviceNotifications" : "settings.deviceNotifications.subtitle")}
+      subtitle={blocked ? t("settings.deviceNotifications.blocked") : undefined}
     >
       <Switch
         checked={permission === "granted" && enabled}
@@ -82,13 +82,13 @@ export function DeviceNotificationsRow({ simple = false }: { simple?: boolean })
 }
 
 /** Scheduled routine reports, apart from chat replies; it can be changed once the browser lets this app notify. */
-export function ReportNotificationsRow({ simple = false }: { simple?: boolean }) {
+export function ReportNotificationsRow() {
   const [permission] = useNotificationPermission();
   const enabled = useReportNotifications();
   if (typeof Notification === "undefined") return null;
   const allowed = permission === "granted";
   return (
-    <SettingRow title={t("settings.reportNotifications.title")} subtitle={t(simple ? "settings.simple.reportNotifications" : "settings.reportNotifications.subtitle")}>
+    <SettingRow title={t("settings.reportNotifications.title")}>
       <Switch
         checked={allowed && enabled}
         disabled={!allowed}
@@ -99,10 +99,10 @@ export function ReportNotificationsRow({ simple = false }: { simple?: boolean })
   );
 }
 
-export function NotificationSoundsRow({ simple = false }: { simple?: boolean }) {
+export function NotificationSoundsRow() {
   const enabled = useNotificationSounds();
   return (
-    <SettingRow title={t("settings.notificationSounds.title")} subtitle={t(simple ? "settings.simple.notificationSounds" : "settings.notificationSounds.subtitle")}>
+    <SettingRow title={t("settings.notificationSounds.title")}>
       <Switch
         checked={enabled}
         aria-label={t("settings.notificationSounds.play")}
@@ -112,10 +112,10 @@ export function NotificationSoundsRow({ simple = false }: { simple?: boolean }) 
   );
 }
 
-export function NotificationFeedRow({ simple = false }: { simple?: boolean }) {
+export function NotificationFeedRow() {
   const enabled = useNotificationFeed();
   return (
-    <SettingRow title={t("settings.notificationFeed.title")} subtitle={t(simple ? "settings.simple.notificationFeed" : "settings.notificationFeed.subtitle")}>
+    <SettingRow title={t("settings.notificationFeed.title")}>
       <Switch
         checked={enabled}
         aria-label={t("settings.notificationFeed.show")}

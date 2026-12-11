@@ -53,6 +53,7 @@ const resume = async (event: "visibilitychange" | "focus") => {
 it.each(["visibilitychange", "focus"] as const)("follows a permission changed in the browser on %s, without asking", async (event) => {
   await mount();
   expect(toggle().getAttribute("aria-checked")).toBe("true");
+  expect(container.textContent, "no explanation line while notifications are allowed").not.toContain("Show a notification here when a bot finishes");
   permission = "denied";
   await resume(event);
   expect(toggle().disabled).toBe(true);

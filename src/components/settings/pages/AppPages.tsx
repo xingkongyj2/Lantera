@@ -41,12 +41,12 @@ export function AppPage() {
       <SettingsGroup label={t("settings.app.languageNotifications")} block="typing">
         <SettingsRows selectWidth={208}>
           <LanguageRow simple />
-          <NotificationRows simple />
+          <NotificationRows />
         </SettingsRows>
       </SettingsGroup>
     )}
     {ctx.desktop && (window.ogb?.environments
-      ? <ConnectedWorkspacesSettings label={t("settings.app.computers")} description={t("settings.app.computersLine")} />
+      ? <ConnectedWorkspacesSettings label={t("settings.app.computers")} />
       : !ctx.client && <PlacesFromHere />)}
     {ctx.desktop && ctx.advanced && <RemoteComputerSection hideWhenUnavailable legacyOnly />}
     {desk && Boolean(window.ogb?.updater) && <AppUpdatesSection />}
@@ -75,15 +75,14 @@ function PlacesFromHere() {
   const choose = lend?.choose;
   if (!workspaces) return null;
   return <>
-    <SettingsGroup label={t("settings.app.computers")} description={t("settings.app.computersLine")} block="your-computers">
+    <SettingsGroup label={t("settings.app.computers")} block="your-computers">
       <SettingsRows icons>
-        <SettingRow title={place.name} leading={<PlaceBadge place={place} size={24} />} subtitle={t("servers.managed")}>
+        <SettingRow title={place.name} leading={<PlaceBadge place={place} size={24} />}>
           <span className="text-[13px] leading-5 text-ink-secondary">{t("servers.current")}</span>
         </SettingRow>
         {lend && <LendComputerSwitch id={null} className="mx-4 mb-3 ms-[60px]" onChoose={choose && (() => void choose(null).catch(() => {}))} />}
         {others.map((other) => (
-          <SettingRow key={other.key} title={other.name} leading={<PlaceBadge place={{ kind: other.kind === "computer" ? "computer" : "server", name: other.name, color: other.color }} size={24} />}
-            subtitle={other.kind === "computer" ? t("servers.localHint") : undefined}>
+          <SettingRow key={other.key} title={other.name} leading={<PlaceBadge place={{ kind: other.kind === "computer" ? "computer" : "server", name: other.name, color: other.color }} size={24} />}>
             <button type="button" className="ui-button" data-place-switch={other.key} onClick={other.open}>{t("servers.switch")}</button>
           </SettingRow>
         ))}
@@ -108,7 +107,7 @@ export function GeneralPage() {
       </SettingsRows>
     </SettingsGroup></AdvancedPagePart>
     <AdvancedPagePart anchor="notifications"><SettingsGroup label={t("notifications.title")} block="notifications">
-      <SettingsRows><NotificationRows simple /></SettingsRows>
+      <SettingsRows><NotificationRows /></SettingsRows>
     </SettingsGroup></AdvancedPagePart>
     {ctx.desktop && !ctx.client && (
       <AdvancedPagePart anchor="startup"><SettingsGroup label={t("settings.general.startup")} block="startup">
