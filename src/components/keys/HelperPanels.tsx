@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, ExternalLink, Loader2 } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { ChevronDown, ChevronRight, ExternalLink, Eye, EyeOff, Loader2 } from "lucide-react";
 import { api, type ConfigStatus } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import {
-  ALIYUN_IMAGE_DEFAULT_BASE_URL,
   IMAGE_DEFAULT_MODELS,
   IMAGE_MODEL_CHOICES,
   normalizeImageGenerationUrl,
@@ -13,17 +12,130 @@ import {
 } from "../../../shared/image-generation";
 import { Select } from "../Select";
 import { deciderFailureText } from "../DecisionModelSettings";
-import { KEY_FIELD, MaskedKey } from "./KeyRow";
+import { KEY_FIELD } from "./KeyRow";
 import { cleanKey, desktopStore } from "./key-save";
 
 type JevMode = "jev" | "custom";
 type CustomApi = "chat" | "systemone" | "decisions";
 type DeciderTestResult = { ok: true; latencyMs: number } | { ok: false; reason: string; status?: number };
-
-const OTHER_MODEL = "\u0000other";
+type Busy = "saving" | "testing" | null;
+type Notice = { ok: boolean; text: string };
+type SavedHint = { configured: boolean; last4?: string };
 
 function errorText(cause: unknown): string {
   return cause instanceof Error ? cause.message.replace(/^Error invoking remote method '[^']*': (?:\w+: )?/, "") : String(cause);
+}
+
+/** Security: the one read-back of a saved key, for the eye toggle. The route refuses paired phones. */
+function useSavedKey(id: "jev" | "customDecider" | "aliyunImage", configured: boolean) {
+  const [savedKey, setSavedKey] = useState<string | null>(null);
+  useEffect(() => {
+    if (!configured) {
+      setSavedKey(null);
+      return;
+    }
+    let cancelled = false;
+    api<{ key: string }>(`/api/config/api-key?id=${encodeURIComponent(id)}`)
+      .then(({ key }) => {
+        if (!cancelled) setSavedKey(key);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [id, configured]);
+  return [savedKey, setSavedKey] as const;
+}
+
+function keyChanged(draft: string, savedKey: string | null): boolean {
+  return cleanKey(draft) !== (savedKey === null ? "" : cleanKey(savedKey));
+}
+
+function maskedHint(saved: SavedHint, savedKey: string | null): string | undefined {
+  return saved.configured && savedKey === null ? `••••••••${saved.last4 ?? ""}` : undefined;
+}
+
+function KeyInput({
+  id,
+  value,
+  saved,
+  savedKey,
+  shown,
+  onToggleShown,
+  onChange,
+  onEnter,
+  disabled,
+  label,
+}: {
+  id: string;
+  value: string;
+  saved: SavedHint;
+  savedKey: string | null;
+  shown: boolean;
+  onToggleShown: () => void;
+  onChange: (value: string) => void;
+  onEnter: () => void;
+  disabled: boolean;
+  label: string;
+}) {
+  return (
+    <div className="relative min-w-[min(100%,12rem)] flex-1">
+      <input
+        id={id}
+        type={shown ? "text" : "password"}
+        data-key-input
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => event.key === "Enter" && onEnter()}
+        disabled={disabled}
+        placeholder={maskedHint(saved, savedKey)}
+        aria-label={label}
+        autoComplete="off"
+        spellCheck={false}
+        className={cn(KEY_FIELD, "pe-8 font-mono")}
+      />
+      <button
+        type="button"
+        onClick={onToggleShown}
+        disabled={disabled}
+        aria-label={t(shown ? "keys.row.hide" : "keys.row.show")}
+        className="absolute end-0.5 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-secondary hover:bg-control hover:text-ink"
+      >
+        {shown ? <EyeOff size={14} /> : <Eye size={14} />}
+      </button>
+    </div>
+  );
+}
+
+function PanelActions({
+  notice,
+  error,
+  busy,
+  saveDisabled,
+  onTest,
+  onSave,
+}: {
+  notice: Notice | null;
+  error: string | null;
+  busy: Busy;
+  saveDisabled: boolean;
+  onTest: () => void;
+  onSave: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+      <div className="min-w-0 flex-1 text-[12px] leading-4">
+        {notice && <div role="status" className={cn(notice.ok ? "text-success" : "text-danger")}>{notice.text}</div>}
+        {error && <div role="alert" className="text-danger">{error}</div>}
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <button type="button" onClick={onTest} disabled={busy !== null} className="ui-button">
+          {busy === "testing" ? <Loader2 size={12} className="animate-spin" /> : t("keys.test")}
+        </button>
+        <button type="button" onClick={onSave} disabled={busy !== null || saveDisabled} className="ui-button ui-button-primary">
+          {busy === "saving" ? <Loader2 size={12} className="animate-spin" /> : t("common.save")}
+        </button>
+      </div>
+    </div>
+  );
 }
 
 /** Unified Jev API decision helper: supports official Jev (typesafe.ai) and any custom compatible endpoint (OpenAI Chat / System One / Decisions). */
@@ -38,26 +150,36 @@ export function JevDeciderPanel() {
   const jevSaved = config?.savedKeys?.jevApiKey ?? { configured: decider?.jevConfigured === true || config?.helpers?.own.jev === true };
   const customSaved = config?.savedKeys?.customDeciderKey ?? { configured: decider?.customConfigured === true || config?.helpers?.own.custom === true };
 
-  const [jevKey, setJevKey] = useState("");
-  const [jevReplacing, setJevReplacing] = useState(false);
+  const [savedJevKey, setSavedJevKey] = useSavedKey("jev", jevSaved.configured);
+  const [savedCustomKey, setSavedCustomKey] = useSavedKey("customDecider", customSaved.configured);
 
   const serverUrl = decider?.customBaseUrl ?? (decider?.provider === "custom" ? decider.baseUrl ?? "" : "");
   const serverModel = decider?.customModel ?? (decider?.provider === "custom" ? decider.model ?? "" : "");
   const serverApi: CustomApi = decider?.customApi ?? "chat";
 
+  const [jevKey, setJevKey] = useState("");
+  const [showJev, setShowJev] = useState(false);
   const [customUrl, setCustomUrl] = useState(serverUrl);
   const [customModel, setCustomModel] = useState(serverModel);
   const [customApi, setCustomApi] = useState<CustomApi>(serverApi);
   const [customKey, setCustomKey] = useState("");
-  const [customReplacing, setCustomReplacing] = useState(false);
+  const [showCustom, setShowCustom] = useState(false);
 
   useEffect(() => { setCustomUrl(serverUrl); }, [serverUrl]);
   useEffect(() => { setCustomModel(serverModel); }, [serverModel]);
   useEffect(() => { setCustomApi(serverApi); }, [serverApi]);
+  useEffect(() => { if (savedJevKey !== null) setJevKey((prev) => (prev === "" ? savedJevKey : prev)); }, [savedJevKey]);
+  useEffect(() => { if (savedCustomKey !== null) setCustomKey((prev) => (prev === "" ? savedCustomKey : prev)); }, [savedCustomKey]);
 
-  const [busy, setBusy] = useState<"saving" | "testing" | "removing" | null>(null);
+  const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
-  const [verdict, setVerdict] = useState<{ ok: boolean; text: string } | null>(null);
+  const [verdict, setVerdict] = useState<Notice | null>(null);
+
+  const jevKeyId = useId();
+  const customKeyId = useId();
+  const customUrlId = useId();
+  const customModelId = useId();
+  const customApiId = useId();
 
   const applyConfig = (next: ConfigStatus) => dispatch({ type: "configStatus", config: next });
 
@@ -79,44 +201,28 @@ export function JevDeciderPanel() {
   };
 
   const saveJev = async () => {
-    const cleaned = cleanKey(jevKey);
-    if (!cleaned || busy) return;
+    if (busy || !keyChanged(jevKey, savedJevKey)) return;
     setBusy("saving");
     setError(null);
     setVerdict(null);
     try {
+      const key = cleanKey(jevKey);
       const store = desktopStore("jevApiKey");
       let next: ConfigStatus;
       if (store) {
-        next = await store(cleaned);
-        if (next.decider?.provider !== "jev") {
+        next = await store(key);
+        if (key && next.decider?.provider !== "jev") {
           next = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { provider: "jev", enabled: true } }) });
         }
       } else {
-        next = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { provider: "jev", key: cleaned, enabled: true } }) });
+        next = await api<ConfigStatus>("/api/config", {
+          method: "PUT",
+          body: JSON.stringify({ decider: { key, ...(key ? { provider: "jev", enabled: true } : {}) } }),
+        });
       }
       applyConfig(next);
-      setJevKey("");
-      setJevReplacing(false);
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const removeJev = async () => {
-    if (busy) return;
-    setBusy("removing");
-    setError(null);
-    setVerdict(null);
-    try {
-      const store = desktopStore("jevApiKey");
-      const next = store
-        ? await store("")
-        : await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { key: "" } }) });
-      applyConfig(next);
-      setJevReplacing(false);
+      setSavedJevKey(key);
+      setJevKey(key);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -129,6 +235,7 @@ export function JevDeciderPanel() {
     const url = customUrl.trim();
     const model = customModel.trim();
     const key = cleanKey(customKey);
+    const changed = keyChanged(customKey, savedCustomKey);
     if (!url) { setError(t("keys.jev.custom.needUrl")); return; }
     if (!model) { setError(t("keys.jev.custom.needModel")); return; }
     if (!customSaved.configured && !key) { setError(t("keys.jev.custom.needKey")); return; }
@@ -136,44 +243,32 @@ export function JevDeciderPanel() {
     setError(null);
     setVerdict(null);
     try {
-      const basePatch = { provider: "custom" as const, customBaseUrl: url, customModel: model, customApi, enabled: true };
+      const meta = { customBaseUrl: url, customModel: model, customApi };
       const store = desktopStore("customDeciderKey");
       let next: ConfigStatus;
-      if (store && key) {
-        // Persist endpoint/model/protocol first so the desktop key check validates against the new URL and model.
-        await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { customBaseUrl: url, customModel: model, customApi } }) });
-        next = await store(key);
-        if (next.decider?.provider !== "custom") {
-          next = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { provider: "custom", enabled: true } }) });
+      if (store) {
+        if (changed && key) {
+          // The desktop key check validates against the saved endpoint, so persist it before the key.
+          await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: meta }) });
+          next = await store(key);
+          if (next.decider?.provider !== "custom") {
+            next = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { provider: "custom", enabled: true } }) });
+          }
+        } else if (changed) {
+          next = await store("");
+        } else {
+          next = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { ...meta, provider: "custom", enabled: true } }) });
         }
       } else {
-        next = await api<ConfigStatus>("/api/config", {
-          method: "PUT",
-          body: JSON.stringify({ decider: { ...basePatch, ...(key ? { customKey: key } : {}) } }),
-        });
+        next = key && changed
+          ? await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { ...meta, provider: "custom", enabled: true, customKey: key } }) })
+          : changed
+            ? await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { ...meta, customKey: key } }) })
+            : await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { ...meta, provider: "custom", enabled: true } }) });
       }
       applyConfig(next);
-      setCustomKey("");
-      setCustomReplacing(false);
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const removeCustom = async () => {
-    if (busy) return;
-    setBusy("removing");
-    setError(null);
-    setVerdict(null);
-    try {
-      const store = desktopStore("customDeciderKey");
-      const next = store
-        ? await store("")
-        : await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: { customKey: "" } }) });
-      applyConfig(next);
-      setCustomReplacing(false);
+      if (changed) setSavedCustomKey(key);
+      setCustomKey(key);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -209,10 +304,18 @@ export function JevDeciderPanel() {
     }
   };
 
-  const customDirty = customUrl.trim() !== serverUrl || customModel.trim() !== serverModel || customApi !== serverApi || Boolean(cleanKey(customKey)) || decider?.provider !== "custom";
+  const customDirty = customUrl.trim() !== serverUrl
+    || customModel.trim() !== serverModel
+    || customApi !== serverApi
+    || keyChanged(customKey, savedCustomKey)
+    || decider?.provider !== "custom";
+  const customSaveDisabled = !customDirty
+    || !customUrl.trim()
+    || !customModel.trim()
+    || (!customSaved.configured && !cleanKey(customKey));
 
   return (
-    <div data-jev-decider-panel className="flex flex-col gap-2">
+    <div data-jev-decider-panel className="flex flex-col gap-3">
       <div
         role="tablist"
         aria-label={t("keys.jev.modeAria")}
@@ -242,94 +345,81 @@ export function JevDeciderPanel() {
 
       {mode === "jev" ? (
         <div className="flex flex-col gap-2">
-          {jevSaved.configured && !jevReplacing ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <MaskedKey saved={jevSaved} label={t("keys.label.jevDecider")} />
-              <button type="button" onClick={() => setJevReplacing(true)} disabled={busy !== null} className="ui-button">
-                {t("keys.replace")}
-              </button>
-              <button type="button" onClick={() => void testDecider()} disabled={busy !== null} className="ui-button">
-                {busy === "testing" ? <Loader2 size={12} className="animate-spin" /> : t("keys.test")}
-              </button>
-              <button type="button" onClick={() => void removeJev()} disabled={busy !== null} className="settings-quiet cursor-pointer text-danger">
-                {t("keys.removeKey")}
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="password"
-                data-key-input
-                value={jevKey}
-                onChange={(e) => { setJevKey(e.target.value); setError(null); }}
-                onKeyDown={(e) => e.key === "Enter" && void saveJev()}
-                disabled={busy !== null}
-                placeholder={t("decider.key.placeholder")}
-                aria-label={t("decider.key.label")}
-                autoComplete="off"
-                spellCheck={false}
-                className={cn(KEY_FIELD, "min-w-[min(100%,12rem)] flex-1")}
-              />
-              <button type="button" onClick={() => void saveJev()} disabled={busy !== null || !cleanKey(jevKey)} className="ui-button ui-button-primary">
-                {busy === "saving" ? <Loader2 size={12} className="animate-spin" /> : t("common.save")}
-              </button>
-              {jevReplacing && (
-                <button type="button" onClick={() => { setJevReplacing(false); setJevKey(""); }} disabled={busy !== null} className="ui-button">
-                  {t("common.cancel")}
-                </button>
-              )}
-            </div>
-          )}
-          <div className="flex items-center gap-3 text-[12px] leading-4 text-ink-secondary">
-            <span>{t("keys.jev.officialHint")}</span>
-            <a href="https://typesafe.ai" target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center gap-1 text-accent-text hover:underline">
-              {t("keys.row.getKey")}<ExternalLink size={11} aria-hidden="true" />
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor={jevKeyId} className="text-[12px] font-medium leading-4 text-ink-secondary">
+              {t("decider.key.label")}
+            </label>
+            <a href="https://typesafe.ai" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12px] leading-4 text-accent-text hover:underline">
+              {t("keys.row.getKey")}
+              <ExternalLink size={11} aria-hidden="true" />
             </a>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <KeyInput
+              id={jevKeyId}
+              value={jevKey}
+              saved={jevSaved}
+              savedKey={savedJevKey}
+              shown={showJev}
+              onToggleShown={() => setShowJev((value) => !value)}
+              onChange={(value) => { setJevKey(value); setError(null); }}
+              onEnter={() => void saveJev()}
+              disabled={busy !== null}
+              label={t("decider.key.label")}
+            />
+          </div>
+          <PanelActions
+            notice={verdict}
+            error={error}
+            busy={busy}
+            saveDisabled={!keyChanged(jevKey, savedJevKey)}
+            onTest={() => void testDecider()}
+            onSave={() => void saveJev()}
+          />
         </div>
       ) : (
-        <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
-              <span>{t("decider.custom.baseUrl.label")}</span>
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label htmlFor={customUrlId} className="flex flex-col gap-1 text-[12px] font-medium leading-4 text-ink-secondary">
+              {t("decider.custom.baseUrl.label")}
               <input
+                id={customUrlId}
                 type="url"
                 data-jev-custom-url
                 value={customUrl}
-                onChange={(e) => { setCustomUrl(e.target.value); setError(null); }}
+                onChange={(event) => { setCustomUrl(event.target.value); setError(null); }}
                 disabled={busy !== null}
-                placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1"
                 autoComplete="off"
                 spellCheck={false}
-                className={KEY_FIELD}
+                className={cn(KEY_FIELD, "font-mono")}
               />
             </label>
-            <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
-              <span>{t("decider.custom.model.label")}</span>
+            <label htmlFor={customModelId} className="flex flex-col gap-1 text-[12px] font-medium leading-4 text-ink-secondary">
+              {t("decider.custom.model.label")}
               <input
+                id={customModelId}
                 type="text"
                 data-jev-custom-model
                 value={customModel}
-                onChange={(e) => { setCustomModel(e.target.value); setError(null); }}
+                onChange={(event) => { setCustomModel(event.target.value); setError(null); }}
                 disabled={busy !== null}
-                placeholder="qwen3.8-flash"
                 autoComplete="off"
                 spellCheck={false}
-                className={KEY_FIELD}
+                className={cn(KEY_FIELD, "font-mono")}
               />
             </label>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <label htmlFor="jev-custom-api" className="shrink-0 text-ink-secondary">{t("decider.custom.api.label")}</label>
+            <label htmlFor={customApiId} className="shrink-0 font-medium text-ink-secondary">{t("decider.custom.api.label")}</label>
             <Select
-              id="jev-custom-api"
+              id={customApiId}
               data-jev-custom-api=""
               variant="hairline"
               size="sm"
               value={customApi}
               disabled={busy !== null}
-              onChange={(e) => setCustomApi(e.target.value as CustomApi)}
+              onChange={(event) => setCustomApi(event.target.value as CustomApi)}
               className="min-w-[180px]"
             >
               <option value="chat">{t("decider.custom.api.chat")}</option>
@@ -338,60 +428,41 @@ export function JevDeciderPanel() {
             </Select>
           </div>
 
-          {customSaved.configured && !customReplacing ? (
+          <div className="flex flex-col gap-1">
+            <label htmlFor={customKeyId} className="text-[12px] font-medium leading-4 text-ink-secondary">
+              {t("decider.custom.key.label")}
+            </label>
             <div className="flex flex-wrap items-center gap-2">
-              <MaskedKey saved={customSaved} label={t("decider.custom.key.label")} />
-              {customDirty && (
-                <button type="button" onClick={() => void saveCustom()} disabled={busy !== null} className="ui-button ui-button-primary">
-                  {busy === "saving" ? <Loader2 size={12} className="animate-spin" /> : t("common.save")}
-                </button>
-              )}
-              <button type="button" onClick={() => setCustomReplacing(true)} disabled={busy !== null} className="ui-button">
-                {t("keys.replace")}
-              </button>
-              <button type="button" onClick={() => void testDecider()} disabled={busy !== null} className="ui-button">
-                {busy === "testing" ? <Loader2 size={12} className="animate-spin" /> : t("keys.test")}
-              </button>
-              <button type="button" onClick={() => void removeCustom()} disabled={busy !== null} className="settings-quiet cursor-pointer text-danger">
-                {t("keys.removeKey")}
-              </button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="password"
-                data-key-input
+              <KeyInput
+                id={customKeyId}
                 value={customKey}
-                onChange={(e) => { setCustomKey(e.target.value); setError(null); }}
-                onKeyDown={(e) => e.key === "Enter" && void saveCustom()}
+                saved={customSaved}
+                savedKey={savedCustomKey}
+                shown={showCustom}
+                onToggleShown={() => setShowCustom((value) => !value)}
+                onChange={(value) => { setCustomKey(value); setError(null); }}
+                onEnter={() => void saveCustom()}
                 disabled={busy !== null}
-                placeholder={t("decider.custom.key.placeholder")}
-                aria-label={t("decider.custom.key.label")}
-                autoComplete="off"
-                spellCheck={false}
-                className={cn(KEY_FIELD, "min-w-[min(100%,12rem)] flex-1")}
+                label={t("decider.custom.key.label")}
               />
-              <button type="button" onClick={() => void saveCustom()} disabled={busy !== null || !customUrl.trim() || !customModel.trim() || (!customSaved.configured && !cleanKey(customKey))} className="ui-button ui-button-primary">
-                {busy === "saving" ? <Loader2 size={12} className="animate-spin" /> : t("common.save")}
-              </button>
-              {customReplacing && (
-                <button type="button" onClick={() => { setCustomReplacing(false); setCustomKey(""); }} disabled={busy !== null} className="ui-button">
-                  {t("common.cancel")}
-                </button>
-              )}
             </div>
-          )}
-          <p className="text-[12px] leading-4 text-ink-secondary">{t("keys.jev.customHint")}</p>
+          </div>
+
+          <PanelActions
+            notice={verdict}
+            error={error}
+            busy={busy}
+            saveDisabled={customSaveDisabled}
+            onTest={() => void testDecider()}
+            onSave={() => void saveCustom()}
+          />
         </div>
       )}
-
-      {verdict && <div role="status" className={cn("text-[12px] leading-4", verdict.ok ? "text-success" : "text-danger")}>{verdict.text}</div>}
-      {error && <div role="alert" className="text-[12px] leading-4 text-danger">{error}</div>}
     </div>
   );
 }
 
-function aliyunImageTestText(result: ImageProviderTest): { ok: boolean; text: string } {
+function aliyunImageTestText(result: ImageProviderTest): Notice {
   if (result.ok) return { ok: true, text: t("imageGen.test.ok") };
   if (result.reason === "rejected") return { ok: false, text: t("imageGen.test.rejected") };
   if (result.reason === "unreachable") return { ok: false, text: t("imageGen.test.unreachable") };
@@ -409,97 +480,67 @@ export function AliyunImagePanel() {
   const ownSaved = config?.savedKeys?.aliyunImageApiKey ?? { configured: status?.aliyunConfigured === true };
   const sharedFromQwen = !ownSaved.configured && status?.aliyunSharedFromQwen === true;
 
+  const [savedKey, setSavedKey] = useSavedKey("aliyunImage", ownSaved.configured);
+
   const [modelDraft, setModelDraft] = useState<string | null>(null);
   const [urlDraft, setUrlDraft] = useState(savedUrl);
   const [showAdvanced, setShowAdvanced] = useState(Boolean(savedUrl));
   const [keyDraft, setKeyDraft] = useState("");
-  const [replacing, setReplacing] = useState(false);
-  const [busy, setBusy] = useState<"saving" | "testing" | "removing" | null>(null);
+  const [showKey, setShowKey] = useState(false);
+  const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
-  const [verdict, setVerdict] = useState<{ ok: boolean; text: string } | null>(null);
+  const [verdict, setVerdict] = useState<Notice | null>(null);
+
+  const modelFieldId = useId();
+  const modelListId = useId();
+  const urlFieldId = useId();
+  const keyFieldId = useId();
 
   useEffect(() => { setUrlDraft(savedUrl); }, [savedUrl]);
+  useEffect(() => { setModelDraft(null); }, [savedModel]);
+  useEffect(() => { if (savedKey !== null) setKeyDraft((prev) => (prev === "" ? savedKey : prev)); }, [savedKey]);
 
   const choices = IMAGE_MODEL_CHOICES.aliyun;
-  const isPreset = choices.some((choice) => choice.id === savedModel);
-  const typingModel = modelDraft !== null || !isPreset;
+  const modelValue = modelDraft ?? savedModel;
+  const modelDirty = modelValue.trim() !== savedModel;
+  const urlDirty = urlDraft.trim() !== savedUrl;
+  const changed = keyChanged(keyDraft, savedKey);
+  const dirty = modelDirty || urlDirty || changed;
 
   const applyConfig = (next: ConfigStatus) => dispatch({ type: "configStatus", config: next });
 
-  const saveModel = async (model: string) => {
-    const trimmed = model.trim();
-    if (!trimmed || busy) return;
-    setBusy("saving");
-    setError(null);
-    try {
-      applyConfig(await api<ConfigStatus>("/api/config", {
-        method: "PUT",
-        body: JSON.stringify({ imageGen: { primary: { provider: "aliyun", model: trimmed } } }),
-      }));
-      setModelDraft(null);
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const saveUrl = async () => {
-    if (busy || urlDraft.trim() === savedUrl) return;
-    setBusy("saving");
-    setError(null);
-    try {
-      const normalized = urlDraft.trim() ? normalizeImageGenerationUrl(urlDraft.trim()) : "";
-      applyConfig(await api<ConfigStatus>("/api/config", {
-        method: "PUT",
-        body: JSON.stringify({ imageGen: { aliyunUrl: normalized } }),
-      }));
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const saveKey = async () => {
-    const cleaned = cleanKey(keyDraft);
-    if (!cleaned || busy) return;
+  const save = async () => {
+    if (busy || !dirty) return;
+    const model = modelValue.trim();
+    const key = cleanKey(keyDraft);
+    if (!model) { setError(t("keys.jev.custom.needModel")); return; }
     setBusy("saving");
     setError(null);
     setVerdict(null);
     try {
+      const patch: Record<string, unknown> = {};
+      if (modelDirty) patch.primary = { provider: "aliyun", model };
+      if (urlDirty) patch.aliyunUrl = urlDraft.trim() ? normalizeImageGenerationUrl(urlDraft.trim()) : "";
       const store = desktopStore("aliyunImageApiKey");
-      let next = store
-        ? await store(cleaned)
-        : await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ imageGen: { aliyunKey: cleaned } }) });
-      if (next.imageGen?.primary?.provider !== "aliyun") {
+      let next: ConfigStatus;
+      if (store && changed) {
+        if (Object.keys(patch).length) {
+          await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ imageGen: patch }) });
+        }
+        next = await store(key);
+      } else {
+        if (changed) patch.aliyunKey = key;
+        next = await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ imageGen: patch }) });
+      }
+      if (changed && key && next.imageGen?.primary?.provider !== "aliyun") {
         next = await api<ConfigStatus>("/api/config", {
           method: "PUT",
-          body: JSON.stringify({ imageGen: { primary: { provider: "aliyun", model: savedModel } } }),
+          body: JSON.stringify({ imageGen: { primary: { provider: "aliyun", model } } }),
         });
       }
       applyConfig(next);
-      setKeyDraft("");
-      setReplacing(false);
-    } catch (cause) {
-      setError(errorText(cause));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const removeKey = async () => {
-    if (busy) return;
-    setBusy("removing");
-    setError(null);
-    setVerdict(null);
-    try {
-      const store = desktopStore("aliyunImageApiKey");
-      const next = store
-        ? await store("")
-        : await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ imageGen: { aliyunKey: "" } }) });
-      applyConfig(next);
-      setReplacing(false);
+      if (changed) setSavedKey(key);
+      setKeyDraft(key);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -523,125 +564,91 @@ export function AliyunImagePanel() {
   };
 
   return (
-    <div data-aliyun-image-panel className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2 text-[12px]">
-        <label htmlFor="aliyun-image-model" className="shrink-0 text-ink-secondary">{t("keys.imageAliyun.model")}</label>
-        <Select
-          id="aliyun-image-model"
-          data-aliyun-image-model=""
-          variant="hairline"
-          size="sm"
-          value={typingModel ? OTHER_MODEL : savedModel}
+    <div data-aliyun-image-panel className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <label htmlFor={modelFieldId} className="text-[12px] font-medium leading-4 text-ink-secondary">
+          {t("keys.imageAliyun.model")}
+        </label>
+        <input
+          id={modelFieldId}
+          data-aliyun-image-model
+          type="text"
+          list={modelListId}
+          value={modelValue}
+          onChange={(event) => { setModelDraft(event.target.value); setError(null); }}
           disabled={busy !== null}
-          onChange={(e) => {
-            if (e.target.value === OTHER_MODEL) setModelDraft(savedModel);
-            else { setModelDraft(null); void saveModel(e.target.value); }
-          }}
-          className="min-w-[210px] flex-1"
-        >
+          autoComplete="off"
+          spellCheck={false}
+          className={cn(KEY_FIELD, "font-mono")}
+        />
+        <datalist id={modelListId}>
           {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
-          <option value={OTHER_MODEL}>{t("imageGen.model.other")}</option>
-        </Select>
-        {typingModel && (
-          <input
-            type="text"
-            value={modelDraft ?? savedModel}
-            onChange={(e) => setModelDraft(e.target.value)}
-            onBlur={() => modelDraft !== null && void saveModel(modelDraft)}
-            onKeyDown={(e) => e.key === "Enter" && modelDraft !== null && void saveModel(modelDraft)}
-            disabled={busy !== null}
-            placeholder={IMAGE_DEFAULT_MODELS.aliyun}
-            aria-label={t("keys.imageAliyun.customModel")}
-            autoComplete="off"
-            spellCheck={false}
-            className={cn(KEY_FIELD, "w-[180px]")}
-          />
-        )}
+        </datalist>
       </div>
 
-      {ownSaved.configured && !replacing ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <MaskedKey saved={ownSaved} label={t("keys.label.imageAliyun")} />
-          <button type="button" onClick={() => setReplacing(true)} disabled={busy !== null} className="ui-button">
-            {t("keys.replace")}
-          </button>
-          <button type="button" onClick={() => void test()} disabled={busy !== null} className="ui-button">
-            {busy === "testing" ? <Loader2 size={12} className="animate-spin" /> : t("keys.test")}
-          </button>
-          <button type="button" onClick={() => void removeKey()} disabled={busy !== null} className="settings-quiet cursor-pointer text-danger">
-            {t("keys.removeKey")}
-          </button>
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1.5">
-          {sharedFromQwen && (
-            <div className="flex flex-wrap items-center gap-2 text-[12px] leading-4 text-ink-secondary" data-aliyun-image-shared>
-              <span className="flex-1">{t("keys.imageAliyun.reusingQwen")}</span>
-              <button type="button" onClick={() => void test()} disabled={busy !== null} className="ui-button">
-                {busy === "testing" ? <Loader2 size={12} className="animate-spin" /> : t("keys.test")}
-              </button>
-            </div>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="password"
-              data-key-input
-              value={keyDraft}
-              onChange={(e) => { setKeyDraft(e.target.value); setError(null); }}
-              onKeyDown={(e) => e.key === "Enter" && void saveKey()}
-              disabled={busy !== null}
-              placeholder={sharedFromQwen ? t("keys.imageAliyun.overridePlaceholder") : "sk-…"}
-              aria-label={t("keys.label.imageAliyun")}
-              autoComplete="off"
-              spellCheck={false}
-              className={cn(KEY_FIELD, "min-w-[min(100%,12rem)] flex-1")}
-            />
-            <button type="button" onClick={() => void saveKey()} disabled={busy !== null || !cleanKey(keyDraft)} className="ui-button ui-button-primary">
-              {busy === "saving" ? <Loader2 size={12} className="animate-spin" /> : t("common.save")}
-            </button>
-            {replacing && (
-              <button type="button" onClick={() => { setReplacing(false); setKeyDraft(""); }} disabled={busy !== null} className="ui-button">
-                {t("common.cancel")}
-              </button>
-            )}
-          </div>
+      {sharedFromQwen && (
+        <div className="text-[12px] leading-4 text-ink-secondary" data-aliyun-image-shared>
+          {t("keys.imageAliyun.reusingQwen")}
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-3 text-[12px] leading-4 text-ink-secondary">
-        <a href="https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent-text hover:underline">
-          {t("keys.row.getKey")}<ExternalLink size={11} aria-hidden="true" />
-        </a>
-        <button
-          type="button"
-          onClick={() => setShowAdvanced((open) => !open)}
-          className="inline-flex cursor-pointer items-center gap-1 text-ink-secondary hover:text-ink"
-        >
-          {showAdvanced ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          {t("keys.imageAliyun.endpointToggle")}
-        </button>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={keyFieldId} className="text-[12px] font-medium leading-4 text-ink-secondary">
+            {t("apiProviders.apiKey")}
+          </label>
+          <a href="https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[12px] leading-4 text-accent-text hover:underline">
+            {t("keys.row.getKey")}
+            <ExternalLink size={11} aria-hidden="true" />
+          </a>
+        </div>
+        <KeyInput
+          id={keyFieldId}
+          value={keyDraft}
+          saved={ownSaved}
+          savedKey={savedKey}
+          shown={showKey}
+          onToggleShown={() => setShowKey((value) => !value)}
+          onChange={(value) => { setKeyDraft(value); setError(null); }}
+          onEnter={() => void save()}
+          disabled={busy !== null}
+          label={t("apiProviders.apiKey")}
+        />
       </div>
 
+      <button
+        type="button"
+        onClick={() => setShowAdvanced((open) => !open)}
+        className="inline-flex w-fit cursor-pointer items-center gap-1 text-[12px] leading-4 text-ink-secondary hover:text-ink"
+      >
+        {showAdvanced ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        {t("keys.imageAliyun.endpointToggle")}
+      </button>
+
       {showAdvanced && (
-        <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
-          <span>{t("keys.imageAliyun.endpointLabel")}</span>
+        <label htmlFor={urlFieldId} className="flex flex-col gap-1 text-[12px] font-medium leading-4 text-ink-secondary">
+          {t("keys.imageAliyun.endpointLabel")}
           <input
+            id={urlFieldId}
             type="url"
             value={urlDraft}
-            onChange={(e) => { setUrlDraft(e.target.value); setError(null); }}
-            onBlur={() => void saveUrl()}
-            onKeyDown={(e) => e.key === "Enter" && void saveUrl()}
+            onChange={(event) => { setUrlDraft(event.target.value); setError(null); }}
             disabled={busy !== null}
-            placeholder={ALIYUN_IMAGE_DEFAULT_BASE_URL}
             autoComplete="off"
             spellCheck={false}
-            className={KEY_FIELD}
+            className={cn(KEY_FIELD, "font-mono")}
           />
         </label>
       )}
 
-      {verdict && <div role="status" className={cn("text-[12px] leading-4", verdict.ok ? "text-success" : "text-danger")}>{verdict.text}</div>}
-      {error && <div role="alert" className="text-[12px] leading-4 text-danger">{error}</div>}
+      <PanelActions
+        notice={verdict}
+        error={error}
+        busy={busy}
+        saveDisabled={!dirty}
+        onTest={() => void test()}
+        onSave={() => void save()}
+      />
     </div>
   );
 }

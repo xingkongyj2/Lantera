@@ -22,7 +22,7 @@ import {
   type AppConfig,
 } from "../config.ts";
 import type { InstanceConfigMap, ModelSelection } from "../contracts.ts";
-import { fromPairedDevice, type RequestAuth } from "../request-auth.ts";
+import { fromPairedDevice, ownerOrAdmin, type RequestAuth } from "../request-auth.ts";
 import { parseConfigPatchForPerson } from "../decider/config-errors.ts";
 import { DECIDER_KEY_ERROR, deciderIncludedHere, deciderPatchKey, deciderSavePatch, deciderBorrowedKey, type Decider } from "../decider/index.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
@@ -104,6 +104,24 @@ export function createConfigRoutes(deps: ConfigRouteDeps): RouteHandler {
     // API keys are never echoed back: booleans only.
     if (method === "GET" && path === "/api/config") {
       return json(res, 200, configForAccess(configStatus(), auth));
+    }
+    // Security: the one read-back of a saved API key, for the Settings eye toggle. A paired phone never receives it.
+    if (method === "GET" && path === "/api/config/api-key") {
+      if (!ownerOrAdmin(auth) || fromPairedDevice(req, auth)) {
+        return json(res, 403, { error: "API keys can only be viewed on your computer, not from a phone." });
+      }
+      const id = url.searchParams.get("id");
+      const readers: Record<string, () => string | undefined> = {
+        deepseek: () => cfg.deepseek?.key,
+        qwenApi: () => cfg.qwenApi?.key,
+        openaiCompat: () => cfg.openaiCompat?.key,
+        jev: () => cfg.decider?.key,
+        customDecider: () => cfg.decider?.customKey,
+        aliyunImage: () => cfg.imageGen?.aliyunKey,
+      };
+      const read = id ? readers[id] : undefined;
+      if (!read) return json(res, 400, { error: "Unknown API provider" });
+      return json(res, 200, { key: read() ?? "" });
     }
     if ((method === "PUT" || method === "PATCH") && path === "/api/config") {
       const body = await readBody(req);

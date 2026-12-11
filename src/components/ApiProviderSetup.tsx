@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Check, CircleAlert, ExternalLink, Eye, EyeOff, Loader2, RefreshCw } from "lucide-react";
 import {
   API_PROVIDER_PRESETS,
@@ -16,7 +16,6 @@ import { Select } from "./Select";
 import { Switch } from "./SettingsPrimitives";
 
 interface ApiDraft {
-  enabled: boolean;
   keyDraft: string;
   url: string;
   model: string;
@@ -60,25 +59,19 @@ export function isApiProviderReady(id: ApiProviderId, status: ApiProviderStatus 
   return enabled && (id === "openaiCompat" ? Boolean(savedUrl) : configured);
 }
 
-function draftFromConfig(id: ApiProviderId, status: ApiProviderStatus | undefined): ApiDraft {
+function draftFromConfig(id: ApiProviderId, status: ApiProviderStatus | undefined, savedKey: string): ApiDraft {
   const preset = API_PROVIDER_PRESETS[id];
-  const rawModel = status?.model?.trim() ?? "";
-  const model = preset.fixedModels
-    ? (preset.models.some((entry) => entry.id === rawModel) ? rawModel : preset.defaultModel)
-    : (rawModel || preset.defaultModel);
   return {
-    enabled: status?.enabled ?? true,
-    keyDraft: "",
+    keyDraft: savedKey,
     url: preset.fixedModels ? preset.defaultBaseUrl : (status?.url ?? preset.defaultBaseUrl),
-    model,
+    model: status?.model?.trim() || preset.defaultModel,
     thinkingEnabled: status?.thinkingEnabled ?? preset.defaultThinkingEnabled,
     thinkingProtocol: status?.thinkingProtocol ?? preset.defaultThinkingProtocol,
   };
 }
 
 function draftsMatch(a: ApiDraft, b: ApiDraft): boolean {
-  return a.enabled === b.enabled
-    && a.keyDraft.trim() === b.keyDraft.trim()
+  return a.keyDraft.trim() === b.keyDraft.trim()
     && a.url.trim() === b.url.trim()
     && a.model.trim() === b.model.trim()
     && a.thinkingEnabled === b.thinkingEnabled
@@ -108,9 +101,9 @@ export function ApiProviderSetup({
 }) {
   const { dispatch, refreshInstances, refreshModels } = useStoreActions();
   const [draft, setDraft] = useState<ApiDraft | null>(null);
+  const [savedKey, setSavedKey] = useState<string | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [removingKey, setRemovingKey] = useState(false);
   const [testing, setTesting] = useState(false);
   const [loadingModels, setLoadingModels] = useState(false);
   const [discoveredModels, setDiscoveredModels] = useState<Array<{ id: string; label: string }>>([]);
@@ -119,35 +112,45 @@ export function ApiProviderSetup({
   const keyFieldId = useId();
   const urlFieldId = useId();
   const modelFieldId = useId();
+  const modelListId = useId();
   const protocolFieldId = useId();
 
   const preset = API_PROVIDER_PRESETS[id];
   const readOnly = instance?.readOnly === true;
   const savedConfigured = status?.configured === true;
-  const alreadySetUp = isApiProviderSetUp(id, status);
-  const baseDraft = draftFromConfig(id, status);
+  const baseDraft = draftFromConfig(id, status, savedKey ?? "");
   const current = draft ?? baseDraft;
   const dirty = !draftsMatch(current, baseDraft);
+
+  useEffect(() => {
+    if (!savedConfigured || readOnly) return;
+    let cancelled = false;
+    api<{ key: string }>(`/api/config/api-key?id=${encodeURIComponent(id)}`)
+      .then(({ key }) => {
+        if (cancelled) return;
+        setSavedKey(key);
+        setDraft((prev) => (prev && prev.keyDraft === "" ? { ...prev, keyDraft: key } : prev));
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [id, savedConfigured, readOnly]);
 
   const effectiveProtocol: ThinkingProtocol = preset.fixedModels
     ? preset.defaultThinkingProtocol
     : current.thinkingProtocol;
   const thinkingSupported = isThinkingSupported(current.url, current.model, effectiveProtocol);
 
-  const customModelOptions = (() => {
-    if (preset.fixedModels) return [];
+  const modelOptions = (() => {
+    if (preset.fixedModels) return [...preset.models];
     const merged = new Map<string, string>();
     for (const item of instance?.models?.options ?? []) merged.set(item.id, item.label);
     for (const item of discoveredModels) if (!merged.has(item.id)) merged.set(item.id, item.label);
     return [...merged.entries()].map(([modelId, label]) => ({ id: modelId, label }));
   })();
-  const customSelectValue = customModelOptions.some((item) => item.id === current.model.trim())
-    ? current.model.trim()
-    : "__custom__";
 
   const patchDraft = (patch: Partial<ApiDraft>) => {
     setNotice(null);
-    setDraft((prev) => ({ ...(prev ?? draftFromConfig(id, status)), ...patch }));
+    setDraft((prev) => ({ ...(prev ?? draftFromConfig(id, status, savedKey ?? "")), ...patch }));
   };
 
   const persist = async (nextDraft: ApiDraft) => {
@@ -156,24 +159,26 @@ export function ApiProviderSetup({
     setNotice(null);
     try {
       const key = nextDraft.keyDraft.trim();
+      const keyChanged = key !== (savedKey ?? "");
       const store = desktopStore(SLOTS[id]);
       let latestConfig: ConfigStatus | undefined;
-      if (key && store) {
+      if (keyChanged && store) {
         latestConfig = await store(key);
       }
       const payload: Record<string, unknown> = {
-        enabled: nextDraft.enabled,
+        enabled: true,
         url: nextDraft.url.trim(),
         model: nextDraft.model.trim(),
         thinkingEnabled: nextDraft.thinkingEnabled,
         thinkingProtocol: preset.fixedModels ? preset.defaultThinkingProtocol : nextDraft.thinkingProtocol,
       };
-      if (key && !store) payload.key = key;
+      if (keyChanged && !store) payload.key = key;
       latestConfig = await api<ConfigStatus>("/api/config", {
         method: "PUT",
         body: JSON.stringify({ [id]: payload }),
       });
       dispatch({ type: "configStatus", config: latestConfig });
+      if (keyChanged) setSavedKey(key);
       setDraft(null);
       await Promise.all([
         refreshInstances().catch(() => {}),
@@ -184,36 +189,6 @@ export function ApiProviderSetup({
       setNotice({ ok: false, text: cause instanceof Error ? cause.message : String(cause) });
     } finally {
       setSaving(false);
-    }
-  };
-
-  const handleToggleEnabled = (nextEnabled: boolean) => {
-    const nextDraft = { ...current, enabled: nextEnabled };
-    patchDraft({ enabled: nextEnabled });
-    if (!dirty && alreadySetUp) {
-      void persist(nextDraft);
-    }
-  };
-
-  const handleRemoveKey = async () => {
-    if (removingKey || readOnly) return;
-    setRemovingKey(true);
-    setNotice(null);
-    try {
-      const store = desktopStore(SLOTS[id]);
-      const nextConfig: ConfigStatus = store
-        ? await store("")
-        : await api<ConfigStatus>("/api/config", {
-            method: "PUT",
-            body: JSON.stringify({ [id]: { key: "" } }),
-          });
-      dispatch({ type: "configStatus", config: nextConfig });
-      patchDraft({ keyDraft: "" });
-      await refreshInstances().catch(() => {});
-    } catch (cause) {
-      setNotice({ ok: false, text: cause instanceof Error ? cause.message : String(cause) });
-    } finally {
-      setRemovingKey(false);
     }
   };
 
@@ -279,19 +254,6 @@ export function ApiProviderSetup({
 
   return (
     <div data-api-setup={id} className="flex flex-col gap-3">
-      {alreadySetUp && (
-        <label className="flex items-center justify-between gap-3 py-1 text-[13px] leading-[18px] text-ink">
-          <span>{t("apiProviders.enabled")}</span>
-          <Switch
-            data-api-enable-switch={id}
-            checked={current.enabled}
-            disabled={saving || readOnly}
-            onClick={() => handleToggleEnabled(!current.enabled)}
-            aria-label={t("apiProviders.enabled")}
-          />
-        </label>
-      )}
-
       {!preset.fixedModels && (
         <div className="flex flex-col gap-1">
           <label htmlFor={urlFieldId} className="text-[12px] font-medium leading-4 text-ink-secondary">
@@ -304,7 +266,6 @@ export function ApiProviderSetup({
             value={current.url}
             onChange={(event) => patchDraft({ url: event.target.value })}
             disabled={saving || readOnly}
-            placeholder={t("apiProviders.baseUrlPlaceholder")}
             autoComplete="off"
             spellCheck={false}
             className={cn(INPUT_CLS, "font-mono")}
@@ -317,30 +278,17 @@ export function ApiProviderSetup({
           <label htmlFor={keyFieldId} className="text-[12px] font-medium leading-4 text-ink-secondary">
             {t("apiProviders.apiKey")}
           </label>
-          <div className="flex items-center gap-3">
-            {preset.keyUrl && (
-              <a
-                href={preset.keyUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[12px] leading-4 text-accent-text hover:underline"
-              >
-                {t("apiProviders.getKey")}
-                <ExternalLink size={11} aria-hidden="true" />
-              </a>
-            )}
-            {savedConfigured && !readOnly && (
-              <button
-                type="button"
-                data-api-remove-key={id}
-                disabled={removingKey || saving}
-                onClick={() => void handleRemoveKey()}
-                className="cursor-pointer text-[12px] leading-4 text-danger hover:underline disabled:opacity-50"
-              >
-                {t("apiProviders.removeKey")}
-              </button>
-            )}
-          </div>
+          {preset.keyUrl && (
+            <a
+              href={preset.keyUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-[12px] leading-4 text-accent-text hover:underline"
+            >
+              {t("apiProviders.getKey")}
+              <ExternalLink size={11} aria-hidden="true" />
+            </a>
+          )}
         </div>
         <div className="relative">
           <input
@@ -350,18 +298,16 @@ export function ApiProviderSetup({
             value={current.keyDraft}
             onChange={(event) => patchDraft({ keyDraft: event.target.value })}
             disabled={saving || readOnly}
-            placeholder={savedConfigured
-              ? `••••••••${status?.last4 ?? ""}`
-              : t("apiProviders.apiKeyPlaceholder")}
+            placeholder={savedConfigured && savedKey === null ? `••••••••${status?.last4 ?? ""}` : undefined}
             autoComplete="off"
             spellCheck={false}
-            className={cn(INPUT_CLS, "pr-8 font-mono")}
+            className={cn(INPUT_CLS, "pe-9 font-mono")}
           />
           <button
             type="button"
             onClick={() => setShowKey((value) => !value)}
             aria-label={t(showKey ? "apiProviders.hideKey" : "apiProviders.showKey")}
-            className="absolute right-1.5 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-secondary hover:bg-control hover:text-ink"
+            className="absolute end-1.5 top-1/2 flex size-7 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-ink-secondary hover:bg-control hover:text-ink"
           >
             {showKey ? <EyeOff size={14} /> : <Eye size={14} />}
           </button>
@@ -386,54 +332,23 @@ export function ApiProviderSetup({
             </button>
           )}
         </div>
-
-        {preset.fixedModels ? (
-          <Select
-            id={modelFieldId}
-            data-api-model-select={id}
-            value={current.model}
-            disabled={saving || readOnly}
-            onChange={(event) => patchDraft({ model: event.target.value })}
-            className="w-full"
-          >
-            {preset.models.map((item) => (
-              <option key={item.id} value={item.id}>{item.label}</option>
-            ))}
-          </Select>
-        ) : (
-          <>
-            {customModelOptions.length > 0 && (
-              <Select
-                data-api-model-select={id}
-                value={customSelectValue}
-                disabled={saving || readOnly}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value !== "__custom__") patchDraft({ model: value });
-                }}
-                className="w-full"
-              >
-                {customModelOptions.map((item) => (
-                  <option key={item.id} value={item.id}>{item.label}</option>
-                ))}
-                <option value="__custom__">{t("apiProviders.customModelOption")}</option>
-              </Select>
-            )}
-            <input
-              id={modelFieldId}
-              data-api-model-input={id}
-              type="text"
-              value={current.model}
-              onChange={(event) => patchDraft({ model: event.target.value })}
-              disabled={saving || readOnly}
-              placeholder={t("apiProviders.modelPlaceholder")}
-              aria-label={t("apiProviders.customModelInput")}
-              autoComplete="off"
-              spellCheck={false}
-              className={cn(INPUT_CLS, "font-mono")}
-            />
-          </>
-        )}
+        <input
+          id={modelFieldId}
+          data-api-model-input={id}
+          type="text"
+          list={modelListId}
+          value={current.model}
+          onChange={(event) => patchDraft({ model: event.target.value })}
+          disabled={saving || readOnly}
+          autoComplete="off"
+          spellCheck={false}
+          className={cn(INPUT_CLS, "font-mono")}
+        />
+        <datalist id={modelListId}>
+          {modelOptions.map((item) => (
+            <option key={item.id} value={item.id}>{item.label}</option>
+          ))}
+        </datalist>
       </div>
 
       {!preset.fixedModels && (
@@ -458,12 +373,7 @@ export function ApiProviderSetup({
       )}
 
       <div className="flex items-center justify-between gap-3 py-1">
-        <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium leading-[18px] text-ink">{t("apiProviders.thinking")}</div>
-          {!thinkingSupported && (
-            <div className="text-[12px] leading-4 text-ink-secondary">{t("apiProviders.thinkingUnsupportedHint")}</div>
-          )}
-        </div>
+        <div className="text-[13px] font-medium leading-[18px] text-ink">{t("apiProviders.thinking")}</div>
         <Switch
           data-api-thinking-switch={id}
           checked={thinkingSupported && current.thinkingEnabled}
@@ -475,16 +385,14 @@ export function ApiProviderSetup({
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
         <div className="min-w-0 flex-1 text-[12px] leading-4" role="status" aria-live="polite">
-          {notice ? (
+          {notice && (
             <span className={cn("inline-flex items-start gap-1.5", notice.ok ? "text-success" : "text-danger")}>
               {notice.ok
                 ? <Check size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
                 : <CircleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />}
               <span className="break-words">{notice.text}</span>
             </span>
-          ) : dirty ? (
-            <span className="text-ink-secondary">{t("apiProviders.unsavedHint")}</span>
-          ) : null}
+          )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <button
@@ -500,7 +408,7 @@ export function ApiProviderSetup({
           <button
             type="button"
             data-api-save={id}
-            disabled={saving || readOnly || (!dirty && !current.keyDraft.trim())}
+            disabled={saving || readOnly || !dirty}
             onClick={() => void persist(current)}
             className="ui-button ui-button-md ui-button-primary cursor-pointer rounded-full"
           >
