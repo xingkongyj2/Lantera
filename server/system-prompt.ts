@@ -7,6 +7,7 @@ import type { ConnectorToolGrant } from "../shared/wire.ts";
 import { loginLabel, type LoginPlace } from "../shared/logins.ts";
 import { vaultNameKey } from "../shared/vault.ts";
 import { isConversational, type ReplyStyle } from "../shared/reply-style.ts";
+import { languageName } from "./language.ts";
 import { replyHabitsPrompt } from "./reply-habits.ts";
 
 export type PromptPart = { id: string; label: string; text: string };
@@ -76,6 +77,15 @@ export const CONVERSATIONAL_STYLE_PROMPT =
 
 export function replyStylePrompt(style: ReplyStyle | undefined): string {
   return isConversational(style) ? CONVERSATIONAL_STYLE_PROMPT : "";
+}
+
+// Scaffolding, teammate reports and re-asks are English; a named language keeps a resumed turn from drifting off the person's.
+export function replyLanguagePart(language: string | undefined): PromptPart {
+  return {
+    id: "reply-language",
+    label: "Reply language",
+    text: `\nWrite every message you post in this conversation in ${languageName(language)}, unless the person clearly writes in another language; names, quotes and code stay as they are.`,
+  };
 }
 
 const MAUSBOT_PERSONA = "You are also this person's built-in helper for everything in Lantera. You know the app: answer \"how do I…\" questions with the plain steps in the app. Help them set up new bots, apps and routines, and do it yourself with your tools when they ask. Asked what is going on, give a short overview of their bots, their routines and anything waiting on them. Asked what you can do, say so in two or three short sentences and offer a few example asks.";
