@@ -3,7 +3,7 @@
 // (src/state/store-select.ts) instead. A count may only go down: a PR that adds a call fails here. One that removes calls
 // passes and is told which numbers to lower; scripts/tighten-ratchets.mjs lowers any left at each release.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { storeReadsIn } from "../tighten-ratchets.mjs";
 
@@ -27,7 +27,6 @@ const READS: Record<string, number> = {
   "src/components/CardHint.tsx": 1,
   "src/components/ChatEmptyState.tsx": 1,
   "src/components/ChatFindBar.tsx": 1,
-  "src/components/ClaudeCodeSwitches.tsx": 2,
   "src/components/ClaudeSignIn.tsx": 1,
   "src/components/ClaudeUpdatePrompt.tsx": 1,
   "src/components/CloudAddDialog.tsx": 1,
@@ -204,7 +203,8 @@ const READS: Record<string, number> = {
 
 function sourceFiles(): string[] {
   const out = execFileSync("git", ["ls-files", "src"], { cwd: ROOT, encoding: "utf8" });
-  return out.split("\n").filter((file) => /\.(ts|tsx)$/.test(file) && !file.includes(".test.") && !file.includes("/testing/"));
+  return out.split("\n").filter((file) => /\.(ts|tsx)$/.test(file) && !file.includes(".test.") && !file.includes("/testing/")
+    && existsSync(new URL(file, ROOT)));
 }
 
 describe("whole-store reads", () => {

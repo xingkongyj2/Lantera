@@ -61,7 +61,7 @@ function machineFor(home: string, platform: NodeJS.Platform = "darwin", env: Rec
   return { machine, ops, touched: () => ops.map((entry) => entry.path) };
 }
 
-function hostFor(options: { servers?: Record<string, unknown>; refuse?: string[]; claudeUserMcp?: boolean; saveFails?: boolean } = {}) {
+function hostFor(options: { servers?: Record<string, unknown>; refuse?: string[]; saveFails?: boolean } = {}) {
   let servers = options.servers ?? {};
   let busy = false;
   const saves: Array<Record<string, unknown>> = [];
@@ -74,7 +74,6 @@ function hostFor(options: { servers?: Record<string, unknown>; refuse?: string[]
       saves.push(next);
     },
     mcpConfigBusy: { get: () => busy, set: (value) => { busy = value; } },
-    claudeUserMcp: () => options.claudeUserMcp === true,
   };
   return { host, saves, servers: () => servers, busy: { set: (value: boolean) => { busy = value; } } };
 }
@@ -277,15 +276,6 @@ describe("finding what another AI tool already set up on this computer", () => {
       added: ["notion", "mcp-browser"], present: [], skipped: [{ name: "github", reason: "conflict" }],
     });
     expect(servers().github).toEqual(github);
-  });
-
-  it("leaves Claude Code's own servers out while Claude bots already run them in place", () => {
-    const home = fixtureHome();
-    plantTools(home);
-    const { machine } = machineFor(home);
-    const sources = new Set(detectSetup(machine, hostFor({ claudeUserMcp: true }).host).tools.map((tool) => tool.source));
-    expect(sources.has("claudeCode")).toBe(false);
-    expect(sources.has("cursor")).toBe(true);
   });
 
   it("leaves out servers already here by name, command or address, ones the organization refuses, and all of them when the list is full", () => {

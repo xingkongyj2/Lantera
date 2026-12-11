@@ -34,7 +34,7 @@ function plant(root: string, name: string): string {
   return join(root, name, "SKILL.md");
 }
 
-function hostFor(driverKind: string, options: { cfg?: AppConfig; cwd?: string; threadCwd?: string | null; resumed?: boolean } = {}) {
+function hostFor(driverKind: string, options: { cfg?: AppConfig; cwd?: string; threadCwd?: string | null; resumed?: boolean; environment?: Record<string, string> } = {}) {
   const id = `bot-${randomUUID().slice(0, 8)}`;
   const bot = { id, threadId: "main", modelSelection: { instanceId: "engine", model: "m" }, ...(options.cwd ? { cwd: options.cwd } : {}) } as BotRecord;
   const host = createSkillsLibraryHost({
@@ -46,6 +46,7 @@ function hostFor(driverKind: string, options: { cfg?: AppConfig; cwd?: string; t
     cfg: options.cfg ?? ({} as AppConfig),
     appendSkillRequestCard: () => ({ requestId: "", summary: "" }),
     instanceOf: (instanceId) => ({ instanceId, driverKind }),
+    engineConfig: () => (options.environment ? { environment: options.environment } : undefined),
   });
   return { host, bot };
 }
@@ -99,7 +100,7 @@ describe("skills the engine loads by itself", () => {
   });
 
   it("stay out of a bot or team package, which carries only the bot's own, library and imported skills", () => {
-    const { host, bot } = hostFor("claudeAgent", { cfg: { features: { claudeUserSkills: true } } as AppConfig });
+    const { host, bot } = hostFor("claudeAgent", { environment: { OMB_CLAUDE_INHERIT_USER_CONFIG: "1" } });
     plant(USER_SKILLS, "personal-notes");
     plant(SHARED, "growth-data-expert");
     installSkill(bot.id, "local", [{ path: "SKILL.md", content: skillMd("mine") }]);
@@ -146,17 +147,17 @@ describe("skills the engine loads by itself", () => {
     expect(host.expandSkillCommand(bot, "main", "/linked go", undefined, [], true)).toBe("/linked go");
   });
 
-  it("include ~/.claude/skills only with \"Also use my Claude Code skills\", and no task folders for other engines", () => {
+  it("include ~/.claude/skills only with the inherit-your-Claude-Code-setup escape hatch, and no task folders for other engines", () => {
     plant(SHARED, "shared-one");
     plant(USER_SKILLS, "personal-one");
     plant(SHARED, "both");
     const personal = plant(USER_SKILLS, "both");
     const off = hostFor("claudeAgent");
     expect(listed(off.host.listBotSkills(off.bot))).toEqual(["both:native", "shared-one:native"]);
-    const on = hostFor("claudeAgent", { cfg: { features: { claudeUserSkills: true } } as AppConfig });
+    const on = hostFor("claudeAgent", { environment: { OMB_CLAUDE_INHERIT_USER_CONFIG: "1" } });
     expect(listed(on.host.listBotSkills(on.bot))).toEqual(["both:native", "personal-one:native", "shared-one:native"]);
     expect(on.host.expandSkillCommand(on.bot, "main", "/both", undefined, [], true)).toContain(`Read ${JSON.stringify(personal)}`);
-    const other = hostFor("geminiAgent", { cfg: { features: { claudeUserSkills: true } } as AppConfig });
+    const other = hostFor("geminiAgent", { environment: { OMB_CLAUDE_INHERIT_USER_CONFIG: "1" } });
     expect(listed(other.host.listBotSkills(other.bot))).toEqual([]);
     expect(other.host.expandSkillCommand(other.bot, "main", "/shared-one", undefined, [], true)).toBe("/shared-one");
   });

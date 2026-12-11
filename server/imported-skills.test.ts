@@ -123,22 +123,21 @@ describe("skills brought in from this computer", () => {
     mkdirSync(join(HOME, ".claude", "skills", "pdf"), { recursive: true });
     mkdirSync(join(HOME, ".codex", "skills", "review"), { recursive: true });
     const bot = newBot();
-    const claude = (claudeUserSkills: boolean, environment?: Record<string, string>) =>
-      names(importedSkillsFor(bot, new Set(), nativeSkillFolders({ driverKind: "claudeAgent", ...(environment ? { environment } : {}) }, { claudeUserSkills, home: HOME, env: {} })));
+    const claude = (environment?: Record<string, string>) =>
+      names(importedSkillsFor(bot, new Set(), nativeSkillFolders({ driverKind: "claudeAgent", ...(environment ? { environment } : {}) }, { home: HOME, env: {} })));
     const codex = (config?: unknown, environment?: Record<string, string>) =>
-      names(importedSkillsFor(bot, new Set(), nativeSkillFolders({ driverKind: "codex", config, ...(environment ? { environment } : {}) }, { claudeUserSkills: true, home: HOME, env: {} })));
-    // "Also use my Claude Code skills" already hands Claude ~/.claude/skills: the copy would be a second pdf.
-    expect(claude(true)).toEqual(["review"]);
-    expect(claude(false)).toEqual(["pdf", "review"]);
-    expect(claude(false, { OMB_CLAUDE_INHERIT_USER_CONFIG: "1" })).toEqual(["review"]);
+      names(importedSkillsFor(bot, new Set(), nativeSkillFolders({ driverKind: "codex", config, ...(environment ? { environment } : {}) }, { home: HOME, env: {} })));
+    // ~/.claude/skills is Claude's own only when the person opted into inheriting their Claude Code setup: the copy stays in.
+    expect(claude()).toEqual(["pdf", "review"]);
+    expect(claude({ OMB_CLAUDE_INHERIT_USER_CONFIG: "1" })).toEqual(["review"]);
     // Codex loads $CODEX_HOME/skills from the person's own home, linked into a ChatGPT-plan home too; a company home does not.
     expect(codex()).toEqual(["pdf"]);
     expect(codex({ authMode: "chatgpt-plan" })).toEqual(["pdf"]);
     expect(codex(undefined, { CODEX_HOME: join(DATA_DIR, "providers", "company", "codex") })).toEqual(["pdf", "review"]);
-    expect(names(importedSkillsFor(bot, new Set(), nativeSkillFolders({ driverKind: "geminiAgent" }, { claudeUserSkills: true, home: HOME, env: {} })))).toEqual(["pdf", "review"]);
+    expect(names(importedSkillsFor(bot, new Set(), nativeSkillFolders({ driverKind: "geminiAgent" }, { home: HOME, env: {} })))).toEqual(["pdf", "review"]);
     // Gone from ~/.claude/skills: Claude no longer has it, so the copy stays in.
     rmSync(join(HOME, ".claude", "skills", "pdf"), { recursive: true });
-    expect(claude(true)).toEqual(["pdf", "review"]);
+    expect(claude({ OMB_CLAUDE_INHERIT_USER_CONFIG: "1" })).toEqual(["pdf", "review"]);
   });
 
   it("keeps the links of a task folder to what the turn uses, and never touches a bot's own link or folder", () => {

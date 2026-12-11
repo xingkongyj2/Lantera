@@ -42,8 +42,6 @@ export interface SetupHost {
   mcpPolicyRefusal(name: string, server: object): string | undefined;
   persistMcpServers(next: Record<string, unknown>): void;
   mcpConfigBusy: { get(): boolean; set(busy: boolean): void };
-  /** "Also use my Claude Code MCP servers" is on: Claude bots already run Claude Code's own, so they are not offered. */
-  claudeUserMcp?(): boolean;
 }
 
 const nodeFs: SetupFs = {
@@ -665,7 +663,7 @@ function foundTool(source: SetupSource, rawName: string, raw: Record<string, unk
 
 /** Every server the tools list, normalised and switched off by Paste config's parser, sorted into new, already here,
  * named like a different one here, and refused by the organization; a server two tools list is kept once. */
-function findTools(machine: SetupMachine, current: Record<string, unknown>, host: Pick<SetupHost, "mcpPolicyRefusal" | "claudeUserMcp">) {
+function findTools(machine: SetupMachine, current: Record<string, unknown>, host: Pick<SetupHost, "mcpPolicyRefusal">) {
   const existing = Object.entries(current).flatMap(([name, raw]) => {
     const parsed = parseStoredMcpServer(name, raw);
     return parsed.ok ? [identity(parsed.server)] : [];
@@ -678,9 +676,7 @@ function findTools(machine: SetupMachine, current: Record<string, unknown>, host
   const present: FoundTool[] = [];
   const conflicts: FoundTool[] = [];
   const refused: FoundTool[] = [];
-  const inPlace = host.claudeUserMcp?.() === true;
   for (const tool of setupPaths(machine).tools) {
-    if (inPlace && tool.source === "claudeCode") continue;
     const entries = toolEntries(machine, tool);
     for (const [rawName, raw] of Object.entries(entries ?? {})) {
       if (!isRecord(raw)) continue;

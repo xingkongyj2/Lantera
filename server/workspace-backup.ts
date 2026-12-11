@@ -41,7 +41,7 @@ const EXCLUDED = new Set([
   "decider-log",
   "cloud-owner.json",
   "sync",
-  // "Also use my Claude Code skills": a link to the person's own ~/.claude/skills, made again on each turn.
+  // A link to the person's own ~/.claude/skills, left by an older setting: of no use anywhere else.
   "claude-user-skills",
   // The bot box's live sockets and seccomp filter (bot-box/box.ts), made again each time the server starts.
   "box",

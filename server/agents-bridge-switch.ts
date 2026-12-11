@@ -26,7 +26,7 @@ export const agentsProxyLaunch = () => ({ command: process.execPath, args: [SPAW
  * hand its MCP children this server's environment, where OMB_AGENTS_TOOL_BRIDGE=1 is the operator switch. */
 export const AGENTS_PROXY_ENV = { ...AGENTS_NODE_FLAG, [TOOL_BRIDGE_ENV]: "0" } as const;
 
-type BridgeConfig = { features?: { agentsToolBridge?: boolean; claudeUserMcp?: boolean } };
+type BridgeConfig = { features?: { agentsToolBridge?: boolean } };
 
 /** The workspace switch: `{"features": {"agentsToolBridge": true}}` in ~/.lantera/config.json, or
  * OMB_AGENTS_TOOL_BRIDGE set to exactly "1" or "0", which wins over the saved setting. Either way a Claude turn whose tool
@@ -194,8 +194,8 @@ function claudeSettings(file: string, managed: boolean): SettingsReading {
   return "silent";
 }
 
-function claudeRefusal(cfg: BridgeConfig, engine: BridgeEngine, env: NodeJS.ProcessEnv, host: EngineHost): string | null {
-  if ({ ...env, ...engine.environment }.OMB_CLAUDE_INHERIT_USER_CONFIG === "1" || cfg.features?.claudeUserMcp === true) {
+function claudeRefusal(engine: BridgeEngine, env: NodeJS.ProcessEnv, host: EngineHost): string | null {
+  if ({ ...env, ...engine.environment }.OMB_CLAUDE_INHERIT_USER_CONFIG === "1") {
     return "the bot inherits this machine's own Claude Code setup";
   }
   const config = engine.config && typeof engine.config === "object" ? engine.config as { tools?: unknown; disallowedTools?: unknown } : {};
@@ -221,14 +221,13 @@ function claudeRefusal(cfg: BridgeConfig, engine: BridgeEngine, env: NodeJS.Proc
 }
 
 export function engineBridgeRefusal(
-  cfg: BridgeConfig,
   engine: BridgeEngine | null | undefined,
   env: NodeJS.ProcessEnv = process.env,
   host: EngineHost = { home: homedir(), managedPolicyFiles: claudeManagedPolicyFiles() },
 ): string | null {
   if (!engine) return "no engine";
   const { driverKind } = engine;
-  if (driverKind === "claudeAgent") return claudeRefusal(cfg, engine, env, host);
+  if (driverKind === "claudeAgent") return claudeRefusal(engine, env, host);
   if (CHAT_RUNTIME_DRIVERS.has(driverKind)) return null;
   if (driverKind === "codex") return "Codex reads its own layered configuration and hooks, which this version does not examine";
   return "this engine keeps its own tool permissions";
@@ -257,7 +256,7 @@ export function agentsToolBridgeRefusal(
     // everything or cannot be read, means no bridge.
     const selection = bot ? parseToolScope(bot.toolScope) : undefined;
     if (selection?.ok !== true || selection.scope !== undefined) return "the bot has a tool selection";
-    return engineBridgeRefusal(cfg, engine, env, host);
+    return engineBridgeRefusal(engine, env, host);
   } catch (error) {
     const kind = logWord(() => (error instanceof Error ? error.name : typeof error));
     const code = logWord(() => (error as { code?: unknown } | null)?.code, true);

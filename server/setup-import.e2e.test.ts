@@ -132,19 +132,6 @@ describe("bringing in another AI tool's setup through the desktop app's own serv
     }
   });
 
-  it("with Also use my Claude Code skills on, a Claude turn sees each Claude Code skill once, from its own folder", async () => {
-    expect((await api("PATCH", "/api/config", { features: { claudeUserSkills: true } })).status).toBe(200);
-    const starter = (JSON.parse((await api("GET", "/api/bots")).text) as { bots: Array<{ id: string; threadId: string; name: string }> }).bots
-      .find((bot) => bot.name !== "Later Bot")!;
-    const told = await turn(starter, "Write them again");
-    expect(told.argv).toContain("--add-dir");
-    expect(told.system).not.toContain("release-notes");
-    expect(told.linked(".claude", "release-notes")).toBeNull();
-    // Codex's skill is not in ~/.claude/skills, so Claude still gets that one from this computer.
-    expect(told.system).toContain("- review-pr: Reviews a pull request.");
-    expect(told.linked(".claude", "review-pr")).toBe(copyOf("review-pr"));
-  });
-
   it("switches a skill from this computer off for one bot only, with the skills library off or on", async () => {
     const bots = (JSON.parse((await api("GET", "/api/bots")).text) as { bots: Array<{ id: string; threadId: string; name: string }> }).bots;
     const later = bots.find((bot) => bot.name === "Later Bot")!;
@@ -179,8 +166,8 @@ describe("bringing in another AI tool's setup through the desktop app's own serv
     const system = dumped().systemPrompt ?? "";
     expect(system).toContain("Skills from this computer:");
     expect(system).toContain("- review-pr: Reviews a pull request.");
-    // "Also use my Claude Code skills" is still on from above: Claude has release-notes from its own folder.
-    expect(system).not.toContain("release-notes");
+    // Claude gets every skill from this computer as its own copy, linked into the room's folder.
+    expect(system).toContain("- release-notes: Writes release notes from merged changes.");
   });
 
   it("brings Hermes Agent's and OpenClaw's skills and MCP servers in, and never their secrets or Hermes' own skills", async () => {

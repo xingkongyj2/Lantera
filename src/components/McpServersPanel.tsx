@@ -24,7 +24,6 @@ import { api, useStore } from "@/state/store";
 
 import { McpAppsSwitch } from "./McpAppsSwitch";
 import { Switch } from "./SettingsPrimitives";
-import { ClaudeCodeSwitches } from "./ClaudeCodeSwitches";
 import type { McpMessage } from "./McpResultBudgetField";
 import { McpServerEditor, type McpServerSubmission } from "./McpServerEditor";
 import { isRemoteMcpListing, type McpServerListing } from "./mcp-draft";
@@ -467,12 +466,6 @@ export function McpServersPanel({ embedded = false, refreshKey = 0 }: {
           ...notice.params,
           ...(notice.stateKey ? { state: t(notice.stateKey) } : {}),
         })}</div>}
-        <ClaudeCodeSwitches />
-
-        <div className="mt-4 rounded-2xl bg-ink/[0.03] px-4 py-3 text-[12px] leading-relaxed text-ink-secondary ring-1 ring-inset ring-ink/[0.06]">
-          {t("mcp.trustNotice")}
-        </div>
-
         {servers === null ? (
           <div className="flex items-center justify-center gap-2 py-24 text-[13px] text-ink-secondary"><Loader2 size={14} className="animate-spin" /><span>{t("mcp.loading")}</span></div>
         ) : servers.length === 0 && !editing ? (

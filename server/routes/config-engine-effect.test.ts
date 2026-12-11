@@ -41,7 +41,7 @@ describe("which config patches can change an engine's status", () => {
   });
 
   it("is every engine-facing feature flag", () => {
-    for (const flag of ["browser", "claudeUserMcp", "claudeUserSkills", "acpPlanLines", "agentsToolBridge", "skillsLibrary", "sharedComputers"]) {
+    for (const flag of ["browser", "acpPlanLines", "agentsToolBridge", "skillsLibrary", "sharedComputers"]) {
       expect(patchMayChangeEngineStatus({ features: { [flag]: true } }), flag).toBe(true);
     }
   });
@@ -140,7 +140,7 @@ describe("saving config and the engines' status", () => {
     const { save, forgotten } = routes();
     expect(await save({ openaiCompat: { url: "http://127.0.0.1:9/v1" } })).toEqual([200]);
     expect(forgotten()).toBe(1);
-    expect(await save({ onboarding: { reelSeen: true }, features: { showToolCalls: false, claudeUserMcp: true } })).toEqual([200]);
+    expect(await save({ onboarding: { reelSeen: true }, features: { showToolCalls: false, skillsLibrary: true } })).toEqual([200]);
     expect(forgotten()).toBe(2);
     expect(await save({ context: { autoCompact: false } })).toEqual([200]);
     expect(forgotten()).toBe(3);

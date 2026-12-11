@@ -111,7 +111,6 @@ describe("starting a new conversation's engine from the bot's last launch", () =
     ["connected apps", { integrations: { composio: { command: "node", args: [], env: {} } } }, true],
     ["a guest's confinement", { guestConfined: true }, true],
     ["a tool selection", { toolScope: { servers: [] } }, true],
-    ["the person's own Claude MCP configuration", { mcpFromUserConfig: true }, true],
   ])("does not go by a launch with %s, and forgets the one before it when a person sent it", (_what, extra, person) => {
     const { prestart, started } = host();
     prestart.note("claude", firstTurn(), true);

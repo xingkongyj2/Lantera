@@ -6,12 +6,12 @@
 // are read-only and checked file by file whenever they are read: a copy that changed, such as a bot editing a script
 // every bot runs, is left out until it is brought in again.
 // A bot can switch any of them off; one the scan flagged stays off until a person switches it on for that bot after
-// reading it. A turn whose engine already loads the folder a skill came from (Claude Code with "Also use my Claude Code
-// skills", Codex with the person's own CODEX_HOME) leaves the copy out, so no engine sees a skill twice.
+// reading it. A turn whose engine already loads the folder a skill came from (Codex with the person's own CODEX_HOME,
+// any engine under OMB_CLAUDE_INHERIT_USER_CONFIG) leaves the copy out, so no engine sees a skill twice.
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync,
-  readSync, statSync, symlinkSync, unlinkSync, writeFileSync,
+  readSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
@@ -422,11 +422,11 @@ export interface SkillTurnEngine {
   environment?: Record<string, string | undefined>;
 }
 
-/** The skill folders a turn's engine loads in place: ~/.claude/skills for Claude Code with "Also use my Claude Code
- * skills" (or OMB_CLAUDE_INHERIT_USER_CONFIG); for Codex, its user and admin scopes. */
+/** The skill folders a turn's engine loads in place: ~/.claude/skills for Claude Code under
+ * OMB_CLAUDE_INHERIT_USER_CONFIG; for Codex, its user and admin scopes. */
 export function nativeSkillFolders(
   engine: SkillTurnEngine | undefined,
-  options: { claudeUserSkills: boolean; home?: string; env?: Record<string, string | undefined> },
+  options: { home?: string; env?: Record<string, string | undefined> } = {},
 ): string[] {
   if (!engine) return [];
   const env = { ...(options.env ?? process.env), ...engine.environment };
@@ -434,13 +434,7 @@ export function nativeSkillFolders(
   const home = absolute(engine.environment?.HOME) ?? options.home ?? homedir();
   if (engine.driverKind === "claudeAgent") {
     if (env.OMB_CLAUDE_INHERIT_USER_CONFIG === "1") return [join(absolute(env.CLAUDE_CONFIG_DIR) ?? join(home, ".claude"), "skills")];
-    if (!options.claudeUserSkills) return [];
-    const folder = join(home, ".claude", "skills");
-    try {
-      return statSync(folder).isDirectory() ? [folder] : [];
-    } catch {
-      return [];
-    }
+    return [];
   }
   if (engine.driverKind === "codex") return codexSkillRoots(home, env.CODEX_HOME);
   return [];

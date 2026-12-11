@@ -98,12 +98,12 @@ describe("which engines a turn is bridged on", () => {
     // the chat-completions runtime, by every driver that runs on it
     ["openai-compat"], ["cerebras"], ["greenference"], ["modelgo"], ["grok"], ["groq"], ["meta"], ["minimax"], ["mistral"],
   ])("bridges %s", (driverKind) => {
-    expect(engineBridgeRefusal(ON, { driverKind }, {}, HOST)).toBeNull();
+    expect(engineBridgeRefusal( { driverKind }, {}, HOST)).toBeNull();
     expect(agentsToolBridgeEnv(ON, bot, { driverKind }, {})).toEqual(on);
   });
 
   it("bridges Claude Code, on a current CLI in a folder whose settings name none of these tools", () => {
-    expect(engineBridgeRefusal(ON, CLAUDE, {}, HOST)).toBeNull();
+    expect(engineBridgeRefusal( CLAUDE, {}, HOST)).toBeNull();
     expect(agentsToolBridgeEnv(ON, bot, CLAUDE, {})).toEqual(on);
   });
 
@@ -113,8 +113,8 @@ describe("which engines a turn is bridged on", () => {
     // /etc/codex/config.toml and managed_config.toml, and its PreToolUse and
     // PermissionRequest hooks: each can take a rule about a tool by name.
     const reason = "Codex reads its own layered configuration and hooks, which this version does not examine";
-    expect(engineBridgeRefusal(ON, { driverKind: "codex", instanceId: "codex" }, {}, HOST)).toBe(reason);
-    expect(engineBridgeRefusal(ON, { driverKind: "codex", instanceId: "chatgpt", config: { authMode: "chatgpt-plan" } }, {}, HOST)).toBe(reason);
+    expect(engineBridgeRefusal( { driverKind: "codex", instanceId: "codex" }, {}, HOST)).toBe(reason);
+    expect(engineBridgeRefusal( { driverKind: "codex", instanceId: "chatgpt", config: { authMode: "chatgpt-plan" } }, {}, HOST)).toBe(reason);
     // whatever its environment says about where that configuration is
     expect(agentsToolBridgeEnv(ON, bot, { driverKind: "codex", environment: { CODEX_HOME: join(folder(), "gone") } }, { HOME: folder() })).toEqual(off);
     expect(agentsToolBridgeEnv({}, bot, { driverKind: "codex" }, { OMB_AGENTS_TOOL_BRIDGE: "1" })).toEqual(off);
@@ -126,8 +126,8 @@ describe("which engines a turn is bridged on", () => {
     // extension's tool_call handler sees the name in the call, as this
     // server's own does (drivers/pi-mcp-extension.ts).
     const reason = "Pi loads the person's own extensions, which can block a tool by its name, and this version does not examine them";
-    expect(engineBridgeRefusal(ON, { driverKind: "piAgent", instanceId: "pi" }, {}, HOST)).toBe(reason);
-    expect(engineBridgeRefusal(ON, { driverKind: "piAgent", cwd: folder() }, {}, HOST)).toBe(reason);
+    expect(engineBridgeRefusal( { driverKind: "piAgent", instanceId: "pi" }, {}, HOST)).toBe(reason);
+    expect(engineBridgeRefusal( { driverKind: "piAgent", cwd: folder() }, {}, HOST)).toBe(reason);
     expect(agentsToolBridgeEnv(ON, bot, { driverKind: "piAgent" }, {})).toEqual(off);
     expect(agentsToolBridgeEnv({}, bot, { driverKind: "piAgent" }, { OMB_AGENTS_TOOL_BRIDGE: "1" })).toEqual(off);
   });
@@ -139,7 +139,7 @@ describe("which engines a turn is bridged on", () => {
     // not shown to qualify, and anything nobody has heard of
     ["museCode"], ["someFutureDriver"], [""],
   ])("does not bridge %s", (driverKind) => {
-    expect(engineBridgeRefusal(ON, { driverKind, version: "2.1.232" }, {}, HOST)).toEqual(expect.any(String));
+    expect(engineBridgeRefusal( { driverKind, version: "2.1.232" }, {}, HOST)).toEqual(expect.any(String));
     expect(agentsToolBridgeEnv(ON, bot, { driverKind }, {})).toEqual(off);
     expect(agentsToolBridgeEnv({}, bot, { driverKind }, { OMB_AGENTS_TOOL_BRIDGE: "1" })).toEqual(off);
   });
@@ -150,7 +150,7 @@ describe("which engines a turn is bridged on", () => {
 
   it("sorts the default fleet the same way: its Claude and API-model engines, and none of Codex, Pi or its ACP agents", () => {
     const fleet = instanceConfigs({});
-    const bridged = new Set(Object.entries(fleet).filter(([, instance]) => engineBridgeRefusal(ON, turnEngine({ instanceId: "any", driverKind: instance.driver }, { any: instance }, { version: "2.1.232 (Claude Code)" }, CLAUDE.cwd), {}, HOST) === null).map(([id]) => id));
+    const bridged = new Set(Object.entries(fleet).filter(([, instance]) => engineBridgeRefusal( turnEngine({ instanceId: "any", driverKind: instance.driver }, { any: instance }, { version: "2.1.232 (Claude Code)" }, CLAUDE.cwd), {}, HOST) === null).map(([id]) => id));
     for (const id of ["claude", "openaiCompat", "mistral", "cerebras", "groq", "greenference", "modelgo", "meta"]) expect(bridged.has(id), id).toBe(true);
     // the default `grok` is the ACP agent, not the API-key driver
     for (const id of ["codex", "chatgpt", "pi", "grok", "kimi", "droid", "cursor", "antigravity", "opencodeGo", "museCode", "qwen", "hermes", "cline"]) expect(bridged.has(id), id).toBe(false);
@@ -191,11 +191,8 @@ describe("which engines a turn is bridged on", () => {
       expect(agentsToolBridgeEnv(ON, bot, { ...CLAUDE, environment: { ...CLAUDE.environment, OMB_CLAUDE_INHERIT_USER_CONFIG: "1" } }, {})).toEqual(off);
       // the instance's environment is laid over the server's, as the driver lays it
       expect(agentsToolBridgeEnv(ON, bot, { ...CLAUDE, environment: { ...CLAUDE.environment, OMB_CLAUDE_INHERIT_USER_CONFIG: "0" } }, { OMB_CLAUDE_INHERIT_USER_CONFIG: "1" })).toEqual(on);
-      // and the person's own Claude Code MCP servers are part of that setup
-      expect(agentsToolBridgeEnv({ features: { agentsToolBridge: true, claudeUserMcp: true } }, bot, CLAUDE, {})).toEqual(off);
-      expect(agentsToolBridgeEnv({ features: { agentsToolBridge: true, claudeUserMcp: false } }, bot, CLAUDE, {})).toEqual(on);
       // neither is a reason on another engine
-      expect(agentsToolBridgeEnv({ features: { agentsToolBridge: true, claudeUserMcp: true } }, bot, { driverKind: "openai-compat" }, { OMB_CLAUDE_INHERIT_USER_CONFIG: "1" })).toEqual(on);
+      expect(agentsToolBridgeEnv(ON, bot, { driverKind: "openai-compat" }, { OMB_CLAUDE_INHERIT_USER_CONFIG: "1" })).toEqual(on);
     });
 
     const PATTERNS = "the engine's tool patterns name the agents server or match tools by pattern";
