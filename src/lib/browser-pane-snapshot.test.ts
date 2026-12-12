@@ -70,22 +70,32 @@ describe("browser-pane-snapshot", () => {
     expect(getBrowserPaneSnapshot(key)).toBeNull();
   });
 
-  it("paints 16:10 posters edge-to-edge and top-left aligns mismatched aspect ratios like fitPaneZoom", () => {
+  it("paints compact posters at uniform fitPaneZoom scale with edge-clamp and top-left aligns mismatched aspect ratios", () => {
     Object.defineProperty(window, "devicePixelRatio", { value: 2, configurable: true });
     const { canvas: source } = fakeCanvas(1280, 800);
 
-    // 420x262 panel (1.603 aspect vs 1.600 source, <2.5% diff): fills edge-to-edge with no sliver.
+    // 420x262 panel (1.603 aspect vs 1.600 source, <2.5% diff): uniform scale (no vertical/horizontal stretch) + 2px right edge clamp.
     const { canvas: compact, drawImage: drawCompact } = fakeCanvas(1, 1);
     expect(paintBrowserPoster(compact, source, { width: 420, height: 262 })).toBe(true);
     expect(compact.width).toBe(840);
     expect(compact.height).toBe(524);
-    expect(drawCompact).toHaveBeenCalledWith(source, 0, 0, 840, 524);
+    expect(drawCompact).toHaveBeenNthCalledWith(1, source, 0, 0, 838, 524);
+    expect(drawCompact).toHaveBeenNthCalledWith(2, source, 1279, 0, 1, 800, 838, 0, 2, 524);
 
-    // Expanded tall panel (1000x900): preserves 16:10 aspect anchored at top-left (0, 0).
+    // 412x258 panel (1.5969 aspect vs 1.600 source, <2.5% diff): uniform scale + 1px bottom edge clamp (zero vertical shift).
+    const { canvas: compactTall, drawImage: drawCompactTall } = fakeCanvas(1, 1);
+    expect(paintBrowserPoster(compactTall, source, { width: 412, height: 258 })).toBe(true);
+    expect(compactTall.width).toBe(824);
+    expect(compactTall.height).toBe(516);
+    expect(drawCompactTall).toHaveBeenNthCalledWith(1, source, 0, 0, 824, 515);
+    expect(drawCompactTall).toHaveBeenNthCalledWith(2, source, 0, 799, 1280, 1, 0, 515, 824, 1);
+
+    // Expanded tall panel (1000x900): preserves 16:10 aspect anchored at top-left (0, 0) without edge clamping.
     const { canvas: expanded, drawImage: drawExpanded } = fakeCanvas(1, 1);
     expect(paintBrowserPoster(expanded, source, { width: 1000, height: 900 })).toBe(true);
     expect(expanded.width).toBe(2000);
     expect(expanded.height).toBe(1800);
+    expect(drawExpanded).toHaveBeenCalledTimes(1);
     expect(drawExpanded).toHaveBeenCalledWith(source, 0, 0, 2000, 1250);
   });
 

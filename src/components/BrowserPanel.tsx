@@ -52,6 +52,18 @@ export type BrowserSignIn = { url: string; site: string; nonce: number; expand?:
 /** A page to open in a new tab once the view is connected and awake: a published page's Open (usePageOpener). */
 export type BrowserPage = { url: string; nonce: number };
 
+function measureEdgeAlignedBounds(element: HTMLElement | null): { x: number; y: number; width: number; height: number } | null {
+  const rect = element?.getBoundingClientRect();
+  if (!rect || rect.width < 1 || rect.height < 1) return null;
+  const x = Math.round(rect.left);
+  const y = Math.round(rect.top);
+  const right = Number.isFinite(rect.right) ? rect.right : rect.left + rect.width;
+  const bottom = Number.isFinite(rect.bottom) ? rect.bottom : rect.top + rect.height;
+  const width = Math.max(1, Math.round(right) - x);
+  const height = Math.max(1, Math.round(bottom) - y);
+  return { x, y, width, height };
+}
+
 function tabsOf(value: unknown): BrowserTab[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((tab) => tab && typeof tab === "object" && typeof tab.tabId === "string"
@@ -605,7 +617,7 @@ export function LiveBrowser({
     if (!posterShown || !posterCanvasRef.current || !posterSource) return;
     const repaint = () => {
       if (!posterCanvasRef.current) return;
-      paintBrowserPoster(posterCanvasRef.current, posterSource, pageArea.current?.getBoundingClientRect());
+      paintBrowserPoster(posterCanvasRef.current, posterSource, measureEdgeAlignedBounds(pageArea.current));
     };
     repaint();
     const area = pageArea.current;
@@ -639,9 +651,7 @@ export function LiveBrowser({
     let placed = 0;
     let wasVisibleSent = false;
     const place = () => {
-      const rect = pageArea.current?.getBoundingClientRect();
-      const measured = rect && rect.width >= 1 && rect.height >= 1
-        ? { x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height) } : null;
+      const measured = measureEdgeAlignedBounds(pageArea.current);
       const current = paneStateRef.current;
       const visible = current.visible && measured !== null;
       const bounds = visible ? measured : null;
@@ -661,8 +671,9 @@ export function LiveBrowser({
           overlay: current.overlay,
         }
         : { botId: bot.id, threadId, profile, bounds: null, visible: false, ...(captureSnapshot ? { captureSnapshot: true } : {}) };
+      const capturedUrl = pageNow.current || undefined;
       void bridge.show(payload).then((answer) => {
-        if (answer?.snapshot) recordBrowserDataUrlSnapshot(snapshotKey, answer.snapshot);
+        if (answer?.snapshot) recordBrowserDataUrlSnapshot(snapshotKey, answer.snapshot, Date.now(), capturedUrl);
         if (asked !== placed) return;
         const up = visible && answer?.shown === true;
         setPaneUp(up);

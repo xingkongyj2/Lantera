@@ -19,7 +19,13 @@ export function followBounds(element: HTMLElement, moved: () => void): () => voi
   let runningUntil = 0;
   const box = () => {
     const rect = element.getBoundingClientRect();
-    return `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`;
+    const x = Math.round(rect.left);
+    const y = Math.round(rect.top);
+    const right = Number.isFinite(rect.right) ? rect.right : rect.left + rect.width;
+    const bottom = Number.isFinite(rect.bottom) ? rect.bottom : rect.top + rect.height;
+    const width = Math.max(0, Math.round(right) - x);
+    const height = Math.max(0, Math.round(bottom) - y);
+    return `${x},${y},${width},${height}`;
   };
   const tick = () => {
     frame = 0;

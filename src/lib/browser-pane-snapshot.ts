@@ -12,9 +12,10 @@ interface SnapshotRecord {
   canvas: HTMLCanvasElement;
   updatedAt: number;
   owned: boolean;
+  url?: string;
 }
 
-type SnapshotListener = (canvas: HTMLCanvasElement, updatedAt: number) => void;
+type SnapshotListener = (canvas: HTMLCanvasElement, updatedAt: number, url?: string) => void;
 
 const snapshots = new Map<string, SnapshotRecord>();
 const listeners = new Map<string, Set<SnapshotListener>>();
@@ -27,7 +28,7 @@ function notify(key: string, record: SnapshotRecord): void {
   const subs = listeners.get(key);
   if (!subs) return;
   for (const listener of subs) {
-    try { listener(record.canvas, record.updatedAt); } catch {}
+    try { listener(record.canvas, record.updatedAt, record.url); } catch {}
   }
 }
 
@@ -61,9 +62,9 @@ function cloneCanvas(source: HTMLCanvasElement): HTMLCanvasElement | null {
 }
 
 /** Points the cache at an already-painted live canvas (zero per-frame pixel copy). */
-export function recordBrowserLiveCanvas(key: string, canvas: HTMLCanvasElement | null, now = Date.now()): void {
+export function recordBrowserLiveCanvas(key: string, canvas: HTMLCanvasElement | null, now = Date.now(), url?: string): void {
   if (!canvas || canvas.width < 1 || canvas.height < 1) return;
-  store(key, { canvas, updatedAt: now, owned: false });
+  store(key, { canvas, updatedAt: now, owned: false, ...(url ? { url } : {}) });
 }
 
 /** Copies a live canvas before it unmounts so its last frame survives across tab/chat switches. */
@@ -71,12 +72,12 @@ export function detachBrowserLiveCanvas(key: string, canvas: HTMLCanvasElement |
   const existing = snapshots.get(key);
   if (!existing || existing.owned || existing.canvas !== canvas || !canvas) return;
   const copy = cloneCanvas(canvas);
-  if (copy) snapshots.set(key, { canvas: copy, updatedAt: existing.updatedAt, owned: true });
+  if (copy) snapshots.set(key, { canvas: copy, updatedAt: existing.updatedAt, owned: true, ...(existing.url ? { url: existing.url } : {}) });
   else snapshots.delete(key);
 }
 
 /** Pre-decodes a JPEG/PNG data URL captured from the native WebContentsView into a synchronous-draw canvas. */
-export function recordBrowserDataUrlSnapshot(key: string, dataUrl: string, capturedAt = Date.now()): void {
+export function recordBrowserDataUrlSnapshot(key: string, dataUrl: string, capturedAt = Date.now(), url?: string): void {
   if (!dataUrl || typeof document === "undefined" || typeof Image === "undefined") return;
   const image = new Image();
   image.onload = () => {
@@ -92,7 +93,7 @@ export function recordBrowserDataUrlSnapshot(key: string, dataUrl: string, captu
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    store(key, { canvas, updatedAt: capturedAt, owned: true });
+    store(key, { canvas, updatedAt: capturedAt, owned: true, ...(url ? { url } : {}) });
   };
   image.src = dataUrl;
 }
@@ -103,10 +104,10 @@ export function getBrowserPaneSnapshot(key: string): HTMLCanvasElement | null {
   return record.canvas;
 }
 
-export function getBrowserPaneSnapshotRecord(key: string): { canvas: HTMLCanvasElement; updatedAt: number } | null {
+export function getBrowserPaneSnapshotRecord(key: string): { canvas: HTMLCanvasElement; updatedAt: number; url?: string } | null {
   const record = snapshots.get(key);
   if (!record || record.canvas.width < 1 || record.canvas.height < 1) return null;
-  return { canvas: record.canvas, updatedAt: record.updatedAt };
+  return { canvas: record.canvas, updatedAt: record.updatedAt, ...(record.url ? { url: record.url } : {}) };
 }
 
 export function subscribeBrowserPaneSnapshot(key: string, listener: SnapshotListener): () => void {
@@ -161,13 +162,19 @@ export function paintBrowserPoster(
   ctx.imageSmoothingQuality = "high";
   const srcAspect = source.width / source.height;
   const dstAspect = dstW / dstH;
+  // Always draw at uniform fitPaneZoom scale so text and layout align pixel-for-pixel with the native WebContentsView;
+  // for compact 16:10 rounding diffs (1-2px), clamp the outer edge row/column instead of non-uniformly stretching.
+  const scale = Math.min(dstW / source.width, dstH / source.height);
+  const drawW = Math.max(1, Math.round(source.width * scale));
+  const drawH = Math.max(1, Math.round(source.height * scale));
+  ctx.drawImage(source, 0, 0, drawW, drawH);
   if (Math.abs(srcAspect - dstAspect) / dstAspect <= 0.025) {
-    ctx.drawImage(source, 0, 0, dstW, dstH);
-  } else {
-    const scale = Math.min(dstW / source.width, dstH / source.height);
-    const drawW = Math.max(1, Math.round(source.width * scale));
-    const drawH = Math.max(1, Math.round(source.height * scale));
-    ctx.drawImage(source, 0, 0, drawW, drawH);
+    if (drawW < dstW) {
+      ctx.drawImage(source, source.width - 1, 0, 1, source.height, drawW, 0, dstW - drawW, drawH);
+    }
+    if (drawH < dstH) {
+      ctx.drawImage(source, 0, source.height - 1, source.width, 1, 0, drawH, dstW, dstH - drawH);
+    }
   }
   return true;
 }

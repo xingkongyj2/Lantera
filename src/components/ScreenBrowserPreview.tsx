@@ -67,6 +67,8 @@ export function useScreenBrowserPreview({
   const liveToolActiveRef = useRef(false);
   liveToolActiveRef.current = activityKey.includes(":live:");
   const lastPaintedAtRef = useRef(0);
+  const activeUrlRef = useRef("");
+  const lastPaintedUrlRef = useRef("");
 
   const [hasFrame, setHasFrame] = useState(false);
   const [pageState, setPageState] = useState<PageState>("unknown");
@@ -82,6 +84,8 @@ export function useScreenBrowserPreview({
   useEffect(() => {
     liveRetriesRef.current = 0;
     lastPaintedAtRef.current = 0;
+    activeUrlRef.current = "";
+    lastPaintedUrlRef.current = "";
     setHasFrame(false);
     setPageState("unknown");
     setAiHasControl(true);
@@ -137,7 +141,8 @@ export function useScreenBrowserPreview({
       liveRetriesRef.current = 0;
       const paintedAt = Date.now();
       lastPaintedAtRef.current = paintedAt;
-      recordBrowserLiveCanvas(snapshotKey, target, paintedAt);
+      lastPaintedUrlRef.current = activeUrlRef.current;
+      recordBrowserLiveCanvas(snapshotKey, target, paintedAt, activeUrlRef.current || undefined);
       setHasFrame(true);
     });
 
@@ -167,6 +172,7 @@ export function useScreenBrowserPreview({
           return;
         }
         if ((message.type === "url" || message.type === "nav") && typeof message.url === "string") {
+          activeUrlRef.current = message.url;
           const real = isRealBrowserPageUrl(message.url);
           if (!real) clearBrowserPaneSnapshot(snapshotKey);
           setPageState(real ? "real" : "blank");
@@ -175,12 +181,14 @@ export function useScreenBrowserPreview({
         if (message.type === "tabs" && Array.isArray(message.tabs)) {
           const tabs = message.tabs as Array<{ url?: unknown; active?: unknown }>;
           if (tabs.length === 0) {
+            activeUrlRef.current = "";
             clearBrowserPaneSnapshot(snapshotKey);
             setPageState("blank");
             return;
           }
           const activeTab = tabs.find((tab) => tab.active === true) ?? tabs[0];
           const activeUrl = typeof activeTab?.url === "string" ? activeTab.url : "";
+          activeUrlRef.current = activeUrl;
           const real = isRealBrowserPageUrl(activeUrl);
           if (!real) clearBrowserPaneSnapshot(snapshotKey);
           setPageState(real ? "real" : "blank");
@@ -222,16 +230,24 @@ export function useScreenBrowserPreview({
 
   useLayoutEffect(() => {
     if (!streams || !visible || pageState === "blank" || !canvasRef.current) return;
-    const applySnapshot = (canvas: HTMLCanvasElement, updatedAt: number) => {
+    const applySnapshot = (canvas: HTMLCanvasElement, updatedAt: number, snapshotUrl?: string) => {
       if (!canvasRef.current || canvas === canvasRef.current) return;
+      // Keep the crisp 1x Screen frame intact when returning on the same URL instead of temporarily downgrading
+      // to Browser's zoomed-down pre-hide snapshot (which causes a blur/aspect double-swap before pushStill arrives).
+      const urlChanged = Boolean(activeUrlRef.current && lastPaintedUrlRef.current && activeUrlRef.current !== lastPaintedUrlRef.current);
+      if (hasFrame && !urlChanged) return;
+      if (urlChanged && snapshotUrl && snapshotUrl !== activeUrlRef.current) return;
       if (hasFrame && updatedAt <= lastPaintedAtRef.current) return;
-      if (paintBrowserPoster(canvasRef.current, canvas)) {
+      const rect = canvasRef.current.getBoundingClientRect();
+      const targetBox = rect.width >= 1 && rect.height >= 1 ? rect : null;
+      if (paintBrowserPoster(canvasRef.current, canvas, targetBox)) {
         lastPaintedAtRef.current = Math.max(lastPaintedAtRef.current, updatedAt);
+        lastPaintedUrlRef.current = snapshotUrl || activeUrlRef.current;
         setHasFrame(true);
       }
     };
     const cached = getBrowserPaneSnapshotRecord(snapshotKey);
-    if (cached) applySnapshot(cached.canvas, cached.updatedAt);
+    if (cached) applySnapshot(cached.canvas, cached.updatedAt, cached.url);
     return subscribeBrowserPaneSnapshot(snapshotKey, applySnapshot);
   }, [streams, visible, hasFrame, pageState, snapshotKey]);
 

@@ -371,17 +371,23 @@ export function ComputerPanel({
   const activeRoutineRun = state.routineRuns.find(
     (run) => run.botId === bot.id && ["queued", "running", "waiting"].includes(run.status),
   );
+  const computerStatusKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (panelView !== "computer") return;
     let alive = true;
-    setResolvedComputerSelection(null);
-    setTeamComputer(null);
-    setPhase("checking");
-    setPolledFrame(null);
-    setPreviewError(null);
-    setVpsStatus(null);
-    setLocalFrame(null);
-    setError(null);
+    const statusKey = `${bot.id}|${bot.threadId}|${bot.computer ?? ""}|${bot.section ?? ""}|${Boolean(bot.autoStartVps)}|${bot.vpsAlias ?? ""}|${cloudBackend}|${retry}|${capabilitiesReady}|${localSelectable}|${isLinux}|${providerSupportsLocal}|${selectedInstance?.driverKind ?? ""}|${cloudSupported}|${state.config?.vps?.sshAlias ?? ""}|${computerSelectionPersisted}|${surfaceReady}|${canManageCloud}|${livePlace}`;
+    const sameStatusTarget = computerStatusKeyRef.current === statusKey;
+    computerStatusKeyRef.current = statusKey;
+    if (!sameStatusTarget) {
+      setResolvedComputerSelection(null);
+      setTeamComputer(null);
+      setPhase("checking");
+      setPolledFrame(null);
+      setPreviewError(null);
+      setVpsStatus(null);
+      setLocalFrame(null);
+      setError(null);
+    }
     // The selection may be optimistic: never let it choose a provider until the PATCH confirms server state.
     if (!computerSelectionPersisted || !surfaceReady) return;
     if (bot.computer === undefined) {
