@@ -115,7 +115,18 @@ describe("the browser panel's native pane", () => {
       visible: true,
       zoom: 1,
       borderRadius: 10,
-      overlay: null,
+      interactive: false,
+      overlay: {
+        active: true,
+        blockInput: true,
+        showParticles: false,
+        showBanner: false,
+        variant: "ai",
+        title: "Scout in control",
+        subtitle: "",
+        stopLabel: "Take control",
+        stopDisabled: false,
+      },
     });
     expect(host.querySelector("[data-browser-empty]")).toBeNull();
 
@@ -220,8 +231,10 @@ describe("the browser panel's native pane", () => {
     await settle();
     expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
       visible: true,
+      interactive: false,
       overlay: {
         active: true,
+        blockInput: true,
         showParticles: true,
         showBanner: false,
         variant: "ai",
@@ -236,8 +249,10 @@ describe("the browser panel's native pane", () => {
     await settle();
     expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
       visible: true,
+      interactive: false,
       overlay: {
         active: true,
+        blockInput: true,
         showParticles: true,
         showBanner: true,
         variant: "ai",
@@ -258,8 +273,10 @@ describe("the browser panel's native pane", () => {
     await settle();
     expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
       visible: true,
+      interactive: true,
       overlay: {
         active: true,
+        blockInput: false,
         showParticles: false,
         showBanner: true,
         variant: "user",
@@ -272,8 +289,17 @@ describe("the browser panel's native pane", () => {
     await act(async () => { overlayStopListener?.(); });
     await settle();
     expect(streamed.at(-1)).toEqual({ type: "releaseControl" });
+    // Handing back re-locks the native pane immediately without waiting for the server control round-trip.
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
+      visible: true,
+      interactive: false,
+      overlay: {
+        active: true,
+        blockInput: true,
+      },
+    });
 
-    // Once the conversation finishes (busy=false), particles turn off and the side-panel overlay disappears completely.
+    // Once the conversation finishes (busy=false), particles turn off while view-only input blocking stays active until the person takes control.
     await act(async () => {
       surface.props!.onControl?.({ canOperate: true, controller: "unclaimed", owned: false, dialog: null });
       root.render(createElement(LiveBrowser, { bot: { ...bot, busy: false } }));
@@ -281,8 +307,10 @@ describe("the browser panel's native pane", () => {
     await settle();
     expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
       visible: true,
+      interactive: false,
       overlay: {
         active: true,
+        blockInput: true,
         showParticles: false,
         showBanner: true,
         variant: "ai",
@@ -291,7 +319,23 @@ describe("the browser panel's native pane", () => {
     const restore = host.querySelector<HTMLButtonElement>('[aria-label="Restore size"]');
     await act(async () => { restore?.click(); });
     await settle();
-    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: true, overlay: null });
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
+      visible: true,
+      interactive: false,
+      overlay: {
+        active: true,
+        blockInput: true,
+        showParticles: false,
+        showBanner: false,
+      },
+    });
+
+    // Taking control in side-panel mode unlocks direct interaction and detaches the overlay completely.
+    await act(async () => {
+      surface.props!.onControl?.({ canOperate: true, controller: "you", owned: true, dialog: null });
+    });
+    await settle();
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: true, interactive: true, overlay: null });
   });
 
   it("stays fresh and disconnected on a blank new chat, hides any prior thread pane, and materializes on address submit", async () => {
@@ -475,7 +519,7 @@ describe("the browser panel's native pane", () => {
     await settle();
     expect(host.querySelector("[data-browser-page-area] > div")?.className).toContain("opacity-0");
 
-    // Once the room turn finishes, the particle overlay turns off.
+    // Once the room turn finishes, particles turn off while view-only input blocking stays active.
     storeFixture.groups = [{
       id: "room-1",
       threadId: "room-thread-1",
@@ -485,7 +529,16 @@ describe("the browser panel's native pane", () => {
     }];
     flushSync(() => root.render(createElement(LiveBrowser, { bot: { ...laneBot }, active: true })));
     await settle();
-    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: true, overlay: null });
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
+      visible: true,
+      interactive: false,
+      overlay: {
+        active: true,
+        blockInput: true,
+        showParticles: false,
+        showBanner: false,
+      },
+    });
 
     // If the native pane fails to show, the fallback StreamSurface canvas becomes visible again.
     show.mockImplementation(async () => ({ shown: false }));
@@ -530,5 +583,55 @@ describe("the browser panel's native pane", () => {
     flushSync(() => root.render(createElement(LiveBrowser, { bot, active: false })));
     await settle();
     expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: false, bounds: null, captureSnapshot: true });
+  });
+
+  it("keeps browser tabs and native pane locked until Take control is granted, even when held from another view", async () => {
+    engine.pane = true;
+    streamed.length = 0;
+    flushSync(() => root.render(createElement(LiveBrowser, { bot })));
+    await settle();
+    await act(async () => {
+      surface.props!.onControl?.({ canOperate: true, controller: "unclaimed", owned: false, dialog: null });
+      surface.props!.onMessage?.({
+        type: "tabs",
+        tabs: [
+          { tabId: "t1", title: "Mail", url: "https://wx.mail.qq.com/", active: true },
+          { tabId: "t2", title: "Docs", url: "https://example.com/", active: false },
+        ],
+      });
+    });
+    await settle();
+
+    const tabs = () => [...host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')];
+    expect(tabs().every((tab) => tab.disabled)).toBe(true);
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
+      visible: true,
+      interactive: false,
+      overlay: { active: true, blockInput: true, showParticles: false, showBanner: false },
+    });
+
+    // Held from another view (owned: true, controller: "agent") still keeps this view non-interactive.
+    await act(async () => {
+      surface.props!.onControl?.({ canOperate: true, controller: "agent", owned: true, dialog: null });
+    });
+    await settle();
+    expect(tabs().every((tab) => tab.disabled)).toBe(true);
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
+      visible: true,
+      interactive: false,
+      overlay: { active: true, blockInput: true },
+    });
+
+    // Once this view takes control (controller: "you"), tabs unlock and the native pane becomes interactive.
+    await act(async () => {
+      surface.props!.onControl?.({ canOperate: true, controller: "you", owned: true, dialog: null });
+    });
+    await settle();
+    expect(tabs().every((tab) => !tab.disabled)).toBe(true);
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
+      visible: true,
+      interactive: true,
+      overlay: null,
+    });
   });
 });

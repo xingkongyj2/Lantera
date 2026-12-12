@@ -375,6 +375,7 @@ const serverSupervisor = createServerSupervisor({
     serverStartConflictOnly = false;
     slog(`server ready pid=${proc.pid} port=${SERVER_PORT}`);
     launchRecord.serverReady();
+    browserPaneOverlay.warm();
     railChanged();
     void systemProxy.refresh();
     reportOwnListeners(proc);
@@ -2912,6 +2913,7 @@ app.whenReady().then(async () => {
     }
   }
   startCuaLater();
+  if (serverReady) browserPaneOverlay.warm();
   alwaysOnHome.start(powerMonitor);
   autoUpdater.start();
   refreshApplicationMenu();

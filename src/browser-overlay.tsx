@@ -5,6 +5,7 @@ import { AiControlEffect } from "./components/browser/ai-control-effect";
 
 interface OverlayState {
   active: boolean;
+  blockInput: boolean;
   showParticles: boolean;
   showBanner: boolean;
   variant: "ai" | "user";
@@ -25,6 +26,7 @@ declare global {
 
 const DEFAULT_STATE: OverlayState = {
   active: false,
+  blockInput: false,
   showParticles: true,
   showBanner: false,
   variant: "ai",
@@ -38,12 +40,17 @@ function BrowserOverlayApp() {
   const [state, setState] = useState<OverlayState>(DEFAULT_STATE);
 
   useEffect(() => {
+    document.documentElement.style.height = "100%";
     document.documentElement.style.background = "transparent";
+    document.body.style.height = "100%";
     document.body.style.background = "transparent";
     document.body.style.fontFamily = '"Outfit Variable", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif';
-    return window.lanteraBrowserOverlay?.onState((next) => {
+    const suppressContextMenu = (event: MouseEvent) => event.preventDefault();
+    window.addEventListener("contextmenu", suppressContextMenu, true);
+    const offState = window.lanteraBrowserOverlay?.onState((next) => {
       setState({
         active: next?.active === true,
+        blockInput: next?.blockInput === true,
         showParticles: next?.showParticles !== false,
         showBanner: next?.showBanner !== false,
         variant: next?.variant === "user" ? "user" : "ai",
@@ -53,13 +60,18 @@ function BrowserOverlayApp() {
         stopDisabled: next?.stopDisabled === true,
       });
     });
+    return () => {
+      window.removeEventListener("contextmenu", suppressContextMenu, true);
+      offState?.();
+    };
   }, []);
 
-  const pillOnly = !state.showParticles && state.showBanner;
+  const pillOnly = !state.blockInput && !state.showParticles && state.showBanner;
 
   return (
     <AiControlEffect
       enabled={state.active}
+      blockInput={state.blockInput}
       showParticles={state.showParticles}
       showBanner={state.showBanner}
       variant={state.variant}

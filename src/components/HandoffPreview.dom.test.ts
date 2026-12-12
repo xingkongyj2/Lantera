@@ -112,3 +112,15 @@ it("never opens preview streams when external browser mode is active", async () 
   expect(streams.v1Started).toBe(0);
   expect(container.querySelector("canvas")).toBeNull();
 });
+
+it("keeps a captured screen frame unobstructed when the right panel is open instead of overlapping panel fallback text", async () => {
+  setLocale("zh");
+  const botWithScreen = {
+    ...bot,
+    messages: [{ id: "m1", kind: "screen", png: "iVBORw0KGgo=", mime: "image/png" }],
+  } as unknown as Bot;
+  await show({ bots: [botWithScreen], computerOpen: true, selectedId: "scout" });
+  expect(container.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
+  expect(container.textContent).not.toContain("已在「浏览器」面板中显示");
+  expect(container.textContent).toContain("接管控制");
+});

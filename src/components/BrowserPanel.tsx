@@ -106,6 +106,7 @@ export function LiveBrowser({
   const [gone, setGone] = useState(false);
   const [asleep, setAsleep] = useState<"" | "asleep" | "waking">("");
   const [kept, setKept] = useState(false);
+  const [releasingControl, setReleasingControl] = useState(false);
   const [showProfiles, setShowProfiles] = useState(false);
   const [showTyping, setShowTyping] = useState(false);
   const [showImport, setShowImport] = useState(false);
@@ -159,6 +160,7 @@ export function LiveBrowser({
     setControl(null);
     setConnected(false);
     setKept(false);
+    setReleasingControl(false);
     setTakeStatus("");
     setError("");
     setStarting(false);
@@ -206,6 +208,7 @@ export function LiveBrowser({
     setControl(null);
     controlRef.current = null;
     setKept(false);
+    setReleasingControl(false);
     setTakeStatus("");
     setError("");
     setStarting(false);
@@ -271,6 +274,7 @@ export function LiveBrowser({
       setKept(false);
       paneHoldSet.current(false);
     }
+    if (next?.controller !== "you") setReleasingControl(false);
     if (next === null) setTakeStatus("");
     for (const listener of controlListeners.current) listener(next);
     browserControl.current?.observe();
@@ -353,9 +357,10 @@ export function LiveBrowser({
       if (asleep === "asleep") wake();
       return;
     }
+    setReleasingControl(false);
     setKept(true); browserControl.current?.keep(true); browserControl.current?.takeControl(); paneHold.set(true);
   };
-  const handBack = () => { setKept(false); browserControl.current?.handBack(); paneHold.set(false); };
+  const handBack = () => { setReleasingControl(true); setKept(false); browserControl.current?.handBack(); paneHold.set(false); };
   const openSignInPage = () => {
     const url = signInPage.current;
     if (!url || pageNow.current === null) return;
@@ -367,7 +372,7 @@ export function LiveBrowser({
     takeControl,
     toggleOverlayControl: () => {
       const current = controlRef.current;
-      const holding = current?.controller === "you" || current?.owned === true || (paneMode && paneHold.held);
+      const holding = current?.controller === "you" || current?.owned === true || (paneMode && paneHoldRef.current);
       if (holding) handBack();
       else takeControl();
     },
@@ -420,7 +425,6 @@ export function LiveBrowser({
     pendingWakeAction.current = null;
     if (action.kind === "tabSelect") {
       if (controlRef.current?.controller === "you") interact({ type: "tabSelect", tabId: action.tabId });
-      else if (controlRef.current?.controller === "unclaimed") clientRef.current?.send({ type: "tabSelect", tabId: action.tabId });
       return;
     }
     latest.current.takeControl();
@@ -491,8 +495,8 @@ export function LiveBrowser({
 
   const heldElsewhere = control?.controller === "another-viewer";
   const you = control?.controller === "you";
-  const commandsReady = connected && you;
-  const canSwitchTabs = commandsReady || (connected && control?.controller === "unclaimed");
+  const commandsReady = connected && you && !releasingControl;
+  const canSwitchTabs = commandsReady;
   // A page nobody can see keeps the stream off. A viewer holding the browser keeps it: their hold pauses the bot, so
   // closing the view to save frames would hand the browser over while nobody watches.
   const shown = !isBlankChat && (pageVisible || you);
@@ -501,7 +505,7 @@ export function LiveBrowser({
     setConnected(false);
     setError("");
   }, [shown]);
-  const typingReady = connected && you;
+  const typingReady = commandsReady;
   const obscured = useNativeViewObscured(showProfiles || showTyping || showImport, paneMode);
   const profile = state.config?.browserProfiles?.find((candidate) => candidate.id === bot.browserProfile);
   const importable = cookieImportAvailable(state.config) && bot.browserProfile !== "guest"
@@ -510,8 +514,9 @@ export function LiveBrowser({
   const aiTitle = t("browser.aiEffect.title", { name: bot.name });
   const hasPageContent = !isBlankChat && isRealBrowserPageUrl(activeTabUrl);
   const blankPage = !isBlankChat && connected && !asleep && !heldElsewhere && !gone && !starting && !hasPageContent;
-  const userControlling = !isBlankChat && (you || control?.owned === true || (paneMode && paneHold.held));
-  const aiHasControl = !isBlankChat && connected && control !== null && !userControlling && !heldElsewhere;
+  const paneInteractive = !isBlankChat && commandsReady;
+  const userOwnsElsewhere = !isBlankChat && !paneInteractive && control?.owned === true;
+  const aiHasControl = !isBlankChat && connected && control !== null && !paneInteractive && !userOwnsElsewhere && !heldElsewhere;
   const conversationActive = !isBlankChat && (browserConversationActive(bot, state.groups, state.bots) || control?.controller === "agent");
   const aiControlling = aiHasControl && conversationActive && hasPageContent && !asleep && !gone && !starting;
   const showAsleepOverlay = Boolean(asleep) && !silentSleep;
@@ -522,23 +527,28 @@ export function LiveBrowser({
     : Boolean(showAsleepOverlay || heldElsewhere || gone || starting || (!connected && !hasPoster));
   const takingControl = takeStatus === "pending" || takeStatus === "slow" || startingBlank;
   const showFloatingPill = !isBlankChat && expanded && connected && control !== null && !asleep && !heldElsewhere && !gone && !starting;
-  const floatingVariant: "ai" | "user" = userControlling ? "user" : "ai";
-  const floatingTitle = userControlling
+  const handsBackFloating = paneInteractive || userOwnsElsewhere;
+  const floatingVariant: "ai" | "user" = handsBackFloating ? "user" : "ai";
+  const floatingTitle = paneInteractive
     ? t("vm.workspace.youHaveControl")
-    : takeStatus === "pending"
-      ? t("browser.control.taking")
-      : takeStatus === "slow"
-        ? t("browser.control.waiting", { name: bot.name })
-        : aiTitle;
-  const floatingActionLabel = t(userControlling ? "browser.control.handBack" : "browser.control.take");
-  const floatingActionDisabled = !userControlling && takingControl;
-  const handleFloatingAction = userControlling ? handBack : takeControl;
+    : userOwnsElsewhere
+      ? t("browser.control.held", { name: bot.name })
+      : takeStatus === "pending"
+        ? t("browser.control.taking")
+        : takeStatus === "slow"
+          ? t("browser.control.waiting", { name: bot.name })
+          : aiTitle;
+  const floatingActionLabel = t(handsBackFloating ? "browser.control.handBack" : "browser.control.take");
+  const floatingActionDisabled = !handsBackFloating && takingControl;
+  const handleFloatingAction = handsBackFloating ? handBack : takeControl;
   // Electron 43 renders about:blank as #121212 when macOS uses Dark Mode regardless of view.setBackgroundColor,
   // so keep the native pane hidden until a real page URL is active and show the empty browser scene instead.
   const paneVisible = active && !isBlankChat && paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog && hasPageContent;
-  const paneOverlay = aiControlling || showFloatingPill
+  const paneBlockInput = !paneInteractive;
+  const paneOverlay = paneBlockInput || aiControlling || showFloatingPill
     ? {
       active: true,
+      blockInput: paneBlockInput,
       showParticles: aiControlling,
       showBanner: showFloatingPill,
       variant: floatingVariant,
@@ -552,8 +562,10 @@ export function LiveBrowser({
     visible: paneVisible,
     zoom,
     borderRadius: expanded ? 0 : 10,
+    interactive: paneInteractive,
     overlay: null as {
       active: boolean;
+      blockInput: boolean;
       showParticles: boolean;
       showBanner: boolean;
       variant: "ai" | "user";
@@ -567,6 +579,7 @@ export function LiveBrowser({
     visible: paneVisible,
     zoom,
     borderRadius: expanded ? 0 : 10,
+    interactive: paneInteractive,
     overlay: paneOverlay,
   };
   const placePane = useRef<() => void>(() => {});
@@ -590,7 +603,16 @@ export function LiveBrowser({
   }, [asleep, tabsReceived, blankPage, snapshotKey]);
   useLayoutEffect(() => {
     if (!posterShown || !posterCanvasRef.current || !posterSource) return;
-    paintBrowserPoster(posterCanvasRef.current, posterSource, pageArea.current?.getBoundingClientRect());
+    const repaint = () => {
+      if (!posterCanvasRef.current) return;
+      paintBrowserPoster(posterCanvasRef.current, posterSource, pageArea.current?.getBoundingClientRect());
+    };
+    repaint();
+    const area = pageArea.current;
+    if (!area || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(repaint);
+    observer.observe(area);
+    return () => observer.disconnect();
   }, [posterShown, posterSource, expanded, active]);
   const shownConnected = isBlankChat ? !startingBlank : connected;
   const shownControl = isBlankChat ? (startingBlank ? null : BLANK_CONTROL) : control;
@@ -635,6 +657,7 @@ export function LiveBrowser({
           visible: true,
           zoom: current.zoom,
           borderRadius: current.borderRadius,
+          interactive: current.interactive,
           overlay: current.overlay,
         }
         : { botId: bot.id, threadId, profile, bounds: null, visible: false, ...(captureSnapshot ? { captureSnapshot: true } : {}) };
@@ -662,7 +685,7 @@ export function LiveBrowser({
   }, [paneMode, bot.id, bot.browserProfile, scopedThread, isBlankChat, snapshotKey]);
   // A pane the app makes after the panel asked (as after a server restart) is shown once its tab is listed.
   const activeTabId = tabs.find((tab) => tab.active)?.tabId ?? "";
-  useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, activeTabId, tabs.length, zoom, expanded, aiControlling, showFloatingPill, floatingVariant, floatingTitle, floatingActionLabel, floatingActionDisabled]);
+  useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, activeTabId, tabs.length, zoom, expanded, paneInteractive, aiControlling, showFloatingPill, floatingVariant, floatingTitle, floatingActionLabel, floatingActionDisabled]);
   useEffect(() => {
     if (paneVisible && !paneUp) placePane.current();
   }, [paneVisible, paneUp, tabs]);
@@ -672,10 +695,6 @@ export function LiveBrowser({
   const selectTab = useCallback((tabId: string) => {
     if (controlRef.current?.controller === "you") {
       interact({ type: "tabSelect", tabId });
-      return;
-    }
-    if (controlRef.current?.controller === "unclaimed") {
-      clientRef.current?.send({ type: "tabSelect", tabId });
     }
   }, [interact]);
   const handleChromeCommand = useCallback((command: { type: "navigate"; url: string } | { type: "history"; delta: -1 | 1 } | { type: "reload" } | { type: "tabSelect"; tabId: string } | { type: "tabClose"; tabId: string } | { type: "tabNew" }) => {
@@ -754,13 +773,13 @@ export function LiveBrowser({
         onMaximize={toggleMaximize}
         onProfiles={() => { browserControl.current?.handBack(); setShowProfiles(true); }}
         menu={<>{stream ? <ExtensionsMenu
-          ready={connected && you}
+          ready={commandsReady}
           extensions={extensions}
           onList={() => clientRef.current?.send({ type: "extensions" })}
           onOpen={(id) => clientRef.current?.send({ type: "openExtension", id })}
         /> : null}<MoreMenu
           stream={stream}
-          ready={connected && you}
+          ready={commandsReady}
           typing={typingReady}
           setting={setting}
           zoom={zoom}

@@ -1,6 +1,6 @@
-// Sibling transparent WebContentsView stacked above the native browser pane: renders either the full-area
-// AI particle/edge-glow layer (blocking stray clicks while AI holds control) or a compact bottom-center
-// floating pill (letting the person interact directly with the native page while offering Take/Hand back).
+// Sibling transparent WebContentsView stacked above the native browser pane: renders the full-area
+// view-only input shield and optional AI particle/edge-glow layer (blocking all user clicks/scroll/context-menu
+// until the person explicitly takes control), or a compact bottom-center floating pill once the person holds control.
 
 export const BROWSER_OVERLAY_PATH = "/browser-overlay";
 
@@ -10,6 +10,7 @@ const PILL_BOX_BOTTOM_INSET = 4;
 
 const EMPTY_STATE = Object.freeze({
   active: false,
+  blockInput: false,
   showParticles: false,
   showBanner: false,
   variant: "ai",
@@ -21,11 +22,13 @@ const EMPTY_STATE = Object.freeze({
 
 function normalizeState(raw) {
   if (!raw || typeof raw !== "object" || raw.active !== true) return EMPTY_STATE;
+  const blockInput = raw.blockInput === true;
   const showParticles = raw.showParticles !== false;
   const showBanner = raw.showBanner !== false;
-  if (!showParticles && !showBanner) return EMPTY_STATE;
+  if (!blockInput && !showParticles && !showBanner) return EMPTY_STATE;
   return {
     active: true,
+    blockInput,
     showParticles,
     showBanner,
     variant: raw.variant === "user" ? "user" : "ai",
@@ -38,6 +41,7 @@ function normalizeState(raw) {
 
 function sameState(a, b) {
   return a.active === b.active
+    && a.blockInput === b.blockInput
     && a.showParticles === b.showParticles
     && a.showBanner === b.showBanner
     && a.variant === b.variant
@@ -133,6 +137,19 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
     currentUrl = targetUrl;
     const contents = view.webContents;
     contents.setWindowOpenHandler?.(() => ({ action: "deny" }));
+    contents.on("context-menu", (event) => {
+      event?.preventDefault?.();
+    });
+    // Return keyboard focus to the host window after a blocked click lands on the shield so app shortcuts (e.g. Escape) keep working.
+    contents.on("input-event", (_event, input) => {
+      if (input?.type !== "mouseUp" || !state.blockInput) return;
+      queueMicrotask(() => {
+        if (!state.blockInput || !hostWindow || hostWindow.isDestroyed?.()) return;
+        try {
+          if (!hostWindow.webContents?.isDestroyed?.()) hostWindow.webContents?.focus?.();
+        } catch {}
+      });
+    });
     contents.on("dom-ready", () => {
       if (loaded) pushState();
     });
@@ -171,6 +188,10 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
       return Boolean(view && !view.webContents.isDestroyed() && event?.sender === view.webContents);
     },
 
+    warm() {
+      ensureView();
+    },
+
     sync({ window: win, bounds, visible, borderRadius = 0, overlay = null }) {
       const nextState = normalizeState(overlay);
       const shouldShow = Boolean(visible && nextState.active && bounds && win && !win.isDestroyed());
@@ -194,7 +215,7 @@ export function createBrowserPaneOverlay({ createView, preload, url, log = () =>
         lastBounds = null;
         lastRadius = null;
       }
-      const pillOnly = !nextState.showParticles && nextState.showBanner;
+      const pillOnly = !nextState.blockInput && !nextState.showParticles && nextState.showBanner;
       const targetBounds = pillOnly ? pillOverlayBounds(bounds) : bounds;
       if (!targetBounds) {
         detach();

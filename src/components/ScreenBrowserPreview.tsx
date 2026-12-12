@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Hand, Loader2, Maximize2 } from "lucide-react";
 
 import { browserStreamAccess, createPreviewFramePainter, createPreviewStreamClient, type PreviewStreamClient } from "@/lib/browser-stream-client";
-import { browserPaneSnapshotKey, clearBrowserPaneSnapshot, detachBrowserLiveCanvas, getBrowserPaneSnapshot, paintBrowserPoster, recordBrowserLiveCanvas } from "@/lib/browser-pane-snapshot";
+import { browserPaneSnapshotKey, clearBrowserPaneSnapshot, detachBrowserLiveCanvas, getBrowserPaneSnapshotRecord, paintBrowserPoster, recordBrowserLiveCanvas, subscribeBrowserPaneSnapshot } from "@/lib/browser-pane-snapshot";
 import { createLiveStreamClient } from "@/lib/browser-stream-v1";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
@@ -66,6 +66,7 @@ export function useScreenBrowserPreview({
   const prevActivityRef = useRef(activityKey);
   const liveToolActiveRef = useRef(false);
   liveToolActiveRef.current = activityKey.includes(":live:");
+  const lastPaintedAtRef = useRef(0);
 
   const [hasFrame, setHasFrame] = useState(false);
   const [pageState, setPageState] = useState<PageState>("unknown");
@@ -80,6 +81,7 @@ export function useScreenBrowserPreview({
 
   useEffect(() => {
     liveRetriesRef.current = 0;
+    lastPaintedAtRef.current = 0;
     setHasFrame(false);
     setPageState("unknown");
     setAiHasControl(true);
@@ -133,7 +135,9 @@ export function useScreenBrowserPreview({
       connectedRef.current = true;
       asleepRef.current = false;
       liveRetriesRef.current = 0;
-      recordBrowserLiveCanvas(snapshotKey, target);
+      const paintedAt = Date.now();
+      lastPaintedAtRef.current = paintedAt;
+      recordBrowserLiveCanvas(snapshotKey, target, paintedAt);
       setHasFrame(true);
     });
 
@@ -216,16 +220,25 @@ export function useScreenBrowserPreview({
     };
   }, [botId, scopedThread, snapshotKey, shouldConnect, streams, liveV1, peekNonce]);
 
+  useLayoutEffect(() => {
+    if (!streams || !visible || pageState === "blank" || !canvasRef.current) return;
+    const applySnapshot = (canvas: HTMLCanvasElement, updatedAt: number) => {
+      if (!canvasRef.current || canvas === canvasRef.current) return;
+      if (hasFrame && updatedAt <= lastPaintedAtRef.current) return;
+      if (paintBrowserPoster(canvasRef.current, canvas)) {
+        lastPaintedAtRef.current = Math.max(lastPaintedAtRef.current, updatedAt);
+        setHasFrame(true);
+      }
+    };
+    const cached = getBrowserPaneSnapshotRecord(snapshotKey);
+    if (cached) applySnapshot(cached.canvas, cached.updatedAt);
+    return subscribeBrowserPaneSnapshot(snapshotKey, applySnapshot);
+  }, [streams, visible, hasFrame, pageState, snapshotKey]);
+
   useEffect(() => {
     if (!streams) return;
     clientRef.current?.send({ type: "covered", covered: !visible });
-    if (visible && !hasFrame && pageState !== "blank" && canvasRef.current) {
-      const cached = getBrowserPaneSnapshot(snapshotKey);
-      if (cached && cached !== canvasRef.current && paintBrowserPoster(canvasRef.current, cached)) {
-        setHasFrame(true);
-      }
-    }
-  }, [streams, visible, hasFrame, pageState, snapshotKey]);
+  }, [streams, visible]);
 
   return {
     canvasRef,

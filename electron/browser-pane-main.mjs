@@ -11,7 +11,7 @@ import { PANE_MESSAGE, PANE_PARTITION, PANE_TABS_PER_BROWSER, paneMessageToMain 
 import { RESTORE_PROMPT, takeDialogs } from "./browser-pane-dialogs.mjs";
 import { createEchoes } from "./browser-pane-input.mjs";
 import { createDialogGate } from "./browser-pane-under-dialog.mjs";
-import { captureUndrawn, captureVisible, viewportFitsLayout, windowDraws } from "./browser-pane-capture.mjs";
+import { captureUndrawn, captureVisible, normalizePaneCaptureParams, viewportFitsLayout, windowDraws } from "./browser-pane-capture.mjs";
 import { createBrowserPaneCookieStore } from "./browser-pane-cookie-store.mjs";
 
 const { normalizeDesktopWorkspaceBounds } = desktopWorkspace;
@@ -61,7 +61,7 @@ export function fromAppWindow(event, window) {
   }
 }
 
-const NO_PANEL = Object.freeze({ botId: null, threadId: null, profile: null, wanted: false, bounds: null, browser: null, zoom: 1, borderRadius: 0, overlay: null });
+const NO_PANEL = Object.freeze({ botId: null, threadId: null, profile: null, wanted: false, bounds: null, browser: null, zoom: 1, borderRadius: 0, interactive: false, overlay: null });
 const samePanel = (a, b) => a.botId === b.botId && a.threadId === b.threadId && a.profile === b.profile;
 const sameRect = (a, b) => Boolean(a && b && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
 const sameOptionalRect = (a, b) => (a === null && b === null) || sameRect(a, b);
@@ -69,6 +69,7 @@ const sameOverlay = (a, b) => {
   if (a === b) return true;
   if (!a || !b) return false;
   return a.active === b.active
+    && a.blockInput === b.blockInput
     && a.showParticles === b.showParticles
     && a.showBanner === b.showBanner
     && a.variant === b.variant
@@ -82,15 +83,18 @@ const samePanelState = (a, b) => samePanel(a, b)
   && sameOptionalRect(a.bounds, b.bounds)
   && a.zoom === b.zoom
   && a.borderRadius === b.borderRadius
+  && a.interactive === b.interactive
   && sameOverlay(a.overlay, b.overlay);
 
 function normalizeOverlayInput(raw) {
   if (!isObject(raw) || raw.active !== true) return null;
+  const blockInput = raw.blockInput === true;
   const showParticles = raw.showParticles !== false;
   const showBanner = raw.showBanner !== false;
-  if (!showParticles && !showBanner) return null;
+  if (!blockInput && !showParticles && !showBanner) return null;
   return {
     active: true,
+    blockInput,
     showParticles,
     showBanner,
     variant: raw.variant === "user" ? "user" : "ai",
@@ -302,6 +306,50 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     entry.hiding = null;
   }
 
+  function isInteractiveTab(key, entry) {
+    if (entry.popup) return true;
+    const browser = browsers.get(key);
+    return Boolean(panel.wanted && panel.interactive && panel.browser === key && browser?.active === entry.tab && entry.visible);
+  }
+
+  function blurPaneIfFocused(entry, hostWin) {
+    if (entry.popup || entry.contents.isDestroyed?.()) return;
+    if (!entry.contents.isFocused?.()) return;
+    if (!hostWin || hostWin.isDestroyed?.() || hostWin.webContents?.isDestroyed?.()) return;
+    try { hostWin.webContents?.focus?.(); } catch {}
+  }
+
+  function syncOverlay(shownIn, shownAny) {
+    const effectiveOverlay = shownAny
+      ? panel.interactive
+        ? panel.overlay
+        : panel.overlay
+          ? { ...panel.overlay, blockInput: true }
+          : {
+            active: true,
+            blockInput: true,
+            showParticles: false,
+            showBanner: false,
+            variant: "ai",
+            title: "",
+            subtitle: "",
+            stopLabel: "",
+            stopDisabled: false,
+          }
+      : null;
+    try {
+      overlay?.sync({
+        window: shownIn,
+        bounds: shownAny ? panel.bounds : null,
+        visible: shownAny,
+        borderRadius: panel.borderRadius ?? 0,
+        overlay: effectiveOverlay,
+      });
+    } catch (error) {
+      log(`browser pane: could not sync overlay: ${error?.message ?? error}`);
+    }
+  }
+
   function layout({ immediateHide = false } = {}) {
     const win = owner();
     const shownIn = win && !win.isDestroyed() ? win : null;
@@ -341,7 +389,9 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
               applyVisible(entry, true);
             }
             entry.boundsDirty = false;
+            if (!panel.interactive) blurPaneIfFocused(entry, shownIn);
           } else {
+            blurPaneIfFocused(entry, shownIn ?? entry.window);
             if (entry.priming) {
               entry.transitionId += 1;
               entry.priming = null;
@@ -390,17 +440,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         entry.visible = visible;
       }
     }
-    try {
-      overlay?.sync({
-        window: shownIn,
-        bounds: shownAny ? panel.bounds : null,
-        visible: shownAny,
-        borderRadius: panel.borderRadius ?? 0,
-        overlay: shownAny ? panel.overlay : null,
-      });
-    } catch (error) {
-      log(`browser pane: could not sync overlay: ${error?.message ?? error}`);
-    }
+    syncOverlay(shownIn, shownAny);
   }
 
   /**
@@ -486,6 +526,9 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         matched = true;
         break;
       }
+      // Desktop panes never intentionally emulate device metrics; clear any leaked override (e.g. from CDP fullPage capture) so setBounds takes effect again.
+      await entry.contents.debugger.sendCommand("Emulation.clearDeviceMetricsOverride").catch(() => {});
+      if (!isCurrent()) return false;
       applyZoom(entry, target.zoom, { force: true });
       entry.contents.invalidate?.();
       await new Promise((resolve) => setTimeout(resolve, HIDDEN_FLUSH_STEP_MS));
@@ -538,6 +581,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         return;
       }
       applyRect(entry, panel.bounds);
+      syncOverlay(win, true);
     }).finally(() => finishPriming());
     return true;
   }
@@ -605,6 +649,10 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
 
         let state = await probeHiddenViewport(entry.contents, target);
         for (let i = 0; i < HIDDEN_FLUSH_ATTEMPTS && needsRetry(state) && stillHidden(); i += 1) {
+          if (state === "mismatch") {
+            await entry.contents.debugger.sendCommand("Emulation.clearDeviceMetricsOverride").catch(() => {});
+            if (!stillHidden()) return;
+          }
           await new Promise((resolve) => setTimeout(resolve, HIDDEN_FLUSH_STEP_MS));
           if (!stillHidden()) return;
           applyZoom(entry, target.zoom, { force: true });
@@ -625,16 +673,8 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
               placeBoundsWithZoom(entry, offWindow, target.size, target.zoom, { forceBounds: true, forceZoom: true });
               await entry.contents.capturePage?.().catch(() => null);
               if (stillHidden()) entry.contents.invalidate?.();
-              for (let i = 0; i < HIDDEN_FLUSH_ATTEMPTS && needsRetry(state) && stillHidden(); i += 1) {
-                state = await probeHiddenViewport(entry.contents, target);
-                if (!needsRetry(state) || !stillHidden()) break;
-                applyZoom(entry, target.zoom, { force: true });
-                await new Promise((resolve) => setTimeout(resolve, HIDDEN_FLUSH_STEP_MS));
-                if (stillHidden()) entry.contents.invalidate?.();
-              }
-              if (state === "match" && stillHidden()) {
-                await commitCompositorFrame(entry, stillHidden);
-              }
+              const settled = await settleViewport(entry, target, stillHidden);
+              if (settled) state = "match";
             } finally {
               entry.paintHolds = Math.max(0, entry.paintHolds - 1);
               if (!entry.visible && entry.paintHolds === 0) {
@@ -798,7 +838,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     const contents = (popup ?? view).webContents;
     contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     const entry = {
-      tab: `p${++tabCount}`, view, popup, contents, window: null, target: null, visible: false, viewVisible: null, bounds: null, rect: null, bgColor: initialBg, borderRadius: null, zoom: 1, boundsDirty: false, paintHolds: 0, priming: null, hiding: null, settling: 0, transitionId: 0, echoes: createEchoes(now), botInputAt: -Infinity,
+      tab: `p${++tabCount}`, view, popup, contents, window: null, target: null, visible: false, viewVisible: null, bounds: null, rect: null, bgColor: initialBg, borderRadius: null, zoom: 1, boundsDirty: false, paintHolds: 0, priming: null, hiding: null, settling: 0, transitionId: 0, captureQueue: Promise.resolve(), echoes: createEchoes(now), botInputAt: -Infinity,
       personAt: -Infinity, windowOpen: null, agent: null, ...(opener ? { opener } : {}),
       gate: createDialogGate({ apply: (method, params) => contents.debugger.sendCommand(method, params) }),
     };
@@ -811,7 +851,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         const meta = isObject(params.metadata) ? params.metadata : null;
         const frameWidth = Number(meta?.deviceWidth);
         const frameHeight = Number(meta?.deviceHeight);
-        const sizeMismatch = target.zoom === 1 && frameWidth > 0 && frameHeight > 0
+        const sizeMismatch = frameWidth > 0 && frameHeight > 0
           && (Math.abs(frameWidth - target.size.width) > 2 || Math.abs(frameHeight - target.size.height) > 2);
         if (entry.priming || entry.hiding || entry.settling || entry.boundsDirty || sizeMismatch) {
           if (params.sessionId !== undefined) {
@@ -851,8 +891,14 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         if (!entry.visible && !entry.popup) entry.boundsDirty = true;
       });
     }
+    // Electron 43 only fires before-input-event for real user keyboard events, never for CDP Input.dispatch*;
+    // blocking it while non-interactive prevents residual keyboard focus from reaching a view-only pane without affecting bots.
+    contents.on("before-input-event", (event) => {
+      if (!isInteractiveTab(key, entry)) event.preventDefault();
+    });
     contents.on("input-event", (_event, input) => {
       if (entry.echoes.take(input)) return;
+      if (!entry.popup && panel.wanted && panel.browser === key && !panel.interactive) return;
       if (PERSON_INPUT.has(input?.type)) ping(key, entry);
     });
     contents.setWindowOpenHandler((details) => openPopup(key, entry, details));
@@ -989,6 +1035,14 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     }
   }
 
+  /** Runs one Page.captureScreenshot at a time per WebContents so Chromium 146 never overlaps DeviceMetricsOverride state. */
+  function enqueueCapture(entry, task) {
+    const previous = entry.captureQueue ?? Promise.resolve();
+    const next = previous.then(task, task);
+    entry.captureQueue = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
   async function command(message) {
     const entry = browsers.get(message.browser)?.tabs.get(message.tab);
     if (!entry) {
@@ -996,85 +1050,122 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       return;
     }
     const capture = message.method === "Page.captureScreenshot" && !message.session;
-    const input = message.method.startsWith("Input.");
-    const needsSettledLayout = !message.session && (
-      capture
-      || message.method === "Page.getLayoutMetrics"
-      || message.method === "Page.startScreencast"
-      || input
-      || message.method === "Runtime.evaluate"
-      || message.method.startsWith("DOM.")
-    );
-    if (needsSettledLayout) {
-      while (entry.priming || entry.hiding) {
-        await (entry.priming ?? entry.hiding).catch(() => {});
-      }
+    const execute = async () => {
       if (browsers.get(message.browser)?.tabs.get(message.tab) !== entry || entry.contents.isDestroyed?.()) {
         post({ op: "answer", browser: message.browser, req: message.req, error: { message: "Target closed" } });
         return;
       }
-    }
-    const syncHiddenBounds = !capture && entry.boundsDirty && !entry.visible && !entry.popup
-      && (message.method === "Page.getLayoutMetrics" || message.method === "Page.startScreencast")
-      && !message.session;
-    const draws = windowDraws(entry.window);
-    const visibleClip = capture && entry.visible && !entry.popup && draws
-      && !message.params?.captureBeyondViewport && isObject(message.params?.clip);
-    // On Windows, capturing a hidden pane with capturePage avoids briefly showing the view at the window corner.
-    const windowsHiddenCapture = isWindows && capture && !entry.visible && !entry.popup && draws && !message.params?.captureBeyondViewport;
-    // A pane in a window that draws nothing (the parking window, a minimised or hidden app window) is captured the way
-    // a hidden window's page can be.
-    const undrawn = (capture && !entry.popup && ((Boolean(parking) && entry.window === parking) || !draws)) || windowsHiddenCapture;
-    const flushWindowsHidden = isWindows && entry.boundsDirty && !entry.visible && !entry.popup && draws
-      && !message.session
-      && (syncHiddenBounds || windowsHiddenCapture || input || message.method === "Runtime.evaluate" || message.method.startsWith("DOM."));
-    const flushMacHidden = !isWindows && entry.boundsDirty && !entry.visible && !entry.popup && draws
-      && !message.session && (capture || syncHiddenBounds);
-    const release = (capture && !undrawn && !visibleClip) || (!isWindows && syncHiddenBounds && draws)
-      ? paintHold(message.browser, entry)
-      : () => {};
-    const answered = input ? entry.echoes.expect(message.method, message.params) : null;
-    let timer;
-    try {
-      if (LEAVING.has(message.method) && !message.session) await dismissDialog(entry);
-      const runCommand = async () => {
-        if (flushWindowsHidden) await ensureHiddenBoundsFlushed(message.browser, entry);
-        if (flushMacHidden) {
-          const target = targetLayout(message.browser);
-          const token = ++entry.transitionId;
-          entry.settling += 1;
-          try {
-            await settleViewport(entry, target, () => entry.transitionId === token && !entry.visible && !entry.popup && !entry.contents.isDestroyed?.());
-          } finally {
-            entry.settling = Math.max(0, entry.settling - 1);
-          }
+      const input = message.method.startsWith("Input.");
+      const needsSettledLayout = !message.session && (
+        capture
+        || message.method === "Page.getLayoutMetrics"
+        || message.method === "Page.startScreencast"
+        || input
+        || message.method === "Runtime.evaluate"
+        || message.method.startsWith("DOM.")
+      );
+      if (needsSettledLayout) {
+        while (entry.priming || entry.hiding) {
+          await (entry.priming ?? entry.hiding).catch(() => {});
         }
-        if (visibleClip) {
-          const readback = await captureVisible(entry.contents, message.params).catch(() => null);
-          if (readback) return readback;
+        if (browsers.get(message.browser)?.tabs.get(message.tab) !== entry || entry.contents.isDestroyed?.()) {
+          post({ op: "answer", browser: message.browser, req: message.req, error: { message: "Target closed" } });
+          return;
         }
-        if (undrawn) {
-          const target = targetLayout(message.browser);
-          return captureUndrawn(entry.contents, message.params, { targetSize: target.size, targetZoom: target.zoom });
-        }
-        return entry.contents.debugger.sendCommand(message.method, message.params, message.session);
-      };
-      const sent = entry.gate.run(message.method, message.params, runCommand);
-      // Chromium keeps an undrawn capture pending for good: the bot hears why instead of waiting.
-      const result = capture ? await Promise.race([sent, new Promise((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error(`The page did not draw within ${captureMs / 1000} s, so no screenshot was taken.`)), captureMs);
-      })]) : await sent;
-      post({ op: "answer", browser: message.browser, req: message.req, result: isObject(result) ? result : {} });
-    } catch (error) {
-      post({ op: "answer", browser: message.browser, req: message.req, error: { message: error?.message ?? String(error), ...(typeof error?.code === "number" ? { code: error.code } : {}) } });
-    } finally {
-      clearTimeout(timer);
-      if (input) {
-        answered?.();
-        entry.botInputAt = now();
       }
-      release();
-    }
+      const syncHiddenBounds = !capture && entry.boundsDirty && !entry.visible && !entry.popup
+        && (message.method === "Page.getLayoutMetrics" || message.method === "Page.startScreencast")
+        && !message.session;
+      const draws = windowDraws(entry.window);
+      const visibleClip = capture && entry.visible && !entry.popup && draws
+        && !message.params?.captureBeyondViewport && isObject(message.params?.clip);
+      const hiddenMacClip = !isWindows && capture && !entry.visible && !entry.popup && draws
+        && !message.params?.captureBeyondViewport && isObject(message.params?.clip);
+      // On Windows, capturing a hidden pane with capturePage avoids briefly showing the view at the window corner.
+      const windowsHiddenCapture = isWindows && capture && !entry.visible && !entry.popup && draws && !message.params?.captureBeyondViewport;
+      // A pane in a window that draws nothing (the parking window, a minimised or hidden app window) is captured the way
+      // a hidden window's page can be.
+      const undrawn = (capture && !entry.popup && ((Boolean(parking) && entry.window === parking) || !draws)) || windowsHiddenCapture;
+      const flushWindowsHidden = isWindows && entry.boundsDirty && !entry.visible && !entry.popup && draws
+        && !message.session
+        && (syncHiddenBounds || capture || input || message.method === "Runtime.evaluate" || message.method.startsWith("DOM."));
+      const flushMacHidden = !isWindows && entry.boundsDirty && !entry.visible && !entry.popup && draws
+        && !message.session && (capture || syncHiddenBounds);
+      const wasHiddenView = !entry.viewVisible;
+      const release = (capture && !undrawn && !visibleClip) || (!isWindows && syncHiddenBounds && draws)
+        ? paintHold(message.browser, entry)
+        : () => {};
+      const answered = input ? entry.echoes.expect(message.method, message.params) : null;
+      let timer;
+      try {
+        if (LEAVING.has(message.method) && !message.session) await dismissDialog(entry);
+        const runCommand = async () => {
+          let needsWindowsFlush = flushWindowsHidden;
+          if (!needsWindowsFlush && isWindows && capture && !entry.visible && !entry.popup && draws && !message.session) {
+            const target = targetLayout(message.browser);
+            const fit = await probeHiddenViewport(entry.contents, target);
+            if (fit === "mismatch" || fit === "timeout") {
+              entry.boundsDirty = true;
+              needsWindowsFlush = true;
+            }
+          }
+          if (needsWindowsFlush) await ensureHiddenBoundsFlushed(message.browser, entry);
+          let needsMacSettle = flushMacHidden;
+          if (!needsMacSettle && !isWindows && capture && !entry.visible && !entry.popup && draws && !message.session) {
+            const target = targetLayout(message.browser);
+            const fit = await probeHiddenViewport(entry.contents, target);
+            if (fit === "mismatch" || fit === "timeout") needsMacSettle = true;
+          }
+          let macSettled = false;
+          if (needsMacSettle) {
+            const target = targetLayout(message.browser);
+            const token = ++entry.transitionId;
+            entry.settling += 1;
+            try {
+              macSettled = await settleViewport(entry, target, () => entry.transitionId === token && !entry.visible && !entry.popup && !entry.contents.isDestroyed?.());
+              if (entry.transitionId === token && !entry.visible) entry.boundsDirty = !macSettled;
+            } finally {
+              entry.settling = Math.max(0, entry.settling - 1);
+            }
+          }
+          let commandParams = message.params;
+          if (capture && !message.session && isObject(commandParams?.clip) && !commandParams.captureBeyondViewport) {
+            const metrics = await entry.contents.debugger.sendCommand("Page.getLayoutMetrics").catch(() => null);
+            const normalized = normalizePaneCaptureParams(commandParams, metrics);
+            if (normalized.staleClip) commandParams = normalized.params;
+          }
+          if (visibleClip || hiddenMacClip) {
+            if (hiddenMacClip && wasHiddenView && !macSettled) {
+              await commitCompositorFrame(entry, () => !entry.visible && !entry.popup && !entry.contents.isDestroyed?.());
+            }
+            const readback = await captureVisible(entry.contents, commandParams).catch(() => null);
+            if (readback) return readback;
+          }
+          if (undrawn) {
+            const target = targetLayout(message.browser);
+            return captureUndrawn(entry.contents, commandParams, { targetSize: target.size, targetZoom: target.zoom });
+          }
+          return entry.contents.debugger.sendCommand(message.method, commandParams, message.session);
+        };
+        const sent = entry.gate.run(message.method, message.params, runCommand);
+        // Chromium keeps an undrawn capture pending for good: the bot hears why instead of waiting.
+        const result = capture ? await Promise.race([sent, new Promise((_resolve, reject) => {
+          timer = setTimeout(() => reject(new Error(`The page did not draw within ${captureMs / 1000} s, so no screenshot was taken.`)), captureMs);
+        })]) : await sent;
+        post({ op: "answer", browser: message.browser, req: message.req, result: isObject(result) ? result : {} });
+      } catch (error) {
+        post({ op: "answer", browser: message.browser, req: message.req, error: { message: error?.message ?? String(error), ...(typeof error?.code === "number" ? { code: error.code } : {}) } });
+      } finally {
+        clearTimeout(timer);
+        if (input) {
+          answered?.();
+          entry.botInputAt = now();
+        }
+        release();
+      }
+    };
+    if (capture) await enqueueCapture(entry, execute);
+    else await execute();
   }
 
   /** The bot leaves the page: a dialog it left open is dismissed first, and CDP reports it closed. */
@@ -1260,17 +1351,36 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       if (win && !win.isDestroyed()) watchRenderer(win);
       const wanted = input.visible === true && Boolean(win) && !win.isDestroyed();
       const gen = ++showGeneration;
+      const rawAppZoom = wanted ? Number(win.webContents?.getZoomFactor?.()) : 1;
+      const appZoom = Number.isFinite(rawAppZoom) && rawAppZoom > 0 ? rawAppZoom : 1;
+      const scaledInputBounds = wanted && isObject(input.bounds) && appZoom !== 1
+        ? {
+          x: input.bounds.x * appZoom,
+          y: input.bounds.y * appZoom,
+          width: input.bounds.width * appZoom,
+          height: input.bounds.height * appZoom,
+        }
+        : input.bounds;
       const bounds = wanted
-        ? normalizeDesktopWorkspaceBounds(input.bounds, win.getContentSize())
+        ? normalizeDesktopWorkspaceBounds(scaledInputBounds, win.getContentSize())
         : input.bounds === null ? null : panel.bounds;
       const zoom = Number.isFinite(input.zoom) && input.zoom > 0 ? Math.max(MIN_ZOOM_FACTOR, Math.min(MAX_ZOOM_FACTOR, input.zoom)) : 1;
-      const borderRadius = Number.isFinite(input.borderRadius) && input.borderRadius >= 0 ? Math.min(32, Math.round(input.borderRadius)) : 0;
+      const borderRadius = Number.isFinite(input.borderRadius) && input.borderRadius >= 0 ? Math.min(32, Math.round(input.borderRadius * appZoom)) : 0;
       const overlayState = wanted ? normalizeOverlayInput(input.overlay) : null;
+      const interactive = wanted
+        ? (input.interactive === undefined ? overlayState?.blockInput !== true : input.interactive === true)
+        : false;
       const next = { botId: input.botId, threadId, profile };
       const currentBrowser = samePanel(next, panel) && panel.browser ? browsers.get(panel.browser) : null;
       const currentEntry = currentBrowser?.active ? currentBrowser.tabs.get(currentBrowser.active) : null;
       let snapshot;
+      let finishSnapshotHide = null;
+      let snapshotHidePromise = null;
       if (!wanted && input.captureSnapshot === true && currentEntry && currentEntry.visible && !currentEntry.priming && !currentEntry.popup && !currentEntry.contents.isDestroyed?.() && windowDraws(currentEntry.window)) {
+        // Gate CDP metrics/screencast/captures synchronously while capturing the pre-hide snapshot so the Screen preview
+        // cannot read the panel's zoomed-down layout before primeHide restores 1280x800 @ 1x.
+        snapshotHidePromise = new Promise((resolve) => { finishSnapshotHide = resolve; });
+        currentEntry.hiding = snapshotHidePromise;
         try {
           const captured = await Promise.race([
             Promise.resolve(currentEntry.contents.capturePage?.()).catch(() => null),
@@ -1282,13 +1392,15 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
           }
         } catch {}
         if (gen !== showGeneration) {
+          if (currentEntry.hiding === snapshotHidePromise) currentEntry.hiding = null;
+          finishSnapshotHide?.();
           const liveBrowser = panel.browser ? browsers.get(panel.browser) : null;
           return { shown: Boolean(panel.wanted && liveBrowser?.active), ...(snapshot ? { snapshot } : {}) };
         }
       }
       const nextPanel = samePanel(next, panel)
-        ? { ...panel, wanted, bounds, zoom, borderRadius, overlay: overlayState }
-        : { ...next, wanted, bounds, browser: null, zoom, borderRadius, overlay: overlayState };
+        ? { ...panel, wanted, bounds, zoom, borderRadius, interactive, overlay: overlayState }
+        : { ...next, wanted, bounds, browser: null, zoom, borderRadius, interactive, overlay: overlayState };
       const activeBrowser = nextPanel.browser ? browsers.get(nextPanel.browser) : null;
       const activeEntry = activeBrowser?.active ? activeBrowser.tabs.get(activeBrowser.active) : null;
       const visibilityMatches = nextPanel.wanted
@@ -1296,7 +1408,9 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         : [...browsers.values()].every((browser) => [...browser.tabs.values()].every((entry) => !entry.visible));
       const unchanged = samePanelState(panel, nextPanel) && panel.browser !== null && visibilityMatches;
       panel = nextPanel;
+      if (snapshotHidePromise && currentEntry.hiding === snapshotHidePromise) currentEntry.hiding = null;
       if (!unchanged) layout();
+      finishSnapshotHide?.();
       if (panel.browser === null) await ask();
       const shownBrowser = panel.browser ? browsers.get(panel.browser) : null;
       const shownEntry = shownBrowser?.active ? shownBrowser.tabs.get(shownBrowser.active) : null;

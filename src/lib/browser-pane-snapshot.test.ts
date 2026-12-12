@@ -7,8 +7,10 @@ import {
   clearBrowserPaneSnapshot,
   detachBrowserLiveCanvas,
   getBrowserPaneSnapshot,
+  getBrowserPaneSnapshotRecord,
   paintBrowserPoster,
   recordBrowserLiveCanvas,
+  subscribeBrowserPaneSnapshot,
 } from "./browser-pane-snapshot";
 
 function fakeCanvas(width: number, height: number): { canvas: HTMLCanvasElement; drawImage: ReturnType<typeof vi.fn>; clearRect: ReturnType<typeof vi.fn> } {
@@ -85,5 +87,34 @@ describe("browser-pane-snapshot", () => {
     expect(expanded.width).toBe(2000);
     expect(expanded.height).toBe(1800);
     expect(drawExpanded).toHaveBeenCalledWith(source, 0, 0, 2000, 1250);
+  });
+
+  it("notifies subscribers when a fresher snapshot arrives and ignores older timestamps", () => {
+    const key = browserPaneSnapshotKey("bot-2", "thread-2", null);
+    const seen: Array<{ width: number; updatedAt: number }> = [];
+    const unsubscribe = subscribeBrowserPaneSnapshot(key, (canvas, updatedAt) => {
+      seen.push({ width: canvas.width, updatedAt });
+    });
+
+    const { canvas: first } = fakeCanvas(1280, 800);
+    recordBrowserLiveCanvas(key, first, 200);
+    expect(getBrowserPaneSnapshotRecord(key)).toEqual({ canvas: first, updatedAt: 200 });
+    expect(seen).toEqual([{ width: 1280, updatedAt: 200 }]);
+
+    const { canvas: stale } = fakeCanvas(640, 400);
+    recordBrowserLiveCanvas(key, stale, 150);
+    expect(seen).toEqual([{ width: 1280, updatedAt: 200 }]);
+
+    const { canvas: fresher } = fakeCanvas(900, 562);
+    recordBrowserLiveCanvas(key, fresher, 300);
+    expect(seen).toEqual([
+      { width: 1280, updatedAt: 200 },
+      { width: 900, updatedAt: 300 },
+    ]);
+
+    unsubscribe();
+    const { canvas: afterUnsub } = fakeCanvas(1024, 640);
+    recordBrowserLiveCanvas(key, afterUnsub, 400);
+    expect(seen).toHaveLength(2);
   });
 });

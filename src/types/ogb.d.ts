@@ -306,8 +306,10 @@ declare global {
           zoom?: number;
           borderRadius?: number;
           captureSnapshot?: boolean;
+          interactive?: boolean;
           overlay?: {
             active: boolean;
+            blockInput?: boolean;
             showParticles?: boolean;
             showBanner?: boolean;
             variant?: "ai" | "user";

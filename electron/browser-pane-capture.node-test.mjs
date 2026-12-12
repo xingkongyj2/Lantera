@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { captureUndrawn, captureVisible, viewportFitsLayout, windowDraws } from "./browser-pane-capture.mjs";
+import { captureUndrawn, captureVisible, normalizePaneCaptureParams, viewportFitsLayout, windowDraws } from "./browser-pane-capture.mjs";
 
 function fakeImage(width, height, label, calls) {
   return {
@@ -236,4 +236,41 @@ test("captureUndrawn settles a mismatched hidden layout even when params.clip is
   assert.ok(metricsReads >= 2, `expected metrics to be re-read after wake/invalidate, got ${metricsReads}`);
   assert.deepEqual(captureRects.at(-1), { x: 0, y: 0, width: 1280, height: 800 });
   assert.equal(Buffer.from(out.data, "base64").toString(), "1280x800");
+});
+
+test("normalizePaneCaptureParams strips stale cross-layout viewport clips while preserving real element clips", () => {
+  const zoomedMetrics = { cssVisualViewport: { clientWidth: 1280, clientHeight: 800, zoom: 369 / 1280, pageX: 0, pageY: 0 } };
+  const fullMetrics = { cssVisualViewport: { clientWidth: 1280, clientHeight: 800, zoom: 1, pageX: 0, pageY: 0 } };
+
+  // Stale 1280x800 clip arriving on a 369x229 zoomed panel would otherwise paint a 29% top-left tile with pane-bg gutter.
+  const oversized = normalizePaneCaptureParams(
+    { format: "jpeg", quality: 80, clip: { x: 0, y: 0, width: 1280, height: 800, scale: 1 } },
+    zoomedMetrics,
+  );
+  assert.equal(oversized.staleClip, true);
+  assert.equal(oversized.params.clip, undefined);
+
+  // Stale 369x229 @ scale=3.46 clip arriving on a 1280x800 @ 1x pane would otherwise blow up the top-left corner 3.5x.
+  const staleZoomed = normalizePaneCaptureParams(
+    { format: "jpeg", quality: 80, clip: { x: 0, y: 0, width: 369, height: 229, scale: 1280 / 369 } },
+    fullMetrics,
+  );
+  assert.equal(staleZoomed.staleClip, true);
+  assert.equal(staleZoomed.params.clip, undefined);
+
+  // Legitimate full-viewport clip matching the zoomed panel stays intact.
+  const matchedZoomed = normalizePaneCaptureParams(
+    { format: "jpeg", quality: 80, clip: { x: 0, y: 0, width: 369, height: 230, scale: 1280 / 369 } },
+    zoomedMetrics,
+  );
+  assert.equal(matchedZoomed.staleClip, false);
+  assert.ok(matchedZoomed.params.clip);
+
+  // Legitimate element clip (top-left or offset) at zoom=1 stays intact.
+  const elementClip = normalizePaneCaptureParams(
+    { format: "png", clip: { x: 0, y: 0, width: 200, height: 120, scale: 0.5 } },
+    fullMetrics,
+  );
+  assert.equal(elementClip.staleClip, false);
+  assert.deepEqual(elementClip.params.clip, { x: 0, y: 0, width: 200, height: 120, scale: 0.5 });
 });

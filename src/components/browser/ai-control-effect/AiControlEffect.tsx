@@ -4,6 +4,8 @@ import "./ai-control-effect.css";
 export type AiControlEffectProps = {
   /** Controls both the particle field and the control notice. */
   enabled?: boolean;
+  /** Capture pointer input across the full surface while keeping the floating notice interactive. */
+  blockInput?: boolean;
   /** Render inside a positioned browser container (`position: absolute`) instead of full viewport (`position: fixed`). */
   contained?: boolean;
   /** Keep the particle field visible while hiding the notice. */
@@ -36,6 +38,7 @@ export type AiControlEffectProps = {
  */
 export default function AiControlEffect({
   enabled = true,
+  blockInput = false,
   contained = false,
   showParticles = true,
   showBanner = true,
@@ -53,12 +56,21 @@ export default function AiControlEffect({
 
   const bannerVisible = showBanner;
   const particlesVisible = showParticles && !pillOnly;
-  if (!bannerVisible && !particlesVisible) return null;
+  const blocking = blockInput && !pillOnly;
+  if (!bannerVisible && !particlesVisible && !blocking) return null;
 
   return (
     <div
-      className={`ai-control-layer ${contained ? "ai-control-layer--contained" : ""} ${pillOnly ? "ai-control-layer--pill-only" : ""}`.trim()}
+      className={`ai-control-layer ${contained ? "ai-control-layer--contained" : ""} ${pillOnly ? "ai-control-layer--pill-only" : ""} ${blocking ? "ai-control-layer--blocking" : ""}`.trim()}
       {...(particlesVisible ? { "data-ai-control-effect": "active" } : {})}
+      {...(blocking ? { "data-browser-input-shield": "true" } : {})}
+      onMouseDown={blocking ? (event) => {
+        if (!(event.target instanceof Element && event.target.closest("[data-ai-control-banner]"))) {
+          event.preventDefault();
+        }
+      } : undefined}
+      onContextMenu={blocking ? (event) => event.preventDefault() : undefined}
+      onDragStart={blocking ? (event) => event.preventDefault() : undefined}
     >
       {particlesVisible && <ParticleWave contained={contained} />}
       {bannerVisible && (

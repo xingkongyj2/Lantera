@@ -356,7 +356,10 @@ export class Viewer {
       const view = metrics.cssVisualViewport;
       const zoom = layoutZoom(view);
       const ratio = (await tab.page.devicePixelRatio({ fresh: true })) * (tab.page.emulated?.zoom ?? 1);
-      const scale = Math.min(1, this.options.maxWidth / Math.max(1, view.clientWidth * ratio), this.options.maxHeight / Math.max(1, view.clientHeight * ratio));
+      const fitsCap = view.clientWidth * ratio <= this.options.maxWidth + 4 && view.clientHeight * ratio <= this.options.maxHeight + 4;
+      const scale = fitsCap
+        ? 1
+        : Math.min(1, this.options.maxWidth / Math.max(1, view.clientWidth * ratio), this.options.maxHeight / Math.max(1, view.clientHeight * ratio));
       const clipped = scale < 1 || zoom !== 1;
       // A scaled capture on any session but the one that emulates a zoom resets the page's device scale factor (Chrome 155).
       const capture = () => (clipped ? tab.page.session : session).send<{ data: string }>("Page.captureScreenshot", {
@@ -364,7 +367,9 @@ export class Viewer {
         quality: Math.min(100, Math.max(this.options.quality, STILL_QUALITY)),
         ...(clipped ? { clip: { x: view.pageX * zoom, y: view.pageY * zoom, width: view.clientWidth * zoom, height: view.clientHeight * zoom, scale: scale / zoom } } : {}),
       });
-      const { data } = clipped ? await this.#hub.paused(tab, capture) : await capture();
+      const { data } = clipped
+        ? await this.#hub.paused(tab, capture)
+        : await this.#hub.serializeCapture(tab, capture);
       if (this.closed || session !== this.#session) return;
       this.push({
         type: "frame",
@@ -445,6 +450,7 @@ export class ViewerHub {
   readonly #loading = new WeakMap<Tab, boolean>();
   #pointerSequence = 0;
   #capturing = new Map<Tab, number>();
+  readonly #captureQueue = new WeakMap<Tab, Promise<void>>();
   #applied: string | null = null;
   /** The page size and zoom last applied, which viewers map their input with. */
   #shown: { width: number; height: number; zoom: number } | null = null;
@@ -841,6 +847,18 @@ export class ViewerHub {
   }
 
   /**
+   * Runs one capture at a time per tab so an unclipped viewer still never overlaps a clipped screenshot
+   * (Chromium 146 PageHandler::CaptureScreenshot saves/restores active DeviceMetricsOverride across concurrent calls).
+   */
+  serializeCapture<T>(tab: Tab, work: () => Promise<T>): Promise<T> {
+    const previous = this.#captureQueue.get(tab) ?? Promise.resolve();
+    const turn = previous.then(work, work);
+    const tail = turn.then(() => undefined, () => undefined);
+    this.#captureQueue.set(tab, tail);
+    return turn;
+  }
+
+  /**
    * Scaled captures repaint every screencast of the tab, so those pause until it is done. Chrome draws one by changing
    * the page's emulation and then restoring what it found when it began (155), which would undo a zoom or a narrow page
    * applied meanwhile: captures and size changes take turns.
@@ -856,7 +874,7 @@ export class ViewerHub {
     this.#capturing.set(tab, (this.#capturing.get(tab) ?? 0) + 1);
     await Promise.all(watching.map((viewer) => viewer.pause()));
     try {
-      return await work();
+      return await this.serializeCapture(tab, work);
     } finally {
       this.#capturing.set(tab, (this.#capturing.get(tab) ?? 1) - 1);
       await Promise.all(watching.map((viewer) => viewer.resume()));

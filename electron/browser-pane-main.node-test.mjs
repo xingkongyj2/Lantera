@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { createBrowserPanes, fromAppWindow } from "./browser-pane-main.mjs";
-import { createBrowserPaneOverlay } from "./browser-pane-overlay.mjs";
+import { createBrowserPaneOverlay, pillOverlayBounds } from "./browser-pane-overlay.mjs";
 import { PANE_TABS_PER_BROWSER } from "./browser-pane-wire.mjs";
 
 const PARTITION = "persist:omb-pane-0123456789abcdef01234567";
@@ -1766,4 +1766,324 @@ test("show({ visible: false, captureSnapshot: true }) returns a JPEG data URL ca
 
   // Calling hide again without captureSnapshot keeps the exact { shown: false } return object.
   assert.deepEqual(await panes.show({ botId: "a", threadId: null, bounds: null, visible: false }), { shown: false });
+});
+
+test("view-only pane keeps full-bounds input shield, blocks keyboard/input pings, blurs focus on lock, and unlocks only when interactive:true on macOS and Windows", async () => {
+  for (const platform of ["darwin", "win32"]) {
+    const overlayViews = [];
+    const overlay = createBrowserPaneOverlay({
+      createView: (options) => {
+        const contents = Object.assign(new EventEmitter(), {
+          sent: [],
+          destroyed: false,
+          isDestroyed() { return this.destroyed; },
+          close() { this.destroyed = true; },
+          loadURL() { return Promise.resolve(); },
+          send(channel, payload) { this.sent.push({ channel, payload }); },
+        });
+        const view = {
+          options,
+          webContents: contents,
+          bounds: null,
+          visible: null,
+          radius: null,
+          setBackgroundColor() {},
+          setBounds(b) { this.bounds = { ...b }; },
+          setVisible(v) { this.visible = v; },
+          setBorderRadius(r) { this.radius = r; },
+        };
+        overlayViews.push(view);
+        return view;
+      },
+      preload: "/tmp/preload.cjs",
+      url: () => "http://127.0.0.1:4100/browser-overlay",
+    });
+
+    const { send, panes, posted, electron } = setup({ platform, overlay });
+    Object.defineProperty(electron.window.contentView, "children", { get: () => electron.window.children });
+    let hostFocusCalls = 0;
+    electron.window.webContents.isDestroyed = () => false;
+    electron.window.webContents.focus = () => { hostFocusCalls += 1; };
+
+    // Pre-warming creates and loads the overlay detached before the first pane show.
+    overlay.warm();
+    assert.equal(overlayViews.length, 1);
+    assert.equal(overlayViews[0].visible, false);
+    overlayViews[0].webContents.emit("did-finish-load");
+
+    // Context menu on the overlay is always prevented.
+    let overlayCtxPrevented = false;
+    overlayViews[0].webContents.emit("context-menu", { preventDefault() { overlayCtxPrevented = true; } });
+    assert.equal(overlayCtxPrevented, true);
+
+    send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+    await tick();
+    send({ op: "create", browser: "bot:a", req: 1, url: "https://wx.mail.qq.com/" });
+    await tick();
+    const [paneView] = electron.views;
+    let paneFocused = false;
+    paneView.webContents.isFocused = () => paneFocused;
+
+    const panelBounds = { x: 300, y: 120, width: 900, height: 700 };
+
+    // 1. Compact idle view-only (no particles, no banner, interactive: false): full-bounds shield stays topmost and visible.
+    const showing = panes.show({
+      botId: "a",
+      threadId: null,
+      bounds: panelBounds,
+      visible: true,
+      borderRadius: 10,
+      interactive: false,
+      overlay: { active: true, blockInput: true, showParticles: false, showBanner: false, variant: "ai", title: "Bot", subtitle: "", stopLabel: "Take", stopDisabled: false },
+    });
+    send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+    await showing;
+
+    assert.equal(overlayViews[0].visible, true);
+    assert.deepEqual(overlayViews[0].bounds, panelBounds);
+    assert.equal(overlayViews[0].radius, 10);
+    assert.equal(electron.window.children.at(-1), overlayViews[0]);
+
+    // Clicking on the blocking overlay returns keyboard focus to the host window so Escape/shortcuts keep working.
+    hostFocusCalls = 0;
+    overlayViews[0].webContents.emit("input-event", {}, { type: "mouseUp" });
+    await tick();
+    assert.equal(hostFocusCalls, 1);
+
+    // User keyboard input on the locked pane is prevented by before-input-event, and stray input-event emits no server ping.
+    let keyPrevented = false;
+    paneView.webContents.emit("before-input-event", { preventDefault() { keyPrevented = true; } }, { type: "keyDown", key: "a" });
+    assert.equal(keyPrevented, true);
+    const pingsBefore = posted.filter((m) => m.op === "input").length;
+    paneView.webContents.emit("input-event", {}, { type: "mouseDown" });
+    assert.equal(posted.filter((m) => m.op === "input").length, pingsBefore);
+
+    // 2. Expanded idle view-only (showBanner: true, showParticles: false, blockInput: true): MUST remain full bounds, never pillOnly!
+    await panes.show({
+      botId: "a",
+      threadId: null,
+      bounds: panelBounds,
+      visible: true,
+      borderRadius: 0,
+      interactive: false,
+      overlay: { active: true, blockInput: true, showParticles: false, showBanner: true, variant: "ai", title: "Bot", subtitle: "", stopLabel: "Take", stopDisabled: false },
+    });
+    assert.equal(overlayViews[0].visible, true);
+    assert.deepEqual(overlayViews[0].bounds, panelBounds);
+
+    // 3. Expanded interactive (after Take control): shrinks to pillOnly bounds and allows pane keyboard input + pings.
+    await panes.show({
+      botId: "a",
+      threadId: null,
+      bounds: panelBounds,
+      visible: true,
+      borderRadius: 0,
+      interactive: true,
+      overlay: { active: true, blockInput: false, showParticles: false, showBanner: true, variant: "user", title: "You", subtitle: "", stopLabel: "Hand back", stopDisabled: false },
+    });
+    assert.equal(overlayViews[0].visible, true);
+    assert.deepEqual(overlayViews[0].bounds, pillOverlayBounds(panelBounds));
+
+    keyPrevented = false;
+    paneView.webContents.emit("before-input-event", { preventDefault() { keyPrevented = true; } }, { type: "keyDown", key: "a" });
+    assert.equal(keyPrevented, false);
+    paneView.webContents.emit("input-event", {}, { type: "mouseDown" });
+    assert.equal(posted.filter((m) => m.op === "input").length, pingsBefore + 1);
+
+    // 4. Compact interactive: detaches overlay completely.
+    await panes.show({
+      botId: "a",
+      threadId: null,
+      bounds: panelBounds,
+      visible: true,
+      borderRadius: 10,
+      interactive: true,
+      overlay: null,
+    });
+    assert.equal(overlayViews[0].visible, false);
+    assert.equal(electron.window.children.includes(overlayViews[0]), false);
+
+    // 5. Handing back (interactive: false even with overlay: null) immediately blurs focused pane and re-attaches full-bounds shield.
+    paneFocused = true;
+    hostFocusCalls = 0;
+    await panes.show({
+      botId: "a",
+      threadId: null,
+      bounds: panelBounds,
+      visible: true,
+      borderRadius: 10,
+      interactive: false,
+      overlay: null,
+    });
+    assert.equal(hostFocusCalls, 1, `expected focused pane to blur back to host window on ${platform}`);
+    assert.equal(overlayViews[0].visible, true);
+    assert.deepEqual(overlayViews[0].bounds, panelBounds);
+    assert.equal(electron.window.children.at(-1), overlayViews[0]);
+
+    keyPrevented = false;
+    paneView.webContents.emit("before-input-event", { preventDefault() { keyPrevented = true; } }, { type: "keyDown", key: "b" });
+    assert.equal(keyPrevented, true);
+  }
+});
+
+test("show({ visible: false, captureSnapshot: true }) gates concurrent Screen metrics/captures until primeHide settles 1280x800 @ 1x", async () => {
+  const { send, panes, posted, electron } = setup({ platform: "darwin" });
+  send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+  await tick();
+  send({ op: "create", browser: "bot:a", req: 1, url: "https://wx.mail.qq.com/" });
+  await tick();
+  const [view] = electron.views;
+
+  let resolveSnapshotCapture;
+  let holdSnapshotCapture = false;
+  view.webContents.capturePage = () => {
+    if (holdSnapshotCapture) {
+      holdSnapshotCapture = false;
+      return new Promise((resolve) => {
+        resolveSnapshotCapture = () => resolve({ isEmpty: () => false, toJPEG: () => Buffer.from("snap") });
+      });
+    }
+    return Promise.resolve({ isEmpty: () => false, toJPEG: () => Buffer.from("settled") });
+  };
+  const origSendCmd = view.webContents.debugger.sendCommand.bind(view.webContents.debugger);
+  view.webContents.debugger.sendCommand = async (method, params, sessionId) => {
+    if (method === "Page.getLayoutMetrics") {
+      const w = view.bounds?.width ?? 1280;
+      const h = view.bounds?.height ?? 800;
+      const z = view.webContents.zoomFactor || 1;
+      return {
+        cssVisualViewport: { pageX: 0, pageY: 0, clientWidth: w / z, clientHeight: h / z, zoom: z },
+        visualViewport: { clientWidth: w * 2, clientHeight: h * 2 },
+      };
+    }
+    if (method === "Runtime.evaluate") return { result: { value: 1 } };
+    return origSendCmd(method, params, sessionId);
+  };
+
+  const panelBounds = { x: 800, y: 120, width: 369, height: 229 };
+  const showing = panes.show({ botId: "a", threadId: null, bounds: panelBounds, visible: true });
+  send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+  await showing;
+
+  // Start hiding with captureSnapshot: true while Screen immediately asks for metrics and a screenshot.
+  holdSnapshotCapture = true;
+  const hiding = panes.show({ botId: "a", threadId: null, bounds: null, visible: false, captureSnapshot: true });
+  await tick();
+  send({ op: "cdp", browser: "bot:a", req: 501, tab: "p1", method: "Page.getLayoutMetrics", params: {} });
+  await tick();
+  // Must NOT answer with the panel's 0.288 zoom while captureSnapshot + primeHide are in flight.
+  assert.equal(posted.some((m) => m.op === "answer" && m.req === 501), false);
+
+  resolveSnapshotCapture();
+  await hiding;
+  await tick();
+  await tick();
+  const metricsAnswer = posted.find((m) => m.op === "answer" && m.req === 501);
+  assert.ok(metricsAnswer, "expected metrics to resolve once primeHide settled");
+  assert.equal(metricsAnswer.result.cssVisualViewport.clientWidth, 1280);
+  assert.equal(metricsAnswer.result.cssVisualViewport.clientHeight, 800);
+  assert.equal(metricsAnswer.result.cssVisualViewport.zoom, 1);
+});
+
+test("serializes concurrent Page.captureScreenshot calls per tab, uses capturePage for hidden macOS clips, self-heals DeviceMetricsOverride, and scales bounds by app zoom", async () => {
+  for (const platform of ["darwin", "win32"]) {
+    const { send, panes, posted, electron } = setup({ platform });
+    send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+    await tick();
+    send({ op: "create", browser: "bot:a", req: 1, url: "https://github.com/login" });
+    await tick();
+    const [view] = electron.views;
+
+    let activeCaptures = 0;
+    let maxActiveCaptures = 0;
+    let dmoLeaked = true;
+    let clearDmoCalls = 0;
+    const origSendCmd = view.webContents.debugger.sendCommand.bind(view.webContents.debugger);
+    view.webContents.capturePage = async () => {
+      activeCaptures += 1;
+      maxActiveCaptures = Math.max(maxActiveCaptures, activeCaptures);
+      await new Promise((r) => setTimeout(r, 20));
+      activeCaptures -= 1;
+      view.webContents.captured += 1;
+      return {
+        isEmpty: () => false,
+        getSize: () => ({ width: 2560, height: 1600 }),
+        resize: ({ width, height }) => ({
+          isEmpty: () => false,
+          getSize: () => ({ width, height }),
+          toPNG: () => Buffer.from(`${width}x${height}`),
+          toJPEG: () => Buffer.from(`${width}x${height}`),
+        }),
+        toPNG: () => Buffer.from("2560x1600"),
+        toJPEG: () => Buffer.from("2560x1600"),
+      };
+    };
+    view.webContents.debugger.sendCommand = async (method, params, sessionId) => {
+      if (method === "Emulation.clearDeviceMetricsOverride") {
+        clearDmoCalls += 1;
+        dmoLeaked = false;
+        return {};
+      }
+      if (method === "Page.getLayoutMetrics") {
+        const w = dmoLeaked ? 1280 : (view.bounds?.width ?? 1280);
+        const h = dmoLeaked ? 800 : (view.bounds?.height ?? 800);
+        const z = view.webContents.zoomFactor || 1;
+        return {
+          cssVisualViewport: { pageX: 0, pageY: 0, clientWidth: w / z, clientHeight: h / z, zoom: z },
+          visualViewport: { clientWidth: w * 2, clientHeight: h * 2 },
+        };
+      }
+      if (method === "Runtime.evaluate") {
+        return { result: { value: String(params?.expression ?? "").includes("devicePixelRatio") ? 2 * (view.webContents.zoomFactor || 1) : 1 } };
+      }
+      if (method === "Page.captureScreenshot") {
+        activeCaptures += 1;
+        maxActiveCaptures = Math.max(maxActiveCaptures, activeCaptures);
+        await new Promise((r) => setTimeout(r, 20));
+        activeCaptures -= 1;
+        return { data: Buffer.from("cdp-shot").toString("base64") };
+      }
+      return origSendCmd(method, params, sessionId);
+    };
+
+    // 1. Concurrent clipped bot screenshot + unclipped Screen still on hidden pane MUST serialize strictly (maxActiveCaptures === 1).
+    const cdpShotsBefore = view.webContents.debugger.sent.filter((c) => c.method === "Page.captureScreenshot").length;
+    send({ op: "cdp", browser: "bot:a", req: 601, tab: "p1", method: "Page.captureScreenshot", params: { format: "png", clip: { x: 0, y: 0, width: 1280, height: 800, scale: 0.5 } } });
+    send({ op: "cdp", browser: "bot:a", req: 602, tab: "p1", method: "Page.captureScreenshot", params: { format: "jpeg", quality: 95 } });
+    for (let i = 0; i < 40 && !(posted.some((m) => m.op === "answer" && m.req === 601) && posted.some((m) => m.op === "answer" && m.req === 602)); i += 1) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const ans601 = posted.find((m) => m.op === "answer" && m.req === 601);
+    const ans602 = posted.find((m) => m.op === "answer" && m.req === 602);
+    assert.ok(ans601 && !ans601.error, `expected req 601 to succeed on ${platform}: ${JSON.stringify(ans601)}`);
+    assert.ok(ans602 && !ans602.error, `expected req 602 to succeed on ${platform}: ${JSON.stringify(ans602)}`);
+    assert.equal(maxActiveCaptures, 1, `expected strictly serialized captures on ${platform}, got ${maxActiveCaptures}`);
+    if (platform === "darwin") {
+      // Hidden macOS clipped screenshot used capturePage readback instead of CDP clip override.
+      assert.equal(Buffer.from(ans601.result.data, "base64").toString(), "1280x800");
+      assert.equal(view.webContents.debugger.sent.filter((c) => c.method === "Page.captureScreenshot").length, cdpShotsBefore);
+    }
+
+    // 2. Switching to Browser tab while a DeviceMetricsOverride was leaked heals via Emulation.clearDeviceMetricsOverride and scales bounds by appZoom.
+    dmoLeaked = true;
+    clearDmoCalls = 0;
+    view.setBorderRadius = (r) => { view.borderRadius = r; };
+    electron.window.webContents.getZoomFactor = () => 1.25;
+    const showing = panes.show({ botId: "a", threadId: null, bounds: { x: 400, y: 100, width: 320, height: 200 }, visible: true, borderRadius: 8 });
+    send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+    await showing;
+    assert.ok(clearDmoCalls >= 1, `expected settleViewport to clear leaked DeviceMetricsOverride on ${platform}`);
+    assert.deepEqual(view.bounds, { x: 500, y: 125, width: 400, height: 250 });
+    assert.equal(view.borderRadius, 10);
+
+    // 3. Even while zoomed (< 1), size-mismatched screencast frames (e.g. stale 1280x800) are dropped and acked.
+    const scEventsBefore = posted.filter((m) => m.op === "event" && m.method === "Page.screencastFrame").length;
+    view.webContents.debugger.emit("message", {}, "Page.screencastFrame", {
+      sessionId: 91,
+      data: "stale-1280",
+      metadata: { deviceWidth: 1280, deviceHeight: 800, offsetTop: 0, pageScaleFactor: 1, scrollOffsetX: 0, scrollOffsetY: 0 },
+    });
+    assert.equal(posted.filter((m) => m.op === "event" && m.method === "Page.screencastFrame").length, scEventsBefore);
+    assert.ok(view.webContents.debugger.sent.some((c) => c.method === "Page.screencastFrameAck" && c.params?.sessionId === 91));
+  }
 });

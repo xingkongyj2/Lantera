@@ -157,7 +157,7 @@ export function HandoffPreview({ botId, threadId, resourceThread, place, label, 
         />
       )}
       {live && <canvas ref={canvas} aria-hidden="true" className={cn("absolute inset-0 h-full w-full object-contain", phase !== "live" && "opacity-0")} />}
-      {live && !streaming && phase !== "live" ? (
+      {live && !streaming && phase !== "live" && !frame ? (
         <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[13px] text-ink-secondary">
           <Monitor size={20} aria-hidden="true" />{t(panelOpen ? "handoff.inPanel" : "handoff.noPicture")}
         </span>

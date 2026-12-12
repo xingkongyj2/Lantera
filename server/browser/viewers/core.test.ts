@@ -718,5 +718,32 @@ describe("what the panel shows besides the page", () => {
     expect(service.heldBy(target.session)).toBeNull();
     await peek.close();
   });
+
+  it("serializes unclipped viewer stills with agent screenshots on the same tab so CDP captures never overlap", async () => {
+    const { service, target, watch, chrome } = await setup();
+    const { viewer } = await watch({ maxWidth: 2560, maxHeight: 1600, size: { width: 1280, height: 800 } });
+    chrome().dpr = 2;
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const origSend = chrome().send.bind(chrome());
+    chrome().delay = (method) => (method === "Page.captureScreenshot" ? 60 : 0);
+    chrome().send = ((message: string) => {
+      try {
+        const parsed = JSON.parse(message) as { method?: string };
+        if (parsed.method === "Page.captureScreenshot") {
+          inFlight += 1;
+          maxInFlight = Math.max(maxInFlight, inFlight);
+          setTimeout(() => { inFlight = Math.max(0, inFlight - 1); }, 55);
+        }
+      } catch {}
+      origSend(message);
+    }) as typeof chrome extends () => infer C ? C extends { send: infer S } ? S : never : never;
+
+    await Promise.all([
+      service.agentRpc(target, "tools/call", { name: "agent_browser_screenshot", arguments: {} }),
+      viewer.pushStill(),
+    ]);
+    expect(maxInFlight).toBe(1);
+  });
 });
 

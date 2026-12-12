@@ -14,10 +14,21 @@ interface SnapshotRecord {
   owned: boolean;
 }
 
+type SnapshotListener = (canvas: HTMLCanvasElement, updatedAt: number) => void;
+
 const snapshots = new Map<string, SnapshotRecord>();
+const listeners = new Map<string, Set<SnapshotListener>>();
 
 export function browserPaneSnapshotKey(botId: string, threadId?: string | null, profile?: string | null): string {
   return `${botId}\n${threadId?.trim() ?? ""}\n${profile ?? ""}`;
+}
+
+function notify(key: string, record: SnapshotRecord): void {
+  const subs = listeners.get(key);
+  if (!subs) return;
+  for (const listener of subs) {
+    try { listener(record.canvas, record.updatedAt); } catch {}
+  }
 }
 
 function store(key: string, record: SnapshotRecord): void {
@@ -30,6 +41,7 @@ function store(key: string, record: SnapshotRecord): void {
     if (oldest === undefined) break;
     snapshots.delete(oldest);
   }
+  notify(key, record);
 }
 
 function cloneCanvas(source: HTMLCanvasElement): HTMLCanvasElement | null {
@@ -91,12 +103,34 @@ export function getBrowserPaneSnapshot(key: string): HTMLCanvasElement | null {
   return record.canvas;
 }
 
+export function getBrowserPaneSnapshotRecord(key: string): { canvas: HTMLCanvasElement; updatedAt: number } | null {
+  const record = snapshots.get(key);
+  if (!record || record.canvas.width < 1 || record.canvas.height < 1) return null;
+  return { canvas: record.canvas, updatedAt: record.updatedAt };
+}
+
+export function subscribeBrowserPaneSnapshot(key: string, listener: SnapshotListener): () => void {
+  let subs = listeners.get(key);
+  if (!subs) {
+    subs = new Set();
+    listeners.set(key, subs);
+  }
+  subs.add(listener);
+  return () => {
+    const current = listeners.get(key);
+    if (!current) return;
+    current.delete(listener);
+    if (current.size === 0) listeners.delete(key);
+  };
+}
+
 export function clearBrowserPaneSnapshot(key: string): void {
   snapshots.delete(key);
 }
 
 export function clearAllBrowserPaneSnapshots(): void {
   snapshots.clear();
+  listeners.clear();
 }
 
 /**

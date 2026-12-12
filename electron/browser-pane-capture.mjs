@@ -71,6 +71,34 @@ function encodeCapturedImage(image, region, clip, ratio, params) {
 }
 
 /**
+ * Detects a viewport capture clip whose coordinates came from the other layout (1280x800 hidden vs zoomed-down panel)
+ * across a Browser/Screen switch so Chromium never renders a 30% top-left tile with pane-background gutter or a 3x crop.
+ */
+export function normalizePaneCaptureParams(params, metrics) {
+  const clip = params?.clip;
+  if (!clip || params?.captureBeyondViewport) return { params, staleClip: false };
+  const view = metrics?.cssVisualViewport;
+  const cssW = Number(view?.clientWidth);
+  const cssH = Number(view?.clientHeight);
+  if (!(cssW > 0 && cssH > 0)) return { params, staleClip: false };
+  const zoom = pageZoom(view);
+  const viewW = cssW * zoom;
+  const viewH = cssH * zoom;
+  const x = Number(clip.x) || 0;
+  const y = Number(clip.y) || 0;
+  const width = Number(clip.width) || 0;
+  const height = Number(clip.height) || 0;
+  const scale = Number(clip.scale) || 1;
+  const fromOrigin = x >= -2 && x <= 2 && y >= -2 && y <= 2;
+  const oversizedOnZoomedPane = fromOrigin && zoom < 0.95 && (width > viewW + 4 || height > viewH + 4);
+  const staleZoomedOnFullPane = fromOrigin && Math.abs(zoom - 1) <= 0.02 && scale > 1.05 && (width < viewW - 4 || height < viewH - 4);
+  if (!oversizedOnZoomedPane && !staleZoomedOnFullPane) return { params, staleClip: false };
+  const next = { ...params };
+  delete next.clip;
+  return { params: next, staleClip: true };
+}
+
+/**
  * Single compositor readback for a visible pane without CDP's clipped-capture device-metrics override,
  * avoiding single-frame viewport/compositor zoom flashes on macOS and Windows. Returns null when the clip
  * extends outside the visible viewport or the surface cannot be read back, so callers can fall back to CDP.
@@ -78,11 +106,12 @@ function encodeCapturedImage(image, region, clip, ratio, params) {
 export async function captureVisible(contents, params = {}) {
   if (params.captureBeyondViewport) return null;
   const metrics = await contents.debugger.sendCommand("Page.getLayoutMetrics");
+  const { params: effectiveParams } = normalizePaneCaptureParams(params, metrics);
   const view = metrics?.cssVisualViewport ?? {};
   const zoom = pageZoom(view);
   const css = Number(view.clientWidth);
   const cssHeight = Number(view.clientHeight);
-  const clip = params.clip;
+  const clip = effectiveParams.clip;
   const region = captureRegion(view, zoom, clip);
   if (clip && region) {
     const viewW = Math.ceil(css * zoom) + 2;
@@ -95,7 +124,7 @@ export async function captureVisible(contents, params = {}) {
   const image = await contents.capturePage(rect);
   if (image.isEmpty()) return null;
   const ratio = await pageRatio(contents, css, Number(metrics?.visualViewport?.clientWidth), zoom);
-  return encodeCapturedImage(image, region, clip, ratio, params);
+  return encodeCapturedImage(image, region, clip, ratio, effectiveParams);
 }
 
 const RESIZE_SETTLE_TRIES = 4;

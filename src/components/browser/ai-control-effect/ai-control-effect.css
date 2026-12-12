@@ -18,6 +18,12 @@
   overflow: visible;
 }
 
+.ai-control-layer--blocking {
+  pointer-events: auto;
+  cursor: default;
+  touch-action: none;
+}
+
 /* Full-viewport or contained canvas layers. The effect never captures pointer events. */
 .particle-wave {
   position: fixed;
