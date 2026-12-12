@@ -32,6 +32,15 @@ export function recentChangedFiles(bot: Bot, limit = MAX_FILES): string[] {
 interface SharedFile {
   file: GalleryFile;
   message: MessageAttachmentContext;
+  source?: string;
+}
+
+export interface ChatFileEntry {
+  key: string;
+  path: string;
+  name: string;
+  folder: string;
+  reference?: SharedFile;
 }
 
 /**
@@ -47,6 +56,35 @@ function normalizedLookupKey(path: string, windows: boolean): string {
   return windows ? slashes.toLowerCase() : slashes;
 }
 
+function folderPrefixFor(cwd: string | null | undefined): { prefix?: string; windowsCwd: boolean } {
+  const windowsCwd = isWindowsLikePath(cwd);
+  const spelling = (path: string, win: boolean) => win ? path.replace(/\\/g, "/") : path;
+  const prefix = typeof cwd === "string" ? `${spelling(cwd, windowsCwd).replace(/\/+$/, "")}/` : undefined;
+  return { prefix, windowsCwd };
+}
+
+function relativeToFolder(raw: string, prefix: string | undefined, windowsCwd: boolean): string | undefined {
+  if (!prefix) return undefined;
+  const win = windowsCwd || isWindowsLikePath(raw);
+  const path = win ? raw.replace(/\\/g, "/") : raw;
+  const inFolder = win
+    ? path.slice(0, prefix.length).toLowerCase() === prefix.toLowerCase()
+    : path.startsWith(prefix);
+  return inFolder ? path.slice(prefix.length) : undefined;
+}
+
+function pathKeys(raw: string, prefix: string | undefined, windowsCwd: boolean): string[] {
+  const win = windowsCwd || isWindowsLikePath(raw);
+  const relative = relativeToFolder(raw, prefix, windowsCwd);
+  const keys = [raw, ...(relative ? [relative] : [])];
+  if (raw.startsWith("./") || raw.startsWith(".\\")) keys.push(raw.replace(/^(\.[\\/])+/, ""));
+  if (win) {
+    keys.push(normalizedLookupKey(raw, true));
+    if (relative) keys.push(normalizedLookupKey(relative, true));
+  }
+  return keys;
+}
+
 export function lookupSharedFile(references: Map<string, SharedFile>, path: string): SharedFile | undefined {
   const exact = references.get(path);
   if (exact) return exact;
@@ -58,9 +96,7 @@ export function sharedFileReferences(bot: Bot): Map<string, SharedFile> {
   const references = new Map<string, SharedFile>();
   const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
   const cwd = task?.cwd === undefined ? bot.cwd : task.cwd;
-  const windowsCwd = isWindowsLikePath(cwd);
-  const spelling = (path: string, win: boolean) => win ? path.replace(/\\/g, "/") : path;
-  const prefix = typeof cwd === "string" ? `${spelling(cwd, windowsCwd).replace(/\/+$/, "")}/` : undefined;
+  const { prefix, windowsCwd } = folderPrefixFor(cwd);
   for (const message of [...visibleMessages(bot)].reverse()) {
     if (message.role !== "bot" || message.kind !== "text") continue;
     const attached = splitMessageAttachments(message.attachments);
@@ -70,28 +106,107 @@ export function sharedFileReferences(bot: Bot): Map<string, SharedFile> {
     ];
     for (const file of files) {
       const identity = file.private ? file.path : fileIdentity(file.path);
-      const reference = {
+      const source = file.private ? attached.originals[file.path] : undefined;
+      const reference: SharedFile = {
         file,
         message: { threadId: bot.threadId, messageId: message.id },
+        ...(source ? { source } : {}),
       };
       // Security: only an absolute link beneath that exact folder matches; never guess by basename.
-      const win = windowsCwd || isWindowsLikePath(identity);
-      const path = spelling(identity, win);
-      // Windows drive and UNC prefixes are case-insensitive.
-      const inFolder = prefix && (win
-        ? path.slice(0, prefix.length).toLowerCase() === prefix.toLowerCase()
-        : path.startsWith(prefix));
-      const relative = inFolder ? path.slice(prefix.length) : undefined;
-      const keys = [identity, ...(relative ? [relative] : [])];
-      if (identity.startsWith("./") || identity.startsWith(".\\")) keys.push(identity.replace(/^(\.[\\/])+/, ""));
-      if (win) {
-        keys.push(normalizedLookupKey(identity, true));
-        if (relative) keys.push(normalizedLookupKey(relative, true));
-      }
+      const keys = [
+        ...pathKeys(identity, prefix, windowsCwd),
+        ...(source ? pathKeys(source, prefix, windowsCwd) : []),
+      ];
       for (const key of keys) if (!references.has(key)) references.set(key, reference);
     }
   }
   return references;
+}
+
+export function chatFileEntries(bot: Bot, shared: Map<string, SharedFile>, limit = MAX_FILES): ChatFileEntry[] {
+  const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
+  const cwd = task?.cwd === undefined ? bot.cwd : task.cwd;
+  const { prefix, windowsCwd } = folderPrefixFor(cwd);
+  const deleted = new Set<string>();
+  const seen = new Set<string>();
+  const entries: ChatFileEntry[] = [];
+  const dedupeKeys = (raw: string) => {
+    const win = windowsCwd || isWindowsLikePath(raw);
+    const base = pathKeys(raw, prefix, windowsCwd);
+    return [...base, ...base.map((key) => normalizedLookupKey(key, win))];
+  };
+  const markAll = (target: Set<string>, keys: readonly string[]) => {
+    for (const key of keys) target.add(key);
+  };
+  const hasAny = (target: Set<string>, keys: readonly string[]) => keys.some((key) => target.has(key));
+  const messages = visibleMessages(bot);
+
+  for (let index = messages.length - 1; index >= 0 && entries.length < limit; index -= 1) {
+    const message = messages[index]!;
+    const digestFiles = message.digest?.files;
+    if (digestFiles) {
+      for (const path of digestFiles.deleted) {
+        const keys = dedupeKeys(path);
+        markAll(deleted, keys);
+        markAll(seen, keys);
+      }
+      for (const path of [...digestFiles.added, ...digestFiles.changed]) {
+        const keys = dedupeKeys(path);
+        if (hasAny(seen, keys)) continue;
+        const reference = lookupSharedFile(shared, path);
+        markAll(seen, keys);
+        if (reference) {
+          seen.add(reference.file.path);
+          if (reference.source) markAll(seen, dedupeKeys(reference.source));
+          if (!reference.file.private) markAll(seen, dedupeKeys(fileIdentity(reference.file.path)));
+        }
+        const { name, folder } = splitPath(path);
+        entries.push({ key: path, path, name, folder, reference });
+        if (entries.length >= limit) break;
+      }
+      continue;
+    }
+
+    if (message.role !== "bot" || message.kind !== "text") continue;
+    const attached = splitMessageAttachments(message.attachments);
+    const files = [
+      ...attached.files,
+      ...collectMessageFiles(message.text ?? "", [...attached.images, ...attached.files.map((file) => file.path)]),
+    ];
+    for (const file of files) {
+      if (file.private) {
+        const source = attached.originals[file.path];
+        const keys = [file.path, ...(source ? dedupeKeys(source) : [])];
+        if (hasAny(seen, keys)) continue;
+        markAll(seen, keys);
+        const displaySource = source ? (relativeToFolder(source, prefix, windowsCwd) ?? source) : "";
+        const folder = displaySource ? splitPath(displaySource).folder : "";
+        const name = file.name || (displaySource ? splitPath(displaySource).name : splitPath(file.path).name);
+        const reference = lookupSharedFile(shared, file.path) ?? {
+          file,
+          message: { threadId: bot.threadId, messageId: message.id },
+          ...(source ? { source } : {}),
+        };
+        entries.push({ key: `${message.id}:${file.path}`, path: source ?? name, name, folder, reference });
+      } else {
+        const identity = fileIdentity(file.path);
+        const keys = dedupeKeys(identity);
+        if (hasAny(deleted, keys) || hasAny(seen, keys)) continue;
+        markAll(seen, keys);
+        const shown = file.shownPath ?? identity;
+        const displayShown = relativeToFolder(shown, prefix, windowsCwd) ?? shown;
+        const split = splitPath(displayShown);
+        const name = split.name || file.name;
+        const reference = lookupSharedFile(shared, identity) ?? {
+          file,
+          message: { threadId: bot.threadId, messageId: message.id },
+        };
+        entries.push({ key: `${message.id}:${file.path}`, path: shown, name, folder: split.folder, reference });
+      }
+      if (entries.length >= limit) break;
+    }
+  }
+  return entries;
 }
 
 function splitPath(path: string): { name: string; folder: string } {
@@ -109,8 +224,8 @@ export function ComputerFilesPane({ bot }: { bot: Bot }) {
   const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
   const pinned = task?.cwd;
   const cwd = pinned === undefined ? bot.cwd : pinned;
-  const files = recentChangedFiles(bot);
   const shared = useMemo(() => sharedFileReferences(bot), [bot.messages, bot.activeLeafId, bot.threadId, bot.tasks, bot.cwd]);
+  const files = useMemo(() => chatFileEntries(bot, shared), [bot.messages, bot.activeLeafId, bot.threadId, bot.tasks, bot.cwd, shared]);
   return (
     <div className="flex-1 overflow-y-auto px-4 pb-5 pt-1" data-testid="computer-files">
       <div className="mt-1">
@@ -158,30 +273,26 @@ export function ComputerFilesPane({ bot }: { bot: Bot }) {
           </div>
         ) : (
           <ul className="computer-surface-card flex flex-col divide-y divide-ink/[0.05] rounded-xl p-1.5">
-            {files.map((path) => {
-              const { name, folder } = splitPath(path);
-              const reference = lookupSharedFile(shared, path);
-              return (
-                <li key={path} className="min-w-0 py-1 first:pt-0.5 last:pb-0.5" title={path}>
-                  {reference ? (
-                    <AttachedFileChip
-                      key={`${reference.message.threadId}:${reference.message.messageId}:${reference.file.path}`}
-                      file={{ ...reference.file, name }}
-                      message={reference.message}
-                      linked={reference.file.linked}
-                      className="w-full max-w-none"
-                    />
-                  ) : (
-                    <div className="flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 transition-colors hover:bg-ink/[0.03]" title={t("computer.files.notSharedHint")}>
-                      <FileText size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
-                      <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{name}</span>
-                      <span className="shrink-0 text-[11px] text-ink-tertiary">{t("computer.files.notShared")}</span>
-                    </div>
-                  )}
-                  {folder && <div className="mt-0.5 truncate px-2.5 pb-1 font-mono text-[11px] text-ink-tertiary">{shortPath(folder, home)}</div>}
-                </li>
-              );
-            })}
+            {files.map(({ key, path, name, folder, reference }) => (
+              <li key={key} className="min-w-0 py-1 first:pt-0.5 last:pb-0.5" title={path}>
+                {reference ? (
+                  <AttachedFileChip
+                    key={`${reference.message.threadId}:${reference.message.messageId}:${reference.file.path}`}
+                    file={{ ...reference.file, name }}
+                    message={reference.message}
+                    linked={reference.file.linked}
+                    className="w-full max-w-none"
+                  />
+                ) : (
+                  <div className="flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 transition-colors hover:bg-ink/[0.03]" title={t("computer.files.notSharedHint")}>
+                    <FileText size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate text-[13px] text-ink">{name}</span>
+                    <span className="shrink-0 text-[11px] text-ink-tertiary">{t("computer.files.notShared")}</span>
+                  </div>
+                )}
+                {folder && <div className="mt-0.5 truncate px-2.5 pb-1 font-mono text-[11px] text-ink-tertiary">{shortPath(folder, home)}</div>}
+              </li>
+            ))}
           </ul>
         )}
       </div>

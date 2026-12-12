@@ -187,4 +187,50 @@ describe("recent file actions", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(saveButton("report.md")).not.toBeNull();
   });
+
+  it("shows bot-attached files even when no turn digest recorded workspace files", () => {
+    const attachmentPath = "/Users/me/.lantera/attachments/c9ca3350.md";
+    const sourcePath = "/Users/me/.lantera/workspaces/bot-1/模板/工作总结模板.md";
+    render(bot([
+      reply("attached", "", {
+        attachments: [{ kind: "file", path: attachmentPath, name: "工作总结模板.md", mime: "text/markdown", source: sourcePath }],
+      }),
+      reply("done", "文件已经建好。"),
+      { id: "digest-no-files", role: "bot", kind: "digest", at: 3, digest: { tools: [] } } as unknown as Message,
+    ], { cwd: undefined }));
+    expect(container.querySelector('[data-screen-empty="true"]')).toBeNull();
+    expect(container.textContent).toContain("工作总结模板.md");
+    expect(container.textContent).toContain("模板");
+    expect(saveButton("工作总结模板.md")).not.toBeNull();
+  });
+
+  it("matches digest paths against attach_file source without duplicating or marking Not shared", () => {
+    const attachmentPath = "/Users/me/.lantera/attachments/c9ca3350.md";
+    const sourcePath = "/workspace/模板/工作总结模板.md";
+    render(bot([
+      reply("attached", "", {
+        attachments: [{ kind: "file", path: attachmentPath, name: "工作总结模板.md", mime: "text/markdown", source: sourcePath }],
+      }),
+      digest(["模板/工作总结模板.md"]),
+    ]));
+    expect(container.querySelectorAll("li")).toHaveLength(1);
+    expect(container.textContent).not.toContain("Not shared");
+    expect(saveButton("工作总结模板.md")).not.toBeNull();
+  });
+
+  it("shows bot-linked files when digest.files is missing, ignores user attachments, and respects later digest deletions", () => {
+    render(bot([
+      reply("user-upload", "", {
+        role: "user",
+        attachments: [{ kind: "file", path: "/attachments/user-input.csv", name: "user-input.csv", mime: "text/csv" }],
+      }),
+      reply("kept-link", "[summary](/workspace/summary.md)"),
+      reply("removed-link", "[draft](/workspace/draft.md)"),
+      digest([], ["/workspace/draft.md"]),
+    ]));
+    expect(container.querySelectorAll("li")).toHaveLength(1);
+    expect(saveButton("summary.md")).not.toBeNull();
+    expect(container.textContent).not.toContain("user-input.csv");
+    expect(container.textContent).not.toContain("draft.md");
+  });
 });

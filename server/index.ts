@@ -54,6 +54,7 @@ import {
   type BrowserCleanupWireRequest,
 } from "./browser-lifecycle-cleanup.ts";
 import * as checkpoints from "./checkpoints.ts"; import { createCheckpointSeeds } from "./host/checkpoint-seeds.ts";
+import { diffFolderSnapshot, mergeTurnFiles, snapshotFolder, type FolderSnapshot } from "./workspace-diff.ts";
 import { commandReceipt } from "./commands.ts"; import { moveSavedGrants } from "./mcp-grant-spec.ts";
 import { buildTurnDigest, coverageForDriver, digestCompletedLate, digestPromptLine, renderDigest, toolEvidence } from "./digest.ts";
 import { appendDecision, bindDecisionRetention, decisionRetentionDays, flushDecisionLog, pruneDecisions, withDecisionActor, type DecisionActor, type DecisionVia } from "./decision-log.ts";
@@ -4693,6 +4694,8 @@ bus.subscribe((event: RuntimeEvent) => {
 // `pin` keeps a sibling thread's snapshot in the same folder from reclaiming the commit mid-turn.
 const turnStartedAt = new Map<string, number>();
 const turnCheckpoints = new Map<string, { botId: string; cwd: string; hash: string; pin: string }>(); const checkpointSeeds = createCheckpointSeeds({ bots: () => store.bots, bot: (id) => store.bot(id), worksInFolders: (bot) => { const engine = registry.get(bot.modelSelection.instanceId); return engine ? supportsWorkspaceFiles(engine.driverKind) : false; }, refusal: checkpoints.refusalReason, prime: checkpoints.prime, onChange: (listener) => store.onChange(listener), ownRoots: [DATA_DIR] });
+const turnFolderSnapshots = new Map<string, { cwd: string; snapshot: FolderSnapshot }>();
+const turnExportedFiles = new Map<string, Set<string>>();
 // Not every driver stamps every item with a turnId (some ACP agents), so unstamped rows go to the thread's live turn.
 const liveTurnByThread = new Map<string, string>();
 
@@ -4706,6 +4709,8 @@ function forgetTurnCheckpoint(threadId: string): void {
 function clearTurnDigestState(threadId: string): void {
   turnStartedAt.delete(threadId);
   forgetTurnCheckpoint(threadId);
+  turnFolderSnapshots.delete(threadId);
+  turnExportedFiles.delete(threadId);
   liveTurnByThread.delete(threadId);
   memoryRowsByThread.delete(threadId);
 }
@@ -4774,11 +4779,16 @@ async function scheduleTurnDigest(input: {
   turnStartedAt.delete(input.threadId);
   const checkpoint = turnCheckpoints.get(input.threadId);
   turnCheckpoints.delete(input.threadId);
+  const folderSnapshot = turnFolderSnapshots.get(input.threadId);
+  turnFolderSnapshots.delete(input.threadId);
+  const exportedFiles = turnExportedFiles.get(input.threadId);
+  turnExportedFiles.delete(input.threadId);
   const memory = memoryRowsByThread.get(input.threadId) ?? [];
   memoryRowsByThread.delete(input.threadId);
   try {
     if (!input.isCurrent()) return;
     const activities = store.activePath(input.threadId);
+    const initialFiles = !checkpoint && !folderSnapshot ? (mergeTurnFiles(null, exportedFiles) ?? undefined) : undefined;
     const digest = buildTurnDigest({
       turnId: input.turnId,
       botId: input.botId,
@@ -4787,6 +4797,7 @@ async function scheduleTurnDigest(input: {
       durationMs: startedAt ? Math.max(0, at - startedAt) : 0,
       activities,
       memory,
+      ...(initialFiles ? { files: initialFiles } : {}),
       reply: input.reply, ...(input.error ? { error: input.error } : {}),
       ...(input.usage ? { usage: input.usage } : {}),
       hookCoverage: coverageForDriver(input.driverKind, toolEvidence(activities, input.turnId), activities.some(m => m.kind === "activity" && m.turnId === input.turnId && m.tool?.itemId)),
@@ -4806,21 +4817,23 @@ async function scheduleTurnDigest(input: {
       if (handed) store.setHandedMessages(input.botId, input.threadId, input.instanceId,
         recordHanded(handed, store.activePath(input.threadId).filter(isContextMessage).map(row => row.id), [message.id]));
     }
-    if (!checkpoint) return;
+    if (!checkpoint && !folderSnapshot) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const capture = async () => {
-      return checkpoints.diffWorkingTree(input.botId, checkpoint.cwd, checkpoint.hash, controller.signal);
+      if (checkpoint) return checkpoints.diffWorkingTree(input.botId, checkpoint.cwd, checkpoint.hash, controller.signal);
+      return diffFolderSnapshot(folderSnapshot!.cwd, folderSnapshot!.snapshot, controller.signal);
     };
-    let files: Awaited<ReturnType<typeof capture>>;
+    let captured: Awaited<ReturnType<typeof capture>>;
     try {
-      files = await Promise.race([
+      captured = await Promise.race([
         capture(),
         new Promise<null>(resolve => { timer = setTimeout(() => { controller.abort(); resolve(null); }, 3_000); }),
       ]);
     } finally {
       clearTimeout(timer!);
     }
+    const files = mergeTurnFiles(captured, exportedFiles, checkpoint?.cwd ?? folderSnapshot?.cwd);
     const stored = store.activePath(input.threadId).find(row => row.id === message.id); if (!files || !input.isCurrent() || !stored) return;
     const withFiles = buildTurnDigest({ ...digest, hookCoverage: stored.digest?.hookCoverage ?? digest.hookCoverage, activities, memory, files });
     store.patchMessage(input.threadId, message.id, { digest: withFiles, text: renderDigest(withFiles) }, { kind: "digest.files", key: `${input.threadId}:${input.turnId}` });
@@ -6917,6 +6930,7 @@ async function beginTurn(
           : null;
       const cwd = pinnedCwd ?? undefined;
       const checkpointCwd = cwd && cwd !== privateWorkspace ? cwd : undefined;
+      const privateDiffCwd = cwd && cwd === privateWorkspace ? cwd : undefined;
       const dwebUrl = process.env.DWEB_URL?.trim();
       if (dwebUrl) integrations.dweb = { url: dwebUrl };
       let teamComputer = computerSkipped || proactive.fence.confines(threadId) || botApiThread(threadId) ? undefined : inheritedTeamComputer(bot);
@@ -7125,6 +7139,8 @@ async function beginTurn(
       const recallPrompt = integrations.agents && bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "";
       const learnPrompt = skillAuthoring ? profilePrompt ? LEARN_RULES_PROMPT : LEARN_PROMPT : "";
 
+      turnExportedFiles.delete(threadId);
+      turnFolderSnapshots.delete(threadId);
       // Wait for the snapshot right before dispatch: the engine must not edit the project until it settles.
       if (checkpointCwd) { setup.lap("sync");
         const before = await checkpoints.snapshot(bot.id, checkpointCwd, `turn ${threadId.slice(0, 8)}`, undefined, { pin: dispatchClaimId }); setup.lap("checkpoint");
@@ -7134,6 +7150,13 @@ async function beginTurn(
         }
         forgetTurnCheckpoint(threadId);
         if (before) turnCheckpoints.set(threadId, { botId: bot.id, cwd: checkpointCwd, hash: before, pin: dispatchClaimId });
+      } else if (privateDiffCwd) {
+        forgetTurnCheckpoint(threadId);
+        const before = await snapshotFolder(privateDiffCwd);
+        if (!directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)) {
+          throw new DirectTurnSetupCancelled("turn stopped during checkpoint");
+        }
+        if (before) turnFolderSnapshots.set(threadId, { cwd: privateDiffCwd, snapshot: before });
       }
       // One bot snapshot for the browser bearer, setupModeActive and the prompt's soul, so a soul saved mid-dispatch cannot split them.
       const liveBot = store.bot(bot.id);
@@ -8625,6 +8648,7 @@ async function runClaimedGroupMemberTurn(
   // Claim cleanup ownership before releasing the pre-dispatch lock so synchronous listeners see this thread in groupSpeakers.
   roomSpeaker = { botId: bot.id, name: bot.name, color: bot.color, since: Date.now() };
   groupSpeakers.set(threadId, roomSpeaker);
+  turnExportedFiles.delete(threadId);
   store.setRoomActivity(bot.id, threadId, "working");
   roomMemberLock.release(bot.id, threadId);
   store.patchGroup(readyGroup.id, { busyBotId: bot.id });
@@ -11520,6 +11544,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
               ...(store.groupByThread(internalCapability.threadId)
                 ? { from: { botId: internalSender.id, name: internalSender.name, color: internalSender.color } } : {}),
             });
+          },
+          onExport: (exportedPath) => {
+            const paths = turnExportedFiles.get(internalCapability.threadId) ?? new Set<string>();
+            paths.add(exportedPath);
+            turnExportedFiles.set(internalCapability.threadId, paths);
           },
         }) });
       }

@@ -8,6 +8,7 @@ export const DATA_INTERNAL_MCP_PATH = "/api/internal/data/mcp";
 export interface DataRpcDeps extends Omit<DataContext, "connection" | "by"> {
   assertActive(): void;
   onShow?(card: DataCard): void;
+  onExport?(path: string): void;
 }
 
 export type DataToolsList = { tools: typeof DATA_TOOLS; instructions: string };
@@ -34,6 +35,9 @@ export async function dataRpc(
     const current = deps.sheet.card(shown.id);
     // Cleanup may yield while another edit replaces this result: never receipt that edit as ours.
     if (current?.status === "ready" && current.result === shown.result) deps.onShow?.(shown);
+  }
+  if (!result.isError && params.name === "data_export" && typeof result.structuredContent?.path === "string") {
+    deps.onExport?.(result.structuredContent.path);
   }
   return result;
 }

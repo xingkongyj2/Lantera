@@ -158,4 +158,23 @@ describe("dataRpc", () => {
     const described = await dataRpc({ method: "tools/call", params: { name: "data_describe", arguments: {} } }, deps) as unknown as { structuredContent: { tables: unknown[] } };
     expect(described.structuredContent.tables).toEqual([{ name: "derived", rowCount: 3 }]);
   });
+
+  it("reports exported file paths through onExport only when data_export succeeds", async () => {
+    const { deps } = harness();
+    const exported: string[] = [];
+    deps.onExport = (path) => exported.push(path);
+    const okResult = await dataRpc({
+      method: "tools/call",
+      params: { name: "data_export", arguments: { sql: "SELECT 1 AS n", format: "csv", path: "summary.csv" } },
+    }, deps) as { isError?: boolean; structuredContent?: { path?: string } };
+    expect(okResult.isError).toBeUndefined();
+    expect(exported).toEqual([okResult.structuredContent?.path]);
+
+    const badResult = await dataRpc({
+      method: "tools/call",
+      params: { name: "data_export", arguments: { sql: "DROP TABLE x", format: "csv", path: "bad.csv" } },
+    }, deps) as { isError?: boolean };
+    expect(badResult.isError).toBe(true);
+    expect(exported).toHaveLength(1);
+  });
 });

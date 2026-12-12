@@ -80,6 +80,15 @@ posixOnly("work digest e2e (every fake engine)", () => {
       environment: { FAKE_ACP_MODE: "echo-gated" },
       config: { cli: fake("fake-acp-cli.ts"), fullAuto: true },
     };
+    instances["claude-gated"] = {
+      driver: "claudeAgent",
+      environment: {
+        FAKE_CLAUDE_MODE: "hang",
+        FAKE_CLAUDE_DUMP: join(home, "claude.dump"),
+        FAKE_CLAUDE_RELEASE: join(home, "claude.release"),
+      },
+      config: { cli: fake("fake-claude-cli.ts"), fullAuto: true },
+    };
     writeFileSync(join(home, ".lantera", "config.json"), JSON.stringify({ instances }));
 
     const env: NodeJS.ProcessEnv = { HOME: home, USERPROFILE: home, OMB_PORT: String(PORT) };
@@ -195,5 +204,26 @@ posixOnly("work digest e2e (every fake engine)", () => {
     const digest: Msg = (await getBot(created.id)).messages.find((m: Msg) => m.kind === "digest");
     expect(digest.digest?.files).toMatchObject({ added: ["retry.ts"], changed: [] });
     await removeTempDir(project);
+  }, 60_000);
+
+  it("records files created in a bot's private task folder without requiring an explicit project folder", async () => {
+    const dump = join(home, "claude.dump");
+    const release = join(home, "claude.release");
+    for (const left of [dump, release]) rmSync(left, { force: true });
+    const created = (await api("POST", "/api/bots")).body.bot;
+    expect((await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claude-gated", model: "fake-model" } })).status).toBe(200);
+
+    expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "create a summary template" })).status).toBe(202);
+    await waitFor(async () => existsSync(dump), "the private-folder turn to reach the engine");
+    const privateFolder = join(home, ".lantera", "task-workspaces", created.id, created.threadId);
+    mkdirSync(join(privateFolder, "模板"), { recursive: true });
+    writeFileSync(join(privateFolder, "模板", "工作总结模板.md"), "# 工作总结\n");
+    writeFileSync(release, "go");
+
+    await waitFor(() => settled(created.id), "the private-folder turn to settle");
+    await waitFor(async () => (await getBot(created.id)).messages.some((m: Msg) => m.kind === "digest" && m.digest?.files?.added.length), "private-folder digest with files");
+    const digest: Msg = (await getBot(created.id)).messages.find((m: Msg) => m.kind === "digest");
+    expect(digest.digest?.files).toMatchObject({ added: ["模板/工作总结模板.md"], changed: [] });
+    expect(existsSync(join(home, ".lantera", "checkpoints", created.id))).toBe(false);
   }, 60_000);
 });
