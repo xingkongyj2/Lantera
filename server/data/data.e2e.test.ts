@@ -47,7 +47,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     writeFileSync(csv, lines.join("\n") + "\n");
     mkdirSync(join(dataDir, "Downloads"), { recursive: true });
 
-    const minted = await api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId, kind: "data" }, 201, { "x-lantera-test-capability": CAPABILITY_KEY });
+    let minted = await api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId, kind: "data" }, 201, { "x-lantera-test-capability": CAPABILITY_KEY });
     const mcp = async (method: string, params?: unknown, token: string = minted.token) =>
       (await api("POST", "/api/internal/data/mcp", { method, params }, 200, { authorization: `Bearer ${token}` })).result;
     const call = async (name: string, args: Record<string, unknown>, token?: string) => {
@@ -116,21 +116,20 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
       const outcome = await runControlOmb(["wait", "--bot", bot.id, "--task", threadId, "--timeout", "60", "--url", url]) as { status: string };
       expect(outcome.status, JSON.stringify(outcome)).toBe("settled");
     };
-    const draftSql = "SELECT region FROM sales WHERE";
     rmSync(dump, { force: true });
-    const sent = await api("POST", `/api/bots/${bot.id}/messages`, { threadId, text: "Only show north.", dataContext: { cardId: tableCard.data.id, draftSql } }, 202);
-    expect(sent.message).toMatchObject({ role: "user", text: "Only show north.", dataContext: { cardId: tableCard.data.id, draftSql } });
+    const sent = await api("POST", `/api/bots/${bot.id}/messages`, { threadId, text: "Only show north.", dataContext: { cardId: tableCard.data.id } }, 202);
+    expect(sent.message).toMatchObject({ role: "user", text: "Only show north.", dataContext: { cardId: tableCard.data.id } });
     const prompt = await providerPrompt();
     // A fresh session may carry replayed history ahead of the turn itself.
     expect(envelope(prompt), prompt).toHaveLength(1);
     expect(prompt.endsWith(`${envelope(prompt)[0]}\n\nOnly show north.`), prompt).toBe(true);
-    expect(JSON.parse(envelope(prompt)[0]!.slice("<data-context>".length, -"</data-context>".length))).toMatchObject({ cardId: tableCard.data.id, draftSql, hint: expect.stringContaining("data_describe({id:cardId})") });
+    expect(JSON.parse(envelope(prompt)[0]!.slice("<data-context>".length, -"</data-context>".length))).toMatchObject({ cardId: tableCard.data.id, hint: expect.stringContaining("data_describe({id:cardId})") });
     await settled();
     const stored = ((await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as Array<Record<string, any>>).find((message) => message.id === sent.message.id)!;
     expect(stored).toBeDefined();
     expect(stored.text).toBe("Only show north.");
     expect(stored.text).not.toContain("<data-context>");
-    expect(stored.dataContext).toEqual({ cardId: tableCard.data.id, draftSql });
+    expect(stored.dataContext).toEqual({ cardId: tableCard.data.id });
     rmSync(dump, { force: true });
     await api("POST", `/api/bots/${bot.id}/messages/${sent.message.id}/edit`, { threadId, text: "Only show north." }, 202);
     const retried = await providerPrompt();
@@ -158,10 +157,12 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     expect(image.headers.get("content-type")).toMatch(/svg/);
     expect(await image.text()).toMatch(/<svg/);
 
-    await api("POST", DATA_ROUTES.run(bot.id), { sql: "SELECT count(*) AS n FROM sales", title: "Count" });
-    const afterRun = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
-    expect(afterRun.cards).toHaveLength(3);
-    expect(afterRun.cards[2]).toMatchObject({ title: "Count", by: "person", status: "ready", rowCount: 1 });
+    minted = await api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId, kind: "data" }, 201, { "x-lantera-test-capability": CAPABILITY_KEY });
+    const countCard = await call("data_show", { kind: "table", sql: "SELECT count(*) AS n FROM sales", title: "Count" });
+    expect(countCard.isError, countCard.text).toBe(false);
+    const afterShow = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
+    expect(afterShow.cards).toHaveLength(3);
+    expect(afterShow.cards[2]).toMatchObject({ title: "Count", by: "bot", status: "ready", rowCount: 1 });
 
     const exported = await api("POST", DATA_ROUTES.export(bot.id), { cardId: tableCard.data.id, format: "csv" });
     expect(exported.path.startsWith(join(dataDir, "Downloads"))).toBe(true);
@@ -169,7 +170,7 @@ it("loads, queries, shows, pages, renders and exports through the real server", 
     expect(readFileSync(exported.path, "utf8").split("\n")[0]).toBe("region,total");
 
     await api("PATCH", DATA_ROUTES.card(bot.id, tableCard.data.id), { title: "Totals by region" });
-    await api("DELETE", DATA_ROUTES.card(bot.id, afterRun.cards[2]!.id));
+    await api("DELETE", DATA_ROUTES.card(bot.id, afterShow.cards[2]!.id));
     const final = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
     expect(final.cards.map((card) => card.title)).toEqual(["Totals by region", "By region"]);
 

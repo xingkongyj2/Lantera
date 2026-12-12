@@ -283,6 +283,7 @@ export function toDataError(error: unknown, sql?: string, signal?: AbortSignal):
 export interface DataContext {
   database: BotDatabase;
   sheet: DataSheetStore;
+  threadId?: string;
   cwd?: string;
   compileChart: ChartCompiler;
   validateVegaLite: VegaLiteValidator;
@@ -562,8 +563,9 @@ export async function describeTarget(ctx: DataContext, target: string): Promise<
 
 async function describeSavedResult(ctx: DataContext, id?: string): Promise<Record<string, unknown>> {
   const sheet = ctx.sheet.sheet();
-  const cards = [...sheet.cards].reverse().sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
-  const selected = id ? cards.find((card) => card.id === id) : cards[0];
+  const allCards = [...sheet.cards].reverse().sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+  const cards = ctx.threadId ? allCards.filter((card) => card.threadId === ctx.threadId) : allCards;
+  const selected = id ? allCards.find((card) => card.id === id) : cards[0];
   if (id && !selected) throw fail("card_not_found", `No card ${id} on the sheet.`);
   const summary = ({ id, title, kind, status, rowCount, updatedAt, by }: DataCard) => ({ id, title, kind, status, rowCount, updatedAt, by });
   const card: Record<string, unknown> | null = selected ? summary(selected) : null;
@@ -708,7 +710,7 @@ export async function showCard(context: DataContext, input: ShowInput, onCardRea
     if (card) {
       if (!input.live) ctx.sheet.updateCard(card.id, { status: "running", error: undefined, by: ctx.by });
     } else {
-      card = await ctx.sheet.addCard({ kind, title, sql: cardSql, chart: input.chart, by: ctx.by });
+      card = await ctx.sheet.addCard({ kind, title, sql: cardSql, chart: input.chart, by: ctx.by, ...(ctx.threadId ? { threadId: ctx.threadId } : {}) });
       claim(card.id);
     }
     assertCurrent();
@@ -753,7 +755,7 @@ export async function showCard(context: DataContext, input: ShowInput, onCardRea
     if (previousResult && previousResult !== resultName) await ctx.database.dropResult(previousResult, ctx.connection).catch(() => undefined);
     return {
       id: ready.id,
-      sheet: ctx.sheet.outline(),
+      sheet: ctx.sheet.outline(ctx.threadId),
       rowCount: ready.rowCount ?? 0,
       ...(ready.truncated ? { truncated: true } : {}),
       ...(ready.reduction ? { reduction: ready.reduction } : {}),

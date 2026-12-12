@@ -3225,18 +3225,6 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     background-size: 14px 14px;
     backdrop-filter: blur(4px);
   }
-  .computer-sql-editor {
-    background-color: #ffffff;
-    box-shadow:
-      0 1px 2px rgb(28 25 22 / 0.03),
-      0 0 0 1px rgb(18 18 20 / 0.08);
-    transition: box-shadow 140ms ease;
-  }
-  .computer-sql-editor:focus-within {
-    box-shadow:
-      0 2px 8px -2px rgb(28 25 22 / 0.07),
-      0 0 0 1.3px rgb(11 11 12 / 0.45);
-  }
   .computer-place-icon-box {
     background-color: #f6f5f2;
     color: #57544f;
@@ -3644,14 +3632,6 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     background-image: radial-gradient(rgb(255 255 255 / 0.085) 1px, transparent 1px);
     background-size: 14px 14px;
     backdrop-filter: blur(4px);
-  }
-  .computer-sql-editor {
-    background-color: #18181b;
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
-    transition: box-shadow 140ms ease;
-  }
-  .computer-sql-editor:focus-within {
-    box-shadow: 0 0 0 1.3px rgb(245 245 245 / 0.45);
   }
   .computer-place-icon-box {
     background-color: #252529;

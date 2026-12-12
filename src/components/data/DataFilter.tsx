@@ -40,12 +40,12 @@ export function DataFilter({ columns, value, onChange }: { columns: DataColumn[]
     <button ref={trigger} type="button" aria-label={t("data.filter.button")} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
       title={active ? `${selected}: ${value.text}` : t("data.filter.button")} data-active={active}
       onClick={() => { setChoosing(!active); setSearch(""); setOpen(!open); }}
-      className={`flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs ${active ? "border-accent/40 bg-accent/10 text-accent" : "border-hairline/50 text-ink-secondary hover:bg-inset hover:text-ink"}`}>
+      className={`inline-flex h-7 max-w-full items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium transition-colors ${active ? "bg-ink/[0.08] text-ink" : "text-ink-secondary hover:bg-ink/[0.06] active:bg-ink/[0.08] hover:text-ink"}`}>
       <ListFilter size={14} aria-hidden="true" /><span>{t("data.filter.button")}</span>
-      {active && <span className="max-w-40 truncate text-[11px]">· {selected}</span>}
+      {active && <span className="max-w-40 truncate text-[11px] text-ink-secondary">· {selected}</span>}
     </button>
     {open && <div id={id} role="dialog" aria-label={t("data.grid.filter")} data-testid="data-filter-popover" onKeyDown={onKeyDown}
-      className="absolute left-0 top-full z-40 mt-1 flex max-h-[min(20rem,calc(100cqh-5.5rem))] w-64 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border border-hairline/60 bg-menu text-ink shadow-xl">
+      className="menu-surface absolute left-0 top-full z-40 mt-1.5 flex max-h-[min(20rem,calc(100cqh-7rem))] w-64 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl text-ink">
       {choosing ? <>
         <label className="flex shrink-0 items-center gap-2 border-b border-hairline/40 px-3 py-2 text-ink-secondary">
           <Search size={14} aria-hidden="true" />

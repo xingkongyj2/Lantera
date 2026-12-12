@@ -106,8 +106,10 @@ export class DataSheetStore {
     return this.load().cards.find((card) => card.id === id);
   }
 
-  outline(): Array<{ id: string; title: string; kind: DataCard["kind"] }> {
-    return this.load().cards.map(({ id, title, kind }) => ({ id, title, kind }));
+  outline(threadId?: string): Array<{ id: string; title: string; kind: DataCard["kind"] }> {
+    const cards = this.load().cards;
+    const scoped = threadId ? cards.filter((card) => card.threadId === threadId) : cards;
+    return scoped.map(({ id, title, kind }) => ({ id, title, kind }));
   }
 
   nextResultName(prefix = "q"): string {

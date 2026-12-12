@@ -11,15 +11,10 @@ import { FakeDataDatabase } from "../testing/fake-data-database.ts";
 import { createDataRoutes, dataErrorStatus, type DataRouteDeps } from "./routes.ts";
 import { createDataEngine } from "./engine.ts";
 import { DataSheetRegistry } from "./sheet.ts";
-import { DataFailure } from "./types.ts";
+import { showCard, type DataContext, type ShowInput } from "./tools.ts";
 
 const servers: Server[] = [];
 const dirs: string[] = [];
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => { resolve = done; });
-  return { promise, resolve };
-}
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise((done) => server.close(done))));
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -32,7 +27,7 @@ async function serve(overrides: Partial<DataRouteDeps> = {}) {
   database.tables.set("orders", { columns: [{ name: "id", type: "INTEGER" }, { name: "total", type: "DOUBLE" }], rows: [[1, 9.5], [2, 3.25], [3, 7]] });
   const frames: unknown[] = [];
   const sheets = new DataSheetRegistry({ broadcast: (frame) => frames.push(frame), dropResult: (_bot, name) => database.dropResult(name), dir: (botId) => join(dir, "bots", botId) });
-  const routes = [createDataRoutes({
+  const deps: DataRouteDeps = {
     bot: (id) => (id === "bot-1" ? { id, cwd: join(dir, "work") } : undefined),
     engine: { unavailable: () => null, forBot: async () => database },
     sheets,
@@ -41,7 +36,8 @@ async function serve(overrides: Partial<DataRouteDeps> = {}) {
     renderer: { svg: async (_s, rows) => `<svg>${rows.length}</svg>`, png: async (_s, rows, _c, options) => Buffer.from(`png ${rows.length} ${options.theme} ${options.width ?? "-"} ${options.scale ?? "-"}`) },
     exportRoots: (bot) => [bot.cwd ?? dir],
     ...overrides,
-  })];
+  };
+  const routes = [createDataRoutes(deps)];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     try {
@@ -59,7 +55,16 @@ async function serve(overrides: Partial<DataRouteDeps> = {}) {
     const type = response.headers.get("content-type") ?? "";
     return { status: response.status, type, body: type.startsWith("image/") ? Buffer.from(await response.arrayBuffer()) : await response.json() as any };
   };
-  return { call, database, sheets, frames, dir, base };
+  const show = async (input: ShowInput) => {
+    const db = await deps.engine.forBot("bot-1");
+    const context: DataContext = {
+      database: db, sheet: sheets.for("bot-1"), compileChart: deps.compileChart, validateVegaLite: deps.validateVegaLite,
+      renderer: deps.renderer, exportRoots: () => deps.exportRoots({ id: "bot-1", cwd: join(dir, "work") }),
+      signal: new AbortController().signal, connection: "bot", by: "bot",
+    };
+    return showCard(context, input);
+  };
+  return { call, show, database, sheets, frames, dir, base };
 }
 
 describe("the Data routes", () => {
@@ -73,6 +78,7 @@ describe("the Data routes", () => {
     expect(sheet.body.tables).toEqual([{ name: "orders", rowCount: 3, columns: [{ name: "id", type: "INTEGER" }, { name: "total", type: "DOUBLE" }] }]);
     expect((await call("GET", "/api/bots/nobody/data")).status).toBe(404);
     expect((await call("GET", "/api/bots/bot-1/data/nothing")).status).toBe(400);
+    expect((await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT 1" })).status).toBe(400);
   });
 
   it("reads the sheet without writing it or telling every client about the catalog", async () => {
@@ -93,24 +99,15 @@ describe("the Data routes", () => {
     expect(database.calls).toEqual([]);
   });
 
-  it("turns the person's SQL into a card on the panel's connection, then edits, pages and deletes it", async () => {
-    const { call, database, sheets, frames } = await serve();
+  it("pages, patches and deletes a bot's card and pages tables directly", async () => {
+    const { call, show, database, sheets } = await serve();
     database.next = { columns: [{ name: "id", type: "INTEGER" }], rows: [[1], [2]], rowCount: 2 };
-    const run = await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT id FROM orders", title: "Ids" });
-    expect(run.status).toBe(200);
-    expect(run.body.card).toMatchObject({ id: "c_1", by: "person", status: "ready", title: "Ids", result: "c_1", rowCount: 2 });
-    expect(run.body.result).toMatchObject({ id: "c_1", rowCount: 2 });
-    expect(database.calls.filter((entry) => entry.method === "materialise")).toEqual([expect.objectContaining({ connection: "panel", name: "c_1" })]);
-    expect(frames.length).toBeGreaterThan(0);
+    const shown = await show({ kind: "table", sql: "SELECT id FROM orders", title: "Ids" });
+    expect(shown.id).toBe("c_1");
     const page = await call("POST", "/api/bots/bot-1/data/page", { cardId: "c_1", offset: 0, limit: 10 });
     expect(page.status).toBe(200);
     expect(page.body).toMatchObject({ rowCount: 2, offset: 0, rows: [[1], [2]] });
     expect(database.calls.at(-1)).toMatchObject({ method: "page", target: 'omb_results."c_1"' });
-
-    const chart = await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT * FROM orders", chart: { type: "bar", x: "id" }, cardId: "c_1" });
-    expect(chart.status).toBe(200);
-    expect(chart.body.card).toMatchObject({ id: "c_1", kind: "chart", vegaLite: { mark: "bar" }, title: "Ids" });
-    expect(sheets.for("bot-1").cards()).toHaveLength(1);
 
     const patched = await call("PATCH", "/api/bots/bot-1/data/cards/c_1", { title: "Orders by id", pinned: true });
     expect(patched.body.card).toMatchObject({ title: "Orders by id", pinned: true });
@@ -122,8 +119,9 @@ describe("the Data routes", () => {
     expect((await call("POST", "/api/bots/bot-1/data/page", { table: "orders", offset: 0, limit: 5000 })).status).toBe(400);
     expect((await call("POST", "/api/bots/bot-1/data/page", { cardId: "c_8", offset: 0, limit: 5 })).status).toBe(404);
 
+    const resultName = sheets.for("bot-1").card("c_1")!.result;
     expect((await call("DELETE", "/api/bots/bot-1/data/cards/c_1")).body).toEqual({ ok: true });
-    expect(database.calls.at(-1)).toMatchObject({ method: "dropResult", name: chart.body.card.result });
+    expect(database.calls.at(-1)).toMatchObject({ method: "dropResult", name: resultName });
     expect((await call("DELETE", "/api/bots/bot-1/data/cards/c_1")).status).toBe(404);
   });
 
@@ -132,10 +130,9 @@ describe("the Data routes", () => {
     dirs.push(dir);
     const engine = createDataEngine({ dataDir: dir, botFolder: (id) => join(dir, id) });
     try {
-      const { call } = await serve({ engine });
-      const created = await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT range::INTEGER AS id, CASE WHEN range % 2 = 0 THEN 'needle' ELSE 'other' END AS label, CASE WHEN range % 2 = 1 THEN 'needle' ELSE 'other' END AS notes FROM range(30)" });
-      expect(created.status).toBe(200);
-      const query = { cardId: created.body.card.id, offset: 1, limit: 2, filter: "needle", sort: { column: "id", direction: "desc" } };
+      const { call, show } = await serve({ engine });
+      const created = await show({ kind: "table", sql: "SELECT range::INTEGER AS id, CASE WHEN range % 2 = 0 THEN 'needle' ELSE 'other' END AS label, CASE WHEN range % 2 = 1 THEN 'needle' ELSE 'other' END AS notes FROM range(30)" });
+      const query = { cardId: created.id, offset: 1, limit: 2, filter: "needle", sort: { column: "id", direction: "desc" } };
       const scoped = await call("POST", "/api/bots/bot-1/data/page", { ...query, filterColumn: "label" });
       expect(scoped).toMatchObject({ status: 200, body: { rowCount: 15, offset: 1, rows: [[26, "needle", "other"], [24, "needle", "other"]] } });
       expect((await call("POST", "/api/bots/bot-1/data/page", query)).body.rowCount).toBe(30);
@@ -151,20 +148,14 @@ describe("the Data routes", () => {
     }
   });
 
-  it("maps refused SQL, missing tables and engine errors to the error envelope", async () => {
-    const { call, database } = await serve();
-    const refused = await call("POST", "/api/bots/bot-1/data/run", { sql: "DELETE FROM orders" });
-    expect(refused.status).toBe(409);
-    expect(refused.body.error).toMatchObject({ code: "write_refused", sql: "DELETE FROM orders" });
+  it("maps missing tables, bad bodies and engine errors to the error envelope", async () => {
+    const { call } = await serve();
     const missing = await call("GET", "/api/bots/bot-1/data/tables/nope/stats");
     expect(missing.status).toBe(404);
     expect(missing.body.error).toMatchObject({ code: "table_not_found", candidates: ["orders"] });
-    database.failNext = new DataFailure({ code: "sql_error", message: "Binder Error: no", line: 1 });
-    const failed = await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT nope FROM orders" });
-    expect(failed.status).toBe(422);
-    expect(failed.body.error).toMatchObject({ code: "sql_error", line: 1 });
-    expect((await call("POST", "/api/bots/bot-1/data/run", { sql: "" })).status).toBe(400);
-    expect((await call("POST", "/api/bots/bot-1/data/run", "not json")).status).toBe(400);
+    expect((await call("POST", "/api/bots/bot-1/data/page", "not json")).status).toBe(400);
+    expect(dataErrorStatus("write_refused")).toBe(409);
+    expect(dataErrorStatus("sql_error")).toBe(422);
     expect(dataErrorStatus("output_too_large")).toBe(422);
     expect(dataErrorStatus("timeout")).toBe(503);
   });
@@ -172,74 +163,13 @@ describe("the Data routes", () => {
   it("marks an orphan running card cancelled without interrupting another card's query", async () => {
     const { call, database, sheets } = await serve();
     const sheet = sheets.for("bot-1");
-    const running = await sheet.addCard({ kind: "table", title: "Slow", sql: "SELECT 1", by: "person" });
+    const running = await sheet.addCard({ kind: "table", title: "Slow", sql: "SELECT 1", by: "bot" });
     const cancelled = await call("POST", "/api/bots/bot-1/data/cancel", { cardId: running.id });
     expect(cancelled.status).toBe(200);
     expect(cancelled.body.card).toMatchObject({ id: running.id, status: "failed", error: { code: "cancelled" } });
     expect(database.interrupted).toEqual([]);
     expect((await call("POST", "/api/bots/bot-1/data/cancel", { cardId: "c_77" })).status).toBe(404);
   });
-
-  it("keeps simple and raw chart specs when live SQL edits omit them, with no intermediate frames", async () => {
-    const { call, sheets, frames } = await serve();
-    for (const spec of [{ chart: { type: "bar", x: "id" } }, { vegaLite: { mark: "point" } }]) {
-      const created = await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT * FROM orders", ...spec });
-      expect(created.status).toBe(200);
-      const id = created.body.card.id;
-      const before = frames.length;
-      const edited = await call("POST", "/api/bots/bot-1/data/run", { cardId: id, sql: "SELECT * FROM orders LIMIT 2", live: true });
-      expect(edited.status).toBe(200);
-      expect(edited.body.card).toMatchObject({ id, kind: "chart", status: "ready", ...spec });
-      expect(frames.length - before).toBe(1);
-      const good = sheets.for("bot-1").card(id);
-      expect((await call("POST", "/api/bots/bot-1/data/run", { cardId: id, sql: "", live: true })).status).toBe(400);
-      expect(sheets.for("bot-1").card(id)).toBe(good);
-      expect(frames.length - before).toBe(1);
-    }
-    expect((await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT 1", live: true })).status).toBe(400);
-  });
-
-  it("cancels superseded native queries and disconnected edits while preserving the last committed result", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "omb-data-live-native-"));
-    dirs.push(dir);
-    const engine = createDataEngine({ dataDir: dir, botFolder: (id) => join(dir, id) });
-    try {
-      const database = await engine.forBot("bot-1");
-      const { call, sheets, base } = await serve({ engine });
-      const initial = await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT 1 AS n" });
-      expect(initial.status).toBe(200);
-      let started = deferred();
-      const materialise = database.materialise.bind(database);
-      database.materialise = (sql, name, options) => {
-        if (sql.includes("100000000")) started.resolve();
-        return materialise(sql, name, options);
-      };
-      const slowSql = "SELECT count(*) AS n FROM range(100000000) x, range(100000000) y";
-      const older = call("POST", "/api/bots/bot-1/data/run", { cardId: "c_1", sql: slowSql, live: true });
-      await started.promise;
-      const latest = await call("POST", "/api/bots/bot-1/data/run", { cardId: "c_1", sql: "SELECT 9 AS n", live: true });
-      expect(latest.status).toBe(200);
-      expect((await older).body.error.code).toBe("cancelled");
-      expect((await call("POST", "/api/bots/bot-1/data/page", { cardId: "c_1", offset: 0, limit: 10 })).body.rows).toEqual([[9]]);
-      const good = sheets.for("bot-1").card("c_1");
-
-      started = deferred();
-      const abort = new AbortController();
-      const disconnected = fetch(`${base}/api/bots/bot-1/data/run`, {
-        method: "POST", headers: { "content-type": "application/json" }, signal: abort.signal,
-        body: JSON.stringify({ cardId: "c_1", sql: slowSql, live: true }),
-      }).catch((error: Error) => error);
-      await started.promise;
-      abort.abort();
-      expect(await disconnected).toBeInstanceOf(Error);
-      // The queued health query can finish only after the abandoned native query is interrupted.
-      await database.run("SELECT 1", { connection: "panel", timeoutMs: 1_000 });
-      expect(sheets.for("bot-1").card("c_1")).toBe(good);
-      await expect.poll(async () => (await database.run("SELECT table_name FROM information_schema.tables WHERE table_schema = 'omb_results'", { connection: "bot" })).rows).toEqual([[good!.result]]);
-    } finally {
-      await engine.closeAll();
-    }
-  }, 15_000);
 
   it("serves the explorer's stats and histograms by resolved table", async () => {
     const { call, database } = await serve();
@@ -254,8 +184,8 @@ describe("the Data routes", () => {
   });
 
   it("exports under the bot's working folder and renders a chart card's image", async () => {
-    const { call, dir } = await serve();
-    await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT id FROM orders", title: "Ids" });
+    const { call, show, dir } = await serve();
+    await show({ kind: "table", sql: "SELECT id FROM orders", title: "Ids" });
     const exported = await call("POST", "/api/bots/bot-1/data/export", { cardId: "c_1", format: "csv" });
     expect(exported.status).toBe(200);
     expect(exported.body.path).toBe(join(dir, "work", "ids.csv"));
@@ -264,7 +194,7 @@ describe("the Data routes", () => {
     const notChart = await call("GET", "/api/bots/bot-1/data/cards/c_1/image");
     expect(notChart.status).toBe(400);
 
-    await call("POST", "/api/bots/bot-1/data/run", { sql: "SELECT * FROM orders", chart: { type: "pie", x: "id" }, title: "Share" });
+    await show({ kind: "chart", sql: "SELECT * FROM orders", chart: { type: "pie", x: "id" }, title: "Share" });
     const png = await call("GET", "/api/bots/bot-1/data/cards/c_2/image?theme=dark&width=640&scale=2");
     expect(png.status).toBe(200);
     expect(png.type).toBe("image/png");

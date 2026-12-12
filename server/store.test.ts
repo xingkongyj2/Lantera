@@ -1744,9 +1744,9 @@ describe("Store", () => {
       if (change.type === "thread") changes.push({ type: "thread", activeLeafId: change.activeLeafId });
     });
 
-    const edited = store.branchMessage(bot.threadId, original.id, "v2", "edit-send-id", undefined, { cardId: "c_1", draftSql: "select 1" })!;
+    const edited = store.branchMessage(bot.threadId, original.id, "v2", "edit-send-id", undefined, { cardId: "c_1" })!;
     expect(edited.sendId).toBe("edit-send-id");
-    expect(edited.dataContext).toEqual({ cardId: "c_1", draftSql: "select 1" });
+    expect(edited.dataContext).toEqual({ cardId: "c_1" });
     expect(edited.text).toBe("v2");
     expect(changes).toEqual([
       { type: "message", messageId: edited.id },

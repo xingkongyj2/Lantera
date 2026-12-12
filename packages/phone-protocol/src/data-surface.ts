@@ -83,7 +83,7 @@ export interface DataTable {
   columns: DataColumn[];
 }
 
-/** A table the bot loaded, as the Sources strip and `data_load` report it. */
+/** A table the bot loaded, as `data_load` reports it. */
 export interface DataSource {
   name: string;
   /** A quoted identifier ready to paste into SQL; name remains the source identity. */
@@ -137,6 +137,8 @@ export type DataCardKind = "table" | "chart" | "text";
  * result table is `${DATA_RESULTS_SCHEMA}.${result}` while it exists. */
 export interface DataCard {
   id: string;
+  /** The conversation thread this card belongs to, when known. */
+  threadId?: string;
   kind: DataCardKind;
   title: string;
   /** The SQL whose result this card shows (table and chart cards). */
@@ -203,18 +205,6 @@ export interface DataPage {
   offset: number;
 }
 
-export interface DataRunRequest {
-  sql: string;
-  /** Update this card instead of adding one. */
-  cardId?: string;
-  title?: string;
-  /** Chart the result instead of tabling it. */
-  chart?: OmbChartSpec;
-  vegaLite?: Record<string, unknown>;
-  /** Replace an existing result only after a successful, current live edit. */
-  live?: boolean;
-}
-
 export interface DataColumnStats {
   table: string;
   rowCount: number;
@@ -239,7 +229,6 @@ export interface DataExportRequest {
 export const DATA_ROUTES = {
   sheet: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data`,
   page: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data/page`,
-  run: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data/run`,
   cancel: (botId: string) => `/api/bots/${encodeURIComponent(botId)}/data/cancel`,
   card: (botId: string, cardId: string) => `/api/bots/${encodeURIComponent(botId)}/data/cards/${encodeURIComponent(cardId)}`,
   stats: (botId: string, table: string) => `/api/bots/${encodeURIComponent(botId)}/data/tables/${encodeURIComponent(table)}/stats`,

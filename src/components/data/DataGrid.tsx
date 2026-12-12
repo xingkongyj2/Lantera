@@ -20,7 +20,7 @@ export interface DataGridProps {
   name: string;
   revision?: string;
   handle?: RefObject<DataGridHandle | null>;
-  footerControls?: ReactNode;
+  toolbarControls?: ReactNode;
 }
 
 export interface DataGridRow { index: number; cells: Cell[] }
@@ -108,14 +108,14 @@ const rowSelection = { mode: "multiRow", checkboxes: false, headerCheckbox: fals
 const defaultColDef: ColDef<DataGridRow> = { sortable: true, resizable: true, cellDataType: false, filter: false, suppressMovable: true };
 const rowsFromNodes = (nodes: IRowNode<DataGridRow>[]) => nodes.filter((node) => node.data).sort((left, right) => (left.rowIndex ?? 0) - (right.rowIndex ?? 0)).map((node) => node.data!.cells);
 
-export function DataResultFooter({ children, controls }: { children?: ReactNode; controls?: ReactNode }) {
-  return <footer className="relative flex h-11 shrink-0 items-center gap-2 border-t border-ink/[0.06] px-4 text-[11.5px] text-ink-secondary" data-testid="data-result-footer">
-    <div className="min-w-0 flex-1 truncate">{children}</div>
+export function DataResultToolbar({ children, controls }: { children?: ReactNode; controls?: ReactNode }) {
+  return <div role="toolbar" className="computer-surface-card relative z-20 mx-4 mt-1 mb-2.5 flex min-h-10 shrink-0 items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[12px] text-ink-secondary" data-testid="data-result-toolbar">
+    <div className="flex min-w-0 flex-1 items-center gap-2 truncate pl-1 tabular-nums">{children}</div>
     <div className="flex shrink-0 items-center gap-1">{controls}</div>
-  </footer>;
+  </div>;
 }
 
-export function DataGrid({ botId, target, columns, rowCount, name, revision, handle, footerControls }: DataGridProps) {
+export function DataGrid({ botId, target, columns, rowCount, name, revision, handle, toolbarControls }: DataGridProps) {
   const grid = useRef<GridApi<DataGridRow> | null>(null);
   const [readyGrid, setReadyGrid] = useState<GridApi<DataGridRow> | null>(null);
   const source = useRef<DataGridDatasource | null>(null);
@@ -179,33 +179,35 @@ export function DataGrid({ botId, target, columns, rowCount, name, revision, han
   };
 
   return (
-    <div className="data-grid flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-panel text-ink" data-row-count={total}>
-      <div className="flex shrink-0 items-center border-b border-hairline/40 px-2 py-1">
-        <DataFilter columns={columns} value={filterValue} onChange={(value) => {
-          setFilterInput(value);
-          if (!value.text.trim() || value.column !== filterInput.column) setAppliedFilter({ ...value, text: value.text.trim() });
-        }} />
+    <div className="data-grid flex min-h-0 min-w-0 flex-1 flex-col text-ink" data-row-count={total}>
+      <DataResultToolbar controls={toolbarControls}>
+        <span role="status" className="truncate font-medium text-ink-secondary">{t(filter ? "data.grid.countFiltered" : "data.grid.count", { shown: formatCount(total), total: formatCount(rowCount), count: formatCount(total), columns: columns.length })}</span>
+        {error && <span role="alert" className="truncate text-danger" title={error}>{t("data.grid.loadFailed", { reason: error })}</span>}
+        {copyState !== "idle" && <span role={copyState === "failed" ? "alert" : "status"} className="shrink-0">{t(copyState === "failed" ? "data.card.copyFailed" : "data.card.copied")}</span>}
+      </DataResultToolbar>
+      <div className="computer-surface-card mx-4 mb-3 flex min-h-0 min-w-0 flex-1 flex-col rounded-xl">
+        <div className="flex shrink-0 items-center border-b border-ink/[0.06] px-2.5 py-1.5">
+          <DataFilter columns={columns} value={filterValue} onChange={(value) => {
+            setFilterInput(value);
+            if (!value.text.trim() || value.column !== filterInput.column) setAppliedFilter({ ...value, text: value.text.trim() });
+          }} />
+        </div>
+        <div role="region" aria-label={t("data.grid.label", { name })} className="min-h-0 flex-1 overflow-hidden rounded-b-xl" data-testid="data-grid-viewport"
+          onKeyDownCapture={(event) => {
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
+              event.preventDefault(); event.stopPropagation(); void copy();
+            }
+          }}>
+          <AgGridReact<DataGridRow> modules={modules} theme={gridTheme} loadThemeGoogleFonts={false}
+            columnDefs={columnDefs} defaultColDef={defaultColDef} rowModelType="infinite"
+            cacheBlockSize={DATA_LIMITS.pageSize} maxBlocksInCache={4} maxConcurrentDatasourceRequests={2} infiniteInitialRowCount={rowCount}
+            rowHeight={36} headerHeight={40} rowBuffer={8} animateRows={false} suppressMultiSort={true}
+            rowSelection={rowSelection} enableCellTextSelection={true} ensureDomOrder={true}
+            onGridReady={({ api: gridApi }) => { grid.current = gridApi; setReadyGrid(gridApi); gridApi.setGridAriaProperty("label", t("data.grid.label", { name })); }}
+            onGridPreDestroyed={({ api: gridApi }) => { if (grid.current === gridApi) { grid.current = null; source.current?.destroy?.(); } }}
+            onSortChanged={({ api: gridApi }) => { source.current?.invalidate(); gridApi.deselectAll(); }} />
+        </div>
       </div>
-      <div role="region" aria-label={t("data.grid.label", { name })} className="min-h-0 flex-1" data-testid="data-grid-viewport"
-        onKeyDownCapture={(event) => {
-          if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "c" && !window.getSelection()?.toString()) {
-            event.preventDefault(); event.stopPropagation(); void copy();
-          }
-        }}>
-        <AgGridReact<DataGridRow> modules={modules} theme={gridTheme} loadThemeGoogleFonts={false}
-          columnDefs={columnDefs} defaultColDef={defaultColDef} rowModelType="infinite"
-          cacheBlockSize={DATA_LIMITS.pageSize} maxBlocksInCache={4} maxConcurrentDatasourceRequests={2} infiniteInitialRowCount={rowCount}
-          rowHeight={36} headerHeight={40} rowBuffer={8} animateRows={false} suppressMultiSort={true}
-          rowSelection={rowSelection} enableCellTextSelection={true} ensureDomOrder={true}
-          onGridReady={({ api: gridApi }) => { grid.current = gridApi; setReadyGrid(gridApi); gridApi.setGridAriaProperty("label", t("data.grid.label", { name })); }}
-          onGridPreDestroyed={({ api: gridApi }) => { if (grid.current === gridApi) { grid.current = null; source.current?.destroy?.(); } }}
-          onSortChanged={({ api: gridApi }) => { source.current?.invalidate(); gridApi.deselectAll(); }} />
-      </div>
-      <DataResultFooter controls={footerControls}>
-        <span role="status">{t(filter ? "data.grid.countFiltered" : "data.grid.count", { shown: formatCount(total), total: formatCount(rowCount), count: formatCount(total), columns: columns.length })}</span>
-        {error && <span role="alert" className="ml-2 text-danger" title={error}>{t("data.grid.loadFailed", { reason: error })}</span>}
-        {copyState !== "idle" && <span role={copyState === "failed" ? "alert" : "status"}>{t(copyState === "failed" ? "data.card.copyFailed" : "data.card.copied")}</span>}
-      </DataResultFooter>
     </div>
   );
 }

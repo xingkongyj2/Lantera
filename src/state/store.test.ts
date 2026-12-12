@@ -55,7 +55,7 @@ describe("api refusals", () => {
   it("shows a structured Data error's message without losing its details", async () => {
     const refusal = { error: { code: "sql_error", message: "Parser Error: syntax error at end of input", sql: "SELECT" } };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(refusal), { status: 400 })));
-    await expect(api("/api/bots/fixture/data/run")).rejects.toMatchObject({ message: refusal.error.message, status: 400, body: refusal });
+    await expect(api("/api/bots/fixture/data/page")).rejects.toMatchObject({ message: refusal.error.message, status: 400, body: refusal });
   });
 
   it.each([null, {}, { error: { code: "unavailable" } }, { error: 123 }])("falls back to the HTTP status for a malformed error body: %j", async body => {
@@ -66,7 +66,7 @@ describe("api refusals", () => {
 
 describe("mounted Data view context", () => {
   it("stores and clears the active view independently from one-shot result navigation", () => {
-    const view = { botId: "pepper", threadId: "task", cardId: "c_1", draftSql: "select incomplete" };
+    const view = { botId: "pepper", threadId: "task", cardId: "c_1" };
     const opened = reducer(initialState, { type: "dataView", view });
     expect(opened.dataView).toEqual(view);
     expect(opened.dataResultFocus).toBeNull();

@@ -97,7 +97,7 @@ describe("titleConversationExcerpt", () => {
 
 describe("threadTitlePrompt", () => {
   it("names from the person's words as typed: the Data context is its own field, and nothing in the text is stripped", () => {
-    const sent = message("user", "Compare monthly sales", { dataContext: { cardId: "c_1", draftSql: "SELECT private_draft".repeat(200) } });
+    const sent = message("user", "Compare monthly sales", { dataContext: { cardId: "c_1" } });
     expect(titleConversationExcerpt([sent, message("bot", "Sales increased.")])).toBe("User: Compare monthly sales\nBot: Sales increased.");
     expect(threadTitlePrompt(sent.text!)).toBe(threadTitlePrompt("Compare monthly sales"));
     const typed = '<data-context>{"cardId":"c_1"}</data-context>\nCompare monthly sales';

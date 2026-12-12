@@ -399,6 +399,26 @@ describe("data_describe saved results", () => {
     expect(sheet.sheet()).not.toHaveProperty("tables");
   });
 
+  it("scopes saved results and outlines to the active conversation thread while allowing explicit id reads", async () => {
+    const { ctx, sheet } = context();
+    const first = await showCard({ ...ctx, threadId: "thread-1" }, { kind: "table", sql: "SELECT 1", title: "First" });
+    expect(sheet.card(first.id)?.threadId).toBe("thread-1");
+    expect(first.sheet).toEqual([{ id: first.id, title: "First", kind: "table" }]);
+
+    const inThreadTwo = await runDataTool({ ...ctx, threadId: "thread-2" }, "data_describe", {});
+    expect(inThreadTwo.structuredContent).toMatchObject({ card: null, cards: [] });
+
+    const second = await showCard({ ...ctx, threadId: "thread-2" }, { kind: "table", sql: "SELECT 2", title: "Second" });
+    expect(second.sheet).toEqual([{ id: second.id, title: "Second", kind: "table" }]);
+    expect((await runDataTool({ ...ctx, threadId: "thread-2" }, "data_describe", {})).structuredContent).toMatchObject({
+      card: { id: second.id },
+      cards: [{ id: second.id }],
+    });
+    expect((await runDataTool({ ...ctx, threadId: "thread-2" }, "data_describe", { id: first.id })).structuredContent).toMatchObject({
+      card: { id: first.id, title: "First" },
+    });
+  });
+
   it("handles empty state and refuses unknown or conflicting targets without leaking input", async () => {
     const { ctx, database } = context();
     expect((await runDataTool(ctx, "data_describe", {})).structuredContent).toMatchObject({ card: null, cards: [], tables: [] });

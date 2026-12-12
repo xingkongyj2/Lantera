@@ -61,9 +61,14 @@ try {
   // The capability minting route exists only in this restarted fixture server.
   await waitForExit(fixture.child, { signal: "SIGTERM" });
   await startServer();
-  await api("PATCH", "/api/config", { language: "en" });
+  mkdirSync(join(dataDir, "attachments"), { recursive: true });
+  writeFileSync(join(dataDir, "attachments", "fixture-avatar.png"), Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64"));
+  await api("PATCH", "/api/config", { language: "en", profile: { name: "Fixture owner", avatarUrl: "/api/attachments/fixture-avatar.png" }, onboarding: { completedAt: new Date().toISOString(), version: 1 } });
+  for (const existing of ((await api("GET", "/api/bots")).bots ?? []) as Array<{ id: string; defaultBot?: unknown }>) {
+    if (existing.defaultBot) await api("PATCH", `/api/bots/${existing.id}`, { welcomed: true });
+  }
   const { bot } = await runControlOmb(["new-bot", "--name", "Data review", "--url", url]) as { bot: { id: string; activeTaskId: string } };
-  const minted = await api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId: bot.activeTaskId, kind: "data" }, { "x-lantera-test-capability": capabilityKey });
+  let minted = await api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId: bot.activeTaskId, kind: "data" }, { "x-lantera-test-capability": capabilityKey });
   const mcp = async (method: string, params?: unknown) =>
     (await api("POST", "/api/internal/data/mcp", { method, params }, { authorization: `Bearer ${minted.token}` })).result;
   const call = async (name: string, args: Record<string, unknown>) => {
@@ -115,6 +120,7 @@ try {
   // Materialized card tables and source metadata must survive server restart.
   await waitForExit(server, { signal: "SIGTERM" });
   await startServer();
+  minted = await api("POST", "/api/testing/internal-capability", { botId: bot.id, threadId: bot.activeTaskId, kind: "data" }, { "x-lantera-test-capability": capabilityKey });
   const restored = await api("GET", DATA_ROUTES.sheet(bot.id));
   assert.equal(restored.sheet.cards.length, 20);
   assert.deepEqual(restored.sheet.sources.map((source: { name: string }) => source.name).sort(), ["events", "orders"]);
@@ -142,28 +148,6 @@ try {
       for (let step = 1; step <= 4; step++) await browser("mouse", "move", String(Math.round(x + dx * step / 4)), String(Math.round(y + dy * step / 4)));
     } finally { await browser("mouse", "up"); }
   };
-  const splitter = "document.querySelector('[data-testid=data-query-resize]')";
-  const dragSql = (dy: number) => drag(splitter, 0, dy);
-  const resizeValue = () => evaluate(`Number(${splitter}.getAttribute('aria-valuenow'))`) as Promise<number>;
-  const keyResize = async (key: string) => {
-    await click("Resize SQL editor");
-    await ui("press", "--keys", key);
-  };
-  const preserveQuery = async (resize: () => Promise<void>) => {
-    const query = await evaluate(`(() => {
-      window.__resizeSql = document.querySelector('[role=textbox][aria-label=SQL]');
-      window.__resizeRuns = 0;
-      window.__resizeFetch = window.fetch;
-      window.fetch = (...args) => { if (String(args[0]).endsWith('/data/run')) window.__resizeRuns++; return window.__resizeFetch(...args); };
-      return window.__resizeSql.textContent;
-    })()`);
-    try {
-      await resize();
-      assert.equal(await evaluate("window.__resizeRuns"), 0, "Resizing must not execute SQL");
-      assert.equal(await evaluate("window.__resizeSql === document.querySelector('[role=textbox][aria-label=SQL]')"), true, "Resizing must not remount the SQL draft");
-      assert.equal(await evaluate("window.__resizeSql.textContent"), query, "Resizing must preserve the SQL draft");
-    } finally { await evaluate("window.fetch = window.__resizeFetch; true"); }
-  };
   const chooseHistory = async (name: string) => {
     await click("History");
     const bounds = await evaluate("(() => { const menu = document.querySelector('[data-testid=data-history] [role=menu]').getBoundingClientRect(); const panel = document.querySelector('[data-testid=data-result]').getBoundingClientRect(); return { top: menu.top, bottom: menu.bottom, left: menu.left, right: menu.right, panelTop: panel.top, panelBottom: panel.bottom, panelLeft: panel.left, panelRight: panel.right }; })()");
@@ -173,52 +157,45 @@ try {
   const active = "document.querySelectorAll('[data-testid^=data-card-], [data-testid=data-source-view]')";
   const gridCount = "document.querySelector('.data-grid')?.getAttribute('data-row-count')";
   const gridRows = "document.querySelectorAll('.data-grid .ag-row[row-index]')";
-  const visibleChart = "[...document.querySelectorAll('[data-testid=data-chart] .vega-embed canvas, [data-testid=data-chart] .vega-embed svg')].find(element => element.checkVisibility({ visibilityProperty: true }))";
+  const visibleChart = "[...document.querySelectorAll('[data-testid=data-panel] [data-testid=data-chart] .vega-embed canvas, [data-testid=data-panel] [data-testid=data-chart] .vega-embed svg')].find(element => element.checkVisibility({ visibilityProperty: true }))";
   const layout = () => evaluate(`(() => {
     const rect = (element) => { if (!element) return null; const { top, bottom, left, width, height } = element.getBoundingClientRect(); return { top, bottom, left, width, height }; };
     const panel = document.querySelector('[data-testid=data-panel]');
-    const splitter = ${splitter};
-    const sql = document.querySelector('[data-testid=sql-editor]');
-    const sqlStyle = getComputedStyle(document.querySelector('[role=textbox][aria-label=SQL]'));
-    const sqlContentHeight = sql.clientHeight - parseFloat(sqlStyle.paddingTop) - parseFloat(sqlStyle.paddingBottom);
-    return { panel: rect(panel), sql: rect(sql), sqlContentHeight, sqlLineHeight: parseFloat(sqlStyle.lineHeight), dock: rect(document.querySelector('[data-testid=data-query]')), splitter: rect(splitter), limits: { min: Number(splitter.getAttribute('aria-valuemin')), max: Number(splitter.getAttribute('aria-valuemax')), value: Number(splitter.getAttribute('aria-valuenow')) }, result: rect(document.querySelector('[data-testid=data-result]')), grid: rect(document.querySelector('.data-grid')), viewport: { width: innerWidth, height: innerHeight }, fullscreen: document.fullscreenElement === panel };
+    return { panel: rect(panel), result: rect(document.querySelector('[data-testid=data-result]')), grid: rect(document.querySelector('.data-grid')), viewport: { width: innerWidth, height: innerHeight }, fullscreen: document.fullscreenElement === panel };
   })()`);
-  const measureChart = () => evaluate(`(() => { const box = document.querySelector('[data-testid=data-chart]').getBoundingClientRect(); const result = document.querySelector('[data-testid=data-result]').getBoundingClientRect(); const chart = (${visibleChart}).getBoundingClientRect(); return { width: chart.width, height: chart.height, availableWidth: box.width, availableHeight: box.height, top: chart.top, bottom: chart.bottom, visibleTop: result.top, visibleBottom: document.querySelector('[data-testid=data-result-footer]').getBoundingClientRect().top }; })()`);
-  const assertDockedLayout = (measurement: Awaited<ReturnType<typeof layout>>) => {
-    assert(measurement.result.bottom <= measurement.dock.top + 1, "Result should sit above the SQL dock");
-    assert(Math.abs(measurement.result.bottom - measurement.splitter.top) <= 1 && Math.abs(measurement.splitter.bottom - measurement.dock.top) <= 1, "Splitter should separate the result from SQL");
-    assert(Math.abs(measurement.panel.bottom - measurement.dock.bottom) <= 2, "SQL dock should stay at the bottom of the workspace");
-    assert(measurement.sql.top >= measurement.dock.top && measurement.sql.bottom <= measurement.dock.bottom, "SQL should remain visible inside its dock");
-    assert(measurement.sqlContentHeight >= measurement.sqlLineHeight, "SQL should retain one unclipped line even with wrapped table references");
-    assert(measurement.limits.value >= measurement.limits.min && measurement.limits.value <= measurement.limits.max && Math.abs(measurement.limits.value - measurement.dock.height) <= 1, "Accessible resize bounds should match the visible SQL dock");
+  const measureChart = () => evaluate(`(() => { const box = document.querySelector('[data-testid=data-panel] [data-testid=data-chart]').getBoundingClientRect(); const result = document.querySelector('[data-testid=data-result]').getBoundingClientRect(); const toolbar = document.querySelector('[data-testid=data-result-toolbar]').getBoundingClientRect(); const chart = (${visibleChart}).getBoundingClientRect(); return { width: chart.width, height: chart.height, availableWidth: box.width, availableHeight: box.height, top: chart.top, bottom: chart.bottom, visibleTop: toolbar.bottom, visibleBottom: result.bottom }; })()`);
+  const assertFullLayout = (measurement: Awaited<ReturnType<typeof layout>>) => {
+    assert(Math.abs(measurement.panel.bottom - measurement.result.bottom) <= 2, "Result should fill to the bottom of the workspace");
     if (measurement.grid) {
-      assert(measurement.result.bottom - measurement.grid.bottom <= 40, "Table leaves unused space above the SQL dock");
-      assert(measurement.grid.height >= measurement.result.height * 0.65, "Table should fill the remaining result area");
+      assert(measurement.result.bottom - measurement.grid.bottom <= 40, "Table leaves unused space at the bottom of the panel");
+      assert(measurement.grid.height >= measurement.result.height * 0.65, "Table should fill the result area");
     }
   };
-  const assertFooter = async (count: RegExp, chart = false) => {
-    const footer = await evaluate(`(() => {
-      const footer = document.querySelector('[data-testid=data-result-footer]');
-      const { top, bottom } = footer.getBoundingClientRect();
-      const controls = [...footer.querySelectorAll('button, summary[role=button]')].filter(element => element.checkVisibility());
+  const assertToolbar = async (count: RegExp, chart = false) => {
+    const toolbar = await evaluate(`(() => {
+      const toolbar = document.querySelector('[data-testid=data-result-toolbar]');
+      const { top, bottom } = toolbar.getBoundingClientRect();
+      const controls = [...toolbar.querySelectorAll('button, summary[role=button]')].filter(element => element.checkVisibility());
       const panel = document.querySelector('[data-testid=data-panel]').getBoundingClientRect();
-      return { text: footer.innerText, top, bottom, dockTop: document.querySelector('[data-testid=data-query]').getBoundingClientRect().top, splitterHeight: document.querySelector('[data-testid=data-query-resize]').getBoundingClientRect().height, labels: controls.map(element => element.getAttribute('aria-label') || element.textContent.trim()), controlsFit: controls.every(element => { const r = element.getBoundingClientRect(); return r.left >= panel.left && r.right <= panel.right && r.top >= top && r.bottom <= bottom; }), scrollWidth: footer.scrollWidth, width: footer.clientWidth };
+      const body = document.querySelector('[data-testid=data-chart-viewport], [data-testid=data-grid-viewport]')?.getBoundingClientRect();
+      return { text: toolbar.innerText, top, bottom, panelTop: panel.top, bodyTop: body?.top ?? null, labels: controls.map(element => element.getAttribute('aria-label') || element.textContent.trim()), controlsFit: controls.every(element => { const r = element.getBoundingClientRect(); return r.left >= panel.left && r.right <= panel.right && r.top >= top && r.bottom <= bottom; }), scrollWidth: toolbar.scrollWidth, width: toolbar.clientWidth };
     })()`);
-    assert.match(footer.text, count, "Result footer should show its row and column counts");
-    for (const label of ["Export", "History", "Enter fullscreen", ...(chart ? ["Chart", "Table"] : [])]) assert(footer.labels.includes(label), `${label} should share the counts footer`);
-    assert(Math.abs(footer.bottom + footer.splitterHeight - footer.dockTop) <= 2, "Result footer should sit immediately above the SQL splitter");
-    assert(footer.controlsFit && footer.scrollWidth <= footer.width + 1, "Counts and footer controls should fit inside the panel");
-    return footer;
+    assert.match(toolbar.text, count, "Result toolbar should show its row and column counts");
+    for (const label of ["Export", "History", "Enter fullscreen", ...(chart ? ["Chart", "Table"] : [])]) assert(toolbar.labels.includes(label), `${label} should share the top toolbar`);
+    assert(toolbar.top >= toolbar.panelTop - 1 && toolbar.top <= toolbar.panelTop + 20, "Result toolbar should sit at the top of the panel");
+    if (toolbar.bodyTop !== null) assert(toolbar.bottom <= toolbar.bodyTop + 1, "Result toolbar should sit above the result content");
+    assert(toolbar.controlsFit && toolbar.scrollWidth <= toolbar.width + 1, "Counts and toolbar controls should fit inside the panel");
+    return toolbar;
   };
   const receipt = `[data-data-result="${daily.id}"]`;
   const recordedSql = sheet.cards.find((card) => card.id === daily.id)?.sql;
   const openReceipt = () => evaluate(`[...document.querySelectorAll('${receipt} button')].find(element => element.textContent.includes('Open in Data')).click(); true`);
   const toggleReceiptSql = () => evaluate(`document.querySelector('${receipt} button[aria-expanded]').click(); true`);
   const receiptSelected = `document.querySelector('[data-tour=computer-data]')?.getAttribute('aria-selected') === 'true' && ${active}.length === 1 && ${active}[0].getAttribute('data-card-id') === ${JSON.stringify(daily.id)}`;
-  await until(async () => await evaluate("!!document.querySelector('textarea[aria-label=\"Message Data review\"]')"), "Seeded conversation did not mount");
+  await until(async () => await evaluate(`(() => { if (document.querySelector('textarea[aria-label="Message Data review"]')) return true; const row = document.querySelector('[data-sidebar-bot-row=${JSON.stringify(bot.id)}]'); (row?.querySelector('button') ?? row)?.click(); return false; })()`), "Seeded conversation did not mount");
   console.log(JSON.stringify({ ok: true, ui: handlePath, ...fixture.info, pid: server?.pid, previewUrl: preview.previewUrl, botId: bot.id, rows: 100_000, cards: 20, serverChecks: "load, describe, SQL, charts, paging, filter, sort, export, restart" }, null, 2));
   if (check) {
-    if (await evaluate("!!document.querySelector('[data-tour=computer-data]')")) await click("Close computer panel");
+    if (await evaluate("!!document.querySelector('[data-tour=computer-data]')")) await click("Close the Screen panel");
     await until(async () => await evaluate("!document.querySelector('[data-tour=computer-data]')"), "Computer panel did not close");
     await until(async () => await evaluate(`!!document.querySelector('${receipt} button')`), "Older chart's inline receipt did not render");
     await toggleReceiptSql();
@@ -231,9 +208,9 @@ try {
     await ui("wait-settle", "--timeout", "30");
     assert.equal(await evaluate(receiptSelected), true, "First receipt lost its Data selection after configuration settled");
     await clickTab("computer-browser");
-    await click("Close computer panel");
+    await click("Close the Screen panel");
     await until(async () => await evaluate("!document.querySelector('[data-tour=computer-data]')"), "Computer panel did not close after Browser selection");
-    await click("Bot's computer");
+    await click("Bot's screen");
     await ui("wait-settle", "--timeout", "30");
     assert.equal(await evaluate("document.querySelector('[data-tour=computer-browser]')?.getAttribute('aria-selected') === 'true' && !document.querySelector('[data-testid=data-panel]')"), true, "Consumed receipt replaced Browser when reopening the panel");
     await openReceipt();
@@ -242,7 +219,7 @@ try {
     assert.equal(await evaluate(receiptSelected), true, "Clicking the receipt again did not reopen its Data result");
     await chooseHistory("Latest result");
   } else {
-    if (!await evaluate("!!document.querySelector('[data-tour=computer-data]')")) await click("Bot's computer");
+    if (!await evaluate("!!document.querySelector('[data-tour=computer-data]')")) await click("Bot's screen");
     await clickTab("computer-data");
   }
 
@@ -251,13 +228,14 @@ try {
   } else {
     await until(async () => await evaluate(`${active}.length === 1 && ${gridCount} === '100000' && ${gridRows}.length > 0`), "Latest 100k-row result did not become the only active result");
     await until(async () => await evaluate("document.querySelector('.data-grid .ag-row[row-index=\"0\"] .ag-cell[col-id=order_id]')?.textContent === '1'"), "First page did not load");
-    assert.equal(await evaluate("document.querySelector('[role=textbox][aria-label=SQL]')?.checkVisibility()"), true, "SQL should always be visible");
-    assert.equal(await evaluate("document.querySelectorAll('[role=textbox][aria-label=SQL]').length"), 1);
-    assert.equal(await evaluate("document.querySelector('[data-testid=data-details-toggle]') === null"), true);
+    assert.equal(await evaluate("document.querySelector('[data-testid=sql-editor]') === null"), true, "SQL editor must not render");
+    assert.equal(await evaluate("document.querySelector('[data-testid=data-query]') === null"), true, "SQL query dock must not render");
+    assert.equal(await evaluate("document.querySelector('[data-testid=data-query-resize]') === null"), true, "SQL splitter must not render");
+    assert.equal(await evaluate("document.querySelector('[data-testid=sources-strip]') === null"), true, "Sources strip must not render");
     assert.equal(await evaluate(`${active}[0].querySelector('header, h1, h2, h3') === null`), true, "Result should not display a title header");
     const normalLayout = await layout();
-    assertDockedLayout(normalLayout);
-    const tableFooter = await assertFooter(/100,000 rows\s*·\s*8 columns/);
+    assertFullLayout(normalLayout);
+    const tableToolbar = await assertToolbar(/100,000 rows\s*·\s*8 columns/);
     const headerNames = await evaluate("[...document.querySelectorAll('.data-grid .ag-header-cell-text')].map(cell => cell.textContent.trim())") as string[];
     assert(headerNames.length > 0 && headerNames.every((name) => sheet.cards.find((card) => card.id === latest.id)?.columns?.some((column) => column.name === name)), "Column types should not clutter the visible column names");
     const initialRows = await evaluate(`${gridRows}.length`);
@@ -268,13 +246,12 @@ try {
     const fullscreenLayout = await layout();
     assert(fullscreenLayout.panel.width >= fullscreenLayout.viewport.width - 4 && fullscreenLayout.panel.height >= fullscreenLayout.viewport.height - 4, "Fullscreen workspace should fill the viewport");
     assert(fullscreenLayout.panel.width > normalLayout.panel.width + 100, "Fullscreen should expand the result workspace");
-    assertDockedLayout(fullscreenLayout);
+    assertFullLayout(fullscreenLayout);
     assert.equal(await evaluate(gridCount), "100000");
     await ui("screenshot", "--out", logPath + ".data-fullscreen.png");
     await click("Exit fullscreen");
     await until(async () => await evaluate("document.fullscreenElement === null"), "Data workspace did not exit native fullscreen");
     await until(async () => Math.abs((await layout()).panel.width - normalLayout.panel.width) < 2, "Exiting fullscreen did not restore the panel width");
-    assert.equal(await evaluate("document.querySelector('[role=textbox][aria-label=SQL]').textContent"), latest.sql ?? sheet.cards.find((card) => card.id === latest.id)?.sql);
     await evaluate("(() => { const grid = document.querySelector('.data-grid .ag-grid-viewport'); grid.scrollTop = grid.scrollHeight; return true; })()");
     await until(async () => await evaluate("document.querySelector('.data-grid .ag-row[row-index=\"99999\"] .ag-cell[col-id=order_id]')?.textContent === '100000'"), "Scrolling did not fetch the final row");
     const finalRows = await evaluate(`${gridRows}.length`);
@@ -288,9 +265,9 @@ try {
     await until(async () => await evaluate(`!!${visibleChart}`), "Chart did not remount");
     const chartLayout = await measureChart();
     assert(chartLayout.width > 100 && chartLayout.height > 100 && chartLayout.width <= chartLayout.availableWidth + 2 && chartLayout.height <= chartLayout.availableHeight + 2, "Chart should fit its result area");
-    assert(chartLayout.top >= chartLayout.visibleTop && chartLayout.bottom <= chartLayout.visibleBottom + 1, "Chart axes should be visible without scrolling behind the SQL dock");
+    assert(chartLayout.top >= chartLayout.visibleTop && chartLayout.bottom <= chartLayout.visibleBottom + 1, "Chart axes should be visible inside the result area");
     assert(chartLayout.height / chartLayout.width >= 0.2 && chartLayout.height / chartLayout.width <= 1.2, "Chart has an unusable aspect ratio");
-    const chartFooter = await assertFooter(/28 rows\s*·\s*2 columns/, true);
+    const chartToolbar = await assertToolbar(/28 rows\s*·\s*2 columns/, true);
     assert.equal(await evaluate(`${active}[0].querySelector('header, h1, h2, h3') === null`), true, "Chart should not display a title header");
     await ui("screenshot", "--out", logPath + ".data-chart.png");
     await click("Enter fullscreen");
@@ -300,233 +277,14 @@ try {
     await ui("screenshot", "--out", logPath + ".data-chart-fullscreen.png");
     await click("Exit fullscreen");
     await until(async () => await evaluate("document.fullscreenElement === null") && Math.abs((await measureChart()).width - chartLayout.width) < 2, "Chart did not resize back after fullscreen");
-    assert.equal(await evaluate("document.querySelector('[role=textbox][aria-label=SQL]')?.checkVisibility()"), true, "Chart SQL should remain visible");
-    assert.equal(await evaluate("document.querySelector('[role=textbox][aria-label=SQL]').textContent"), sheet.cards.find((card) => card.id === daily.id)?.sql);
-    assert.equal(await evaluate("document.querySelectorAll('[data-testid=sources-strip] button, [data-testid=sources-strip] svg').length"), 0, "Table references should be plain text");
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-testid=sources-strip] li')].map(row => row.textContent)"), ["events3 rows", "orders100,000 rows", "regional_totals4 rows"]);
     await chooseHistory("Latest result");
     await until(async () => await evaluate(`${gridCount} === '100000'`), "Latest result did not restore the 100k table");
     // A new result arrives over the real event stream and replaces the viewer.
-    await api("POST", DATA_ROUTES.run(bot.id), { sql: "SELECT count(*) AS order_count FROM orders", title: "Live order count" });
-    const beforeEdits = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
-    const countCard = beforeEdits.cards.find((card) => card.title === "Live order count")!;
+    const countCard = await call("data_show", { kind: "table", sql: "SELECT count(*) AS order_count FROM orders", title: "Live order count" });
     await until(async () => await evaluate(`${active}.length === 1 && ${active}[0].getAttribute('data-card-id') === ${JSON.stringify(countCard.id)} && ${active}[0].querySelector('.ag-cell')?.textContent === '100000'`), "New result did not replace the active viewer");
     assert.deepEqual(((await ui("console")).messages ?? []).filter((message: { type: string }) => message.type === "error"), []);
-    await until(async () => await evaluate("document.querySelector('[role=textbox][aria-label=SQL]')?.textContent === 'SELECT count(*) AS order_count FROM orders'"), "SQL box did not start with the selected result's query");
-    const typeSql = async (sql: string) => {
-      await click("SQL");
-      await ui("press", "--keys", process.platform === "darwin" ? "Meta+a" : "Control+a");
-      await ui("press", "--keys", "Backspace");
-      await ui("type", "--name", "SQL", "--text", sql);
-    };
-    const delayedSql = "SELECT stale_column FROM orders";
-    // Hold one real error response while a newer query completes. DuckDB and
-    // the HTTP routes remain real; only delivery order to the renderer changes.
-    await evaluate(`(() => {
-      const originalFetch = window.fetch.bind(window);
-      window.__sqlErrors = 0;
-      window.__dataOriginalFetch = async (input, init) => {
-        const response = await originalFetch(input, init);
-        if (String(input).endsWith('/data/run') && [400, 404, 409, 422].includes(response.status)) window.__sqlErrors++;
-        return response;
-      };
-      window.__dataCheck = { held: false, release: null, holdChartPage: false, chartPageHeld: false, chartWait: null, releaseChart: null };
-      window.fetch = async (input, init) => {
-        const response = await window.__dataOriginalFetch(input, init);
-        if (String(input).endsWith('/data/run')) {
-          if (JSON.parse(init.body).sql === ${JSON.stringify(delayedSql)}) {
-            window.__dataCheck.held = true;
-            await new Promise(resolve => { window.__dataCheck.release = resolve; });
-          }
-        }
-        if (String(input).endsWith('/data/page') && JSON.parse(init.body).cardId === ${JSON.stringify(daily.id)} && window.__dataCheck.holdChartPage) {
-          window.__dataCheck.chartPageHeld = true;
-          await window.__dataCheck.chartWait;
-        }
-        return response;
-      };
-      return true;
-    })()`);
-    let expectedSqlErrors = 0;
-    let chartEditLayout: { before: number; pending: number; after: number } | undefined;
-    type SqlBounds = { top: number; bottom: number; height: number };
-    const sqlBounds = () => evaluate("(() => { const { top, bottom, height } = document.querySelector('[data-testid=sql-editor]').getBoundingClientRect(); return { top, bottom, height }; })()") as Promise<SqlBounds>;
-    let validationEditLayout: { before: SqlBounds; invalid: SqlBounds; after: SqlBounds } | undefined;
-    const resizing: Record<string, unknown> = {};
-    try {
-      const sqlBeforeInvalid = await sqlBounds();
-      await typeSql("SELECT * FROM");
-      await until(async () => await evaluate("!!document.querySelector('[data-testid=data-panel] [role=alert]')"), "Invalid SQL did not report its error");
-      assert.match(await evaluate("document.querySelector('[data-testid=data-panel] [role=alert]').textContent"), /syntax|parser/i, "Invalid SQL should show DuckDB's error message");
-      assert.equal(await evaluate(`${active}[0].querySelector('.ag-cell')?.textContent`), "100000", "Invalid SQL replaced the last good result");
-      assert.equal(await evaluate(`${active}[0].getAttribute('data-card-id')`), countCard.id);
-      const sqlWhileInvalid = await sqlBounds();
-      for (const dimension of ["top", "bottom", "height"] as const) assert(Math.abs(sqlWhileInvalid[dimension] - sqlBeforeInvalid[dimension]) < 1, `SQL ${dimension} changed when validation failed`);
-      await preserveQuery(async () => {
-        const before = await resizeValue();
-        await dragSql(-24);
-        await until(async () => (await resizeValue()) > before + 20, "Dragging did not grow the invalid SQL draft");
-        await dragSql(24);
-        await until(async () => Math.abs((await resizeValue()) - before) <= 1, "Dragging did not restore the invalid SQL draft height");
-        assert.match(await evaluate("document.querySelector('[data-testid=data-query-error]').textContent"), /syntax|parser/i);
-      });
-      resizing.invalidDraftPreserved = true;
-      const validSql = "SELECT order_id, region FROM orders ORDER BY order_id LIMIT 12";
-      await typeSql(validSql);
-      await until(async () => await evaluate(`${gridCount} === '12' && !document.querySelector('[data-testid=data-panel] [role=alert]')`), "Typed SQL did not update the result without Run");
-      const sqlAfterValid = await sqlBounds();
-      for (const dimension of ["top", "bottom", "height"] as const) assert(Math.abs(sqlAfterValid[dimension] - sqlBeforeInvalid[dimension]) < 1, `SQL ${dimension} changed after validation recovered`);
-      validationEditLayout = { before: sqlBeforeInvalid, invalid: sqlWhileInvalid, after: sqlAfterValid };
-      // One more keystroke updates the same result immediately: 12 → 120 rows.
-      await ui("type", "--name", "SQL", "--text", "0");
-      await until(async () => await evaluate(`${gridCount} === '120'`), "Single-character edit did not update the row count");
-      await typeSql(delayedSql);
-      await until(async () => await evaluate("window.__dataCheck.held"), "Older SQL response was not held");
-      const newestSql = "SELECT order_id, region FROM orders ORDER BY order_id LIMIT 9";
-      await typeSql(newestSql);
-      await until(async () => await evaluate(`${gridCount} === '9'`), "Newest edit did not win while an older response was pending");
-      await evaluate("window.__dataCheck.release(); true");
-      await ui("wait-settle", "--timeout", "30");
-      assert.equal(await evaluate(gridCount), "9");
-      assert.equal(await evaluate("document.querySelector('[data-testid=data-panel] [role=alert]') === null"), true, "Stale SQL error replaced the newest result");
-      assert.equal(await evaluate("document.querySelector('[role=textbox][aria-label=SQL]').textContent"), newestSql);
-      const edited = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet;
-      assert.equal(edited.cards.length, beforeEdits.cards.length, "Live typing created extra history cards");
-      assert.deepEqual(edited.cards.filter((card) => card.id === countCard.id).map(({ kind, title, rowCount, sql, status }) => ({ kind, title, rowCount, sql, status })), [{ kind: "table", title: "Live order count", rowCount: 9, sql: newestSql, status: "ready" }]);
-      await chooseHistory("Daily revenue");
-      await until(async () => await evaluate(`!!${visibleChart}`), "History chart did not load before editing");
-      const sqlTopBefore = await evaluate(`(() => {
-        window.__previousDataChart = ${visibleChart};
-        window.__previousChartBytes = window.__previousDataChart.tagName === 'CANVAS' ? window.__previousDataChart.toDataURL() : window.__previousDataChart.outerHTML;
-        // Per-keystroke SQL can commit multiple valid revisions. Hold all of
-        // their page responses, not just the first intermediate revision.
-        window.__dataCheck.holdChartPage = true;
-        window.__dataCheck.chartWait = new Promise(resolve => { window.__dataCheck.releaseChart = () => { window.__dataCheck.holdChartPage = false; resolve(); }; });
-        return document.querySelector('[data-testid=sql-editor]').getBoundingClientRect().top;
-      })()`);
-      const chartSql = "SELECT * FROM orders WHERE ordered_at < DATE '2026-09-03'";
-      await typeSql(chartSql);
-      await until(async () => await evaluate("window.__dataCheck.chartPageHeld"), "Edited chart page response was not held");
-      const pendingChart = await evaluate(`(() => { const chart = ${visibleChart}; return { originalConnected: window.__previousDataChart.isConnected, originalVisible: window.__previousDataChart.checkVisibility({ visibilityProperty: true }), currentVisible: !!chart }; })()`);
-      assert(pendingChart.originalConnected && pendingChart.originalVisible, `Chart disappeared while its replacement rows were pending: ${JSON.stringify(pendingChart)}`);
-      const sqlTopPending = await evaluate("document.querySelector('[data-testid=sql-editor]').getBoundingClientRect().top");
-      assert(Math.abs(sqlTopPending - sqlTopBefore) < 1, "SQL box moved while chart rows were pending");
-      await evaluate("window.__dataCheck.releaseChart(); true");
-      await until(async () => {
-        const updated = ((await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet).cards.find((card) => card.id === daily.id);
-        return updated?.sql === chartSql && updated.kind === "chart" && updated.rowCount === 2;
-      }, "Live SQL did not preserve the chart and reduce it to two days");
-      await until(async () => await evaluate(`!!${visibleChart} && !document.querySelector('[data-testid=data-panel] [role=alert]')`), "Edited chart did not render");
-      await until(async () => await evaluate(`(() => { const chart = ${visibleChart}; return !!chart && (chart.tagName === 'CANVAS' ? chart.toDataURL() : chart.outerHTML) !== window.__previousChartBytes; })()`), "Edited chart never displayed its replacement data");
-      const sqlTopAfter = await evaluate("document.querySelector('[data-testid=sql-editor]').getBoundingClientRect().top");
-      assert(Math.abs(sqlTopAfter - sqlTopBefore) < 1, "SQL box moved after the replacement chart rendered");
-      chartEditLayout = { before: sqlTopBefore, pending: sqlTopPending, after: sqlTopAfter };
-      assert.equal(await evaluate(`${active}[0].getAttribute('data-card-id')`), daily.id);
-      await toggleReceiptSql();
-      assert.equal(await evaluate(`document.querySelector('${receipt} pre code')?.textContent`), recordedSql, "Editing the viewer should not rewrite the bot's recorded SQL receipt");
-      assert.notEqual(recordedSql, chartSql);
-      await toggleReceiptSql();
-      await click("Table");
-      await until(async () => await evaluate(`${gridCount} === '2'`), "Edited chart's table did not contain two rows");
-      await click("Chart");
-      expectedSqlErrors = await evaluate("window.__sqlErrors");
-      assert(expectedSqlErrors >= 2, "The real server did not reject both invalid queries");
-      await ui("screenshot", "--out", logPath + ".data-live-sql.png");
-    } finally {
-      await evaluate("window.__dataCheck.release?.(); window.__dataCheck.releaseChart?.(); window.fetch = window.__dataOriginalFetch; true");
-    }
-    const beforeResizeCards = ((await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet).cards;
-    const resizeScreenshots: string[] = [];
-    const recordResize = async (phase: string, chart = false) => {
-      const measured = await layout();
-      assertDockedLayout(measured);
-      let plot;
-      let rows;
-      if (chart) {
-        await until(async () => {
-          const current = await measureChart();
-          return current.bottom <= current.visibleBottom + 1 && current.width <= current.availableWidth + 1 && current.height <= current.availableHeight + 1;
-        }, "Chart did not fit after resizing SQL");
-        plot = await measureChart();
-        assert(plot.height > 50 && plot.width > 100, "Chart should retain a usable plot after resizing SQL");
-      } else {
-        rows = await evaluate(`(() => { const viewport = document.querySelector('.data-grid .ag-grid-viewport').getBoundingClientRect(); const header = document.querySelector('.data-grid .ag-header-cell').getBoundingClientRect(); const rows = [...${gridRows}]; return { mounted: rows.length, visible: rows.filter(row => { const r = row.getBoundingClientRect(); return r.bottom > Math.max(viewport.top, header.bottom) && r.top < viewport.bottom; }).length }; })()`);
-        assert(rows.mounted > 0 && rows.mounted < 100 && rows.visible > 0, "Resized table should retain visible rows with a bounded DOM");
-      }
-      resizing[phase] = { ...measured, plot, rows };
-      const screenshot = `${logPath}.data-resize-${phase}.png`;
-      resizeScreenshots.push(screenshot);
-      await ui("screenshot", "--out", screenshot);
-    };
-    const clampDock = async (maximum: boolean) => {
-      const current = await layout();
-      const target = maximum ? current.panel.top + 1 : current.panel.bottom - 1;
-      await dragSql(target - current.splitter.top - current.splitter.height / 2);
-      await until(async () => {
-        const next = await layout();
-        return Math.abs(next.limits.value - (maximum ? next.limits.max : next.limits.min)) <= 1;
-      }, `Pointer drag did not clamp SQL to its ${maximum ? "maximum" : "minimum"}`);
-    };
-    await chooseHistory("All 100,000 orders");
-    await until(async () => await evaluate(`${gridCount} === '100000' && ${gridRows}.length > 0`), "Large table did not load for splitter checks");
-    await preserveQuery(async () => {
-      const originalHeight = await resizeValue();
-      await dragSql(-48);
-      await until(async () => (await resizeValue()) > originalHeight + 40, "Pointer drag up did not enlarge SQL");
-      await recordResize("table-grown");
-      await dragSql(48);
-      await until(async () => Math.abs((await resizeValue()) - originalHeight) <= 1, "Pointer drag down did not shrink SQL");
-      await keyResize("ArrowUp");
-      assert(Math.abs((await resizeValue()) - originalHeight - 24) <= 1, "ArrowUp should grow SQL by 24px");
-      await keyResize("ArrowDown");
-      assert(Math.abs((await resizeValue()) - originalHeight) <= 1, "ArrowDown should restore SQL height");
-      await clampDock(true);
-      const maximum = await resizeValue();
-      await keyResize("ArrowUp");
-      assert.equal(await resizeValue(), maximum, "Keyboard resizing must respect the maximum");
-      await recordResize("table-max");
-      await chooseHistory("All 100,000 orders");
-      await clampDock(false);
-      const minimum = await resizeValue();
-      await keyResize("ArrowDown");
-      assert.equal(await resizeValue(), minimum, "Keyboard resizing must respect the minimum");
-      await recordResize("table-min");
-      await drag("document.querySelector('[data-testid=data-panel]').closest('aside').querySelector(':scope > [role=separator]')", 40, 0);
-      await browser("set", "viewport", "1280", "460");
-      await until(async () => {
-        const current = await layout();
-        return current.panel.width >= 350 && current.panel.width <= 361 && current.panel.height < 400;
-      }, "Narrow/short Data panel did not settle");
-      await clampDock(true);
-      await recordResize("table-narrow-short");
-      await assertFooter(/100,000 rows\s*·\s*8 columns/);
-      await chooseHistory("All 100,000 orders");
-    });
-    await chooseHistory("Daily revenue");
-    await until(async () => await evaluate(`!!${visibleChart}`), "Chart did not load for splitter checks");
-    await preserveQuery(async () => {
-      await clampDock(false);
-      await recordResize("chart-narrow-min", true);
-      await clampDock(true);
-      await recordResize("chart-narrow-max", true);
-      await assertFooter(/2 rows\s*·\s*2 columns/, true);
-      await chooseHistory("Daily revenue");
-      await click("Enter fullscreen");
-      await until(async () => await evaluate("document.fullscreenElement === document.querySelector('[data-testid=data-panel]')"), "Resizable SQL workspace did not enter fullscreen");
-      await clampDock(true);
-      await recordResize("chart-fullscreen-max", true);
-      await clampDock(false);
-      await recordResize("chart-fullscreen-min", true);
-      await click("Exit fullscreen");
-      await until(async () => await evaluate("document.fullscreenElement === null"), "Resizable SQL workspace did not exit fullscreen");
-      await recordResize("chart-restored", true);
-    });
-    assert.deepEqual(((await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet).cards, beforeResizeCards, "Resizing should not change stored queries or results");
-    resizing.queryRequests = 0;
-    await browser("set", "viewport", String(normalLayout.viewport.width), String(normalLayout.viewport.height));
     const wideSql = `SELECT i+1 AS "order.id", 9007199254740993::BIGINT+i AS "big id", i%2=0 AS "is active?", CASE WHEN i%2=0 THEN NULL ELSE 'present' END AS "nullable value", CASE WHEN i=99999 THEN 'Final typed row' ELSE '東京' END AS "label []", ${Array.from({ length: 115 }, (_, i) => `i+${i} AS "metric.${String(i).padStart(2, "0")}"`).join(", ")} FROM range(100000) AS generated(i)`;
-    await api("POST", DATA_ROUTES.run(bot.id), { sql: wideSql, title: "Wide typed values" });
-    const wideCard = ((await api("GET", DATA_ROUTES.sheet(bot.id))).sheet as DataSheet).cards.find((card) => card.title === "Wide typed values")!;
+    const wideCard = await call("data_show", { kind: "table", sql: wideSql, title: "Wide typed values" });
     const widePage = await api("POST", DATA_ROUTES.page(bot.id), { cardId: wideCard.id, offset: 0, limit: 2 });
     assert.equal(widePage.columns.length, 120);
     assert.deepEqual(widePage.rows[0].slice(1, 5), ["9007199254740993", true, null, "東京"]);
@@ -635,9 +393,7 @@ try {
     }
     // Exercise the real composer -> provider -> MCP -> DuckDB -> viewer path.
     // The loopback provider is scripted; this proves wiring, not model reasoning.
-    const manualSql = "SELECT order_id, region, revenue FROM orders ORDER BY order_id LIMIT 8";
-    const brokenDraft = "SELECT region, revenue FROM orders WHERE";
-    const chatRuns: Array<{ selectedId: string; draft?: string; sql: string }> = [];
+    const chatRuns: Array<{ selectedId: string; sql: string }> = [];
     let chatFailure: unknown;
     let chatRequests = 0;
     const upstream = createServer(async (req, res) => {
@@ -653,19 +409,21 @@ try {
           messages: Array<{ role: string; content?: unknown }>;
           tools?: Array<{ function: { name: string } }>;
         };
+        const frame = (delta: unknown, finish_reason: string) => `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
+        if (!request.tools?.length) {
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.end(frame({ content: "India orders" }, "stop") + "data: [DONE]\n\n");
+          return;
+        }
         chatRequests++;
         const userIndex = request.messages.findLastIndex((message) => message.role === "user");
         const content = request.messages[userIndex]?.content;
         const prompt = typeof content === "string" ? content : JSON.stringify(content);
         const envelope = /<data-context>(.*?)<\/data-context>/.exec(prompt);
         assert(envelope, "Composer did not deliver the selected Data result to the provider");
-        const context = JSON.parse(envelope[1]) as { cardId: string; draftSql?: string };
+        const context = JSON.parse(envelope[1]) as { cardId: string };
         assert.equal(context.cardId, latest.id, "Chat must target the viewed History result, not the newest result");
-        const repair = prompt.includes("Fix the unfinished SQL");
-        assert.equal(context.draftSql, repair ? brokenDraft : undefined);
-        const nextSql = repair
-          ? "SELECT region, revenue FROM orders WHERE region = 'Europe' LIMIT 3"
-          : "SELECT order_id, region, revenue FROM orders WHERE region = 'India' ORDER BY order_id LIMIT 5";
+        const nextSql = "SELECT order_id, region, revenue FROM orders WHERE region = 'India' ORDER BY order_id LIMIT 5";
         const results = request.messages.slice(userIndex + 1).filter((message) => message.role === "tool").map((message, index) => {
           const tool = index === 0 ? "data_describe" : "data_show";
           assert(typeof message.content === "string", `${tool} returned non-text content`);
@@ -674,21 +432,20 @@ try {
           assert(typeof reply.result === "string", `${tool} returned no text result`);
           return reply.result;
         });
-        const frame = (delta: unknown, finish_reason: string) => `data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason }] })}\n\n`;
         let response: string;
         if (results.length < 2) {
           const tool = results.length === 0 ? "data_describe" : "data_show";
           const name = request.tools?.find((entry) => entry.function.name.endsWith(tool))?.function.name;
           assert(name, `Provider did not receive ${tool}`);
           if (results.length === 1) {
-            assert(results[0].includes(repair ? "region = 'India'" : manualSql), "Data tool did not return the latest saved SQL");
+            assert(results[0].includes("ORDER BY order_id"), "Data tool did not return the latest saved SQL");
           }
           const args = results.length === 0 ? { id: context.cardId } : { id: context.cardId, sql: nextSql };
           response = frame({ tool_calls: [{ index: 0, id: `data-chat-${chatRuns.length}-${results.length}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] }, "tool_calls");
         } else {
           assert(results[1].includes(context.cardId), "Data update did not return the current result");
-          chatRuns.push({ selectedId: context.cardId, draft: context.draftSql, sql: nextSql });
-          response = frame({ content: "Updated the current Data result and its SQL query." }, "stop");
+          chatRuns.push({ selectedId: context.cardId, sql: nextSql });
+          response = frame({ content: "Updated the current Data result." }, "stop");
         }
         res.writeHead(200, { "content-type": "text/event-stream" });
         res.end(response + "data: [DONE]\n\n");
@@ -709,8 +466,7 @@ try {
       await clickTab("computer-data");
       await until(async () => await evaluate("!!document.querySelector('[data-testid=data-panel] [data-testid=data-history]')"), "Data view did not reopen after configuring the fixture provider");
       await chooseHistory("All 100,000 orders");
-      await typeSql(manualSql);
-      await until(async () => await evaluate(`${gridCount} === '8'`), "Manual query did not settle before chat");
+      await until(async () => await evaluate(`${gridCount} === '100000'`), "History result did not settle before chat");
       const cardsBefore = (await api("GET", DATA_ROUTES.sheet(bot.id))).sheet.cards.length;
       const sendChat = async (text: string, rows: number) => {
         const before = chatRequests;
@@ -728,31 +484,31 @@ try {
           await api("POST", `/api/bots/${bot.id}/respond`, { threadId: bot.activeTaskId, requestId: pending.requestId, behavior: "allow" });
         }
         assert.equal(settled.status, "settled", JSON.stringify(settled));
-        await until(async () => await evaluate(`${gridCount} === '${rows}' && document.querySelector('[role=textbox][aria-label=SQL]')?.textContent === ${JSON.stringify(chatRuns.at(-1)?.sql)} && !document.querySelector('[data-testid=data-panel] [role=alert]')`), "Chat did not update the result and visible SQL or clear the old error");
+        await until(async () => await evaluate(`${gridCount} === '${rows}' && !document.querySelector('[data-testid=data-panel] [role=alert]')`), "Chat did not update the result");
         assert.equal((await api("GET", DATA_ROUTES.sheet(bot.id))).sheet.cards.length, cardsBefore, "Follow-up should update in place, not add another result");
         assert.equal(await evaluate("document.body.innerText.includes('<data-context>')"), false, "Internal context leaked into the transcript");
       };
       await sendChat("Only show India in this table, keep the same result, and show five rows.", 5);
-      assert((await evaluate("new Set([...document.querySelectorAll('[data-testid=sql-editor] .cm-line span')].map(span => getComputedStyle(span).color)).size")) >= 3, "SQL keywords, strings and numbers should be coloured");
-      await typeSql(brokenDraft);
-      await until(async () => await evaluate("!!document.querySelector('[data-testid=data-panel] [role=alert]')"), "Invalid draft did not produce an error");
-      await sendChat("Fix the unfinished SQL I am editing, and show three rows from Europe.", 3);
-      assert.equal(chatRuns.length, 2);
+      assert.equal(chatRuns.length, 1);
       await ui("screenshot", "--out", logPath + ".data-chat.png");
-      writeFileSync(logPath + ".data-chat.json", JSON.stringify({ ok: true, provider: "scripted loopback OpenAI-compatible", chatRuns, sameResult: true, visibleSqlUpdated: true }, null, 2) + "\n");
+      writeFileSync(logPath + ".data-chat.json", JSON.stringify({ ok: true, provider: "scripted loopback OpenAI-compatible", chatRuns, sameResult: true }, null, 2) + "\n");
     } finally {
       upstream.closeAllConnections();
       await new Promise<void>((resolve) => upstream.close(() => resolve()));
     }
     const consoleOutput = await ui("console");
-    expectedSqlErrors = await evaluate("window.__sqlErrors");
     const consoleErrors = (consoleOutput.messages ?? []).filter((message: { type: string }) => message.type === "error") as Array<{ text: string }>;
-    assert(consoleErrors.length <= expectedSqlErrors, "Unexpected browser errors beyond the deliberate SQL failures");
-    assert.deepEqual(consoleErrors.filter((message) => !/Failed to load resource: the server responded with a status of (400|404|409|422)/.test(message.text)), []);
+    assert.deepEqual(consoleErrors, [], "Unexpected browser errors");
     const evidence = logPath + ".data.json";
     const screenshot = logPath + ".data.png";
     await ui("screenshot", "--out", screenshot);
-    writeFileSync(evidence, JSON.stringify({ ok: true, rows: 100_000, historyCards: 20, initialDomRows: initialRows, finalDomRows: finalRows, activeResults: 1, restart: true, inlineReceipt: true, recordedSqlReceipt: true, closedPanelReceipt: true, consumedReceipt: true, history: true, chartTableToggle: true, layout: { normal: normalLayout, fullscreen: fullscreenLayout, chart: chartLayout, chartFullscreen, tableFooter, chartFooter, restored: true, chartEditSqlTop: chartEditLayout, validationEditSqlBounds: validationEditLayout }, resizing, agGrid, liveResult: true, liveSql: { invalidPreservesResult: true, keystrokeUpdates: true, newestWins: true, chartPreserved: true, chartRemainsVisible: true, expectedHttp400: expectedSqlErrors }, console: consoleOutput, screenshots: [logPath + ".data-recorded-sql.png", logPath + ".data-grid.png", logPath + ".data-fullscreen.png", logPath + ".data-chart.png", logPath + ".data-chart-fullscreen.png", logPath + ".data-live-sql.png", ...resizeScreenshots, logPath + ".data-ag-grid.png", screenshot], logPath }, null, 2) + "\n");
+    await evaluate(`document.querySelector('button[data-bot-new-thread=${JSON.stringify(bot.id)}]').click(); true`);
+    await until(async () => await evaluate("!!document.querySelector('textarea[aria-label=\"Message Data review\"]') && document.querySelectorAll('[data-data-result]').length === 0"), "New conversation did not open");
+    if (!await evaluate("!!document.querySelector('[data-tour=computer-data]')")) await click("Bot's screen");
+    await clickTab("computer-data");
+    await until(async () => await evaluate("!!document.querySelector('[data-testid=data-empty]') && document.querySelectorAll('[data-testid^=data-card-]').length === 0 && document.querySelector('[data-testid=data-result-toolbar]') === null"), "Data panel did not reset to empty on a new conversation");
+    await ui("screenshot", "--out", logPath + ".data-new-chat.png");
+    writeFileSync(evidence, JSON.stringify({ ok: true, rows: 100_000, historyCards: 20, initialDomRows: initialRows, finalDomRows: finalRows, activeResults: 1, restart: true, inlineReceipt: true, recordedSqlReceipt: true, closedPanelReceipt: true, consumedReceipt: true, history: true, chartTableToggle: true, newChatResetsData: true, layout: { normal: normalLayout, fullscreen: fullscreenLayout, chart: chartLayout, chartFullscreen, tableToolbar, chartToolbar, restored: true }, agGrid, liveResult: true, console: consoleOutput, screenshots: [logPath + ".data-recorded-sql.png", logPath + ".data-grid.png", logPath + ".data-fullscreen.png", logPath + ".data-chart.png", logPath + ".data-chart-fullscreen.png", logPath + ".data-ag-grid.png", logPath + ".data-chat.png", logPath + ".data-new-chat.png", screenshot], logPath }, null, 2) + "\n");
     console.log(JSON.stringify({ ok: true, evidence, screenshot }));
   }
 } catch (error) {

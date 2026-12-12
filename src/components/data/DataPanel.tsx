@@ -1,26 +1,15 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, History, Loader2, Maximize2, Minimize2, Pin } from "lucide-react";
-import { DATA_ROUTES, type DataRunRequest } from "../../../shared/data-surface";
+import { DATA_ROUTES } from "../../../shared/data-surface";
+import { isNewChatThread } from "@/state/new-chat";
 import { api, useStore, type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { useColorScheme } from "@/lib/color-scheme";
 import { DataWorkspaceIcon } from "../PlaceIcons";
-import { SourcesStrip } from "./SourcesStrip";
-import { DataCard, RunningStatus } from "./DataCard";
-import { DataResultFooter } from "./DataGrid";
-import { SqlEditor } from "./SqlEditor";
+import { DataCard } from "./DataCard";
+import { DataResultToolbar } from "./DataGrid";
 import { cardsLatestFirst } from "./data-format";
 
-const QUERY_MIN_HEIGHT = 128;
-const RESULT_MIN_HEIGHT = 180;
-const RESIZE_HANDLE_HEIGHT = 6;
-const QUERY_RESIZE_STEP = 24;
-function queryBounds(panelHeight: number) {
-  const max = Math.max(0, Math.floor(panelHeight - Math.min(RESULT_MIN_HEIGHT, panelHeight / 2) - RESIZE_HANDLE_HEIGHT));
-  return { min: Math.min(QUERY_MIN_HEIGHT, max), max };
-}
-const clampHeight = (height: number, bounds: { min: number; max: number }) => Math.max(bounds.min, Math.min(bounds.max, height));
-export const LIVE_RUN_DELAY_MS = 50;
 const reason = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
 
 export function DataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: string; requestId: number } }) {
@@ -29,36 +18,21 @@ export function DataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { 
 
 function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: string; requestId: number } }) {
   const { state, dispatch } = useStore();
+  const blankChat = isNewChatThread(bot.threadId);
   const sheet = state.dataSheets[bot.id];
   const theme = useColorScheme();
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [runError, setRunError] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
-  const [selection, setSelection] = useState<{ cardId: string } | null>(() => requestedCard ? { cardId: requestedCard.id } : null);
-  const selectionRef = useRef(selection);
-  selectionRef.current = selection;
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{ cardId: string } | null>(() => !blankChat && requestedCard ? { cardId: requestedCard.id } : null);
   const [fullscreen, setFullscreen] = useState(false);
   const [fullscreenError, setFullscreenError] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
-  const query = useRef<HTMLDivElement>(null);
-  const queryId = useId();
-  const [panelHeight, setPanelHeight] = useState(0);
-  const [queryHeight, setQueryHeight] = useState<number | null>(null);
-  const resizeFrom = useRef<{ pointerId: number; y: number; height: number } | null>(null);
-  const bounds = queryBounds(panelHeight);
-  // Only a live edit is aborted at once (the server keeps the old result); a first run is superseded on the server,
-  // never aborted into "failed".
-  const liveRequest = useRef<{ controller: AbortController; live: boolean } | null>(null);
-  const runTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const creating = useRef<{ pending: string | null } | null>(null);
-  const typed = useRef<string | null>(null);
-  const [shown, setShown] = useState({ sql: "", revision: 0 });
   const requested = useRef<string | null | undefined>(undefined);
   const previousConnection = useRef(state.connected);
   const requestKey = requestedCard ? JSON.stringify([requestedCard.id, requestedCard.requestId]) : null;
   useEffect(() => {
-    if (requestedCard) setSelection({ cardId: requestedCard.id });
-  }, [requestedCard?.id, requestedCard?.requestId]);
+    if (!blankChat && requestedCard) setSelection({ cardId: requestedCard.id });
+  }, [blankChat, requestedCard?.id, requestedCard?.requestId]);
   useEffect(() => {
     const update = () => setFullscreen(Boolean(panel.current) && document.fullscreenElement === panel.current);
     document.addEventListener("fullscreenchange", update);
@@ -74,6 +48,7 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
   };
 
   useEffect(() => {
+    if (blankChat) return;
     const reconnected = previousConnection.current === false && state.connected === true;
     previousConnection.current = state.connected;
     const refresh = reconnected || requested.current === undefined || (requested.current !== requestKey && requestedCard && !sheet?.cards.some((card) => card.id === requestedCard.id));
@@ -81,186 +56,90 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
     if (!refresh) return;
     setLoadError(null);
     dispatch({ type: "loadDataSheet", botId: bot.id, onError: setLoadError });
-  }, [bot.id, sheet, dispatch, requestKey, requestedCard?.id, state.connected]);
+  }, [blankChat, bot.id, sheet, dispatch, requestKey, requestedCard?.id, state.connected]);
 
-  const cards = useMemo(() => cardsLatestFirst(sheet?.cards ?? []), [sheet?.cards]);
-  const tables = state.dataTables[bot.id] ?? sheet?.sources ?? [];
-  const selectedCard = selection ? cards.find((card) => card.id === selection.cardId) : null;
-  const card = selection ? selectedCard ?? null : cards[0] ?? null;
+  const allCards = useMemo(() => cardsLatestFirst(sheet?.cards ?? []), [sheet?.cards]);
+  const threadCardIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const message of bot.messages ?? []) {
+      if (message.dataResult && message.dataResult.botId === bot.id) ids.add(message.dataResult.cardId);
+    }
+    return ids;
+  }, [bot.id, bot.messages]);
+  const cards = useMemo(() => {
+    if (blankChat) return [];
+    return allCards.filter((candidate) => (
+      candidate.threadId !== undefined
+        ? candidate.threadId === bot.threadId
+        : threadCardIds.has(candidate.id)
+    ));
+  }, [allCards, blankChat, bot.threadId, threadCardIds]);
+  const selectedCard = !blankChat && selection ? allCards.find((card) => card.id === selection.cardId) ?? null : null;
+  const card = blankChat ? null : selection ? selectedCard : cards[0] ?? null;
   const target = card && card.sql !== undefined && card.kind !== "text" ? card : null;
-  const targetRef = useRef(target);
-  targetRef.current = target;
-  const shownSql = target?.sql ?? "";
-  const externalRevision = target?.by === "bot" && target.status === "ready" ? target.result ?? target.updatedAt : undefined;
-  const unavailable = sheet && selection && !selectedCard;
-  const selectionKey = selection?.cardId ?? null;
+  const cardRef = useRef(card);
+  cardRef.current = card;
+  const unavailable = !blankChat && Boolean(sheet && selection && !selectedCard);
 
-  const dropPendingRun = () => {
-    if (runTimer.current === null) return;
-    clearTimeout(runTimer.current);
-    runTimer.current = null;
-  };
-  const forgetRun = () => {
-    if (liveRequest.current?.live) liveRequest.current.controller.abort();
-    liveRequest.current = null;
-    setRunning(false);
-  };
-  const run = async (sql: string) => {
-    const target = targetRef.current;
-    if (!target && creating.current) {
-      creating.current.pending = sql;
-      return;
-    }
-    forgetRun();
-    const controller = new AbortController();
-    const live = Boolean(target?.result);
-    liveRequest.current = { controller, live };
-    setRunning(true);
-    setRunError(null);
-    if (!target) creating.current = { pending: null };
-    const request: DataRunRequest = target ? { cardId: target.id, sql, ...(live ? { live: true } : {}) } : { sql };
-    try {
-      const body = await api<{ card?: { id: string }; result?: { id: string } } | undefined>(DATA_ROUTES.run(bot.id), { method: "POST", body: JSON.stringify(request), signal: controller.signal });
-      const id = body?.card?.id ?? body?.result?.id;
-      if (!target && id && liveRequest.current?.controller === controller && selectionRef.current) setSelection({ cardId: id });
-    } catch (cause) {
-      const current = liveRequest.current?.controller === controller;
-      if (!target && (current || controller.signal.aborted)) {
-        const pending = creating.current?.pending ?? null;
-        creating.current = null;
-        if (pending !== null && current) {
-          void run(pending);
-          return;
-        }
-      }
-      if (current && sql.trim()) setRunError(reason(cause));
-    } finally {
-      if (liveRequest.current?.controller === controller) {
-        liveRequest.current = null;
-        setRunning(false);
-      }
-    }
-  };
-  const edit = (sql: string) => {
-    typed.current = sql;
-    const target = targetRef.current;
-    if (target) dispatch({ type: "dataView", view: { botId: bot.id, threadId: bot.threadId, cardId: target.id, ...(sql !== target.sql ? { draftSql: sql } : {}) } });
-    dropPendingRun();
-    runTimer.current = setTimeout(() => { runTimer.current = null; void run(sql); }, LIVE_RUN_DELAY_MS);
-  };
   const cancel = () => {
-    const target = targetRef.current;
-    dropPendingRun();
-    liveRequest.current?.controller.abort();
-    liveRequest.current = null;
-    setRunning(false);
-    if (!target) return;
-    api(DATA_ROUTES.cancel(bot.id), { method: "POST", body: JSON.stringify({ cardId: target.id }) }).catch((cause) => setRunError(reason(cause)));
+    const current = cardRef.current;
+    if (!current) return;
+    setActionError(null);
+    api(DATA_ROUTES.cancel(bot.id), { method: "POST", body: JSON.stringify({ cardId: current.id }) }).catch((cause) => setActionError(reason(cause)));
   };
 
-  useEffect(() => () => { dropPendingRun(); forgetRun(); dispatch({ type: "dataView", view: null }); }, [bot.id, bot.threadId, dispatch]);
-  const last = useRef<{ selection: string | null; targetId: string | null; external: string | undefined } | null>(null);
+  useEffect(() => () => { dispatch({ type: "dataView", view: null }); }, [bot.id, bot.threadId, dispatch]);
   useEffect(() => {
-    const previous = last.current;
-    const targetId = target?.id ?? null;
-    last.current = { selection: selectionKey, targetId, external: externalRevision };
-    const own = creating.current !== null && target?.by === "person";
-    if (own) {
-      const pending = creating.current!.pending;
-      creating.current = null;
-      if (pending !== null) void run(pending);
-    }
-    const botUpdated = externalRevision !== undefined && previous?.external !== externalRevision;
-    const switched = previous === null || (!own && (previous.selection !== selectionKey || previous.targetId !== targetId));
-    if (!switched && !botUpdated) return;
-    dropPendingRun();
-    forgetRun();
-    setRunError(null);
-    typed.current = null;
-    setShown((current) => ({ sql: shownSql, revision: current.revision + 1 }));
-  }, [selectionKey, target?.id, target?.by, externalRevision, shownSql]);
-  useEffect(() => {
-    dispatch({ type: "dataView", view: target
-      ? { botId: bot.id, threadId: bot.threadId, cardId: target.id, ...(typed.current !== null && typed.current !== target.sql ? { draftSql: typed.current } : {}) }
-      : null });
-  }, [bot.id, bot.threadId, target?.id, target?.sql, shown.revision, dispatch]);
-  useEffect(() => {
-    if (!panel.current) return;
-    const read = () => {
-      const height = panel.current?.offsetHeight ?? 0;
-      setPanelHeight(height);
-      setQueryHeight((current) => clampHeight(current ?? query.current?.offsetHeight ?? QUERY_MIN_HEIGHT, queryBounds(height)));
-    };
-    read();
-    const observer = new ResizeObserver(read);
-    observer.observe(panel.current);
-    return () => observer.disconnect();
-  }, []);
-  const startResize = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || resizeFrom.current) return;
-    event.preventDefault();
-    resizeFrom.current = { pointerId: event.pointerId, y: event.clientY, height: query.current?.offsetHeight ?? QUERY_MIN_HEIGHT };
-    event.currentTarget.focus({ preventScroll: true });
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-  const moveResize = (event: PointerEvent<HTMLDivElement>) => {
-    const start = resizeFrom.current;
-    if (!start || start.pointerId !== event.pointerId) return;
-    setQueryHeight(clampHeight(start.height + start.y - event.clientY, bounds));
-  };
-  const endResize = (event: PointerEvent<HTMLDivElement>) => {
-    if (resizeFrom.current?.pointerId !== event.pointerId) return;
-    resizeFrom.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-  };
-  const resizeByKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const delta = event.key === "ArrowUp" ? QUERY_RESIZE_STEP : event.key === "ArrowDown" ? -QUERY_RESIZE_STEP : 0;
-    if (!delta) return;
-    event.preventDefault();
-    setQueryHeight((current) => clampHeight((current ?? query.current?.offsetHeight ?? QUERY_MIN_HEIGHT) + delta, bounds));
-  };
+    setActionError(null);
+    dispatch({ type: "dataView", view: target ? { botId: bot.id, threadId: bot.threadId, cardId: target.id } : null });
+  }, [bot.id, bot.threadId, target?.id, dispatch]);
 
   const select = (next: typeof selection) => {
     setSelection(next);
   };
-  const empty = sheet && cards.length === 0 && !selection;
-  const control = "flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink";
+  const empty = blankChat || Boolean(sheet && cards.length === 0 && !selection);
+  const control = "inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-ink-secondary transition-colors hover:bg-ink/[0.06] active:bg-ink/[0.08] hover:text-ink";
+  const menuItem = "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink";
   const controls = <>
-        <details className="relative" data-testid="data-history">
+        <details className="relative" name="data-toolbar-menu" data-testid="data-history">
           <summary role="button" className={`${control} cursor-pointer list-none [&::-webkit-details-marker]:hidden`} aria-label={t("data.history")} title={t("data.history")}>
-            <History size={14} aria-hidden="true" /><span className="hidden @min-[460px]/data:inline">{t("data.history")}</span><ChevronDown size={12} aria-hidden="true" />
+            <History size={14} aria-hidden="true" /><span className="hidden @min-[520px]/data:inline">{t("data.history")}</span><ChevronDown size={11} className="opacity-65" aria-hidden="true" />
           </summary>
-          <div className="menu-surface absolute right-0 bottom-full z-30 mb-1 flex max-h-[min(20rem,calc(100cqh-3rem))] w-72 max-w-[70vw] flex-col overflow-y-auto rounded-xl p-1.5" role="menu" aria-label={t("data.history")}>
-            <button type="button" role="menuitemradio" aria-checked={selection === null} className={`${control} text-left`} onClick={(event) => { select(null); event.currentTarget.closest("details")?.removeAttribute("open"); }}>{t("data.latest")}</button>
-            {cards.map((candidate) => (
-              <button key={candidate.id} type="button" role="menuitemradio" aria-checked={selection !== null && card?.id === candidate.id} className={`${control} text-left`}
-                onClick={(event) => { select({ cardId: candidate.id }); event.currentTarget.closest("details")?.removeAttribute("open"); }}>
-                <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
-                {candidate.pinned && <Pin size={12} aria-label={t("data.card.pin")} />}
-                {candidate.status === "running" && <Loader2 size={12} className="animate-spin" aria-label={t("data.card.running")} />}
-              </button>
-            ))}
+          <div className="menu-surface absolute right-0 top-full z-30 mt-1.5 flex max-h-[min(20rem,calc(100cqh-5rem))] w-72 max-w-[70vw] flex-col overflow-y-auto rounded-xl p-1.5" role="menu" aria-label={t("data.history")}>
+            <button type="button" role="menuitemradio" aria-checked={selection === null} className={`${menuItem} ${selection === null ? "bg-ink/[0.05] font-medium text-ink" : ""}`} onClick={(event) => { select(null); event.currentTarget.closest("details")?.removeAttribute("open"); }}>{t("data.latest")}</button>
+            {cards.map((candidate) => {
+              const selected = selection !== null && card?.id === candidate.id;
+              return (
+                <button key={candidate.id} type="button" role="menuitemradio" aria-checked={selected} className={`${menuItem} ${selected ? "bg-ink/[0.05] font-medium text-ink" : ""}`}
+                  onClick={(event) => { select({ cardId: candidate.id }); event.currentTarget.closest("details")?.removeAttribute("open"); }}>
+                  <span className="min-w-0 flex-1 truncate">{candidate.title}</span>
+                  {candidate.pinned && <Pin size={12} aria-label={t("data.card.pin")} />}
+                  {candidate.status === "running" && <Loader2 size={12} className="animate-spin" aria-label={t("data.card.running")} />}
+                </button>
+              );
+            })}
           </div>
         </details>
-        <button type="button" className={control} aria-label={t(fullscreen ? "desktopViewer.exitFullscreen" : "desktopViewer.fullscreen")} title={t(fullscreen ? "desktopViewer.exitFullscreen" : "desktopViewer.fullscreen")} onClick={() => void toggleFullscreen()}>
+        <button type="button" className="inline-flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.06] active:bg-ink/[0.08] hover:text-ink" aria-label={t(fullscreen ? "desktopViewer.exitFullscreen" : "desktopViewer.fullscreen")} title={t(fullscreen ? "desktopViewer.exitFullscreen" : "desktopViewer.fullscreen")} onClick={() => void toggleFullscreen()}>
           {fullscreen ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
         </button>
   </>;
-  const queryError = runError ?? (fullscreenError ? t("desktopViewer.fullscreenFailed") : null);
+  const panelError = actionError ?? (fullscreenError ? t("desktopViewer.fullscreenFailed") : null);
 
   return (
-    <div ref={panel} className="@container/data flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent text-ink fullscreen:h-full fullscreen:w-full fullscreen:bg-app" data-testid="data-panel">
+    <div ref={panel} className="@container/data flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent text-ink fullscreen:h-full fullscreen:w-full fullscreen:bg-app fullscreen:pt-2" data-testid="data-panel">
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden [container-type:size]" data-testid="data-result">
-        {!sheet && !loadError && (
+        {!card && !empty && sheet && <DataResultToolbar controls={controls} />}
+        {!blankChat && !sheet && !loadError && (
           <p className="flex items-center justify-center gap-2 py-10 text-[13px] text-ink-secondary" role="status">
             <Loader2 size={14} className="animate-spin" aria-hidden="true" />{t("data.loading")}
           </p>
         )}
-        {loadError && <p role="alert" className="mx-4 mt-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">{t("data.loadFailed", { reason: loadError })}</p>}
+        {loadError && <p role="alert" className="mx-4 mt-1 mb-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">{t("data.loadFailed", { reason: loadError })}</p>}
+        {panelError && <p role="alert" className="mx-4 mt-1 mb-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger" data-testid="data-panel-error">{panelError}</p>}
         {unavailable && <p role="status" className="px-4 py-8 text-center text-[13px] text-ink-secondary">{t("data.resultUnavailable")}</p>}
         {empty && (
-          <div className="flex flex-1 flex-col px-4 pt-2 pb-3" data-testid="data-empty">
+          <div className="flex flex-1 flex-col px-4 pt-1 pb-3" data-testid="data-empty">
             <div
               data-screen-empty="true"
               className="computer-screen-frame flex flex-1 flex-col items-center justify-center gap-2.5 rounded-xl px-6 py-10 text-center"
@@ -270,22 +149,7 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
             </div>
           </div>
         )}
-        {card && <DataCard key={card.id} bot={bot} card={card} theme={theme} controls={controls} running={running} onCancel={cancel} />}
-        {!card && <div className="mt-auto"><DataResultFooter controls={<>{running && <RunningStatus onCancel={cancel} />}{controls}</>} /></div>}
-      </div>
-      <div role="separator" aria-orientation="horizontal" aria-label={t("data.editor.resize")} aria-controls={queryId}
-        aria-valuemin={bounds.min} aria-valuemax={bounds.max} aria-valuenow={queryHeight ?? undefined} tabIndex={0}
-        onPointerDown={startResize} onPointerMove={moveResize} onPointerUp={endResize} onPointerCancel={endResize}
-        onLostPointerCapture={() => { resizeFrom.current = null; }} onKeyDown={resizeByKey} data-testid="data-query-resize"
-        className="group flex h-2 shrink-0 cursor-row-resize touch-none items-center justify-center border-t border-ink/[0.06] transition-colors hover:bg-ink/[0.04] focus-visible:bg-ink/[0.05] focus-visible:outline-none">
-        <span className="h-0.5 w-8 rounded-full bg-ink/15 transition-colors group-hover:bg-ink/40 group-focus-visible:bg-ink/45" />
-      </div>
-      <div ref={query} id={queryId} style={{ height: queryHeight ?? undefined }} className="flex min-h-0 shrink-0 flex-col overflow-hidden px-4 py-2.5" data-testid="data-query">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <SqlEditor sql={shown.sql} externalRevision={String(shown.revision)} onChange={edit} />
-          <p role={queryError ? "alert" : undefined} title={queryError ?? undefined} className="mt-1 h-4 shrink-0 truncate text-[12px] text-danger" data-testid="data-query-error">{queryError}</p>
-        </div>
-        <div className="shrink-0"><SourcesStrip sources={tables} /></div>
+        {card && <DataCard key={card.id} bot={bot} card={card} theme={theme} controls={controls} onCancel={cancel} />}
       </div>
     </div>
   );

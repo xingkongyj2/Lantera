@@ -13,7 +13,7 @@ import type { CardAnswerer, CloudBackend, EffortLevel, InstalledPackageMetadata,
 import type { InstanceEndpointInfo } from "../../shared/claude-endpoint";
 import { movesThreadToTop } from "../../shared/wire"; import type { DefaultBotFields } from "../../shared/default-bot";
 import { reorderIfMoved, reorderNamesIfMoved } from "../../shared/bot-order";
-import { DATA_ROUTES, type DataSheet, type DataTable } from "../../shared/data-surface";
+import { DATA_ROUTES, type DataSheet } from "../../shared/data-surface";
 import type { NotificationLogEntry } from "../../shared/notification";
 import { isNotificationFeedAction, reduceNotificationFeed, type NotificationFeedAction } from "./notification-feed";
 import { bumpThreadUpdatedAt, mergeTaskStamps, rewindThreadUpdatedAt } from "./thread-stamps";
@@ -531,7 +531,6 @@ export interface AppState {
   deletingBots: Record<string, true>;
   computerControl: Record<string, ComputerControlState>;
   dataSheets: Record<string, DataSheet>;
-  dataTables: Record<string, DataTable[]>;
   dataResultFocus: { botId: string; id: string; requestId: number; consumed: boolean } | null;
   signInFocus: { botId: string; messageId: string; url: string; site: string; place: import("../../shared/wire").Surface; expand?: boolean; threadId?: string; requestId: number; consumed: boolean } | null;
   dataView: import("@/lib/composer-attachments").DataViewContext | null;
@@ -702,7 +701,7 @@ export type Action =
   | { type: "optimisticMessageRemoved"; threadId: string; sendId: string; restoreLeafId?: string | null }
   | { type: "computerStart"; botId: string; start: ComputerStart | null }
   | ({ type: "computerControl"; botId: string } & ComputerControlState)
-  | { type: "dataSheet"; sheet: DataSheet; tables?: DataTable[] }
+  | { type: "dataSheet"; sheet: DataSheet }
   | { type: "dataView"; view: AppState["dataView"] }
   | { type: "loadDataSheet"; botId: string; onError?: (message: string) => void }
   | { type: "modelVariantRuntime"; event: RuntimeEvent }
@@ -1768,7 +1767,6 @@ function reduceApp(state: AppState, action: Action): AppState {
       return {
         ...state,
         dataSheets: { ...state.dataSheets, [action.sheet.botId]: action.sheet },
-        ...(action.tables ? { dataTables: { ...state.dataTables, [action.sheet.botId]: action.tables } } : {}),
       };
     case "dataView":
       return { ...state, dataView: action.view };
@@ -1797,11 +1795,6 @@ function reduceApp(state: AppState, action: Action): AppState {
       };
     }
   }
-}
-
-export function dataTablesFromResponse(body: unknown): DataTable[] {
-  const tables = body && typeof body === "object" && "tables" in body ? (body as { tables: unknown }).tables : undefined;
-  return Array.isArray(tables) ? (tables as DataTable[]).filter((table) => table && typeof table.name === "string") : [];
 }
 
 export function dataSheetFromResponse(body: unknown, botId: string): DataSheet {
@@ -1857,7 +1850,6 @@ export const initialState: AppState = {
   deletingBots: {},
   computerControl: {},
   dataSheets: {},
-  dataTables: {},
   dataResultFocus: null,
   signInFocus: null,
   dataView: null,
@@ -2317,7 +2309,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break;
         case "loadDataSheet":
           api(DATA_ROUTES.sheet(action.botId))
-            .then((body) => rawDispatch({ type: "dataSheet", sheet: dataSheetFromResponse(body, action.botId), tables: dataTablesFromResponse(body) }))
+            .then((body) => rawDispatch({ type: "dataSheet", sheet: dataSheetFromResponse(body, action.botId) }))
             .catch((error) => (action.onError ?? showError)(error instanceof Error ? error.message : String(error)));
           break;
         case "markRoutineRunSeen":

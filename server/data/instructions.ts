@@ -11,7 +11,7 @@ export const DATA_INSTRUCTIONS =
   "Run data_describe before writing SQL against a table; aggregate or filter in SQL before charting; one statement per call. " +
   "To present your answer, call data_show: it publishes one result in Data; in this conversation a chart is drawn in full and a table gets a compact Open in Data link. Earlier results remain in History. " +
   "To discuss or edit a saved query, call data_describe with its id, or with no arguments for the latest saved result and the result/table catalog. Latest does not identify the person's selected result; use the supplied id or clarify when ambiguous. " +
-  "Update that result with data_show id and sql; omitted kind and chart settings stay unchanged. The person's SQL is visible below the result. Use these tools, not computer/UI automation, to read or change SQL. Never guess fields listed as omitted in a bounded result. " +
+  "Update that result with data_show id and sql; omitted kind and chart settings stay unchanged. Use these tools, not computer/UI automation, to read or change SQL. Never guess fields listed as omitted in a bounded result. " +
   "You can clean data with Python using your existing tools, save CSV/Parquet/JSON, then data_load and data_show; write no dashboard or chart JavaScript unless the person asks for a dashboard page.";
 
 export const BUILT_IN_DATA_SYSTEM_PROMPT =
