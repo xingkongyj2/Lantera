@@ -10,7 +10,14 @@ import { EngineBrowserSignIn } from "./EngineBrowserSignIn";
 import { ClaudeSignIn } from "./ClaudeSignIn";
 import { RefreshEngines } from "./EngineLibrary";
 import { AppCopyNotice, AppCopySetup } from "./EngineAppCopy";
-import { installCommandFor, noteAppCopySwitch } from "@/state/engine-install";
+import { CliProgressBar } from "./CliEnginePanel";
+import {
+  installCommandFor,
+  isEngineJobActive,
+  noteAppCopySwitch,
+  startEngineInstall,
+  useEngineInstallJob,
+} from "@/state/engine-install";
 
 export { installCommandFor };
 import { keyEntry, type KeyId } from "./keys/key-catalog";
@@ -137,6 +144,9 @@ export function CommandRow({
 
 function ServerEngineInstall({ instance, mode, command, quiet = false, simple = false }: { instance: InstanceInfo; mode: "install" | "update"; command: string | null; quiet?: boolean; simple?: boolean }) {
   const { dispatch, refreshModels } = useStore();
+  const job = useEngineInstallJob(instance.instanceId);
+  const activeJob = isEngineJobActive(job) ? job : undefined;
+  const failedJob = job?.phase === "failed" ? job : undefined;
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -145,10 +155,23 @@ function ServerEngineInstall({ instance, mode, command, quiet = false, simple = 
   const terminalCommand = standalone && !instance.install?.server?.package ? null : command;
 
   const run = async () => {
-    if (busy) return;
+    if (busy || activeJob) return;
+    setError(null);
+    if (simple) {
+      try {
+        const response = await startEngineInstall(instance.instanceId, api);
+        if (Array.isArray(response.instances)) {
+          noteAppCopySwitch(instance.instanceId, response.usingAppCopy === true);
+          dispatch({ type: "instances", instances: response.instances as InstanceInfo[] });
+          await refreshModels(instance.instanceId).catch(() => {});
+        }
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      }
+      return;
+    }
     setBusy(true);
     setDone(false);
-    setError(null);
     try {
       const { instances, usingAppCopy } = await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/install`, { method: "POST" });
       noteAppCopySwitch(instance.instanceId, usingAppCopy === true);
@@ -166,6 +189,11 @@ function ServerEngineInstall({ instance, mode, command, quiet = false, simple = 
     }
   };
 
+  if (activeJob) {
+    return <div className="mt-3"><CliProgressBar job={activeJob} /></div>;
+  }
+
+  const shownError = error ?? (simple ? failedJob?.error : null);
   return (
     <div className="mt-3 space-y-2">
       <button
@@ -188,7 +216,7 @@ function ServerEngineInstall({ instance, mode, command, quiet = false, simple = 
       )}
       {done && !busy && <p role="status" className="text-center text-[11px] text-success">{t("engineSetup.installVerified")}</p>}
       {!busy && !simple && <AppCopyNotice instance={instance} />}
-      {error && <p role="alert" className="whitespace-pre-wrap text-[12px] leading-relaxed text-danger">{error}</p>}
+      {shownError && <p role="alert" className="whitespace-pre-wrap text-[12px] leading-relaxed text-danger">{shownError}</p>}
       {terminalCommand && !simple && (
         <details className="rounded-lg border border-hairline/50 bg-app px-2.5 py-2 text-[12px] text-ink-secondary">
           <summary className="cursor-pointer select-none">{t("engineSetup.preferTerminal")}</summary>
@@ -289,6 +317,9 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, simple = 
   onDone?: () => void;
 }) {
   const { refreshInstances, refreshModels } = useStore();
+  const job = useEngineInstallJob(instance.instanceId);
+  const activeJob = isEngineJobActive(job) ? job : undefined;
+  const failedJob = job?.phase === "failed" ? job : undefined;
   const [busy, setBusy] = useState<"install" | "signin" | "complete" | "check" | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -342,13 +373,21 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, simple = 
     finally { setBusy(null); }
   };
 
-  const install = () => run("install", async () => {
-    try {
-      await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/install`, { method: "POST" });
-    } finally {
-      await refreshInstances().catch(() => {});
+  const install = () => {
+    if (simple) {
+      setError(null);
+      return startEngineInstall(instance.instanceId, api).catch((cause) => {
+        setError(cause instanceof Error ? cause.message : String(cause));
+      });
     }
-  });
+    return run("install", async () => {
+      try {
+        await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/install`, { method: "POST" });
+      } finally {
+        await refreshInstances().catch(() => {});
+      }
+    });
+  };
 
   const openLink = async (link: string) => {
     if (window.ogb?.openExternal) await window.ogb.openExternal(link);
@@ -421,8 +460,12 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, simple = 
   }, [autoStart, signInOnly, signIn]);
 
   if (!signInOnly) {
+    if (activeJob) {
+      return <div className="mt-3"><CliProgressBar job={activeJob} /></div>;
+    }
     // The server installs it on its own too (the engine updater): the card says so and waits for it.
     const installing = busy === "install" || instance.snapshot.installing === true;
+    const shownError = error ?? (simple ? failedJob?.error : null);
     return (
       <div className="mt-3">
         <button
@@ -433,14 +476,16 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, simple = 
           className="ui-button ui-button-primary w-full disabled:cursor-wait"
         >
           {installing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-          {installing ? t("engineSetup.installing") : instance.driverKind === "antigravityAgent"
-            ? t(installsAntigravityCli(instance) ? "engineSetup.installAntigravityCli" : "engineSetup.installClassicRuntime")
-            : managed.label}
+          {installing ? t("engineSetup.installing") : simple
+            ? t("cliPanel.install")
+            : instance.driverKind === "antigravityAgent"
+              ? t(installsAntigravityCli(instance) ? "engineSetup.installAntigravityCli" : "engineSetup.installClassicRuntime")
+              : managed.label}
         </button>
         {!simple && !managed.sizeUnknown && <p className="mt-1.5 text-center text-[11px] text-ink-tertiary">
           {t("engineSetup.downloadNote", { mb: Math.ceil(managed.downloadBytes / 1024 / 1024) })}
         </p>}
-        {error && <p className="mt-2 text-[12px] text-danger">{error}</p>}
+        {shownError && <p className="mt-2 text-[12px] text-danger">{shownError}</p>}
       </div>
     );
   }

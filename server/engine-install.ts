@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { delimiter, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { EngineInstall, StandaloneRelease } from "./contracts.ts";
+import type { EngineInstallProgressReporter } from "../shared/engine-install-progress.ts";
 import { DATA_DIR, PROVIDER_CREDENTIAL_ENV, stripWorkspaceCredentialEnv } from "./config.ts";
 import { npmEnginesPrefix } from "./engine-roots.ts";
 import { registerStandaloneBinDirs, standaloneAssetFor, standaloneRunEnv } from "./engine-standalone.ts";
@@ -154,13 +155,21 @@ interface InstallOptions {
   timeoutMs?: number;
   env?: NodeJS.ProcessEnv;
   path?: string;
+  onProgress?: EngineInstallProgressReporter;
 }
 
 const running = new Map<string, Promise<void>>();
 
 /** Install or update one npm engine. Concurrent clicks share one npm run. */
 export function installNpmEngine(pkg: string, options: InstallOptions = {}): Promise<void> {
+  options.onProgress?.({ phase: "queued", percent: 5 });
   return oneNpmRunPer(pkg, options.baseDir, () => installOnce(pkg, options));
+}
+
+/** Uninstall one npm engine from Lantera's managed prefix. Serialized on the same prefix queue as installs. */
+export function uninstallNpmEngine(pkg: string, options: Pick<InstallOptions, "baseDir" | "cli" | "timeoutMs" | "env" | "path" | "onProgress"> = {}): Promise<void> {
+  options.onProgress?.({ phase: "uninstalling", percent: 15 });
+  return oneNpmRunPer(pkg, options.baseDir, () => uninstallOnce(pkg, options));
 }
 
 const prefixRuns = new Map<string, Promise<void>>();
@@ -258,7 +267,16 @@ async function installOnce(pkg: string, options: InstallOptions): Promise<void> 
   const env = npmEnvironment(options.env, options.path, botBox.enabled(), options.baseDir);
   const args = npmInstallArgs(prefix, pkg, options.version);
   const timeoutMs = options.timeoutMs ?? NPM_INSTALL_TIMEOUT_MS;
-  await runInstall(pkg, args, env, prefix, timeoutMs);
+  const pkgDir = join(npmModulesIn(prefix), ...pkg.split("/"));
+  const existedBefore = existsSync(pkgDir);
+  options.onProgress?.({ phase: "downloading", percent: 12 });
+  const stopTicker = startNpmProgressTicker(pkgDir, existedBefore, options.onProgress);
+  try {
+    await runInstall(pkg, args, env, prefix, timeoutMs);
+  } finally {
+    stopTicker();
+  }
+  options.onProgress?.({ phase: "verifying", percent: 86 });
   const binDir = enginesBinDir(options.baseDir);
   registerPathDir(binDir);
   // The CLI's `#!/usr/bin/env node` finds the app's Node even before the next boot registers the shim.
@@ -266,12 +284,16 @@ async function installOnce(pkg: string, options: InstallOptions): Promise<void> 
   if (nodeShim) registerFallbackPathDir(nodeShim);
   orderImageEngines(options.baseDir ?? DATA_DIR);
   resetPathCache();
-  if (!options.cli) return;
+  if (!options.cli) {
+    options.onProgress?.({ phase: "verifying", percent: 98 });
+    return;
+  }
   const inBinDir = (candidate: string) => sameDir(dirname(candidate), binDir);
   let installed = findCliCandidates(options.cli).find(inBinDir);
   if (!installed) {
     // npm calls a half-extracted tree up to date and skips shims whose target is missing; only a fresh extraction relinks them.
-    rmSync(join(npmModulesIn(prefix), ...pkg.split("/")), { recursive: true, force: true });
+    options.onProgress?.({ phase: "extracting", percent: 88 });
+    rmSync(pkgDir, { recursive: true, force: true });
     await runInstall(pkg, args, env, prefix, timeoutMs);
     resetPathCache();
     installed = findCliCandidates(options.cli).find(inBinDir);
@@ -280,12 +302,73 @@ async function installOnce(pkg: string, options: InstallOptions): Promise<void> 
     throw new Error(`${pkg} installed, but it did not provide a \`${options.cli}\` command. Check the package name in this engine's install descriptor.`);
   }
   // npm exits 0 even after dropping an optional dependency it failed to download, so prove the CLI starts; a second run fetches it.
+  options.onProgress?.({ phase: "verifying", percent: 92 });
   let failure = await probeCli(installed, env);
-  if (failure === null) return;
+  if (failure === null) {
+    options.onProgress?.({ phase: "verifying", percent: 98 });
+    return;
+  }
   await runInstall(pkg, args, env, prefix, timeoutMs);
   failure = await probeCli(installed, env);
-  if (failure === null) return;
+  if (failure === null) {
+    options.onProgress?.({ phase: "verifying", percent: 98 });
+    return;
+  }
   throw new Error(`npm installed ${pkg}, but \`${options.cli}\` does not start: ${failure}\nnpm can leave out a platform package when its download fails, even after a retry. Check this server's network connection, then install again from Settings.`);
+}
+
+async function uninstallOnce(
+  pkg: string,
+  options: Pick<InstallOptions, "baseDir" | "cli" | "timeoutMs" | "env" | "path" | "onProgress">,
+): Promise<void> {
+  const prefix = enginesPrefix(options.baseDir);
+  const pkgDir = join(npmModulesIn(prefix), ...pkg.split("/"));
+  options.onProgress?.({ phase: "uninstalling", percent: 30 });
+  if (existsSync(prefix)) {
+    const env = npmEnvironment(options.env, options.path, botBox.enabled(), options.baseDir);
+    const timeoutMs = options.timeoutMs ?? NPM_INSTALL_TIMEOUT_MS;
+    const args = ["uninstall", "-g", "--prefix", prefix, "--loglevel=error", pkg];
+    const result = await runNpm(args, env, prefix, timeoutMs);
+    if (result.code !== 0 && existsSync(pkgDir)) {
+      throw new Error(`npm could not uninstall ${pkg} on this server.${tail(result.output)}`);
+    }
+  }
+  options.onProgress?.({ phase: "uninstalling", percent: 80 });
+  if (existsSync(pkgDir)) rmSync(pkgDir, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 });
+  if (options.cli && /^[a-z0-9][a-z0-9._-]{0,63}$/iu.test(options.cli)) {
+    const binDir = enginesBinDir(options.baseDir);
+    const shims = process.platform === "win32"
+      ? [options.cli, `${options.cli}.cmd`, `${options.cli}.ps1`]
+      : [options.cli];
+    for (const shim of shims) {
+      const target = join(binDir, shim);
+      if (existsSync(target)) rmSync(target, { force: true, maxRetries: 4, retryDelay: 250 });
+    }
+  }
+  resetPathCache();
+  options.onProgress?.({ phase: "uninstalling", percent: 98 });
+}
+
+function startNpmProgressTicker(
+  pkgDir: string,
+  existedBefore: boolean,
+  onProgress?: EngineInstallProgressReporter,
+): () => void {
+  if (!onProgress) return () => {};
+  const startedAt = Date.now();
+  const timer = setInterval(() => {
+    const elapsed = Date.now() - startedAt;
+    const extracted = !existedBefore && existsSync(pkgDir);
+    if (extracted) {
+      const percent = Math.min(84, Math.round(66 + 18 * (1 - Math.exp(-elapsed / 12_000))));
+      onProgress({ phase: "extracting", percent });
+    } else {
+      const percent = Math.min(80, Math.round(12 + 68 * (1 - Math.exp(-elapsed / 18_000))));
+      onProgress({ phase: percent >= 64 ? "extracting" : "downloading", percent });
+    }
+  }, 400);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }
 
 async function runInstall(pkg: string, args: string[], env: NodeJS.ProcessEnv, prefix: string, timeoutMs: number): Promise<void> {

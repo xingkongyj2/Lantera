@@ -252,6 +252,7 @@ declare global {
       relaunch?(): Promise<boolean>;
       updater?: import("../../electron/auto-updater.mjs").AutoUpdaterBridge;
       openInstallTerminal?(command: string): Promise<boolean>;
+      openCliTerminal?(cli: string): Promise<boolean>;
       copyText?(text: string): Promise<boolean>;
       openExternal?(url: string): Promise<boolean>;
       applySkin?(skin: string): Promise<boolean>;

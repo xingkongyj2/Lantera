@@ -54,6 +54,7 @@ import {
   antigravityPathRunsNativeCli,
   installAntigravityRuntime,
   resolveAntigravityRuntime,
+  uninstallAntigravityRuntime,
   type AntigravityRuntime,
 } from "./antigravity-runtime.ts";
 import { ANTIGRAVITY_NATIVE_CLI } from "./antigravity-cli-install.ts";
@@ -442,18 +443,24 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
       },
       ...(antigravityManagedInstallAvailable()
         ? {
-            installRuntime: async () => {
+            installRuntime: async (onProgress) => {
               installFailure = undefined;
               try {
                 await installAntigravityRuntime({
                   validate: validateAntigravityRuntime,
                   native: isAntigravityNativeAlias(input.config.cli),
                   ...(isAntigravityPinnedAlias(input.config.cli) ? { nativeByDefault: false } : {}),
+                  onProgress,
                 });
               } catch (error) {
                 installFailure = error instanceof Error ? error.message : String(error);
                 throw error;
               }
+            },
+            uninstallRuntime: async (onProgress) => {
+              installFailure = undefined;
+              await base.adapter.stopAll();
+              await uninstallAntigravityRuntime(undefined, onProgress);
             },
           }
         : {}),

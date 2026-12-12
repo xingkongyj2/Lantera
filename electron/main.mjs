@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { buildErrorPage, desktopViewerErrorPage, showBootFailure } from "./error-pages.mjs";
 import { startCua, stopCua, registerCuaIpc, requestComputerUse, setCuaStateListener, grantLocalComputer } from "./cua.mjs";
 import { createAndroidDeviceController } from "./android-device.mjs";
-import { openBlankTerminal } from "./terminal-launch.mjs";
+import { openBlankTerminal, openCliTerminal } from "./terminal-launch.mjs";
 import { disableWaylandColorManager, linuxDisablesGpu, SOFTWARE_RENDERING_ARG } from "./linux-gpu.mjs";
 import { contextMenuTemplate, createMediaDownloads } from "./context-menu.mjs";
 import { installAlwaysOnHome } from "./always-on-home.mjs";
@@ -1820,6 +1820,10 @@ ipcMain.handle("engine:open-terminal", localOnly("engine:open-terminal", async (
   if (typeof command !== "string" || !command.trim()) return false;
   clipboard.writeText(command);
   return openBlankTerminal();
+}));
+ipcMain.handle("engine:open-cli-terminal", localOnly("engine:open-cli-terminal", async (_event, cli) => {
+  const dataDir = runningDataDir ?? desktopDataDir();
+  return openCliTerminal(cli, { dataDir, scriptDir: path.join(app.getPath("userData"), "terminal-launch") });
 }));
 
 ipcMain.handle("clipboard:write-text", localOnly("clipboard:write-text", (_event, text) => writeClipboardText(clipboard, text)));

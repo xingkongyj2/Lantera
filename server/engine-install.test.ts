@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StandaloneRelease } from "./contracts.ts";
-import { bundledNpmCli, enginesBinDir, enginesPrefix, ensureNodeShim, installNpmEngine, nodeShimDir, npmEnvironment, npmPackageOf, npmProcess, registerEnginesBinDir, serverInstallFor, standaloneEnginePath } from "./engine-install.ts";
+import { bundledNpmCli, enginesBinDir, enginesPrefix, ensureNodeShim, installNpmEngine, nodeShimDir, npmCopyVersion, npmEnvironment, npmModulesIn, npmPackageOf, npmProcess, registerEnginesBinDir, serverInstallFor, standaloneEnginePath, uninstallNpmEngine } from "./engine-install.ts";
 import { standaloneEngineDir, standalonePlatformKey } from "./engine-standalone.ts";
 import { sweepNpmLeftovers } from "./engine-npm-update.ts";
 import { augmentedPath, findCliCandidates, registerPathDir, resetPathCacheForTests } from "./env-path.ts";
@@ -419,5 +419,36 @@ describe("PATH for an engine the app can install itself", () => {
     const path = [npm, "/home/ada/.local/bin", "/usr/bin", "/data/tools/standalone/opencode/bin"].join(delimiter);
     expect(standaloneEnginePath(path, "/data").split(delimiter)).toEqual(["/home/ada/.local/bin", "/usr/bin", "/data/tools/standalone/opencode/bin", npm]);
     expect(standaloneEnginePath(["/usr/bin", "/bin"].join(delimiter), "/data")).toBe(["/usr/bin", "/bin"].join(delimiter));
+  });
+});
+
+describe.skipIf(process.platform === "win32")("progress reporting and uninstalling an app-installed npm CLI", () => {
+  const { ctx, calls } = useFakeNpm();
+
+  it("emits ordered progress phases during install and removes the package on uninstall", async () => {
+    const phases: Array<{ phase: string; percent: number }> = [];
+    await installNpmEngine("fake-engine", {
+      baseDir: ctx.base,
+      cli: "fakebin",
+      onProgress: (progress) => phases.push(progress),
+    });
+    expect(phases.map((item) => item.phase)).toContain("queued");
+    expect(phases.map((item) => item.phase)).toContain("downloading");
+    expect(phases.map((item) => item.phase)).toContain("verifying");
+
+    const pkgDir = join(npmModulesIn(enginesPrefix(ctx.base)), "fake-engine");
+    mkdirSync(pkgDir, { recursive: true });
+    writeFileSync(join(pkgDir, "package.json"), JSON.stringify({ name: "fake-engine", version: "1.2.3" }));
+    expect(npmCopyVersion("fake-engine", ctx.base)).toBe("1.2.3");
+
+    const uninstallPhases: Array<{ phase: string; percent: number }> = [];
+    await uninstallNpmEngine("fake-engine", {
+      baseDir: ctx.base,
+      onProgress: (progress) => uninstallPhases.push(progress),
+    });
+    expect(calls().at(-1)!.args).toEqual(["uninstall", "-g", "--prefix", enginesPrefix(ctx.base), "--loglevel=error", "fake-engine"]);
+    expect(existsSync(pkgDir)).toBe(false);
+    expect(npmCopyVersion("fake-engine", ctx.base)).toBeNull();
+    expect(uninstallPhases.some((item) => item.phase === "uninstalling")).toBe(true);
   });
 });

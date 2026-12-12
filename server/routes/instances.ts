@@ -36,6 +36,7 @@ import { removeAntigravityProfile } from "../drivers/antigravity-acp.ts";
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { findCliCandidates, resetPathCache } from "../env-path.ts";
 import type { ProviderRegistry } from "../harness/registry.ts";
+import { EngineInstallJobs } from "../engine-install-jobs.ts";
 import { checkEngine, type EngineCheck } from "../engine-check.ts";
 import type { ProviderAuthSessions } from "../provider-auth-sessions.ts";
 const productName = () => "Lantera";
@@ -50,7 +51,8 @@ import { PASS, type RouteHandler } from "./table.ts";
 export interface InstanceRouteDeps {
   store: Pick<Store, "bots" | "tasks">;
   cfg: AppConfig;
-  registry: Pick<ProviderRegistry, "get" | "refreshModels" | "installRuntime" | "cliTarget" | "forgetSnapshots" | "onWrongCli">;
+  registry: Pick<ProviderRegistry, "get" | "refreshModels" | "installRuntime" | "cliTarget" | "forgetSnapshots" | "onWrongCli"> & Partial<Pick<ProviderRegistry, "uninstallRuntime" | "canInstallRuntime" | "canUninstallRuntime">>;
+  engineInstallJobs?: EngineInstallJobs;
   sessions: Pick<SessionRegistry, "isLive">;
   providerAuthSessions: Pick<ProviderAuthSessions, "status" | "start" | "revokeOwner" | "signOut" | "complete" | "cancel">;
   hostedModels: boolean;
@@ -112,7 +114,21 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
   registry?.onWrongCli?.((instanceId, cli) => useAppCopy(instanceId, cli));
   // One updater per executable: Claude instances can share an install, and two self-updates would race its files.
   const claudeUpdatesInFlight = new Set<string>();
+  const installJobs = deps.engineInstallJobs ?? new EngineInstallJobs({
+    broadcast: (payload) => broadcast?.(payload),
+    onSettled: async (_instanceId, _operation, outcome) => {
+      registry.forgetSnapshots();
+      if (outcome === "succeeded") {
+        await describeInstances().catch(() => {});
+      }
+      if (configStatus) broadcast?.({ kind: "config", ...configStatus() });
+    },
+  });
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
+    if (method === "GET" && path === "/api/instances/install-jobs") {
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, { jobs: installJobs.all() });
+    }
     if (method === "GET" && path === "/api/instances/hidden") {
       const hidden = Object.entries(persistableInstanceConfigs(cfg)).filter(([, entry]) => entry.hidden === true);
       return json(res, 200, { instances: hidden.map(([instanceId, entry]) => ({ instanceId, driverKind: entry.driver, displayName: entry.displayName ?? BUILT_IN_DRIVERS.find((driver) => driver.driverKind === entry.driver)?.metadata.displayName ?? instanceId })) });
@@ -320,7 +336,7 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
       if (state.phase !== "waiting") registry.forgetSnapshots();
       return json(res, 200, { auth: state });
     }
-    const instanceAction = /^\/api\/instances\/([\w.-]+)\/(refresh-models|install|check|auth\/start|auth\/complete|auth\/cancel|auth\/sign-out)$/.exec(path);
+    const instanceAction = /^\/api\/instances\/([\w.-]+)\/(refresh-models|install|uninstall|install-clear|check|auth\/start|auth\/complete|auth\/cancel|auth\/sign-out)$/.exec(path);
     if (method === "POST" && instanceAction) {
       if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
         return json(res, 415, { error: "content-type must be application/json" });
@@ -353,11 +369,58 @@ export function createInstanceRoutes(deps: InstanceRouteDeps): RouteHandler {
           if (!(await registry.refreshModels(instanceId))) return json(res, 404, { error: "unknown instance" });
           return json(res, 200, { instances: await describeInstances() });
         }
+        if (action === "install-clear") {
+          installJobs.clearError(instanceId);
+          return json(res, 200, { ok: true });
+        }
         if (action === "install") {
-          const installed = await registry.installRuntime(instanceId);
+          const body = await readBody(req, 4096).catch(() => ({}));
+          const background = body?.background === true;
+          if (background) {
+            if (!installJobs.isRunning(instanceId) && registry.canInstallRuntime && !registry.canInstallRuntime(instanceId)) {
+              return json(res, 404, { error: "Installing this engine from Settings is not available on this server. Use the install command on the machine running Lantera." });
+            }
+            const started = installJobs.start(instanceId, "install", async (report) => {
+              const installed = await registry.installRuntime(instanceId, report);
+              if (!installed) {
+                throw Object.assign(new Error("Installing this engine from Settings is not available on this server. Use the install command on the machine running Lantera."), { status: 404 });
+              }
+              if (installed !== true) await useAppCopy(instanceId, installed.useCli);
+              return installed;
+            });
+            return json(res, 202, { accepted: true, job: started.job });
+          }
+          const started = installJobs.start(instanceId, "install", (report) => registry.installRuntime(instanceId, report));
+          const installed = await started.promise;
           if (!installed) return json(res, 404, { error: "Installing this engine from Settings is not available on this server. Use the install command on the machine running Lantera." });
           const usingAppCopy = installed !== true && await useAppCopy(instanceId, installed.useCli);
           return json(res, 200, { instances: await describeInstances(), ...(usingAppCopy ? { usingAppCopy: true } : {}) });
+        }
+        if (action === "uninstall") {
+          if (!registry.uninstallRuntime) {
+            return json(res, 404, { error: "Uninstalling this engine from Settings is not available on this server." });
+          }
+          if (busyProviderSelections().some((selection) => selection.instanceId === instanceId)) {
+            return json(res, 409, { error: "Wait for bots using this engine to finish before uninstalling it." });
+          }
+          if (!installJobs.isRunning(instanceId) && registry.canUninstallRuntime && !registry.canUninstallRuntime(instanceId)) {
+            return json(res, 404, { error: "This CLI was not installed by Lantera." });
+          }
+          const body = await readBody(req, 4096).catch(() => ({}));
+          const background = body?.background === true;
+          const runUninstall = async (report: Parameters<NonNullable<ProviderRegistry["uninstallRuntime"]>>[1]) => {
+            const removed = await registry.uninstallRuntime!(instanceId, report);
+            if (!removed) throw Object.assign(new Error("This CLI was not installed by Lantera."), { status: 404 });
+            if (removed !== true && removed.resetCli) await useAppCopy(instanceId, "");
+            return removed;
+          };
+          if (background) {
+            const started = installJobs.start(instanceId, "uninstall", runUninstall);
+            return json(res, 202, { accepted: true, job: started.job });
+          }
+          const started = installJobs.start(instanceId, "uninstall", runUninstall);
+          await started.promise;
+          return json(res, 200, { instances: await describeInstances() });
         }
         if (action === "auth/start") {
           const instance = registry.get(instanceId);

@@ -25,7 +25,7 @@ import {
   statfs,
   writeFile,
 } from "node:fs/promises";
-import { constants } from "node:fs";
+import { constants, existsSync, readdirSync } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 
 import { execFile } from "node:child_process";
@@ -49,7 +49,9 @@ import {
   installAntigravityCli,
   isAntigravityCliName,
   pruneAntigravityCliReleases,
+  removeAntigravityRelease,
 } from "./antigravity-cli-install.ts";
+import type { EngineInstallProgressReporter } from "../../shared/engine-install-progress.ts";
 import { antigravityCliTarget, latestAntigravityCliRelease, type AntigravityCliReleaseAsset } from "./antigravity-cli-release.ts";
 
 const FREE_SPACE_MARGIN = 256 * 1024 * 1024;
@@ -127,6 +129,7 @@ export interface AntigravityInstallOptions {
   cliRelease?: AntigravityCliReleaseAsset | null;
   fetchImpl?: typeof fetch;
   validate?: (runtime: AntigravityRuntime, expectedVersion: string) => Promise<void>;
+  onProgress?: EngineInstallProgressReporter;
 }
 
 const installs = new Map<string, Promise<AntigravityRuntime>>();
@@ -368,7 +371,13 @@ async function installNativeCli(options: AntigravityInstallOptions, root: string
       return active;
     }
     const pinnedHere = pinned ? (await completedRelease(join(root, "versions", pinned.sha256), pinned)) !== null : false;
-    const installed = await installAntigravityCli(release, { root, fetchImpl: options.fetchImpl, validate: options.validate, retry: retryOnWindowsFileLock });
+    const installed = await installAntigravityCli(release, {
+      root,
+      fetchImpl: options.fetchImpl,
+      validate: options.validate,
+      retry: retryOnWindowsFileLock,
+      onProgress: options.onProgress,
+    });
     if (!active && !pinnedHere && !(await cliCameFirst(root))) writeFileAtomic(join(root, CLI_FIRST_MARKER), "{}\n", { mode: 0o600 });
     await pruneAntigravityCliReleases(root, runningFrom).catch(() => []);
     return installed;
@@ -437,6 +446,7 @@ async function installOnce(options: AntigravityInstallOptions): Promise<Antigrav
       const handle = await open(archivePath, "wx", 0o600);
       const hash = createHash("sha256");
       let downloaded = 0;
+      options.onProgress?.({ phase: "downloading", percent: 5 });
       try {
         for await (const raw of response.body as unknown as AsyncIterable<Uint8Array>) {
           const chunk = Buffer.from(raw);
@@ -451,6 +461,7 @@ async function installOnce(options: AntigravityInstallOptions): Promise<Antigrav
           }
           hash.update(chunk);
           downloaded += chunk.length;
+          options.onProgress?.({ phase: "downloading", percent: 5 + Math.round(75 * Math.min(1, downloaded / asset.archiveBytes)) });
         }
       } finally {
         await handle.close();
@@ -461,6 +472,7 @@ async function installOnce(options: AntigravityInstallOptions): Promise<Antigrav
     } finally {
       clearTimeout(timeout);
     }
+    options.onProgress?.({ phase: "extracting", percent: 83 });
     await extractPinnedArchive(archivePath, runtimeDirectory, asset);
     if (process.platform !== "win32") {
       await chmod(join(runtimeDirectory, asset.executable.name), 0o755);
@@ -472,6 +484,7 @@ async function installOnce(options: AntigravityInstallOptions): Promise<Antigrav
       source: "managed",
       version: asset.version,
     };
+    options.onProgress?.({ phase: "verifying", percent: 91 });
     await options.validate?.(candidate, asset.version);
     const record: InstallRecord = {
       sha256: asset.sha256,
@@ -601,4 +614,30 @@ export async function antigravityOlderRuntime(baseDir = DATA_DIR, asset = resolv
 
 export function antigravityManagedInstallAvailable(): boolean {
   return resolveAntigravityReleaseAsset() !== null || (ANTIGRAVITY_NATIVE_CLI && antigravityCliTarget(process.platform, process.arch) !== null);
+}
+
+/** Fast check used when listing engines: true when a managed Antigravity runtime release is installed under Lantera's tools dir. */
+export function hasManagedAntigravityRuntimeSync(baseDir = DATA_DIR): boolean {
+  const root = runtimeRoot(baseDir);
+  const versions = join(root, "versions");
+  if (!existsSync(versions)) return false;
+  try {
+    return readdirSync(versions).some((name) => !name.startsWith(".") && existsSync(join(versions, name, INSTALL_RECORD)));
+  } catch {
+    return false;
+  }
+}
+
+/** Removes all managed Antigravity runtime releases installed by Lantera; profiles and sign-ins remain untouched. */
+export async function uninstallAntigravityRuntime(baseDir = DATA_DIR, onProgress?: EngineInstallProgressReporter): Promise<void> {
+  const root = runtimeRoot(baseDir);
+  const versions = join(root, "versions");
+  onProgress?.({ phase: "uninstalling", percent: 25 });
+  const entries = await readdir(versions).catch(() => [] as string[]);
+  for (const name of entries) {
+    await retryOnWindowsFileLock(() => removeAntigravityRelease(join(versions, name)));
+  }
+  onProgress?.({ phase: "uninstalling", percent: 75 });
+  await retryOnWindowsFileLock(() => rm(root, { recursive: true, force: true }));
+  onProgress?.({ phase: "uninstalling", percent: 98 });
 }

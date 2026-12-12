@@ -412,3 +412,112 @@ describe("the body a route reads", () => {
     }
   });
 });
+
+describe("background CLI install jobs and uninstall routes", () => {
+  it("returns 202 for background install, exposes live job via GET /api/instances/install-jobs, and clears on completion", async () => {
+    const frames: Array<Record<string, unknown>> = [];
+    let finishInstall!: () => void;
+    let progressFn!: (update: { phase: "downloading"; percent: number }) => void;
+    const { base } = await serve({
+      broadcast: (payload) => frames.push(payload),
+      configStatus: () => ({ ok: true }) as never,
+      registry: {
+        get: () => null,
+        forgetSnapshots: () => {},
+        refreshModels: async () => true,
+        cliTarget: () => null,
+        canInstallRuntime: () => true,
+        installRuntime: async (_id: string, onProgress?: (update: { phase: "downloading"; percent: number }) => void) => {
+          progressFn = onProgress!;
+          onProgress?.({ phase: "downloading", percent: 25 });
+          await new Promise<void>((resolve) => { finishInstall = resolve; });
+          return true;
+        },
+      } as never,
+    });
+
+    const startRes = await fetch(`${base}/api/instances/qwen/install`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ background: true }),
+    });
+    expect(startRes.status).toBe(202);
+    const started = await startRes.json() as { accepted: boolean; job: { instanceId: string; operation: string } };
+    expect(started.accepted).toBe(true);
+    expect(started.job.instanceId).toBe("qwen");
+
+    progressFn({ phase: "downloading", percent: 55 });
+    const jobsRes = await fetch(`${base}/api/instances/install-jobs`);
+    expect(jobsRes.status).toBe(200);
+    const listed = await jobsRes.json() as { jobs: Record<string, { percent: number }> };
+    expect(listed.jobs.qwen?.percent).toBe(55);
+
+    finishInstall();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    const afterRes = await fetch(`${base}/api/instances/install-jobs`);
+    expect((await afterRes.json() as { jobs: Record<string, unknown> }).jobs).toEqual({});
+    expect(frames.some((frame) => frame.kind === "engine.install" && frame.job === null)).toBe(true);
+    expect(frames.some((frame) => frame.kind === "config")).toBe(true);
+  });
+
+  it("supports uninstalling app-installed CLIs and refuses while a bot turn is busy", async () => {
+    let busy = true;
+    const uninstalled: string[] = [];
+    const { base } = await serve({
+      store: {
+        bots: [{ id: "b1", busy: true, modelSelection: { instanceId: "qwen", model: "m" } }],
+        tasks: () => [],
+      } as never,
+      activeGroupTurnForBot: () => (busy ? { threadId: "t1" } : null),
+      registry: {
+        get: () => null,
+        forgetSnapshots: () => {},
+        refreshModels: async () => true,
+        cliTarget: () => null,
+        canUninstallRuntime: (id: string) => id === "qwen",
+        uninstallRuntime: async (id: string) => {
+          uninstalled.push(id);
+          return true;
+        },
+      } as never,
+    });
+
+    const blocked = await fetch(`${base}/api/instances/qwen/uninstall`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ background: true }),
+    });
+    expect(blocked.status).toBe(409);
+
+    busy = false;
+    const missing = await fetch(`${base}/api/instances/codex/uninstall`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(missing.status).toBe(404);
+
+    // Wait: bot.busy was true too; clear busy by using an idle bot fixture.
+    const idle = await serve({
+      registry: {
+        get: () => null,
+        forgetSnapshots: () => {},
+        refreshModels: async () => true,
+        cliTarget: () => null,
+        canUninstallRuntime: (id: string) => id === "qwen",
+        uninstallRuntime: async (id: string) => {
+          uninstalled.push(id);
+          return true;
+        },
+      } as never,
+    });
+    const ok = await fetch(`${idle.base}/api/instances/qwen/uninstall`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    expect(ok.status).toBe(200);
+    expect(uninstalled).toEqual(["qwen"]);
+  });
+});

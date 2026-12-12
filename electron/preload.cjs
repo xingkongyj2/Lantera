@@ -283,6 +283,7 @@ const bridge = {
   },
 
   openInstallTerminal: (command) => ipcRenderer.invoke("engine:open-terminal", command),
+  openCliTerminal: (cli) => ipcRenderer.invoke("engine:open-cli-terminal", cli),
   copyText: (text) => ipcRenderer.invoke("clipboard:write-text", text),
   /** Unlike window.open, this still works after an asynchronous API request. */
   openExternal: (url) => ipcRenderer.invoke("desktop:open-external", url),

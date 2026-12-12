@@ -1,16 +1,23 @@
 import { useEffect, useState } from "react";
 import { API_PROVIDER_ORDER, type ApiProviderId } from "../../shared/api-providers";
-import type { InstanceInfo } from "@/state/store";
+import { api, type InstanceInfo } from "@/state/store";
 import type { ConfigStatus } from "@/state/config-status";
 import { sameFields, useStoreSelector } from "@/state/store-select";
-import { forgetAppCopySwitches } from "@/state/engine-install";
+import {
+  forgetAppCopySwitches,
+  isEngineJobActive,
+  syncEngineInstallJobs,
+  useEngineInstallJobs,
+  type EngineInstallJob,
+} from "@/state/engine-install";
 import { t } from "@/lib/i18n";
 import { InstanceProviderMark } from "./ProviderIcons";
 import { Segmented, SettingsFoldRow, SettingsGroup, SettingsMark, SettingsRows, StatusDot } from "./SettingsPrimitives";
 import { SettingsDialog } from "./settings/SettingsDialog";
 import { RefreshEngines } from "./EngineLibrary";
 import { AccountsCard, accountGroupOf, accountGroupTitle, accountsReady, type AccountGroup } from "./EngineAccounts";
-import { EngineRow, SUBSCRIPTION_DRIVERS, groupedAccounts, isSubscriptionInstance, simpleStatus } from "./EnginesSettings";
+import { SUBSCRIPTION_DRIVERS, groupedAccounts, isSubscriptionInstance, simpleStatus } from "./EnginesSettings";
+import { CliEnginePanel } from "./CliEnginePanel";
 import { ApiProviderSetup, apiProviderStatus, isApiProviderReady, isApiProviderSetUp } from "./ApiProviderSetup";
 import { HiddenProviderRows, useHiddenProviders } from "./HiddenProviders";
 import { ClaudeBedrockEndpoints } from "./ClaudeBedrock";
@@ -57,7 +64,20 @@ function methodsOf(vendor: Vendor): Method[] {
   ];
 }
 
-function defaultMethod(vendor: Vendor, config: ConfigStatus | null | undefined): Method {
+function vendorActiveJob(vendor: Vendor, jobs: Readonly<Record<string, EngineInstallJob>>): EngineInstallJob | undefined {
+  const candidates = [
+    ...(vendor.cli ? [vendor.cli.instance, ...vendor.cli.accounts] : []),
+    ...(vendor.web ? vendor.web.accounts : []),
+  ];
+  for (const candidate of candidates) {
+    const job = jobs[candidate.instanceId];
+    if (isEngineJobActive(job)) return job;
+  }
+  return undefined;
+}
+
+function defaultMethod(vendor: Vendor, config: ConfigStatus | null | undefined, jobs: Readonly<Record<string, EngineInstallJob>>): Method {
+  if (vendor.cli && isEngineJobActive(jobs[vendor.cli.instance.instanceId])) return "cli";
   if (webReady(vendor)) return "web";
   if (cliReady(vendor)) return "cli";
   if (vendor.api && isApiProviderReady(vendor.api, config?.[vendor.api])) return "api";
@@ -65,14 +85,15 @@ function defaultMethod(vendor: Vendor, config: ConfigStatus | null | undefined):
 }
 
 /** One vendor's dialog: a tab per way in (web sign-in, CLI, API key), then just the action for the picked way. */
-function VendorDialog({ vendor, config, apiInstance, onClose }: {
+function VendorDialog({ vendor, config, apiInstance, jobs, onClose }: {
   vendor: Vendor;
   config: ConfigStatus | null | undefined;
   apiInstance: InstanceInfo | undefined;
+  jobs: Readonly<Record<string, EngineInstallJob>>;
   onClose: () => void;
 }) {
   const methods = methodsOf(vendor);
-  const [picked, setPicked] = useState<Method>(() => defaultMethod(vendor, config));
+  const [picked, setPicked] = useState<Method>(() => defaultMethod(vendor, config, jobs));
   const method = methods.includes(picked) ? picked : methods[0]!;
   return (
     <SettingsDialog title={vendor.title} onClose={onClose}>
@@ -89,7 +110,7 @@ function VendorDialog({ vendor, config, apiInstance, onClose }: {
         {method === "web" && vendor.web
           ? <AccountsCard group={vendor.web.group} accounts={vendor.web.accounts} bare simple />
           : method === "cli" && vendor.cli
-            ? <EngineRow instance={vendor.cli.instance} bare simple />
+            ? <CliEnginePanel instance={vendor.cli.instance} />
             : method === "api" && vendor.api
               ? <ApiProviderSetup id={vendor.api} status={config?.[vendor.api]} instance={apiInstance} />
               : null}
@@ -102,7 +123,11 @@ function VendorDialog({ vendor, config, apiInstance, onClose }: {
  * API key share one row; the API-only vendors follow the subscription ones. */
 export function AiProvidersPanel() {
   const state = useStoreSelector((s) => ({ instances: s.instances, config: s.config }), sameFields);
-  useEffect(() => forgetAppCopySwitches, []);
+  const jobs = useEngineInstallJobs();
+  useEffect(() => {
+    void syncEngineInstallJobs(api);
+    return forgetAppCopySwitches;
+  }, []);
   const [opened, setOpened] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const allHidden = useHiddenProviders();
@@ -168,14 +193,32 @@ export function AiProvidersPanel() {
     <SettingsGroup label={t("settings.ai.providers")} block="api-providers" actions={<RefreshEngines />}>
       <SettingsRows icons>
         {vendors.map((vendor) => {
+          const activeJob = vendorActiveJob(vendor, jobs);
           const status = vendorStatus(vendor, config);
           const ready = status.tone === "success";
+          const jobText = activeJob
+            ? activeJob.operation === "uninstall"
+              ? t("cliPanel.rowUninstalling")
+              : t("cliPanel.rowInstalling", { percent: Math.max(0, Math.min(100, Math.round(activeJob.percent))) })
+            : null;
           return (
             <div key={vendor.key} data-vendor-row={vendor.key} className="flex min-h-16 items-center gap-3 px-4 py-3">
               <SettingsMark><InstanceProviderMark instance={vendor.mark} size={18} subtle /></SettingsMark>
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="truncate text-[14px] leading-5 text-ink">{vendor.title}</span>
-                <span className="truncate text-[13px] leading-[18px] text-ink-secondary"><StatusDot tone={status.tone} />{status.text}</span>
+                {activeJob && jobText ? (
+                  <span data-vendor-progress={vendor.key} className="flex flex-col gap-1">
+                    <span className="truncate text-[13px] leading-[18px] tabular-nums text-ink-secondary">{jobText}</span>
+                    <span className="h-0.5 w-32 overflow-hidden rounded-full bg-ink/[0.08]">
+                      <span
+                        className="block h-full rounded-full bg-ink transition-[width] duration-300 ease-out motion-reduce:transition-none"
+                        style={{ width: `${Math.max(6, Math.min(100, Math.round(activeJob.percent)))}%` }}
+                      />
+                    </span>
+                  </span>
+                ) : (
+                  <span className="truncate text-[13px] leading-[18px] text-ink-secondary"><StatusDot tone={status.tone} />{status.text}</span>
+                )}
               </span>
               <button type="button" data-vendor-toggle={vendor.key} className="ui-button ml-3 shrink-0" onClick={() => setOpened(vendor.key)}>
                 {t(ready ? "settings.simple.ai.manage" : "settings.simple.ai.setUp")}
@@ -196,6 +239,7 @@ export function AiProvidersPanel() {
           vendor={openVendor}
           config={config}
           apiInstance={openVendor.api ? state.instances.find((item) => item.instanceId === openVendor.api) : undefined}
+          jobs={jobs}
           onClose={() => setOpened(null)}
         />
       )}

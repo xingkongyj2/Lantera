@@ -953,5 +953,7 @@ export type ServerFrame =
   /** A job is waiting for the phone whose registry key this is; it polls now. */
   | { kind: "device.job"; phone: string; id: string }
   | /** A Team Board item was made, changed or removed (board.ts). */ BoardItemFrame
+  /** Live progress of an independent server-side CLI install or uninstall job; null when finished or dismissed. */
+  | { kind: "engine.install"; instanceId: string; job: import("./engine-install-progress.ts").EngineInstallJob | null }
   /** The config status object spread flat into the frame. */
   | ({ kind: "config" } & Record<string, unknown>);

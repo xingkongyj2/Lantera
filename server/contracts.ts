@@ -10,6 +10,7 @@ import type { LocalModelFacts, OllamaProblem } from "../shared/local-model.ts";
 import type { ProviderIcon } from "../shared/provider-icon.ts";
 import type { ContextBreakdown } from "../shared/context-breakdown.ts";
 import type { SignInOutcome } from "../shared/sign-in-outcome.ts";
+import type { EngineInstallProgressReporter } from "../shared/engine-install-progress.ts";
 
 export type { CloudBackend, EffortLevel, ModelSelection } from "../shared/wire.ts";
 export type {
@@ -464,6 +465,8 @@ export interface EngineInstall {
   server?: { package?: string; standalone?: { version: string; downloadBytes: number } };
   /** Set by the registry: the CLI runs the copy the app installed, which the person's terminal does not reach. */
   appCopy?: boolean;
+  /** Set by the registry: a copy installed by Lantera lives in its managed tools folder and can be uninstalled here. */
+  installedByApp?: boolean;
 }
 
 /** What a client may see of an install descriptor: the standalone pins (URLs, hashes) stay on the server. */
@@ -642,7 +645,9 @@ export interface ProviderInstance {
   /** Set while the last run's catalog is still refreshing; a turn awaits it, listen does not. */
   readonly startupModelRefresh?: Promise<void>;
   /** Optional first-party runtime installation and account setup. */
-  readonly installRuntime?: () => Promise<void>;
+  readonly installRuntime?: (onProgress?: EngineInstallProgressReporter) => Promise<void>;
+  /** Optional removal of a runtime installed by Lantera into its managed tools folder. */
+  readonly uninstallRuntime?: (onProgress?: EngineInstallProgressReporter) => Promise<void>;
   readonly startAuthentication?: () => Promise<ProviderAuthenticationStart>;
   /** Named when the calls an instance offers do not tell its sign-in apart; `callback-url` is a link plus a redirect URL pasted back. */
   readonly authenticationMethod?: "browser-pkce" | "browser" | "callback-url";

@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
+import { resetEngineInstallJobsForTests, setEngineInstallJob } from "@/state/engine-install";
 import type { InstanceInfo } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({
@@ -46,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
+  resetEngineInstallJobsForTests();
 });
 
 const render = () => flushSync(() => root.render(createElement(AiProvidersPanel)));
@@ -260,5 +262,34 @@ describe("Settings → AI providers", () => {
     expect(rowText("deepseek")).toContain("Set up");
     expect(rowText("deepseek")).not.toContain("deepseek-v4-pro");
     expect(rowText("deepseek")).not.toContain("abcd");
+  });
+
+  it("shows live background CLI install progress on the vendor row and resumes it on the CLI tab when reopened", () => {
+    fixture.instances = [
+      engine("chatgpt", "codex", {
+        displayName: "ChatGPT plan",
+        snapshot: { state: "available", authenticated: false, chatgptPlan: true },
+        authentication: { method: "browser-pkce" },
+      }),
+      engine("codex", "codex", {
+        displayName: "Codex",
+        snapshot: { state: "unavailable" },
+        install: { server: { package: "@openai/codex" } },
+      }),
+    ];
+    setEngineInstallJob("codex", {
+      instanceId: "codex",
+      operation: "install",
+      phase: "downloading",
+      percent: 42,
+      startedAt: 1,
+      updatedAt: 2,
+    });
+    render();
+    expect(document.querySelector('[data-vendor-progress="chatgpt"]')?.textContent).toContain("Installing 42%");
+
+    click(document.querySelector('[data-vendor-toggle="chatgpt"]')!);
+    expect(document.querySelector('[data-settings-segmented] [aria-checked="true"]')!.textContent).toBe("CLI sign-in");
+    expect(dialog()!.querySelector('[role="progressbar"]')?.getAttribute("aria-valuenow")).toBe("42");
   });
 });

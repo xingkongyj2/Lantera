@@ -13,6 +13,7 @@ import { EngineCard, engineReady, providerName, type EngineCardSummary } from ".
 import { AntigravitySignIn, EngineSetup, EngineUpdateNotice, EngineWarningNotice } from "./EngineSetup";
 import { AntigravitySwitchCli } from "./AntigravitySwitchCli";
 import { AntigravityFreeSpace } from "./AntigravityFreeSpace";
+import { CliEnginePanel, CliQuickBar } from "./CliEnginePanel";
 import { MENU_SHEET } from "./menu-recipe";
 
 /** Providers whose accounts are listed together on one card, each signed in on its own. */
@@ -390,7 +391,7 @@ export function AccountsCard({ group, accounts, advanced, bare = false, simple =
   }
   return (
     <EngineCard instance={primary} summary={summaryFor(group, accounts)} bare={bare}>
-      {!listed ? <EngineSetup instance={primary} unframed simple={simple} /> : (
+      {!listed ? (simple ? <CliEnginePanel instance={primary} /> : <EngineSetup instance={primary} unframed simple={simple} />) : (
         <div className="space-y-2">
           <ul data-accounts={group} className="divide-y divide-hairline/40 rounded-xl border border-hairline/50 bg-panel/40">
             {accounts.map((instance) => (
@@ -407,6 +408,7 @@ export function AccountsCard({ group, accounts, advanced, bare = false, simple =
             {browserAccounts && !simple && <p id={noteId} className="px-2 text-[12px] leading-relaxed text-ink-secondary">{t("accounts.addChatgptWorkspaceNote")}</p>}
           </>}
           {group === "chatgpt" && !simple && <p data-codex-shared-setup className="px-2 text-[12px] leading-relaxed text-ink-secondary">{t("accounts.chatgptSharedSetupNote")}</p>}
+          {simple && (group === "claude" || group === "antigravity") && <CliQuickBar instance={primary} />}
         </div>
       )}
       {primary.snapshot.update && <EngineUpdateNotice update={primary.snapshot.update} instance={primary} className="mt-3" quiet simple={simple} />}

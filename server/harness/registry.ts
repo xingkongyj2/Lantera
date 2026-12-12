@@ -1,7 +1,12 @@
 // Provider instance registry — port of upstream's ProviderInstanceRegistryLive behavior, minus Effect.
-import { findCliCandidates } from "../env-path.ts";
-import { installNpmEngine, npmAvailable, serverInstallFor, standaloneLookupPath } from "../engine-install.ts";
-import { installStandaloneEngine, isAppStandaloneCopy, type StandaloneInstalled } from "../engine-standalone.ts";
+import { resolve, sep } from "node:path";
+import { DATA_DIR } from "../config.ts";
+import { findCliCandidates, resetPathCache } from "../env-path.ts";
+import { engineInstallRoots } from "../engine-roots.ts";
+import { installNpmEngine, npmAvailable, npmCopyVersion, npmPackageOf, serverInstallFor, standaloneLookupPath, uninstallNpmEngine } from "../engine-install.ts";
+import { installStandaloneEngine, isAppStandaloneCopy, standaloneCurrentVersion, uninstallStandaloneEngine, type StandaloneInstalled } from "../engine-standalone.ts";
+import { hasManagedAntigravityRuntimeSync } from "../drivers/antigravity-runtime.ts";
+import type { EngineInstallProgressReporter } from "../../shared/engine-install-progress.ts";
 import { pinnedNpmVersion } from "../engine-versions.ts";
 import { withBotMemoryCap } from "../bot-memory-cap.ts";
 import { engineMemory as memoryGate, withEngineMemory } from "../engine-memory.ts";
@@ -57,11 +62,22 @@ export type RegistryEntry =
 
 /** The pinned standalone release (URLs, hashes) stays on the server; the client sees only `server`. The app's own
  * standalone copy is not on the person's terminal PATH, so its terminal sign-in command is dropped and `appCopy` says so. */
-function withServerInstall(install: AnyProviderDriver["install"], npmPresent: boolean, appCopy = false): AnyProviderDriver["install"] {
+function withServerInstall(
+  install: AnyProviderDriver["install"],
+  npmPresent: boolean,
+  appCopy = false,
+  installedByApp = false,
+): AnyProviderDriver["install"] {
   if (!install) return undefined;
   const server = serverInstallFor(install, npmPresent);
   const platform = process.platform === "darwin" || process.platform === "linux" || process.platform === "win32" ? process.platform : undefined;
-  return { ...clientInstall(install), platform, ...(server ? { server } : {}), ...(appCopy ? { signInCommand: undefined, appCopy: true } : {}) };
+  return {
+    ...clientInstall(install),
+    platform,
+    ...(server ? { server } : {}),
+    ...(appCopy ? { signInCommand: undefined, appCopy: true } : {}),
+    ...(installedByApp ? { installedByApp: true } : {}),
+  };
 }
 
 /** How Settings signs this engine in, when the app can: what its provider card shows, and what list_models tells a bot. */
@@ -77,10 +93,12 @@ export function signInOf(inst: ProviderInstance) {
   return inst.signOut !== undefined ? { signOut: true } : undefined;
 }
 
-type InstallStandalone = (release: StandaloneRelease, options: { baseDir?: string }) => Promise<StandaloneInstalled>;
+type InstallStandalone = (release: StandaloneRelease, options: { baseDir?: string; onProgress?: EngineInstallProgressReporter }) => Promise<StandaloneInstalled>;
 
 /** Installed; `useCli` when the copy this engine's CLI finds does not start and it should run the app's own copy instead. */
 export type InstallResult = true | { useCli: string };
+/** Uninstalled; `resetCli` when the saved CLI override pointed inside Lantera's removed install folder. */
+export type UninstallResult = true | { resetCli: true };
 
 function cliDefaultOf(driver: AnyProviderDriver | undefined): string | undefined {
   if (!driver) return undefined;
@@ -476,28 +494,87 @@ export class ProviderRegistry {
     return true;
   }
 
-  async installRuntime(instanceId: InstanceId): Promise<InstallResult | false> {
+  canInstallRuntime(instanceId: InstanceId): boolean {
+    const entry = this.byId.get(instanceId);
+    if (!entry) return false;
+    if (entry.live?.installRuntime) return true;
+    const driver = this.driversByKind.get(entry.shadow?.driverKind ?? entry.live!.driverKind);
+    const server = serverInstallFor(driver?.install, this.npmPresent());
+    return Boolean((server?.standalone && driver?.install?.standalone) || server?.package);
+  }
+
+  canUninstallRuntime(instanceId: InstanceId): boolean {
+    const entry = this.byId.get(instanceId);
+    if (!entry) return false;
+    const driver = this.driversByKind.get(entry.shadow?.driverKind ?? entry.live!.driverKind);
+    return this.appInstalled(driver);
+  }
+
+  async installRuntime(instanceId: InstanceId, onProgress?: EngineInstallProgressReporter): Promise<InstallResult | false> {
     const entry = this.byId.get(instanceId);
     if (!entry) return false;
     // A failed install changes the status too: Antigravity reports the failure as its reason.
     try {
       if (entry.live?.installRuntime) {
-        await entry.live.installRuntime();
+        await entry.live.installRuntime(onProgress);
         return true;
       }
       // Then the vendor's own build for this platform, then npm.
       const driver = this.driversByKind.get(entry.shadow?.driverKind ?? entry.live!.driverKind);
       const server = serverInstallFor(driver?.install, this.npmPresent());
       if (server?.standalone && driver?.install?.standalone) {
-        const installed = await this.installStandalone(driver.install.standalone, { baseDir: this.enginesBaseDir });
+        const installed = await this.installStandalone(driver.install.standalone, { baseDir: this.enginesBaseDir, onProgress });
         return (await this.appCopyAdvice(instanceId, driver, installed)) ?? true;
       }
       if (!server?.package) return false;
-      await installNpmEngine(server.package, { baseDir: this.enginesBaseDir, cli: cliDefaultOf(driver), version: driver ? pinnedNpmVersion(driver.driverKind) : undefined });
+      await installNpmEngine(server.package, {
+        baseDir: this.enginesBaseDir,
+        cli: cliDefaultOf(driver),
+        version: driver ? pinnedNpmVersion(driver.driverKind) : undefined,
+        onProgress,
+      });
       return true;
     } finally {
       this.forgetSnapshots();
     }
+  }
+
+  async uninstallRuntime(instanceId: InstanceId, onProgress?: EngineInstallProgressReporter): Promise<UninstallResult | false> {
+    const entry = this.byId.get(instanceId);
+    if (!entry) return false;
+    const driver = this.driversByKind.get(entry.shadow?.driverKind ?? entry.live!.driverKind);
+    if (!this.appInstalled(driver)) return false;
+    try {
+      await entry.live?.adapter.stopAll();
+      if (entry.live?.uninstallRuntime) {
+        await entry.live.uninstallRuntime(onProgress);
+      } else if (driver?.install?.standalone && standaloneCurrentVersion(driver.install.standalone, this.enginesBaseDir) !== null) {
+        await uninstallStandaloneEngine(driver.install.standalone, this.enginesBaseDir, onProgress);
+      } else {
+        const pkg = npmPackageOf(driver?.install);
+        if (!pkg) return false;
+        await uninstallNpmEngine(pkg, { baseDir: this.enginesBaseDir, cli: cliDefaultOf(driver), onProgress });
+      }
+      const configured = this.cliByInstance.get(instanceId);
+      const norm = (value: string) => (process.platform === "win32" ? resolve(value).toLowerCase() : resolve(value));
+      const roots = engineInstallRoots(this.enginesBaseDir ?? DATA_DIR).map(norm);
+      const inAppRoot = configured !== undefined && roots.some((root) => {
+        const target = norm(configured);
+        return target === root || target.startsWith(root + sep);
+      });
+      return inAppRoot ? { resetCli: true } : true;
+    } finally {
+      resetPathCache();
+      this.forgetSnapshots();
+    }
+  }
+
+  private appInstalled(driver: AnyProviderDriver | undefined): boolean {
+    if (!driver?.install) return false;
+    if (driver.driverKind === "antigravityAgent") return hasManagedAntigravityRuntimeSync(this.enginesBaseDir);
+    if (driver.install.standalone && standaloneCurrentVersion(driver.install.standalone, this.enginesBaseDir) !== null) return true;
+    const pkg = npmPackageOf(driver.install);
+    return pkg !== null && npmCopyVersion(pkg, this.enginesBaseDir) !== null;
   }
 
   async startAuthentication(instanceId: InstanceId): Promise<ProviderAuthenticationStart | null> {
@@ -695,7 +772,7 @@ export class ProviderRegistry {
             models: { default: "", options: [] },
             capabilities: { computerMcp: false, agentsMcp: false, localComputerMcp: false },
             access: driver?.metadata.access ?? "subscription",
-            install: withServerInstall(driver?.install, npmPresent),
+            install: withServerInstall(driver?.install, npmPresent, false, this.appInstalled(driver)),
             cli: entry.shadow.cli,
             cliDefault: cliDefaultOf(driver),
             cliCandidates: candidatesFor(driver),
@@ -729,7 +806,7 @@ export class ProviderRegistry {
             backgroundText: inst.generateText !== undefined || inst.generateMemoryText !== undefined,
           },
           access: driver?.metadata.access ?? "subscription",
-          install: withServerInstall(driver?.install, npmPresent, this.appStandaloneCopy(driver, cli ?? cliDefaultOf(driver))),
+          install: withServerInstall(driver?.install, npmPresent, this.appStandaloneCopy(driver, cli ?? cliDefaultOf(driver)), this.appInstalled(driver)),
           authentication: signInOf(inst),
           cli,
           cliDefault: cliDefaultOf(driver),

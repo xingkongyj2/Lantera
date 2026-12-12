@@ -19,6 +19,7 @@ import { join, resolve } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import type { AntigravityCliReleaseAsset } from "./antigravity-cli-release.ts";
 import type { AntigravityRuntime } from "./antigravity-runtime.ts";
+import type { EngineInstallProgressReporter } from "../../shared/engine-install-progress.ts";
 
 /** Whether the native CLI's channel is used at all. Off, installs and updates use the pinned runtime only, and a CLI
  * this app installed earlier is left where it is and not started. */
@@ -69,6 +70,7 @@ export interface AntigravityCliInstallOptions {
   /** Wraps the final rename, which Windows refuses while a just-stopped runtime still holds its files. */
   retry?: <T>(step: () => Promise<T>) => Promise<T>;
   platform?: NodeJS.Platform;
+  onProgress?: EngineInstallProgressReporter;
 }
 
 /** Antigravity CLI 1.5.0+ serves ACP itself (`agy acp`), so it has no `localharness_external` sibling. A custom path
@@ -159,14 +161,22 @@ function activate(root: string, releaseId: string): void {
   writeFileAtomic(join(root, ACTIVE_RELEASE), `${JSON.stringify({ releaseId })}\n`, { mode: 0o600 });
 }
 
-async function download(asset: AntigravityCliReleaseAsset, archivePath: string, fetchImpl: typeof fetch): Promise<void> {
+async function download(
+  asset: AntigravityCliReleaseAsset,
+  archivePath: string,
+  fetchImpl: typeof fetch,
+  onProgress?: EngineInstallProgressReporter,
+): Promise<void> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
   timeout.unref?.();
   try {
+    onProgress?.({ phase: "downloading", percent: 5 });
     const response = await fetchImpl(asset.url, { signal: controller.signal, redirect: "follow" });
     if (!response.ok || !response.body) throw new Error(`Google download failed (${response.status}).`);
     if (!(response.url || asset.url).startsWith(DOWNLOAD_ORIGIN)) throw new Error("The Antigravity download redirected away from Google's release folder.");
+    const declared = Number(response.headers.get("content-length") ?? Number.NaN);
+    const total = Number.isFinite(declared) && declared > 0 ? declared : 80 * 1024 * 1024;
     const handle = await open(archivePath, "wx", 0o600);
     const hash = createHash("sha512");
     let downloaded = 0;
@@ -182,6 +192,7 @@ async function download(asset: AntigravityCliReleaseAsset, archivePath: string, 
           offset += bytesWritten;
         }
         hash.update(chunk);
+        onProgress?.({ phase: "downloading", percent: 5 + Math.round(75 * Math.min(1, downloaded / total)) });
       }
     } finally {
       await handle.close();
@@ -259,7 +270,8 @@ export async function installAntigravityCli(asset: AntigravityCliReleaseAsset, o
     const archivePath = join(staging, "download");
     const runtimeDirectory = join(staging, "runtime");
     await mkdir(runtimeDirectory, { mode: 0o700 });
-    await download(asset, archivePath, options.fetchImpl ?? fetch);
+    await download(asset, archivePath, options.fetchImpl ?? fetch, options.onProgress);
+    options.onProgress?.({ phase: "extracting", percent: 83 });
     const executablePath = join(runtimeDirectory, asset.executable.name);
     if (asset.format === "executable") await copyFile(archivePath, executablePath);
     else await extractOnlyExecutable(archivePath, runtimeDirectory, asset.executable.name);
@@ -267,6 +279,7 @@ export async function installAntigravityCli(asset: AntigravityCliReleaseAsset, o
     const info = await lstat(executablePath);
     if (!info.isFile() || info.size <= 0 || info.size > MAX_EXECUTABLE_BYTES) throw new Error("Could not extract the Antigravity executable.");
     if (platform !== "win32") await chmod(executablePath, 0o755);
+    options.onProgress?.({ phase: "verifying", percent: 91 });
     await options.validate?.({ executablePath, harnessPath: null, source: "managed", version: asset.version }, asset.version);
     const record: CliRecord = { releaseId, version: asset.version, executable: { name: asset.executable.name, bytes: info.size }, harness: null };
     await writeFile(join(runtimeDirectory, RELEASE_RECORD), `${JSON.stringify(record)}\n`, { flag: "wx", mode: 0o600 });

@@ -24,6 +24,7 @@ import { cliProbeEnvironment } from "./cli-probe.ts";
 import { DATA_DIR, stripControlPlaneEnv } from "./config.ts";
 import { standaloneEnginesRoot } from "./engine-roots.ts";
 import type { StandaloneAsset, StandaloneRelease } from "./contracts.ts";
+import type { EngineInstallProgressReporter } from "../shared/engine-install-progress.ts";
 import { findCliCandidates, registerFallbackPathDir, resetPathCache } from "./env-path.ts";
 import { extractZip, safeArchivePath } from "./zip-archive.ts";
 
@@ -73,6 +74,7 @@ export interface StandaloneInstallOptions {
   stallMs?: number;
   /** Runs on the new program once it has started, just before it replaces anything: a reason stops the install. */
   beforeSwitch?: (program: string) => Promise<string | null>;
+  onProgress?: EngineInstallProgressReporter;
 }
 
 interface InstallRecord {
@@ -429,6 +431,8 @@ async function download(release: StandaloneRelease, asset: StandaloneAsset, dest
     }
     const declared = Number(response.headers.get("content-length") ?? Number.NaN);
     if (Number.isFinite(declared) && declared > cap) throw tooLarge();
+    const total = Number.isFinite(declared) && declared > 0 ? declared : asset.approxBytes;
+    options.onProgress?.({ phase: "downloading", percent: 5 });
     const hash = createHash("sha256");
     const handle = await open(destination, "wx", 0o600);
     let received = 0;
@@ -439,6 +443,7 @@ async function download(release: StandaloneRelease, asset: StandaloneAsset, dest
         if (received > cap) throw tooLarge();
         hash.update(chunk);
         await writeAll(handle, chunk);
+        options.onProgress?.({ phase: "downloading", percent: 5 + Math.round(75 * Math.min(1, received / total)) });
       }
     } finally {
       await handle.close();
@@ -828,8 +833,10 @@ async function installOnce(release: StandaloneRelease, options: StandaloneInstal
     }
 
     await download(release, asset, archivePath, options);
+    options.onProgress?.({ phase: "extracting", percent: 83 });
     await mkdir(staging, { mode: 0o700 });
     await unpack(release, archivePath, staging, asset);
+    options.onProgress?.({ phase: "verifying", percent: 90 });
     const stagedProgram = executableIn(staging, asset.executable);
     if (!(await lstat(stagedProgram).catch(() => null))?.isFile()) {
       throw Object.assign(new StandaloneInstallError(`The ${release.name} download did not contain the program it should, so nothing was installed.`), userErrorFields(userError("serverError.install.programMissing", { name: release.name })));
@@ -873,6 +880,7 @@ async function installOnce(release: StandaloneRelease, options: StandaloneInstal
     }
     if (aside) await removeDir(aside).catch(() => {});
     await prune(engineDir, versionDir, release.engine).catch(() => {});
+    options.onProgress?.({ phase: "verifying", percent: 98 });
     return installed;
   } catch (error) {
     throw plainInstallError(release, asset, error);
@@ -891,6 +899,25 @@ export function installStandaloneEngine(release: StandaloneRelease, options: Sta
   const run = installOnce(release, options).finally(() => running.delete(key));
   running.set(key, run);
   return run;
+}
+
+/** Removes Lantera's own standalone build for this engine. Never follows a symlinked folder. */
+export async function uninstallStandaloneEngine(
+  release: StandaloneRelease,
+  baseDir = DATA_DIR,
+  onProgress?: EngineInstallProgressReporter,
+): Promise<void> {
+  if (!ENGINE_NAME.test(release.engine)) return;
+  const engineDir = standaloneEngineDir(release.engine, baseDir);
+  onProgress?.({ phase: "uninstalling", percent: 30 });
+  if (realDirectory(engineDir)) {
+    await removeDir(engineDir);
+  }
+  for (const version of activeVersions) {
+    if (version.startsWith(engineDir + sep)) activeVersions.delete(version);
+  }
+  resetPathCache();
+  onProgress?.({ phase: "uninstalling", percent: 98 });
 }
 
 export function resetStandaloneStateForTests(): void {

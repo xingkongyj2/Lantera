@@ -121,6 +121,7 @@
   "openAtLogin",
   "openAtLogin.set",
   "openAtLogin.state",
+  "openCliTerminal",
   "openExternal",
   "openFolder",
   "openHtmlInBrowser",
