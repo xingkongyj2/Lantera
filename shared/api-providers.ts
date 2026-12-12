@@ -6,6 +6,7 @@ export type StructuredOutputMode = "auto" | "json_schema" | "json_object" | "pro
 export interface ApiModelOptionSpec {
   id: string;
   label: string;
+  contextWindow?: number;
 }
 
 export interface ApiProviderPreset {
@@ -27,8 +28,8 @@ export const DEEPSEEK_DEFAULT_BASE_URL = "https://api.deepseek.com";
 export const DEEPSEEK_BASE_URLS = [DEEPSEEK_DEFAULT_BASE_URL, "https://api.deepseek.com/v1"] as const;
 export const DEEPSEEK_DEFAULT_MODEL = "deepseek-v4-pro";
 export const DEEPSEEK_MODELS: readonly ApiModelOptionSpec[] = [
-  { id: "deepseek-flash", label: "DeepSeek Flash" },
-  { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro" },
+  { id: "deepseek-flash", label: "DeepSeek Flash", contextWindow: 1_000_000 },
+  { id: "deepseek-v4-pro", label: "DeepSeek V4 Pro", contextWindow: 1_000_000 },
 ];
 export const DEEPSEEK_THINKING_ALIASES = [
   "deepseek-v4-pro",
@@ -47,8 +48,8 @@ export const QWEN_BASE_URLS = [
 ] as const;
 export const QWEN_DEFAULT_MODEL = "qwen3.8-flash";
 export const QWEN_MODELS: readonly ApiModelOptionSpec[] = [
-  { id: "qwen3.8-flash", label: "Qwen3.8 Flash" },
-  { id: "qwen3.8-max", label: "Qwen3.8 Max" },
+  { id: "qwen3.8-flash", label: "Qwen3.8 Flash", contextWindow: 1_000_000 },
+  { id: "qwen3.8-max", label: "Qwen3.8 Max", contextWindow: 1_000_000 },
 ];
 export const QWEN_THINKING_MODELS = [
   "qwen3.8-flash",

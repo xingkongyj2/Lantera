@@ -167,4 +167,12 @@ describe("chat width", () => {
       expect(source, file).toMatch(/CHAT_REPLY_(?:BOX|FIT)/);
     }
   });
+
+  it("aligns the bottom composer dock flush with the transcript text rail, excluding the bot avatar column", () => {
+    expect(css).toMatch(/\.chat-column-dock\[data-chat-dock="bot"\]\s*\{[^}]*--chat-dock-inset:\s*42px;[^}]*padding-inline-start:\s*var\(--chat-dock-inset\);/);
+    expect(css).toMatch(/\.chat-column-dock\[data-chat-dock="room"\]\s*\{[^}]*--chat-dock-inset:\s*4px;[^}]*padding-inline-start:\s*var\(--chat-dock-inset\);/);
+    expect(css).toMatch(/\.chat-column-dock\[data-chat-dock\]\s*\[data-composer-backdrop\]\s*\{[^}]*inset-inline-start:\s*calc\(-1rem - var\(--chat-dock-inset, 0px\)\);/);
+    expect(readFileSync(join(root, "components", "ChatView.tsx"), "utf8")).toMatch(/ref=\{composerDockRef\} className="[^"]* chat-column-dock" data-chat-dock="bot"/);
+    expect(readFileSync(join(root, "components", "GroupView.tsx"), "utf8")).toMatch(/ref=\{composerDockRef\} className="[^"]* chat-column-dock" data-chat-dock="room"/);
+  });
 });

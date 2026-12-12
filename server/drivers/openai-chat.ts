@@ -40,6 +40,7 @@ import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
 import { classifyContinuable, writeTurnHandoff } from "../turn-continuation.ts";
 import { KEY_REJECTED_REASON, keyRejected, noteKeyAccepted, noteKeyRejected, rejectsKey } from "../key-rejections.ts";
 import { FETCH_LIMIT_MS, fetchPastLimit, prepareChatModel } from "./openai-chat-fetch.ts";
+import { modelContextWindow } from "../model-context-window.ts";
 import { announcesAction } from "./chat-announcement.ts"; import { shellOff } from "./shell-off.ts";
 export interface OpenAIChatMessage {
   role: "system" | "user" | "assistant" | "tool";
@@ -697,7 +698,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
             usage.output += completion.usage.output;
             if (completion.usage.cachedInput !== undefined) usage.cachedInput = (usage.cachedInput ?? 0) + completion.usage.cachedInput;
             hasUsage = true;
-            const contextWindow = options.models().options.find((entry) => entry.id === model)?.contextWindow;
+            const contextWindow = options.models().options.find((entry) => entry.id === model)?.contextWindow ?? modelContextWindow(model);
             // Accounting sums the turn; context occupancy is the latest round only.
             emit({ ...base(turn.threadId, turnId), type: "thread.token-usage.updated", ...usage,
               contextTokens: completion.usage.input + completion.usage.output, ...(contextWindow ? { contextWindow } : {}) });

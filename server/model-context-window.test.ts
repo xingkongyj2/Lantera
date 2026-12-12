@@ -36,6 +36,17 @@ describe("model context window fallback", () => {
     expect(modelContextWindow("gemini-2.5-pro")).toBe(1_000_000);
     expect(modelContextWindow("grok-4.7")).toBe(500_000);
     expect(modelContextWindow("grok-4")).toBe(256_000);
+    expect(modelContextWindow("deepseek-flash")).toBe(1_000_000);
+    expect(modelContextWindow("deepseek-v4-pro")).toBe(1_000_000);
+    expect(modelContextWindow("deepseek/deepseek-v4.1-flash-1017")).toBe(1_000_000);
+    expect(modelContextWindow("deepseek-chat")).toBe(128_000);
+    expect(modelContextWindow("deepseek-reasoner")).toBe(128_000);
+    expect(modelContextWindow("qwen3.8-flash")).toBe(1_000_000);
+    expect(modelContextWindow("qwen3.8-max")).toBe(1_000_000);
+    expect(modelContextWindow("qwen3.8-max(openai)")).toBe(1_000_000);
+    expect(modelContextWindow("omlx::deepseek-flash")).toBeUndefined();
+    expect(modelContextWindow("ollama::qwen3.8-flash")).toBeUndefined();
+    expect(modelContextWindow("local-qwen")).toBeUndefined();
     expect(modelContextWindow("MiniMax-M3")).toBeUndefined();
     expect(modelContextWindow(undefined)).toBeUndefined();
   });

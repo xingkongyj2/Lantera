@@ -185,7 +185,11 @@ function initialCatalog(config: OpenAICompatConfig): ModelCatalog {
     return { default: config.managedModels[0]!, options: config.managedModels.map(id => ({ id, label: id })) };
   }
   if (spec) {
-    const baseOptions = spec.models.map((entry) => ({ id: entry.id, label: entry.label }));
+    const baseOptions = spec.models.map((entry) => ({
+      id: entry.id,
+      label: entry.label,
+      ...(entry.contextWindow ? { contextWindow: entry.contextWindow } : {}),
+    }));
     const options = config.model && !baseOptions.some((entry) => entry.id === config.model)
       ? [{ id: config.model, label: config.model, custom: true }, ...baseOptions]
       : baseOptions;
@@ -300,7 +304,11 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         }
         const presetBase = preset === "deepseek" || preset === "qwen" ? presetMeta.models : [];
         const seen = new Set<string>(presetBase.map((entry) => entry.id));
-        const options: ModelCatalog["options"] = presetBase.map((entry) => ({ id: entry.id, label: entry.label }));
+        const options: ModelCatalog["options"] = presetBase.map((entry) => ({
+          id: entry.id,
+          label: entry.label,
+          ...(entry.contextWindow ? { contextWindow: entry.contextWindow } : {}),
+        }));
         for (const row of rows) {
           const rawId = typeof row.id === "string" ? row.id : "";
           const id = gemini ? geminiChatModelId(rawId) ?? "" : rawId;

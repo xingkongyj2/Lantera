@@ -764,7 +764,7 @@ export function Composer({
           <div
             aria-hidden
             data-composer-backdrop
-            className={cn("pointer-events-none absolute -left-4 -right-4 top-0 bg-app", singleRow ? "-bottom-3" : "-bottom-4")}
+            className={cn("pointer-events-none absolute -inset-x-4 top-0 bg-app", singleRow ? "-bottom-3" : "-bottom-4")}
           />
         <div ref={shellRef} data-tour="composer" data-look="composer" data-tianshu-composer={tianshuCard ? "" : undefined} data-multiline={multiline ? "" : undefined} className={cn("@container/composer relative z-[1]", tianshuCard ? "composer-shell tianshu-home-composer rounded-[18px]" : singleRow ? "flex items-end gap-2" : simpleDock ? (homeHero && group ? "composer-shell group-home-composer rounded-[16px] px-3 py-2.5" : cn(SIMPLE_COMPOSER, homeHero ? cn("home-composer-shell px-3 py-2.5", multiline ? "rounded-[22px]" : "rounded-[28px]") : (multiline ? "rounded-[18px]" : "rounded-[22px]"))) : cn("rounded-[18px] px-3 pb-2.5 pt-2.5 hover:ring-ink/[0.22] focus-within:ring-ink/[0.22] [transition:box-shadow_150ms]", ELEVATED_COMPOSER))}>
         {singleRow && !locked && (

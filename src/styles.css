@@ -3354,6 +3354,17 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   margin-inline-start: var(--chat-reply-inset);
   width: calc(100% - var(--chat-reply-inset));
 }
+.chat-column-dock[data-chat-dock="bot"] {
+  --chat-dock-inset: 42px;
+  padding-inline-start: var(--chat-dock-inset);
+}
+.chat-column-dock[data-chat-dock="room"] {
+  --chat-dock-inset: 4px;
+  padding-inline-start: var(--chat-dock-inset);
+}
+.chat-column-dock[data-chat-dock] [data-composer-backdrop] {
+  inset-inline-start: calc(-1rem - var(--chat-dock-inset, 0px));
+}
 
 .chat-card-dots {
   background-image: radial-gradient(currentColor 1px, transparent 1px);

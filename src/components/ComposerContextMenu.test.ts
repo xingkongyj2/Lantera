@@ -117,15 +117,15 @@ describe("the composer's context button", () => {
     expect(document.activeElement).toBe(trigger());
   });
 
-  it("keeps token counts out of Simple mode: a reading without a window shows as none, a room bot by name alone", async () => {
+  it("shows token counts in Simple mode when the model window is unknown, instead of reporting no reading yet", async () => {
     await render({ bot: chat({ tokens: 170_000 }) });
     expect(trigger().getAttribute("aria-label")).toBe("Context");
     await press(trigger());
-    expect(words()).toBe("ContextNo reading yet. It shows after the bot's next reply.Compact contextStart fresh");
+    expect(words()).toBe("Context170k tokensCompact contextStart fresh");
     await press(trigger());
     await render({ group: { id: "g1", memberContext: { s: { tokens: 170_000 } } } as unknown as Group, members: [{ id: "s", name: "Scout" }] as Bot[] });
     await press(trigger());
-    expect(words()).toBe("Context of each bot in this roomScoutCompact context");
+    expect(words()).toBe("Context of each bot in this roomScout170k tokensCompact context");
     expect(requests()).toEqual([]);
   });
 

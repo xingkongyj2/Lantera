@@ -94,3 +94,37 @@ it("discovers each llama.cpp model's serving capacity without autoloading", asyn
   try { await inst.refreshModels!(); expect(selected).toContain("second-model"); expect(contextWindowFor("second-model", inst.models)).toBe(16384); }
   finally { await inst.dispose(); }
 });
+
+it("carries built-in 1M context windows for DeepSeek and Qwen presets into catalog and turn usage events", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () =>
+    new Response('data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}],"usage":{"prompt_tokens":36000,"completion_tokens":949}}\n\ndata: [DONE]\n\n', {
+      headers: { "content-type": "text/event-stream" },
+    })));
+  const deepseek = await OpenAICompatDriver.create({
+    instanceId: "deepseek", displayName: "DeepSeek", enabled: true,
+    config: OpenAICompatDriver.decodeConfig({ apiKeyEnv: "OMB_DEEPSEEK_API_KEY" }),
+    environment: { OMB_DEEPSEEK_API_KEY: KEY },
+  });
+  const qwen = await OpenAICompatDriver.create({
+    instanceId: "qwenApi", displayName: "Qwen", enabled: true,
+    config: OpenAICompatDriver.decodeConfig({ apiKeyEnv: "OMB_QWEN_API_KEY" }),
+    environment: { OMB_QWEN_API_KEY: KEY },
+  });
+  const recorder = recordEvents(deepseek.adapter);
+  try {
+    expect(contextWindowFor("deepseek-flash", deepseek.models)).toBe(1_000_000);
+    expect(contextWindowFor("deepseek-v4-pro", deepseek.models)).toBe(1_000_000);
+    expect(contextWindowFor("qwen3.8-flash", qwen.models)).toBe(1_000_000);
+    expect(contextWindowFor("qwen3.8-max", qwen.models)).toBe(1_000_000);
+    await deepseek.adapter.sendTurn({ threadId: "ds-window", text: "hello", model: "deepseek-flash" });
+    await recorder.until(event => event.type === "turn.completed");
+    expect(recorder.events.find(event => event.type === "thread.token-usage.updated")).toMatchObject({
+      contextTokens: 36_949,
+      contextWindow: 1_000_000,
+    });
+  } finally {
+    recorder.stop();
+    await deepseek.dispose();
+    await qwen.dispose();
+  }
+});

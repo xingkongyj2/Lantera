@@ -2245,11 +2245,27 @@ if (browserCleanupReferencesReconciled) browserCleanup.startPending();
 
 let threadsAwaitingTeammates = (): ReadonlySet<string> => new Set<string>(); const handoffStatus = createHandoffStatus({ dataDir: DATA_DIR, store, node: (id) => coordinator.node(id), children: (node) => coordinator.outstandingFor(node.threadId).filter((child) => child.parentId === node.id), botName: (botId) => store.bot(botId)?.name, republish: (botId) => { const bot = store.bot(botId); if (bot) broadcast({ kind: "bot", bot: wireBot(bot) }); } });
 let cacheKeepWarmStatus = (_threadId: string): KeepWarmStatus | undefined => undefined;
+const resolvedContextWindow = (instanceId: string | undefined, model: string | undefined): number | undefined => {
+  const declared = instanceId && model
+    ? registry.get(instanceId)?.models.options.find((option) => option.id === model)?.contextWindow
+    : undefined;
+  if (typeof declared === "number" && Number.isFinite(declared) && declared > 0) return declared;
+  return modelContextWindow(model);
+};
 const wireTask = (task: TaskRecord, botModel: ModelSelection, awaiting = threadsAwaitingTeammates()): WireTask => {
   // Snoozes heal on read against the server clock; the 0 sentinel ("until new activity") survives reads.
   const { snoozedUntil, ...base } = toWireTask(task, botModel);
+  const usageContext = base.usage?.context;
+  let usage = base.usage;
+  if (usage && usageContext && usageContext.tokens > 0 && !(usageContext.window && usageContext.window > 0)) {
+    const split = task.lastContextModel?.indexOf(":") ?? -1;
+    const ctxInstanceId = split > 0 ? task.lastContextModel!.slice(0, split) : base.modelSelection?.instanceId;
+    const ctxModel = split > 0 ? task.lastContextModel!.slice(split + 1) : base.modelSelection?.model;
+    const inferredWindow = resolvedContextWindow(ctxInstanceId, ctxModel);
+    if (inferredWindow) usage = { ...usage, context: { ...usageContext, window: inferredWindow } };
+  }
   const keepWarm = cacheKeepWarmStatus(task.threadId);
-  const coordinated = { ...base, waitingForTeammates: awaiting.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}), ...handoffStatus.forWork(task.threadId) };
+  const coordinated = { ...base, ...(usage ? { usage } : {}), waitingForTeammates: awaiting.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}), ...handoffStatus.forWork(task.threadId) };
   const asleep = snoozedUntil === 0 || (snoozedUntil !== undefined && snoozedUntil > Date.now());
   return asleep ? { ...coordinated, snoozedUntil } : coordinated;
 };
@@ -5846,18 +5862,19 @@ bus.subscribe((event: RuntimeEvent) => {
         };
         const tokens = event.usage ?? lastReported;
         const routedModel = quickFallback.routedModel(event.threadId);
-        const contextModel = routedModel ?? store.taskByThread(bot.id, event.threadId)?.modelSelection?.model ?? bot.modelSelection.model;
+        const currentTask = store.taskByThread(bot.id, event.threadId);
+        const measuredSelection = directTurnBots.get(event.threadId)?.modelSelection ?? currentTask?.modelSelection ?? bot.modelSelection;
+        const contextModel = routedModel ?? measuredSelection.model;
         store.addTaskUsage(bot.id, event.threadId, {
           input: tokens?.input,
           output: tokens?.output,
           cachedInput: tokens?.cachedInput,
           costUsd: event.cost ?? null,
-          context: { tokens: lastContext?.tokens, window: lastContext?.window ?? modelContextWindow(contextModel) },
+          context: { tokens: lastContext?.tokens, window: lastContext?.window ?? resolvedContextWindow(measuredSelection.instanceId, contextModel) },
         });
         const settledTask = store.taskByThread(bot.id, event.threadId);
         const selection = settledTask?.modelSelection ?? bot.modelSelection;
         // A provider that omitted a context measurement must not reuse a stale reading from another model or a pre-compaction session.
-        const measuredSelection = directTurnBots.get(event.threadId)?.modelSelection ?? selection;
         store.patchTask(bot.id, event.threadId, { lastContextModel: Number.isFinite(lastContext?.tokens) && (lastContext?.tokens ?? 0) > 0
           ? `${measuredSelection.instanceId}:${routedModel ?? measuredSelection.model}` : undefined });
         const promptBytes = turnPromptBytes.get(event.threadId);

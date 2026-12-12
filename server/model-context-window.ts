@@ -13,5 +13,10 @@ export function modelContextWindow(model: string | undefined): number | undefine
   if (/gemini/.test(id)) return 1_000_000;
   if (id === "grok-4.7") return 500_000;
   if (id.startsWith("grok")) return 256_000;
+  if (!id.includes("::")) {
+    if (/(?:^|[/.])deepseek-(?:flash|v4(?:[.-]|$))/.test(id)) return 1_000_000;
+    if (/(?:^|[/.])deepseek-(?:chat|reasoner|v3(?:[.-]|$)|r1(?:[.-]|$))/.test(id)) return 128_000;
+    if (/(?:^|[/.])qwen3\.8-(?:flash|max)(?:$|[(-])/.test(id)) return 1_000_000;
+  }
   return undefined;
 }

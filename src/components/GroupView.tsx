@@ -647,7 +647,7 @@ export function GroupView({ group, inForkPanel = false, bare = false, topBar = f
             <JumpToLatestButton onClick={jumpToLatest} style={{ bottom: composerDock.height }} />
           )}
 
-          <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2] chat-column-dock">
+          <div ref={composerDockRef} className="absolute inset-x-0 bottom-0 z-[2] chat-column-dock" data-chat-dock="room">
             {composerElement}
             <CitationSelectionToolbar
               key={`${group.id}:${group.threadId}`}

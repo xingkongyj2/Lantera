@@ -45,14 +45,14 @@ function tokensLine(reading: ContextReading): string {
 }
 
 function Meter({ reading, name, detailed }: { reading: ContextReading; name?: string; detailed: boolean }) {
-  const tokens = detailed ? tokensLine(reading) : "";
+  const tokens = tokensLine(reading);
   const used = reading.percent === undefined ? tokens : t("contextMenu.used", { percent: reading.percent });
   return (
     <div data-context-meter={reading.percent ?? ""} className="flex flex-col gap-1.5 px-2 py-1">
       <div className="flex items-baseline gap-3 text-[13px] leading-[18px]">
         <span className={cn("min-w-0 truncate font-medium tabular-nums", TONE_INK[reading.tone] || "text-ink")}>{name ?? used}</span>
         <span className="ms-auto shrink-0 text-[12px] leading-4 tabular-nums text-ink-tertiary">
-          {name ? used : reading.percent === undefined ? "" : tokens}
+          {name ? used : detailed && reading.percent !== undefined ? tokens : ""}
         </span>
       </div>
       {reading.percent !== undefined && (
@@ -208,7 +208,7 @@ function ChatContext({ bot, reading, breakdown, detailed, onOpenModel, onDone }:
     <>
       {onOpenModel && bot.modelSelection && <ChatModelRow bot={bot} onOpen={onOpenModel} />}
       <div className={MENU_LABEL}>{t("contextMenu.title")}</div>
-      {reading && (detailed || reading.percent !== undefined) ? <Meter reading={reading} detailed={detailed} /> : <p className={MENU_NOTE}>{t("contextMenu.empty")}</p>}
+      {reading ? <Meter reading={reading} detailed={detailed} /> : <p className={MENU_NOTE}>{t("contextMenu.empty")}</p>}
       {rows && <Breakdown rows={rows} />}
       {breakdown?.autoCompact === true && <p className={MENU_NOTE}>{t("contextMenu.providerCompacts")}</p>}
       <div className={MENU_SEPARATOR} />
