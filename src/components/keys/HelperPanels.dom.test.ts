@@ -137,25 +137,31 @@ it("Jev: custom mode has no placeholders and saves the endpoint, model, protocol
   expect(url.placeholder).toBe("");
   expect(model.placeholder).toBe("");
   expect(keyInput().placeholder).toBe("");
+  flushSync(() => host.querySelector<HTMLButtonElement>("[data-jev-custom-api]")!.click());
+  flushSync(() => document.body.querySelector<HTMLElement>('[data-combobox-option="decisions"]')!.click());
   typeInto(url, "https://gateway.example.com/v1");
   typeInto(model, "qwen3.8-flash");
   typeInto(keyInput(), "sk-custom-new");
   flushSync(() => saveButton().click());
   await settle();
   expect(putBodies()).toEqual([{
-    decider: { customBaseUrl: "https://gateway.example.com/v1", customModel: "qwen3.8-flash", customApi: "chat", provider: "custom", enabled: true, customKey: "sk-custom-new" },
+    decider: { customBaseUrl: "https://gateway.example.com/v1", customModel: "qwen3.8-flash", customApi: "decisions", provider: "custom", enabled: true, customKey: "sk-custom-new" },
   }]);
 });
 
-it("Aliyun: shows the saved key masked, offers preset models in a datalist, and accepts a typed model", async () => {
+it("Aliyun: shows the saved key masked, offers all preset models in a styled dropdown, and accepts a typed model", async () => {
   render(createElement(AliyunImagePanel));
   await settle();
   const model = host.querySelector<HTMLInputElement>("[data-aliyun-image-model]")!;
   expect(model.value).toBe("wan2.6-t2i");
   expect(model.placeholder).toBe("");
-  const listId = model.getAttribute("list")!;
-  const options = [...host.querySelectorAll(`datalist[id="${listId}"] option`)].map((option) => option.getAttribute("value"));
+  expect(host.querySelector("datalist")).toBeNull();
+  flushSync(() => model.click());
+  const options = [...document.body.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')]
+    .map((option) => option.dataset.comboboxOption);
   expect(options).toEqual(IMAGE_MODEL_CHOICES.aliyun.map((choice) => choice.id));
+  flushSync(() => document.body.querySelector<HTMLElement>('[data-combobox-option="qwen-image-max"]')!.click());
+  expect(model.value).toBe("qwen-image-max");
   expect(keyInput().type).toBe("password");
   expect(keyInput().value).toBe("sk-aliyun-123456");
   expect(keyInput().placeholder).toBe("");

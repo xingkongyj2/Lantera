@@ -23,6 +23,7 @@ const FILES = [
   "src/components/BrowserSettingsRows.tsx",
   "src/components/CacheKeepWarmSettings.tsx",
   "src/components/CliEnginePanel.tsx",
+  "src/components/Combobox.tsx",
   "src/components/ConnectedWorkspacesSettings.tsx",
   "src/components/CustomDomainSettings.tsx",
   "src/components/DecisionModelSettings.tsx",

@@ -12,8 +12,8 @@ import { useStoreActions } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { desktopStore } from "./keys/key-save";
-import { Select } from "./Select";
-import { Switch } from "./SettingsPrimitives";
+import { Combobox, OptionSelect } from "./Combobox";
+import { FIELD_EDGE, Switch } from "./SettingsPrimitives";
 
 interface ApiDraft {
   keyDraft: string;
@@ -44,7 +44,7 @@ const SLOTS: Record<ApiProviderId, "deepseekApiKey" | "qwenApiKey" | "openaiComp
 };
 
 const INPUT_CLS =
-  "h-9 w-full min-w-0 rounded-lg border-[0.5px] border-(--settings-edge) bg-app px-3 text-[13px] leading-5 text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus disabled:opacity-50";
+  `h-9 w-full min-w-0 rounded-lg ${FIELD_EDGE} bg-app px-3 text-[13px] leading-5 text-ink placeholder:text-ink-tertiary focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-focus disabled:opacity-50`;
 
 export function isApiProviderSetUp(id: ApiProviderId, status: ApiProviderStatus | undefined): boolean {
   const configured = status?.configured === true;
@@ -112,7 +112,6 @@ export function ApiProviderSetup({
   const keyFieldId = useId();
   const urlFieldId = useId();
   const modelFieldId = useId();
-  const modelListId = useId();
   const protocolFieldId = useId();
 
   const preset = API_PROVIDER_PRESETS[id];
@@ -332,23 +331,16 @@ export function ApiProviderSetup({
             </button>
           )}
         </div>
-        <input
+        <Combobox
           id={modelFieldId}
           data-api-model-input={id}
-          type="text"
-          list={modelListId}
           value={current.model}
-          onChange={(event) => patchDraft({ model: event.target.value })}
+          onChange={(nextModel) => patchDraft({ model: nextModel })}
+          options={modelOptions.map((item) => ({ value: item.id, label: item.label }))}
           disabled={saving || readOnly}
-          autoComplete="off"
-          spellCheck={false}
-          className={cn(INPUT_CLS, "font-mono")}
+          mono
+          size="md"
         />
-        <datalist id={modelListId}>
-          {modelOptions.map((item) => (
-            <option key={item.id} value={item.id}>{item.label}</option>
-          ))}
-        </datalist>
       </div>
 
       {!preset.fixedModels && (
@@ -356,19 +348,20 @@ export function ApiProviderSetup({
           <label htmlFor={protocolFieldId} className="text-[12px] font-medium leading-4 text-ink-secondary">
             {t("apiProviders.thinkingProtocol")}
           </label>
-          <Select
+          <OptionSelect
             id={protocolFieldId}
             data-api-thinking-protocol={id}
             value={current.thinkingProtocol}
             disabled={saving || readOnly}
-            onChange={(event) => patchDraft({ thinkingProtocol: event.target.value as ThinkingProtocol })}
-            className="w-full"
-          >
-            <option value="auto">{t("apiProviders.protocol.auto")}</option>
-            <option value="deepseek">{t("apiProviders.protocol.deepseek")}</option>
-            <option value="qwen">{t("apiProviders.protocol.qwen")}</option>
-            <option value="none">{t("apiProviders.protocol.none")}</option>
-          </Select>
+            onChange={(nextProtocol) => patchDraft({ thinkingProtocol: nextProtocol })}
+            size="md"
+            options={[
+              { value: "auto", label: t("apiProviders.protocol.auto") },
+              { value: "deepseek", label: t("apiProviders.protocol.deepseek") },
+              { value: "qwen", label: t("apiProviders.protocol.qwen") },
+              { value: "none", label: t("apiProviders.protocol.none") },
+            ]}
+          />
         </div>
       )}
 

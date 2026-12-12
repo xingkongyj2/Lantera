@@ -1961,9 +1961,31 @@ body {
 }
 /* Settings: every control shows keyboard focus the same way, as the 2 px focus ring a switch or a button gets (§6.10).
    A select or a field there edges in a 0.5 px hairline, which a border-colour change can't make visible. */
-[data-settings-look] :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [data-settings-search])):focus-visible {
+[data-settings-look] :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [data-settings-search], [data-combobox-input])):focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 0;
+}
+[data-combobox-field] [data-combobox-trigger]:focus-visible {
+  outline: none;
+}
+[data-combobox-field]:not([data-disabled]):hover {
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--color-ink) 22%, transparent);
+}
+[data-combobox-field]:not([data-disabled]):focus-within,
+[data-combobox-field]:not([data-disabled])[data-open] {
+  box-shadow:
+    inset 0 0 0 1px var(--color-focus),
+    0 0 0 3px color-mix(in srgb, var(--color-focus) 18%, transparent);
+}
+:root[data-skin="sheetmate"] [data-combobox-field]:not([data-disabled]):hover {
+  box-shadow: inset 0 0 0 0.5px rgb(18 18 20 / 0.22);
+}
+:root[data-skin="sheetmate"] [data-combobox-field]:not([data-disabled]):focus-within,
+:root[data-skin="sheetmate"] [data-combobox-field]:not([data-disabled])[data-open] {
+  background-color: #ffffff;
+  box-shadow:
+    inset 0 0 0 1px rgb(18 18 20 / 0.45),
+    0 0 0 3px rgb(18 18 20 / 0.06);
 }
 
 ::selection {

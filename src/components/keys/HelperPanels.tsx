@@ -10,7 +10,7 @@ import {
   normalizeImageGenerationUrl,
   type ImageProviderTest,
 } from "../../../shared/image-generation";
-import { Select } from "../Select";
+import { Combobox, OptionSelect } from "../Combobox";
 import { deciderFailureText } from "../DecisionModelSettings";
 import { KEY_FIELD } from "./KeyRow";
 import { cleanKey, desktopStore } from "./key-save";
@@ -414,20 +414,20 @@ export function JevDeciderPanel() {
 
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
             <label htmlFor={customApiId} className="shrink-0 font-medium text-ink-secondary">{t("decider.custom.api.label")}</label>
-            <Select
+            <OptionSelect
               id={customApiId}
               data-jev-custom-api=""
-              variant="hairline"
               size="sm"
               value={customApi}
               disabled={busy !== null}
-              onChange={(event) => setCustomApi(event.target.value as CustomApi)}
-              className="min-w-[180px]"
-            >
-              <option value="chat">{t("decider.custom.api.chat")}</option>
-              <option value="systemone">{t("decider.custom.api.systemone")}</option>
-              <option value="decisions">{t("decider.custom.api.decisions")}</option>
-            </Select>
+              onChange={(nextApi) => setCustomApi(nextApi)}
+              className="w-auto min-w-[200px]"
+              options={[
+                { value: "chat", label: t("decider.custom.api.chat") },
+                { value: "systemone", label: t("decider.custom.api.systemone") },
+                { value: "decisions", label: t("decider.custom.api.decisions") },
+              ]}
+            />
           </div>
 
           <div className="flex flex-col gap-1">
@@ -472,6 +472,11 @@ function aliyunImageTestText(result: ImageProviderTest): Notice {
   return { ok: false, text: t("imageGen.test.unexpected") };
 }
 
+function cleanPresetLabel(id: string, name: string): string {
+  const suffix = ` (${id})`;
+  return name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
+}
+
 /** Alibaba Cloud DashScope image generation panel (Wan / Qwen-Image), automatically falling back to Qwen API key when unset. */
 export function AliyunImagePanel() {
   const { config } = useStoreSelector((s) => ({ config: s.config }), sameFields);
@@ -494,7 +499,6 @@ export function AliyunImagePanel() {
   const [verdict, setVerdict] = useState<Notice | null>(null);
 
   const modelFieldId = useId();
-  const modelListId = useId();
   const urlFieldId = useId();
   const keyFieldId = useId();
 
@@ -571,21 +575,16 @@ export function AliyunImagePanel() {
         <label htmlFor={modelFieldId} className="text-[12px] font-medium leading-4 text-ink-secondary">
           {t("keys.imageAliyun.model")}
         </label>
-        <input
+        <Combobox
           id={modelFieldId}
-          data-aliyun-image-model
-          type="text"
-          list={modelListId}
+          data-aliyun-image-model=""
           value={modelValue}
-          onChange={(event) => { setModelDraft(event.target.value); setError(null); }}
+          onChange={(nextModel) => { setModelDraft(nextModel); setError(null); }}
+          options={choices.map((choice) => ({ value: choice.id, label: cleanPresetLabel(choice.id, choice.name) }))}
           disabled={busy !== null}
-          autoComplete="off"
-          spellCheck={false}
-          className={cn(KEY_FIELD, "font-mono")}
+          mono
+          size="sm"
         />
-        <datalist id={modelListId}>
-          {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
-        </datalist>
       </div>
 
       {sharedFromQwen && (

@@ -30,6 +30,7 @@ export function SettingsDialog({ title, onClose, children, footer, label }: { ti
     const onKey = (event: KeyboardEvent) => {
       const box = root.current;
       if (!box || event.defaultPrevented || event.isComposing || (event.key !== "Escape" && event.key !== "Tab")) return;
+      if (event.key === "Escape" && document.querySelector("[data-combobox-open]")) return;
       event.preventDefault();
       if (event.key === "Escape") { close.current(); return; }
       const controls = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((control) => control.getClientRects().length);

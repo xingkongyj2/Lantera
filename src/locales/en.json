@@ -6044,6 +6044,8 @@
   "browser.panel.starting": "Starting the browser…",
   "common.copy": "Copy",
   "common.saving": "Saving…",
+  "common.showOptions": "Show preset options",
+  "common.hideOptions": "Hide preset options",
   "chat.code.copied": "Copied to clipboard",
   "chat.code.copiedShort": "Copied!",
   "chat.mermaid.title": "Mermaid diagram",

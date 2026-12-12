@@ -109,14 +109,37 @@ it("leaves the saved key alone when only the model changes", async () => {
   expect(body?.deepseek).not.toHaveProperty("key");
 });
 
-it("offers preset models as suggestions while accepting a typed model", async () => {
+it("offers all preset models in a styled dropdown while accepting a typed custom model", async () => {
   await settle();
-  const listId = modelInput().getAttribute("list")!;
-  const options = [...host.querySelectorAll(`datalist[id="${listId}"] option`)].map((option) => option.getAttribute("value"));
-  expect(options).toEqual(["deepseek-flash", "deepseek-v4-pro"]);
+  expect(modelInput().value).toBe("deepseek-v4-pro");
   expect(modelInput().placeholder).toBe("");
+  expect(host.querySelector("datalist")).toBeNull();
+
+  flushSync(() => modelInput().click());
+  const options = [...document.body.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')]
+    .map((option) => option.dataset.comboboxOption);
+  expect(options).toEqual(["deepseek-flash", "deepseek-v4-pro"]);
+
+  flushSync(() => document.body.querySelector<HTMLElement>('[data-combobox-option="deepseek-flash"]')!.click());
+  expect(modelInput().value).toBe("deepseek-flash");
+
   typeInto(modelInput(), "deepseek-custom-x");
   expect(modelInput().value).toBe("deepseek-custom-x");
+});
+
+it("uses OptionSelect for openaiCompat thinking protocol and saves the picked protocol", async () => {
+  flushSync(() => root.render(createElement(ApiProviderSetup, {
+    id: "openaiCompat",
+    status: { configured: true, url: "https://gateway.example.com/v1", model: "my-model", thinkingProtocol: "auto" },
+    instance: undefined,
+  })));
+  await settle();
+  const trigger = host.querySelector<HTMLButtonElement>('[data-api-thinking-protocol="openaiCompat"]')!;
+  flushSync(() => trigger.click());
+  flushSync(() => document.body.querySelector<HTMLElement>('[data-combobox-option="qwen"]')!.click());
+  flushSync(() => saveButton().click());
+  await settle();
+  expect(putBody()?.openaiCompat?.thinkingProtocol).toBe("qwen");
 });
 
 it("keeps save disabled until something changes", async () => {

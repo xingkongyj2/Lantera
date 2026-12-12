@@ -6044,6 +6044,8 @@
   "browser.panel.starting": "正在启动浏览器…",
   "common.copy": "拷贝",
   "common.saving": "正在保存…",
+  "common.showOptions": "显示预设选项",
+  "common.hideOptions": "收起预设选项",
   "chat.code.copied": "已拷贝到剪贴板",
   "chat.code.copiedShort": "已拷贝！",
   "chat.mermaid.title": "Mermaid 图",
