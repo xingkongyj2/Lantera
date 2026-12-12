@@ -302,7 +302,7 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
 
     const codeHtml = renderToStaticMarkup(createElement(CodeBlock, { lang: "ts", code: "const x = 1;" }));
     expect(codeHtml).toContain("rounded-xl");
-    expect(codeHtml).toContain("bg-ink/[0.04]");
+    expect(codeHtml).toContain("bg-card");
     expect(codeHtml).toContain("TypeScript");
 
     const tableHtml = renderToStaticMarkup(
@@ -389,7 +389,7 @@ describe("Advanced mode visual style alignment with Simple mode", () => {
     expect(css).toContain(":is(#bot-panel, [data-bot-settings-panel]) [data-switch]");
     expect(css).toContain("[data-settings-look] [data-switch]");
     expect(css).not.toContain("inset 0 0 0 1px var(--switch-outline)");
-    expect(css).toContain("[data-chat-bubble] .chat-md .chat-code-block");
+    expect(css).toMatch(/\.chat-code-block\s*\{[^}]*outline:/);
     expect(css).toContain("[data-chat-bubble].user-bubble-colored");
     expect(css).toMatch(/@scope \(\[data-skin="sheetmate"\][\s\S]*?\.ui-pill\s*\{/);
     expect(css).toMatch(/@scope \(\[data-skin="sheetmate"\][\s\S]*?\.ui-button-primary\s*\{/);

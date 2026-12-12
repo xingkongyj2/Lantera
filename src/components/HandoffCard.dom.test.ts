@@ -30,9 +30,9 @@ const handoff = (fields: Partial<SignInRequestCardData> = {}): SignInRequestCard
 });
 const row = (id: string, signIn: SignInRequestCardData): Message => ({ id, at: 1, role: "bot", kind: "signin", text: signIn.instruction ?? "", signIn } as Message);
 
-async function show(messages: Message[], index = messages.length - 1, config?: unknown) {
+async function show(messages: Message[], index = messages.length - 1, config?: unknown, botFields: Partial<Bot> = {}) {
   const dispatch = vi.fn();
-  const bot = { id: "scout", name: "Scout", color: "teal", threadId: "t1", messages, tasks: [] } as unknown as Bot;
+  const bot = { id: "scout", name: "Scout", color: "teal", threadId: "t1", messages, tasks: [], ...botFields } as unknown as Bot;
   const state = { ...initialState, bots: [bot], selectedId: bot.id, connected: true, ...(config ? { config } : {}) } as AppState;
   const value = { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   await act(async () => root.render(createElement(StoreContext.Provider, { value },
@@ -59,6 +59,13 @@ describe("a step the bot handed to the person", () => {
     expect(container.textContent).toContain("Computer");
     await act(async () => button("Take over")!.click());
     expect(dispatch).toHaveBeenCalledWith({ type: "openSignIn", botId: "scout", messageId: "m1", url: "", site: "", place: "cloud", expand: true, threadId: "t1" });
+  });
+
+  it("Take over opens the bot's own conversation where its browser works, for a card asked in a room", async () => {
+    const lane = { threadId: "lane-1", openedBy: { roomLane: true, threadId: "t1" } } as unknown as NonNullable<Bot["tasks"]>[number];
+    const dispatch = await show([row("m1", handoff())], 0, undefined, { tasks: [lane] });
+    await act(async () => button("Take over")!.click());
+    expect(dispatch).toHaveBeenCalledWith({ type: "openSignIn", botId: "scout", messageId: "m1", url: "", site: "", place: "browser", expand: true, threadId: "lane-1" });
   });
 
   it("I'm done sends the person's note with the answer", async () => {

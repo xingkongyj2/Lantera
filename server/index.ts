@@ -10155,8 +10155,35 @@ function signInPlace(bot: BotRecord, threadId: string): Surface | null {
   return store.taskByThread(bot.id, threadId)?.surface ?? parseSurface(bot.computer) ?? null;
 }
 
+/** The bot's own conversation where it drives its browser for a room: the person watches, signs in and takes over there,
+ * while the bot keeps speaking in the room. */
+function resourceLane(botId: string, roomThreadId: string): TaskRecord | undefined {
+  return store.workThread(botId, botId, roomThreadId, true);
+}
+
+function openResourceLane(botId: string, roomThreadId: string): TaskRecord | undefined {
+  const existing = resourceLane(botId, roomThreadId);
+  if (existing) return existing;
+  const room = store.groupByThread(roomThreadId), bot = store.bot(botId);
+  if (!room || !bot) return undefined;
+  const language = threadLanguage(roomThreadId);
+  const ask = [...store.activePath(roomThreadId)].reverse().find((row) => row.role === "user" && row.text?.trim())?.text?.trim();
+  const task = store.createTask(botId, `${room.name} · ${ask ? ask.replace(/\s+/g, " ") : serverLine(language, "server.rooms.resourceLane")}`, true, undefined,
+    { botId, name: bot.name, threadId: roomThreadId, kind: "work", roomLane: true, at: Date.now() },
+    undefined, undefined, store.pinGroupCwd(room.id, roomThreadId) ?? undefined) ?? undefined;
+  // The sidebar names it after the work, not the browser it uses: the room's ask, summarized while the title is still ours.
+  const gate = ask ? threadTitleGate(bot) : null;
+  if (task && ask && gate?.ok) {
+    void generateThreadTitle(gate.instance, ask, "first-message", undefined, language ?? personLanguages.forPlace())
+      .then((named) => { if (named) store.retitleTask(botId, task.threadId, task.title, `${room.name} · ${named}`); })
+      .catch(() => undefined);
+  }
+  return task;
+}
+
 const handoffRequests = createHandoffRequests({
   store, owner: connectorThread, place: signInPlace, browserOn: (bot) => builtInBrowserEnabled(cfg) && bot.browser !== false, threadsWithCards: threadsWithCardsSince, botOf: (threadId) => store.botByThread(threadId)?.id ?? null,
+  resourceThread: (botId, threadId) => openResourceLane(botId, threadId)?.threadId,
   computer: (bot, threadId) => { const surface = store.taskByThread(bot.id, threadId)?.surface ?? parseSurface(bot.computer) ?? null; return surface === "browser" ? null : surface; },
   pageNow: async (bot, threadId) => { const browser = await botBrowserTarget(botForThread(bot.id, threadId) ?? bot, threadId); return browser ? (await observeSignInPage(loginInput(browser.session, browser.spec, browser.env).engine))?.page ?? null : null; },
   cardText: (name, site, threadId) => signInCardText(name, site, threadLanguage(threadId)), expire: (botId, threadId, messageId) => void signInSettle.expire(botId, threadId, messageId),
@@ -11397,7 +11424,10 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (body?.method !== "tools/list" && body?.method !== "tools/call") {
           return json(res, 400, { error: "unsupported browser method" });
         }
-        const browserSeat = browserResource(browser.session, internalCapability.threadId);
+        // A room turn works the browser from the bot's own conversation for that room, where the person can watch it and
+        // take over; the turn itself and everything it says stay in the room.
+        const browserThread = body.method === "tools/call" ? openResourceLane(bot.id, internalCapability.threadId)?.threadId ?? internalCapability.threadId : internalCapability.threadId;
+        const browserSeat = browserResource(browser.session, browserThread);
         if (body.method === "tools/call") {
           const abort = new AbortController(); res.once("close", () => { if (!res.writableEnded) abort.abort(); });
           const refused = await browserSeats.take(internalCapability, browser.session, abort.signal); requireActiveInternalCapability();
@@ -11421,7 +11451,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           if (body.method === "tools/call" && !claimTurnResource(internalCapability, browserSeat)) {
             throw Object.assign(new Error("another turn is using this conversation's browser — pause browser work until it finishes"), { status: 409 });
           }
-        }, stepContext(bot, internalCapability, () => liveTurnByThread.get(internalCapability.threadId) ?? null));
+        }, stepContext(bot, { threadId: browserThread, generation: internalCapability.generation }, () => liveTurnByThread.get(internalCapability.threadId) ?? null));
         requireActiveInternalCapability(); if (body.method === "tools/call") browserSeats.used(internalCapability, browser.session);
         return json(res, 200, { result });
       }

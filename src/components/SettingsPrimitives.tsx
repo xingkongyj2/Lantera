@@ -180,7 +180,7 @@ export function SettingsGroup({ label, block, actions, footnote, description, ch
       className="flex scroll-mt-4 flex-col gap-2 has-[>[data-settings-rows]:empty]:hidden"
     >
       {(label || actions) && (
-        <div className="flex flex-col gap-1 px-4">
+        <div className="flex flex-col gap-1">
           {/* The title and its one action share a 28 px line; the description runs 4 under them, the full width, and the
               card follows 8 below (§6.4's section description: the one place a section says more than its title). */}
           <div className="flex min-h-7 items-center justify-between gap-3">

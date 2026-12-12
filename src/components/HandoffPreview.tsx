@@ -26,9 +26,11 @@ function aspectFromSize(width: number, height: number): string | null {
  * The place a handoff names, live at the card's width: the bot's browser as a watch-only stream (it neither sizes the
  * page nor takes control), else the newest screen frame the bot's work sent. The whole picture is the Take over button.
  */
-export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled = false, still }: {
+export function HandoffPreview({ botId, threadId, resourceThread, place, label, onOpen, disabled = false, still }: {
   botId: string;
   threadId: string;
+  /** The bot's own conversation where its browser works, for a card asked in a room: the page streams from there. */
+  resourceThread?: string;
   place: Surface;
   /** The button's name for screen readers: what pressing it does. */
   label: string;
@@ -53,6 +55,7 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
     if (next) setAspect(next);
   };
   const live = still === undefined && place === "browser" && (streams || liveV1);
+  const browserThread = resourceThread ?? threadId;
   // The Browser panel open on this bot has its own stream: the card keeps its last picture rather than open a second.
   const panelOpen = useStoreSelector((state) => !inboxOpen && state.computerOpen && state.selectedId === botId);
   const streaming = live && visible && !panelOpen;
@@ -82,7 +85,7 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
     };
     const client = streams
       ? createPreviewStreamClient(
-          { access: browserStreamAccess(botId, window.location, {}), maxWidth: 1120, maxHeight: 700, interactive: false },
+          { access: browserStreamAccess(botId, window.location, { threadId: browserThread }), maxWidth: 1120, maxHeight: 700, interactive: false },
           events,
         )
       : createLiveStreamClient(
@@ -94,12 +97,12 @@ export function HandoffPreview({ botId, threadId, place, label, onOpen, disabled
             timeoutMs: 120_000,
           }),
           { viewer: "" },
-          {},
+          { threadId: browserThread },
           null,
         );
     const settle = setTimeout(() => setPhase((now) => (now === "connecting" ? "none" : now)), 12_000);
     return () => { clearTimeout(settle); client.stop(); painter.stop(); };
-  }, [streaming, streams, botId, threadId]);
+  }, [streaming, streams, botId, browserThread]);
 
   const seen = useStoreSelector((state) => {
     const row = state.bots.find((bot) => bot.id === botId)?.messages.findLast((one) => one.kind === "screen" && one.png);

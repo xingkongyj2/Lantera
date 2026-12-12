@@ -692,22 +692,22 @@ const MARKDOWN_COMPONENTS: Components = {
     return <ol dir={blockDirection(node)} className="list-decimal space-y-1 ps-5">{children}</ol>;
   },
   h1({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="md-heading md-h1 text-[20px] font-semibold leading-[28px] tracking-[-0.01em] text-ink">{children}</div>;
+    return <div dir={blockDirection(node)} className="md-heading md-h1 text-[18px] font-semibold leading-[26px] tracking-[-0.01em] text-ink">{children}</div>;
   },
   h2({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="md-heading md-h2 text-[17px] font-semibold leading-[25px] tracking-[-0.005em] text-ink">{children}</div>;
+    return <div dir={blockDirection(node)} className="md-heading md-h2 text-[16px] font-semibold leading-[24px] tracking-[-0.005em] text-ink">{children}</div>;
   },
   h3({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="md-heading md-h3 text-[16px] font-semibold leading-[24px] tracking-[-0.003em] text-ink">{children}</div>;
+    return <div dir={blockDirection(node)} className="md-heading md-h3 text-[15px] font-semibold leading-[22px] tracking-[-0.003em] text-ink">{children}</div>;
   },
   h4({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="md-heading text-[15px] font-semibold leading-[23px] text-ink">{children}</div>;
-  },
-  h5({ node, children }: BlockProps) {
     return <div dir={blockDirection(node)} className="md-heading text-[14px] font-semibold leading-[22px] text-ink">{children}</div>;
   },
+  h5({ node, children }: BlockProps) {
+    return <div dir={blockDirection(node)} className="md-heading text-[13px] font-semibold leading-[20px] text-ink">{children}</div>;
+  },
   h6({ node, children }: BlockProps) {
-    return <div dir={blockDirection(node)} className="md-heading text-[14px] font-semibold leading-[22px] text-ink-secondary">{children}</div>;
+    return <div dir={blockDirection(node)} className="md-heading text-[13px] font-semibold leading-[20px] text-ink-secondary">{children}</div>;
   },
   blockquote({ node, children }: BlockProps) {
     return (

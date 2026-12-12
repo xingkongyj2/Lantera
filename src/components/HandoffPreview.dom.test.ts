@@ -3,10 +3,14 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const streams = vi.hoisted(() => ({ started: 0, stopped: 0, v1Started: 0, v1Stopped: 0, paint: null as (() => void) | null }));
+const streams = vi.hoisted(() => ({ started: 0, stopped: 0, v1Started: 0, v1Stopped: 0, scope: null as string | null, v1Scope: null as string | null, paint: null as (() => void) | null }));
 vi.mock("@/lib/browser-stream-client", async (original) => ({
   ...await original<typeof import("@/lib/browser-stream-client")>(),
-  createPreviewStreamClient: () => { streams.started += 1; return { send: () => true, stop: () => { streams.stopped += 1; } }; },
+  createPreviewStreamClient: (target: { access: { query: Readonly<Record<string, string>> } }) => {
+    streams.started += 1;
+    streams.scope = target.access.query.threadId ?? null;
+    return { send: () => true, stop: () => { streams.stopped += 1; } };
+  },
   createPreviewFramePainter: (_canvas: HTMLCanvasElement, onPainted?: () => void) => ({
     paint: () => { onPainted?.(); },
     stop: () => undefined,
@@ -14,8 +18,9 @@ vi.mock("@/lib/browser-stream-client", async (original) => ({
 }));
 vi.mock("@/lib/browser-stream-v1", async (original) => ({
   ...await original<typeof import("@/lib/browser-stream-v1")>(),
-  createLiveStreamClient: (_botId: string, events: { onFrame: (jpeg: ArrayBuffer) => void; onViewport?: (size: { width: number; height: number }) => void }) => {
+  createLiveStreamClient: (_botId: string, events: { onFrame: (jpeg: ArrayBuffer) => void; onViewport?: (size: { width: number; height: number }) => void }, _post: unknown, _resume: unknown, scope: Readonly<Record<string, string>>) => {
     streams.v1Started += 1;
+    streams.v1Scope = scope.threadId ?? null;
     streams.paint = () => {
       events.onViewport?.({ width: 1440, height: 900 });
       events.onFrame(new ArrayBuffer(8));
@@ -39,22 +44,30 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ botId: null, threadId: null, rows: [], anchor: null }), {
     status: 200, headers: { "content-type": "application/json" },
   })));
-  streams.started = 0; streams.stopped = 0; streams.v1Started = 0; streams.v1Stopped = 0; streams.paint = null;
+  streams.started = 0; streams.stopped = 0; streams.v1Started = 0; streams.v1Stopped = 0; streams.scope = null; streams.v1Scope = null; streams.paint = null;
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); setLocale("en"); closeInbox(); setInboxView(null); container.remove(); vi.unstubAllGlobals(); });
 
 const bot = { id: "scout", name: "Scout", threadId: "t1", messages: [], tasks: [] } as unknown as Bot;
-async function show(state: Partial<AppState>) {
+async function show(state: Partial<AppState>, resourceThread?: string) {
   const value = { state: { ...initialState, bots: [bot], config: { browserEngine: { engine: "chrome" } }, ...state } as AppState, dispatch: vi.fn(), flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   await act(async () => root.render(createElement(StoreContext.Provider, { value },
-    createElement(HandoffPreview, { botId: "scout", threadId: "t1", place: "browser", label: "Take over", onOpen: () => undefined }))));
+    createElement(HandoffPreview, { botId: "scout", threadId: "t1", resourceThread, place: "browser", label: "Take over", onOpen: () => undefined }))));
 }
 
 it("watches the bot's browser at card width, with one stream of its own", async () => {
   await show({});
   expect(streams.started).toBe(1);
+  expect(streams.scope).toBe("t1");
   expect(container.querySelector("canvas")).not.toBeNull();
+});
+
+it("streams the bot's own conversation where its browser works, for a card asked in a room", async () => {
+  await show({}, "lane-1");
+  expect(streams.scope).toBe("lane-1");
+  await show({ config: { browserEngine: { kind: "engine", engine: "agent-browser" } } as AppState["config"] }, "lane-1");
+  expect(streams.v1Scope).toBe("lane-1");
 });
 
 it("opens no second stream while the Browser panel shows this bot, and stops its own when the panel opens", async () => {

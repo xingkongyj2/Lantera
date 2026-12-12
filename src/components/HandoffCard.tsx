@@ -4,7 +4,7 @@ import { Check, Globe, Hand, KeyRound, Loader2, LockKeyhole, Monitor, RefreshCw 
 import { HANDOFF_NOTE_MAX } from "../../shared/sign-in-request";
 import type { Surface } from "../../shared/wire";
 import { cn } from "@/lib/cn";
-import { handoffEnd, handoffPlaceLabel, handoffSummary, handoffTitle, newestWaitingHandoff } from "@/lib/handoff";
+import { handoffEnd, handoffPlaceLabel, handoffResourceThread, handoffSummary, handoffTitle, newestWaitingHandoff } from "@/lib/handoff";
 import { t } from "@/lib/i18n";
 import { answerSignIn, signInHostIsHere } from "@/lib/sign-in";
 import { localizeZhUiMentions, UiCopyText } from "@/lib/ui-copy-zh";
@@ -66,6 +66,7 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
   const [importing, setImporting] = useState(false);
   const importFor = useSignInImport(botId, threadId, !end && card.place === "browser" && card.need === "sign_in" ? card.site : "");
   const ref = { botId, threadId, messageId: message.id, place: card.place };
+  const resourceThread = useStoreSelector((state) => handoffResourceThread(state.bots.find((bot) => bot.id === botId), threadId, card));
   const instruction = card.instruction ?? "";
   const doneLabel = t("handoff.done");
   const displayInstruction = localizeZhUiMentions(instruction, { doneLabel });
@@ -99,7 +100,7 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
   const takeOver = () => {
     if (card.place === "local") { setExplained(true); return; }
     if (currentInboxPanel().open) closeInbox();
-    dispatch({ type: "openSignIn", botId, messageId: message.id, url: card.url, site: card.site, place: card.place, expand: true, threadId });
+    dispatch({ type: "openSignIn", botId, messageId: message.id, url: card.url, site: card.site, place: card.place, expand: true, threadId: resourceThread ?? threadId });
   };
   const preview = showPreview ?? (newest === null || newest === message.id);
   const minutesLeft = card.expiresAt ? Math.max(1, Math.ceil((card.expiresAt - Date.now()) / 60_000)) : null;
@@ -113,7 +114,7 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
         title={handoffTitle(card.need)}
         subtitle={<bdi dir="auto"><UiCopyText text={instruction} doneLabel={doneLabel} /></bdi>}
         media={preview && card.place !== "local" ? (
-          <HandoffPreview botId={botId} threadId={threadId} place={card.place} onOpen={takeOver} disabled={pending !== null}
+          <HandoffPreview botId={botId} threadId={threadId} resourceThread={resourceThread} place={card.place} onOpen={takeOver} disabled={pending !== null}
             label={t("handoff.previewLabel", { name: botName, place: placeLabel })} />
         ) : undefined}
         footer={<>

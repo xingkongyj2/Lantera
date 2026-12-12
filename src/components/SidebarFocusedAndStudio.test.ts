@@ -469,7 +469,7 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     ]);
   });
 
-  it("opens the room thread the bot is working in even when it has chats of its own", () => {
+  it("keeps the bot's own chat ahead of the room thread it is working in", () => {
     const busyInRoom = sampleBot({
       threadId: "t1",
       tasks: [{ threadId: "t1", title: "hello", createdAt: 1000, updatedAt: 1100, busy: false, activity: "idle" }],
@@ -478,10 +478,7 @@ describe("Sidebar A+C merged, animated Bot Home, and Workspace empty stage", () 
     const room = { ...sampleGroup(), busyBotId: "yunqi", tasks: [{ threadId: "gt-2", title: "写一个最简单的计算器", createdAt: 200, updatedAt: 300, busyBotId: "yunqi" }] };
     const dispatched: Action[] = [];
     selectBotChat((action) => dispatched.push(action), busyInRoom, {}, [room]);
-    expect(dispatched).toEqual([
-      { type: "select", id: "ws-1" },
-      { type: "switchGroupTask", groupId: "ws-1", threadId: "gt-2" },
-    ]);
+    expect(dispatched).toEqual([{ type: "select", id: "yunqi" }]);
   });
 
   it("hides a newly created bot's unstarted initial greeting thread until a real message is sent", () => {

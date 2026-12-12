@@ -3,7 +3,7 @@ import { markedThread, openBotRow, openRoomThread } from "./thread-navigation";
 
 type Task = { threadId: string; activity?: string; unread?: boolean; busy?: boolean; routineRunId?: string; archivedAt?: number; createdAt?: number; updatedAt?: number };
 const chief = (tasks: Task[], threadId = "main", mainThreadId = "main") => ({ id: "cos", threadId, mainThreadId, tasks: [{ threadId: "main", createdAt: 1 }, ...tasks] });
-const opened = (bot: ReturnType<typeof chief>, threadsShown: boolean, groups: Parameters<typeof openBotRow>[3] = []) => {
+const opened = (bot: Parameters<typeof openBotRow>[1], threadsShown: boolean, groups: Parameters<typeof openBotRow>[3] = []) => {
   const dispatch = vi.fn();
   openBotRow(dispatch, bot, threadsShown, groups);
   return dispatch.mock.calls.map(([action]) => action);
@@ -62,14 +62,32 @@ describe("a click on a bot's row or tile", () => {
     expect(opened({ ...chief([work]), tasks: [{ threadId: "main", unread: true, createdAt: 1 }, { threadId: "work" }] }, false)).toEqual([{ type: "select", id: "cos" }]);
   });
 
-  it("lands on the room thread the bot speaks in when its own threads show no work, room work holding no thread on the bot", () => {
+  it("keeps a conversation of its own ahead of the room the bot speaks in", () => {
     const room = {
       id: "room",
       threadId: "room-later",
       busyBotId: "cos",
       tasks: [{ threadId: "room-now", busyBotId: "cos", createdAt: 2 }, { threadId: "room-later", createdAt: 1 }],
     };
-    expect(opened(chief([{ threadId: "quiet" }]), false, [room])).toEqual([
+    expect(opened(chief([{ threadId: "quiet" }]), false, [room])).toEqual([{ type: "select", id: "cos" }]);
+  });
+
+  it("lands on the room thread the bot speaks in only when it has no conversation of its own", () => {
+    const room = {
+      id: "room",
+      threadId: "room-later",
+      busyBotId: "cos",
+      tasks: [{ threadId: "room-now", busyBotId: "cos", createdAt: 2 }, { threadId: "room-later", createdAt: 1 }],
+    };
+    expect(opened({ id: "cos", threadId: "main", mainThreadId: "main" }, false, [room])).toEqual([
+      { type: "select", id: "room" },
+      { type: "switchGroupTask", groupId: "room", threadId: "room-now" },
+    ]);
+  });
+
+  it("counts no routine run or archived thread as a conversation of its own", () => {
+    const room = { id: "room", threadId: "room-now", busyBotId: "cos", tasks: [{ threadId: "room-now", busyBotId: "cos", createdAt: 2 }] };
+    expect(opened({ id: "cos", threadId: "main", mainThreadId: "main", tasks: [{ threadId: "run", routineRunId: "r" }, { threadId: "put-away", archivedAt: 1 }] }, false, [room])).toEqual([
       { type: "select", id: "room" },
       { type: "switchGroupTask", groupId: "room", threadId: "room-now" },
     ]);

@@ -10,8 +10,8 @@ import { isCancelledTranscriptRow } from "../../shared/client-cancel";
 import { isPureLeakedSystemHarnessMessage } from "../../shared/system-message-guard.ts";
 import { CHAT_REPLY_FIT } from "./chat-card";
 
-/** Simple mode's message text: 15/22, the size whose cap height matches the design. */
-export const SIMPLE_BUBBLE_TEXT = "text-[15px] leading-[22px]";
+/** Simple mode's message text: 14/24, the size whose cap height matches the design. */
+export const SIMPLE_BUBBLE_TEXT = "text-[14px] leading-[24px]";
 
 const SIMPLE_BUBBLE_SHAPE = `min-w-9 rounded-[18px] px-3 py-[7px] ${SIMPLE_BUBBLE_TEXT}`;
 

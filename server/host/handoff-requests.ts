@@ -39,6 +39,8 @@ export interface HandoffRequestDeps {
   supersede(threadId: string, prior: Message, next: Message): void;
   requestHelp(bot: BotRecord, threadId: string, place: Surface, reason: string, ref: ComputerHelpRef): void;
   expire(botId: string, threadId: string, messageId: string): void;
+  /** The bot's own conversation for this room's browser, made if needed: the card streams and takes over there. */
+  resourceThread?(botId: string, threadId: string): string | undefined;
   /** Conversations that may hold an open card asked since then. */
   threadsWithCards(since: number): readonly string[];
   /** The bot whose conversation this is. */
@@ -102,9 +104,11 @@ export function createHandoffRequests(deps: HandoffRequestDeps) {
     const reason = oneLine(ask.reason, 240);
     const need: HandoffNeed | null = instruction ? handoffNeed(ask.kind) ?? (target ? "sign_in" : "other") : null;
     const expiresAt = instruction ? now() + expiryMs : undefined;
+    const resourceThread = place === "browser" && owner.group ? deps.resourceThread?.(from.id, threadId) : undefined;
     const card: SignInRequestCardData = {
       url: target?.url ?? "", site: target?.site ?? "", place,
       ...(reason ? { reason } : {}),
+      ...(resourceThread ? { resourceThread } : {}),
       ...(instruction ? { instruction, need: need!, expiresAt } : {}),
     };
     const message = deps.store.appendMessage(threadId, {

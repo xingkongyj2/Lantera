@@ -51,6 +51,18 @@ export function handoffEnd(card: Pick<SignInRequestCardData, "done" | "cancelled
   return null;
 }
 
+/** The bot's own conversation where its browser works for a card asked in this room: the card stays in the room, but its
+ * picture streams that conversation's page and Take over opens it there. */
+export function handoffResourceThread(
+  bot: { tasks?: ReadonlyArray<{ threadId: string; archivedAt?: number; openedBy?: { roomLane?: boolean; threadId?: string } }> } | undefined,
+  threadId: string,
+  card: Pick<SignInRequestCardData, "resourceThread"> | undefined,
+): string | undefined {
+  const open = (id: string | undefined) => Boolean(id && bot?.tasks?.some((task) => task.threadId === id && task.archivedAt === undefined));
+  if (open(card?.resourceThread)) return card!.resourceThread;
+  return bot?.tasks?.find((task) => task.openedBy?.roomLane === true && task.openedBy.threadId === threadId && task.archivedAt === undefined)?.threadId;
+}
+
 const END_WORD: Record<HandoffEnd, LocaleKey> = {
   done: "handoff.end.done",
   skipped: "handoff.end.skipped",

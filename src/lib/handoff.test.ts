@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SignInRequestCardData } from "../../shared/wire";
-import { handoffEnd, handoffSummary, newestWaitingHandoff, PILL_ACTION, viewerPillState } from "./handoff";
+import { handoffEnd, handoffResourceThread, handoffSummary, newestWaitingHandoff, PILL_ACTION, viewerPillState } from "./handoff";
 
 const card = (fields: Partial<SignInRequestCardData> = {}): SignInRequestCardData =>
   ({ url: "", site: "", place: "browser", instruction: "Solve the check.", need: "captcha", ...fields });
@@ -37,6 +37,27 @@ describe("how a handoff ended", () => {
   it("folds to the outcome and the step", () => {
     expect(handoffSummary("done", "Sign in to GitHub.")).toBe("Done · Sign in to GitHub.");
     expect(handoffSummary("expired", "Sign in to GitHub.")).toBe("Expired · Sign in to GitHub.");
+  });
+});
+
+describe("where a room card's browser lives", () => {
+  const tasks = (...rows: Array<{ threadId: string; archivedAt?: number; openedBy?: { roomLane?: boolean; threadId?: string } }>) => ({ tasks: rows });
+  const lane = (threadId: string, room: string, archivedAt?: number) => ({ threadId, archivedAt, openedBy: { roomLane: true as const, threadId: room } });
+
+  it("is the conversation the card names, while the bot still has it", () => {
+    expect(handoffResourceThread(tasks(lane("lane-1", "room")), "room", card({ resourceThread: "lane-1" }))).toBe("lane-1");
+    expect(handoffResourceThread(tasks({ threadId: "lane-2" }), "room", card({ resourceThread: "lane-2" }))).toBe("lane-2");
+  });
+
+  it("falls back to the lane the bot opened from this room when the card names none, or one it lost", () => {
+    expect(handoffResourceThread(tasks(lane("lane-1", "room")), "room", card())).toBe("lane-1");
+    expect(handoffResourceThread(tasks(lane("lane-1", "room")), "room", card({ resourceThread: "deleted" }))).toBe("lane-1");
+  });
+
+  it("is nothing for another room, an archived lane, or a bot this viewer does not have", () => {
+    expect(handoffResourceThread(tasks(lane("lane-1", "other-room")), "room", card())).toBeUndefined();
+    expect(handoffResourceThread(tasks(lane("lane-1", "room", 5)), "room", card())).toBeUndefined();
+    expect(handoffResourceThread(undefined, "room", card({ resourceThread: "lane-1" }))).toBeUndefined();
   });
 });
 

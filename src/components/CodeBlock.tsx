@@ -111,7 +111,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
 
   if (simple) {
     return (
-      <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block group/code relative my-3.5 overflow-hidden rounded-xl bg-ink/[0.04]">
+      <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block group/code relative my-3.5 overflow-hidden rounded-xl bg-card">
         {!open && <CodePlate copied={copied} onCopy={copy} copyLabel={t("code.copyTitle")} items={[
           { key: "wrap", label: t("code.wrapLines"), icon: <WrapText size={14} aria-hidden="true" />, active: wrapLines, onSelect: () => setWrapLines((wrap) => !wrap) },
           { key: "save", label: t("code.saveAsFile"), icon: <Download size={14} aria-hidden="true" />, onSelect: download },
@@ -123,7 +123,7 @@ export function CodeBlock({ code, lang, initialWrap = false, open = false }: Cod
   }
 
   return (
-    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-3 overflow-hidden rounded-xl bg-ink/[0.04] ring-1 ring-inset ring-ink/[0.06]">
+    <div ref={frame} dir="ltr" data-look="code-block" className="chat-code-block my-3 overflow-hidden rounded-xl bg-card">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink/[0.06] bg-ink/[0.025] px-3.5 py-1.5 text-xs">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <span title={displayLanguage} className="min-w-0 truncate rounded-md bg-ink/[0.05] px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink-secondary select-none">

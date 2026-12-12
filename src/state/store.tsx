@@ -248,6 +248,11 @@ export interface ThreadOpener {
   botId: string;
   name: string;
   delegationId?: string;
+  kind?: "pair" | "work";
+  /** The opener's conversation this work thread was opened from. */
+  threadId?: string;
+  /** A room job's thread, opened from the room's thread in `threadId`. */
+  roomLane?: true;
   at: number; burstId?: string;
 }
 

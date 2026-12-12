@@ -89,7 +89,7 @@ export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVe
       {rows.map((entry) => {
         const active = entry.id === saved.activeId;
         const status = byHand(entry) ? statusOf(entry.id) : undefined;
-        const where = entry.id === "local" ? t("servers.localHint")
+        const where = entry.id === "local" ? null
           : !byHand(entry) ? new URL(entry.origin!).host
           : `${new URL(entry.origin!).host} · ${t(TRANSPORT[serverTransport(entry.origin!)])}`;
         const share = ownServers.find((own) => own.id === entry.id);
@@ -102,7 +102,7 @@ export function ServerList({ saved, busy, sharingOffered, ownServers = [], appVe
               : <span className="flex size-8 shrink-0 items-center justify-center"><PlaceBadge place={{ kind: "server", name: entry.name, color: entry.color ?? null, named: true }} size={24} /></span>}
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 truncate text-[14px] leading-5 text-ink">{entry.name}</div>
-              <div data-server-where className="truncate text-[13px] leading-[18px] text-ink-secondary">{where}</div>
+              {where && <div data-server-where className="truncate text-[13px] leading-[18px] text-ink-secondary">{where}</div>}
               <StatusLine status={status} onTryNow={() => void bridge?.retry?.(entry.id)} onPairAgain={() => pairAgain(entry)} onEdit={() => editAddress(entry)} />
             </div>
             {active ? <span className="shrink-0 text-[13px] leading-5 text-ink-secondary">{t("servers.current")}</span> :

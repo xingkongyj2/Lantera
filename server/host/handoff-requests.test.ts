@@ -9,7 +9,7 @@ import { createSignInSettle, type SignInSettleDeps } from "./sign-in-settle.ts";
 const BOT = { id: "dachs", name: "Dachs", color: "teal", browser: true } as unknown as BotRecord;
 
 /** One conversation's rows behind both halves: the request that makes the card and the settle that ends it. */
-function world(options: { place?: "browser" | "cloud" | null; page?: string | null; rows?: Message[]; start?: number } = {}) {
+function world(options: { place?: "browser" | "cloud" | null; page?: string | null; rows?: Message[]; start?: number; room?: boolean; resourceThread?: string } = {}) {
   let rows: Message[] = options.rows ?? [];
   let ids = rows.length;
   let clock = options.start ?? 1_000_000;
@@ -33,7 +33,7 @@ function world(options: { place?: "browser" | "cloud" | null; page?: string | nu
   });
   const deps: HandoffRequestDeps = {
     store: store as unknown as HandoffRequestDeps["store"],
-    owner: () => ({}),
+    owner: () => (options.room ? { group: {} } : {}),
     place: () => options.place === undefined ? "browser" : options.place,
     computer: () => "cloud",
     browserOn: () => true,
@@ -44,6 +44,7 @@ function world(options: { place?: "browser" | "cloud" | null; page?: string | nu
     expire: (botId, threadId, messageId) => { settle.expire(botId, threadId, messageId); },
     threadsWithCards: () => ["work"],
     botOf: () => BOT.id,
+    resourceThread: () => options.resourceThread,
     now: () => clock,
     setTimer: (run, ms) => { const timer = { at: clock + ms, run, cancelled: false }; timers.push(timer); return { cancel: () => { timer.cancelled = true; } }; },
   };
@@ -87,6 +88,22 @@ describe("a bot hands one step to the person", () => {
     await w.requests.request(BOT, "work", { site: "notion.so" });
     expect(w.rows().map((row) => row.signIn?.superseded ?? false)).toEqual([true, false]);
     expect(w.rows()[1]!.signIn!.expiresAt).toBeUndefined();
+  });
+
+  it("names the bot's own conversation for the room, so the card streams and takes over there", async () => {
+    const w = world({ room: true, resourceThread: "lane-1" });
+    await w.requests.request(BOT, "work", ask);
+    expect(w.rows()[0]!.signIn).toMatchObject({ resourceThread: "lane-1" });
+  });
+
+  it("names no own conversation for a direct ask or a step on the computer", async () => {
+    const direct = world({ resourceThread: "lane-1" });
+    await direct.requests.request(BOT, "work", ask);
+    expect(direct.rows()[0]!.signIn).not.toHaveProperty("resourceThread");
+    const computer = world({ room: true, place: "cloud", resourceThread: "lane-1" });
+    await computer.requests.request(BOT, "work", { ...ask, target: "computer" });
+    expect(computer.rows()[0]!.signIn).toMatchObject({ place: "cloud" });
+    expect(computer.rows()[0]!.signIn).not.toHaveProperty("resourceThread");
   });
 
   it("refuses a bad kind or target, and a computer when there is none", async () => {

@@ -11,7 +11,7 @@ export function AdvancedSettingTag() {
 function Marked({ anchor, children }: { anchor: string; children: ReactNode }) {
   return (
     <div data-settings-peek={anchor} className="flex flex-col gap-2">
-      <div className="px-4"><AdvancedSettingTag /></div>
+      <div><AdvancedSettingTag /></div>
       {children}
     </div>
   );

@@ -162,25 +162,25 @@ export function groupChatGroups(group: Group, bots: readonly Bot[]): GroupChatGr
   return { open, archived: [], totalOpen: open.length };
 }
 
-/** A bot's card opens the room thread the bot is working in, since that is where its work shows. A bot working nowhere
- * opens the conversation it was last on, so switching away and back leaves the person where they left them; with none
- * of its own, a blank conversation. */
+/** A bot's card opens a conversation of its own, since that is where its work shows; the rooms it speaks in show on
+ * their own rows. A bot with no conversation of its own opens the room thread it works in; with neither, a blank
+ * conversation. */
 export function selectBotChat(
   dispatch: Dispatch<Action>,
   bot: Bot,
   pendingQueued: AppState["pendingQueued"],
   groups: readonly Group[] = [],
 ): void {
+  if (botChatGroups(bot, pendingQueued).open.length > 0) {
+    dispatch({ type: "select", id: bot.id });
+    return;
+  }
   const room = roomThreadOfSpeaker(groups, bot.id);
   if (room) {
     openRoomThread(dispatch, room, groups);
     return;
   }
-  if (botChatGroups(bot, pendingQueued).open.length === 0) {
-    dispatch({ type: "newTask", botId: bot.id });
-    return;
-  }
-  dispatch({ type: "select", id: bot.id });
+  dispatch({ type: "newTask", botId: bot.id });
 }
 
 export function selectGroupDefaultChat(

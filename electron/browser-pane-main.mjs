@@ -111,6 +111,7 @@ function normalizeOverlayInput(raw) {
  */
 export function createBrowserPanes({ createView, createPopup = null, createParking = null, keepsRunning = () => false, quitting = () => false, fromPartition, cookieDir = null, owner, chromeVersion, overlay = null, backgroundColor = () => DEFAULT_PANE_BG, platform = process.platform, log = () => {}, now = Date.now, captureMs = CAPTURE_MS }) {
   const isWindows = platform === "win32";
+  const isMac = platform === "darwin";
   const browsers = new Map();
   const configured = new Set();
   /** Per partition: Electron's own UA, read before this module changed it, and the identity mode in force. */
@@ -277,6 +278,17 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     entry.bounds = size;
   }
 
+  /** Move the pane to the 1px corner before changing its size and zoom, so a visible pane never reflows over the panel. */
+  function parkAtCorner(entry, target) {
+    const [width, height] = entry.window.getContentSize();
+    const corner = { x: Math.max(0, width - 1), y: Math.max(0, height - 1) };
+    // Move before resizing: at the corner the reflow that follows each call stays off the window.
+    applyRect(entry, { ...corner, width: entry.rect?.width ?? target.size.width, height: entry.rect?.height ?? target.size.height });
+    applyZoom(entry, target.zoom, { force: true });
+    applyRect(entry, { ...corner, ...target.size });
+    entry.bounds = target.size;
+  }
+
   function layout() {
     const win = owner();
     const shownIn = win && !win.isDestroyed() ? win : null;
@@ -295,24 +307,32 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
             else if (becomingVisible) shownIn.contentView.addChildView(entry.view);
             applyBackground(entry, backgroundColor());
             applyBorderRadius(entry, panel.borderRadius ?? 0);
-            placeBoundsWithZoom(entry, panel.bounds, target.size, target.zoom, {
-              forceBounds: becomingVisible && (entry.boundsDirty || !isWindows),
-              forceZoom: becomingVisible,
-            });
+            const remaps = !sameSize(entry.bounds, target.size) || entry.zoom !== target.zoom || !sameRect(entry.rect, panel.bounds);
+            // A primed show lands the pane itself once its viewport fits.
+            const priming = entry.priming || (isMac && becomingVisible && remaps && windowDraws(shownIn) && primeShow(key, entry, target));
+            if (!priming) {
+              placeBoundsWithZoom(entry, panel.bounds, target.size, target.zoom, {
+                forceBounds: becomingVisible && (entry.boundsDirty || !isWindows),
+                forceZoom: becomingVisible,
+              });
+              applyVisible(entry, true);
+            }
             entry.boundsDirty = false;
-            applyVisible(entry, true);
           } else {
             const changed = !sameSize(entry.bounds, target.size);
-            if (entry.visible && changed && entry.window && !entry.window.isDestroyed() && entry.window !== parking) {
+            const remaps = changed || entry.zoom !== target.zoom;
+            const onPanel = entry.visible && entry.window && !entry.window.isDestroyed() && entry.window !== parking;
+            if (onPanel && (isWindows ? changed : remaps)) {
               if (isWindows) {
                 // On Windows, hide before resizing so the view never flashes at the bottom-right corner.
                 applyVisible(entry, false);
                 placeBoundsWithZoom(entry, { x: 0, y: 0, ...target.size }, target.size, target.zoom);
                 entry.boundsDirty = true;
               } else {
-                // On macOS Electron 43, setBounds on a hidden WebContentsView is not delivered to the renderer; commit the new size at the 1px corner before hiding.
-                const [width, height] = entry.window.getContentSize();
-                placeBoundsWithZoom(entry, { x: Math.max(0, width - 1), y: Math.max(0, height - 1), ...target.size }, target.size, target.zoom);
+                // On macOS Electron 43, setBounds on a hidden WebContentsView is not delivered to the renderer; commit the
+                // new size at the 1px corner before hiding. A pane that reflows while it still covers the panel shows the
+                // page laid out at the panel's pixel size for a frame, which is the flash.
+                parkAtCorner(entry, target);
                 applyVisible(entry, false);
                 applyRect(entry, { x: 0, y: 0, ...target.size });
                 entry.boundsDirty = false;
@@ -377,6 +397,62 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
   const HIDDEN_FLUSH_METRICS_MS = 80;
   const HIDDEN_FLUSH_STEP_MS = 25;
   const HIDDEN_FLUSH_ATTEMPTS = 5;
+
+  /**
+   * A pane leaving its hidden size changes bounds and zoom; Chromium lays the page out between the two calls, so showing
+   * it at the panel straight away presents one frame of the page reflowed to a size it never settles at. Show it where
+   * only a pixel of it lies in the window until its viewport fits the panel, then move it over the panel (a move keeps
+   * the size, so it never reflows again). A pass that hides the pane again cancels the move; a page whose viewport never
+   * matches (a layout that ignores the window width) is landed anyway rather than left hidden.
+   */
+  function primeShow(key, entry, target) {
+    const win = entry.window;
+    if (!win || win.isDestroyed()) return false;
+    const [width, height] = win.getContentSize();
+    if (!(width > 0 && height > 0)) return false;
+    const corner = { x: Math.max(0, width - 1), y: Math.max(0, height - 1), ...target.size };
+    entry.visible = true;
+    // Position first so the view never shows at the window's own corner; Electron 43 does not hand a setBounds made on a
+    // hidden view to the renderer, so the size is applied again once the view is shown.
+    placeBoundsWithZoom(entry, corner, target.size, target.zoom, { forceBounds: true, forceZoom: true });
+    applyVisible(entry, true);
+    placeBoundsWithZoom(entry, corner, target.size, target.zoom, { forceBounds: true });
+    const wanted = () => panel.wanted && Boolean(panel.bounds) && panel.browser === key && entry.visible && !entry.popup && !entry.contents.isDestroyed?.();
+    const current = () => {
+      const latest = targetLayout(key);
+      return sameSize(latest.size, target.size) && latest.zoom === target.zoom;
+    };
+    const settle = async () => {
+      await Promise.race([
+        Promise.resolve(entry.contents.capturePage?.()).catch(() => null),
+        new Promise((resolve) => setTimeout(resolve, HIDDEN_FLUSH_METRICS_MS)),
+      ]);
+      for (let i = 0; i < HIDDEN_FLUSH_ATTEMPTS && wanted() && current(); i += 1) {
+        const metrics = await Promise.race([
+          entry.contents.debugger.sendCommand("Page.getLayoutMetrics").catch(() => null),
+          new Promise((resolve) => setTimeout(() => resolve(null), HIDDEN_FLUSH_METRICS_MS)),
+        ]);
+        const view = metrics?.cssVisualViewport;
+        // An unreachable renderer cannot be measured: land it, as the panel would have before priming.
+        if (!view || !(Number(view.clientWidth) > 0)) return;
+        if (Math.abs(Number(view.clientWidth) - target.size.width / target.zoom) <= 2
+          && Math.abs(Number(view.clientHeight) - target.size.height / target.zoom) <= 2) return;
+        entry.contents.invalidate?.();
+        await new Promise((resolve) => setTimeout(resolve, HIDDEN_FLUSH_STEP_MS));
+      }
+    };
+    entry.priming = settle().catch(() => {}).then(() => {
+      entry.priming = null;
+      if (!wanted() || !current()) {
+        // The page or panel moved on: landing this pass would show a size it never settles at.
+        applyVisible(entry, false);
+        entry.visible = false;
+        return;
+      }
+      applyRect(entry, panel.bounds);
+    });
+    return true;
+  }
 
   async function probeHiddenViewport(contents, target) {
     if (!contents || contents.isDestroyed?.() || !contents.debugger?.isAttached?.()) return "unknown";
@@ -583,7 +659,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     const contents = (popup ?? view).webContents;
     contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
     const entry = {
-      tab: `p${++tabCount}`, view, popup, contents, window: null, target: null, visible: false, viewVisible: null, bounds: null, rect: null, bgColor: initialBg, borderRadius: null, zoom: 1, boundsDirty: false, paintHolds: 0, echoes: createEchoes(now), botInputAt: -Infinity,
+      tab: `p${++tabCount}`, view, popup, contents, window: null, target: null, visible: false, viewVisible: null, bounds: null, rect: null, bgColor: initialBg, borderRadius: null, zoom: 1, boundsDirty: false, paintHolds: 0, priming: null, echoes: createEchoes(now), botInputAt: -Infinity,
       personAt: -Infinity, windowOpen: null, agent: null, ...(opener ? { opener } : {}),
       gate: createDialogGate({ apply: (method, params) => contents.debugger.sendCommand(method, params) }),
     };
@@ -1018,7 +1094,12 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       panel = nextPanel;
       if (!unchanged) layout();
       if (panel.browser === null) await ask();
-      return { shown: Boolean(panel.wanted && panel.browser && browsers.get(panel.browser)?.active) };
+      const shownBrowser = panel.browser ? browsers.get(panel.browser) : null;
+      const shownEntry = shownBrowser?.active ? shownBrowser.tabs.get(shownBrowser.active) : null;
+      // A primed show resolves once the pane sits over the panel, so a caller that uncovers the panel on `shown` never
+      // uncovers the corner the pane was staged at.
+      if (shownEntry?.priming) await shownEntry.priming.catch(() => {});
+      return { shown: Boolean(panel.wanted && shownBrowser?.active) };
     },
 
     /** The browsers and profiles a sign-in can be imported from: names only. */

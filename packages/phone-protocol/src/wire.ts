@@ -725,6 +725,9 @@ export interface SignInRequestCardData extends HandoffCardFields {
   reason?: string;
   /** Where the login has to happen: the place the asking turn worked in. */
   place: Surface;
+  /** The asking bot's own conversation where its browser works, when the turn ran in a room: the card stays in the room,
+   * but the page it shows and Take over open there. */
+  resourceThread?: string;
   done?: boolean;
   cancelled?: boolean;
   /** A newer request for the same site in this conversation replaced this

@@ -63,8 +63,13 @@ export function markedThread(bot: Pick<NotificationThreadOwner, "threadId" | "ma
   return marked[0]?.task.threadId ?? null;
 }
 
-/** A bot's row opens what its dot is about, then the room thread it is speaking in — work a room runs in place holds no
- * thread on the bot — and otherwise the bot itself. */
+/** A bot has a conversation of its own: a task that is neither a routine run nor archived. */
+export function hasOwnThreads(bot: Pick<NotificationThreadOwner, "tasks">): boolean {
+  return (bot.tasks ?? []).some((task) => !task.routineRunId && task.archivedAt === undefined);
+}
+
+/** A bot's row opens what its dot is about, then a conversation of its own; the room threads a bot speaks in show on the
+ * rooms' own rows, so only a bot with no conversation of its own opens the room thread it works in. */
 export function openBotRow(
   dispatch: (action: Action) => void,
   bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
@@ -73,7 +78,7 @@ export function openBotRow(
 ) {
   const marked = markedThread(bot, threadsShown);
   if (marked && marked !== bot.threadId) return openBotThread(dispatch, bot, marked, threadsShown);
-  const room = marked ? null : roomThreadOfSpeaker(groups, bot.id);
+  const room = marked || hasOwnThreads(bot) ? null : roomThreadOfSpeaker(groups, bot.id);
   if (room) openRoomThread(dispatch, room, groups);
   else openBot(dispatch, bot);
 }

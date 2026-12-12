@@ -432,9 +432,6 @@ export function McpServersPanel({ embedded = false, refreshKey = 0 }: {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-[1_1_280px]">
             <h3 id="mcp-servers-title" className="text-[15px] font-semibold text-ink">{t("mcp.title")}</h3>
-            <p className="mt-1 max-w-[610px] break-words text-[13px] leading-relaxed text-ink-secondary">
-              {t("mcp.subtitle")}
-            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -472,7 +469,6 @@ export function McpServersPanel({ embedded = false, refreshKey = 0 }: {
           <div className="mt-5 flex min-h-32 flex-col items-center justify-center rounded-2xl border border-dashed border-ink/[0.14] bg-ink/[0.02] p-6 text-center">
             <div className="flex size-11 items-center justify-center rounded-2xl bg-composer text-ink-secondary shadow-(--shadow-float) ring-1 ring-inset ring-ink/[0.07]"><ServerCog size={21} /></div>
             <div className="mt-3 text-[14px] font-medium text-ink">{t("mcp.empty.title")}</div>
-            <div className="mt-1 max-w-sm text-[13px] text-ink-secondary">{t("mcp.empty.desc")}</div>
           </div>
         ) : (
           <div className="mt-5 space-y-3">

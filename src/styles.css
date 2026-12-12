@@ -550,7 +550,7 @@
   text-align: start;
 }
 
-/* Chat copy: 15px on a 22px line in both modes. Arabic and Hebrew use a local face when
+/* Chat copy: 14px on a 24px line in both modes. Arabic and Hebrew use a local face when
    the machine has one. Geist and the UI stack do not carry those glyphs,
    and a generic family listed later would otherwise win. */
 @font-face {
@@ -581,18 +581,18 @@
 
 .chat-text,
 .chat-md {
-  line-height: 22px;
+  line-height: 24px;
   font-family: "omb-chat", var(--font-chat-sans, var(--font-sans));
   font-kerning: normal;
   font-variant-numeric: lining-nums;
   text-autospace: normal;
 }
 .chat-text {
-  line-height: 1.6;
+  line-height: 1.7;
   letter-spacing: 0;
 }
 .chat-md {
-  line-height: 1.72;
+  line-height: 1.8;
   font-weight: var(--font-weight-normal);
   letter-spacing: 0;
   color: color-mix(in srgb, var(--color-ink) 86%, var(--color-app));
@@ -603,7 +603,7 @@
 }
 .chat-md > * + *,
 [data-chat-bubble] .chat-md > * + * {
-  margin-top: 12px;
+  margin-top: 14px;
 }
 /* No lone last word in a bubble or a reply's paragraphs. */
 [data-chat-bubble],
@@ -644,13 +644,13 @@
   margin-bottom: 0;
 }
 .chat-md li + li {
-  margin-top: 7px;
+  margin-top: 8px;
 }
 .chat-md li > :is(ul, ol) {
   margin-top: 6px;
 }
 .chat-md li > :is(ul, ol) li + li {
-  margin-top: 5px;
+  margin-top: 6px;
 }
 .chat-md li > p + p {
   margin-top: 8px;
@@ -681,7 +681,7 @@
   text-decoration: none;
 }
 .chat-md .ui-code-chip {
-  padding: 0.08em 0.34em;
+  padding: 0.06em 0.34em;
   margin-inline: 0.08em;
   border-radius: 5px;
   background: color-mix(in srgb, var(--color-ink) 5.5%, transparent);
@@ -807,8 +807,10 @@
 .chat-md .chat-code-block code {
   font-family: var(--font-chat-mono, var(--font-mono));
 }
-[data-chat-bubble] .chat-md .chat-code-block {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 6%, transparent);
+/* A code block is drawn like a table card: the card surface and a hairline edge, no tint of its own. */
+.chat-code-block {
+  outline: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
+  outline-offset: -1px;
 }
 /* A table inside a reply is drawn in lines on the bubble, not as another grey box: a hairline edge, a faint header. */
 [data-reply-bubble] [data-table-card] {
@@ -819,7 +821,6 @@
   outline: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
   outline-offset: -1px;
 }
-/* A code block in a reply is drawn the same way, so the reply's inset blocks speak one language. */
 /* The resting grey logos blend into the pill, so a favicon's own white disc or box drops out and only its mark is
    left (Google's G read as ©): multiply on light skins, invert + screen on dark. In base, so hover utilities win. */
 @layer base {
@@ -829,10 +830,9 @@
   }
 }
 
+/* A code block in a reply is drawn the same way, so the reply's inset blocks speak one language. */
 [data-reply-bubble] .chat-code-block {
-  background: color-mix(in srgb, var(--color-card), var(--color-ink) 3%);
-  outline: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
-  outline-offset: -1px;
+  background: transparent;
 }
 [data-reply-bubble] [data-table-card] thead {
   background: color-mix(in srgb, var(--color-card), var(--color-ink) 4%);
@@ -847,7 +847,7 @@
 }
 /* Arabic and Hebrew script needs a taller line than Latin. */
 .chat-md [dir="rtl"] {
-  line-height: 1.75;
+  line-height: 1.85;
 }
 
 /* A streaming reply's blocks fade in as each one arrives, so a chunk of text does not pop in. @starting-style applies
@@ -2651,7 +2651,7 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
     background-color: #f5f4f2;
     box-shadow: 0 0 0 0.5px rgb(18 18 20 / 0.065);
   }
-  /* Reply tables & fenced code blocks: clean white table card with warm #f5f4f2 header and code fill */
+  /* Reply tables & fenced code blocks: clean white cards with a warm #f5f4f2 table header */
   [data-table-card] {
     background-color: #ffffff;
     box-shadow: 0 0 0 1px rgb(18 18 20 / 0.07);
@@ -2665,11 +2665,10 @@ html[data-cloud-intent-morph] [data-tour="composer"] { view-transition-name: clo
   [data-reply-bubble] [data-table-card] thead {
     background-color: #f5f4f2;
   }
-  .chat-md .chat-code-block,
+  .chat-code-block,
   [data-reply-bubble] .chat-code-block {
-    background-color: #f5f4f2;
-    outline: 1px solid rgb(18 18 20 / 0.06);
-    outline-offset: -1px;
+    background-color: #ffffff;
+    outline-color: rgb(18 18 20 / 0.08);
   }
   [data-citation-comment] {
     border-color: rgb(18 18 20 / 0.08);

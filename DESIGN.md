@@ -124,7 +124,7 @@ are never tracked. Titles of 17px and up keep `tracking-[-0.01em]`.
 |---|---|---|---|
 | Page or dialog title | 20px, `tracking-[-0.01em]` | 600 | `ink` |
 | Sheet, section or Settings page title | 17px | 600 | `ink` |
-| Chat text, both modes | 15 / 22px | 415 | `ink` |
+| Chat text, both modes | 14 / 24px | 415 | `ink` |
 | Inline code | 0.93em of its text, on ink at 4% | 415 | `ink-secondary` |
 | Menu item (`MENU_ITEM`) | 14 / 18px; the composer's menu 14 / 20px in 32px rows | 415 | `ink` |
 | Body, rows, menu rows (`MENU_ROW`) | 13 / 18px | 415 | `ink` or `ink-secondary` |

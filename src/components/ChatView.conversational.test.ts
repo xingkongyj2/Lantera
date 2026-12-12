@@ -76,7 +76,7 @@ describe("conversational replies", () => {
     expect(bubbles).toHaveLength(3);
     expect(bubbles.every((el) => !el.classList.contains("reply-bubble-in"))).toBe(true);
     for (const el of bubbles) {
-      expect([...el.classList]).toEqual(expect.arrayContaining(["text-[15px]", "leading-[22px]", "min-w-9", "text-ink"]));
+      expect([...el.classList]).toEqual(expect.arrayContaining(["text-[14px]", "leading-[24px]", "min-w-9", "text-ink"]));
       expect([...el.classList]).not.toContain("bg-card");
       expect([...el.classList]).not.toContain("bubble-finish");
       expect([...el.classList]).toContain("rounded-es-[6px]");

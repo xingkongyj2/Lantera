@@ -57,7 +57,7 @@ export function BubbleEditor({
           if (e.key === "Escape") onCancel();
         }}
         rows={Math.min(10, Math.max(2, draft.split("\n").length))}
-        className="w-full resize-none bg-transparent text-[15px] leading-[22px] text-ink focus:outline-none"
+        className="w-full resize-none bg-transparent text-[14px] leading-[24px] text-ink focus:outline-none"
       />
       <div className="mt-2 flex items-center justify-end gap-2">
         <button

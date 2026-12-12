@@ -6,6 +6,7 @@ import { browserMatesOf } from "../../shared/browser-mates";
 import { isHandoff, signInOutcome } from "../../shared/sign-in-request";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { handoffResourceThread } from "@/lib/handoff";
 import { cardSaveTarget, saveLoginFromCard } from "@/lib/logins";
 import { answerSignIn, signInHostIsHere } from "@/lib/sign-in";
 import { UiCopyText } from "@/lib/ui-copy-zh";
@@ -128,7 +129,8 @@ export function SiteSignInCard({ botId, botName, color, threadId, message, stays
     if (card.place === "local") setExplained(true);
     else {
       if (currentInboxPanel().open) closeInbox();
-      dispatch({ type: "openSignIn", botId, messageId: message.id, url: card.url, site: card.site, place: card.place });
+      dispatch({ type: "openSignIn", botId, messageId: message.id, url: card.url, site: card.site, place: card.place,
+        threadId: handoffResourceThread(state.bots.find((bot) => bot.id === botId), threadId, card) });
     }
   };
   // fill_login reaches only the built-in browser (and My Chrome); a desktop paired to another host relays no passwords.

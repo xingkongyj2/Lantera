@@ -10508,6 +10508,64 @@ describe("harness HTTP API", () => {
     }
   }, 60_000);
 
+  it("keeps a room turn's browser work in a conversation of the bot's own, and reuses it", async () => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    let room: any;
+    try {
+      expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${bot.id}`, {
+        approvalMode: "auto",
+        modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
+      })).status).toBe(200);
+      room = (await api("POST", "/api/groups", { name: "Ticket desk", memberIds: [bot.id] })).body.group;
+      expect((await api("PATCH", `/api/groups/${room.id}/setup`, { action: "skip" })).status).toBe(200);
+
+      rmSync(fakeClaudeDump, { force: true });
+      expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "Check the trains." })).status).toBe(202);
+      const dump = z.object({
+        mcpConfig: z.object({
+          mcpServers: z.object({ browser: z.object({ env: z.record(z.string(), z.string()) }) }),
+        }),
+      }).parse(await readJsonFileWhenReady(fakeClaudeDump));
+
+      // A call the browser refuses before reaching the engine still counts as the room's browser work.
+      const browserCall = async () => {
+        const response = await fetch(`${BASE}/api/internal/browser/mcp`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${dump.mcpConfig.mcpServers.browser.env.OMB_MCP_TOKEN_BROWSER}`,
+          },
+          body: JSON.stringify({ method: "tools/call", params: { name: "agent_browser_upload", arguments: { files: [] } } }),
+        });
+        expect(response.status).toBe(200);
+      };
+      const lanes = async () => {
+        const member = (await api("GET", "/api/bots?messages=0")).body.bots
+          .find((candidate: { id: string }) => candidate.id === bot.id);
+        return { member, lanes: (member?.tasks ?? []).filter((task: { openedBy?: { roomLane?: boolean } }) => task.openedBy?.roomLane) };
+      };
+
+      await browserCall();
+      const first = await lanes();
+      expect(first.lanes).toHaveLength(1);
+      expect(first.lanes[0]).toMatchObject({
+        title: "Ticket desk · Check the trains.",
+        openedBy: { botId: bot.id, threadId: room.threadId, kind: "work", roomLane: true },
+      });
+      expect(first.member.threadId).toBe(first.lanes[0].threadId);
+
+      await browserCall();
+      const second = await lanes();
+      expect(second.lanes.map((task: { threadId: string }) => task.threadId)).toEqual([first.lanes[0].threadId]);
+    } finally {
+      if (room) await api("POST", `/api/groups/${room.id}/interrupt`, {}).catch(() => undefined);
+      await api("PATCH", "/api/config", { features: { browser: false } }).catch(() => undefined);
+      if (room) await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
+      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
+    }
+  }, 60_000);
+
   it.each(["direct", "room"] as const)("loads the browser tools up front only when the browser is the conversation's place in %s turns", async (target) => {
     const bots: string[] = [];
     const rooms: string[] = [];
