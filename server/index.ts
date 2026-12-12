@@ -250,7 +250,7 @@ import { peerDeliveryReceipt, refusalsOnlyInstructions, type PeerDeliveryReceipt
 import { createRoomAccess, PRIVATE_CHAT_ROOM_WRITE } from "./host/room-access.ts";
 import { outsideRoomNote, sentRow, teammateResultRow, WAIT_CARD_CLOSED_REASON } from "./host/handoff-sent.ts"; import { createHandoffFiles, handoffFilesSchema, inboxRead, turnsRunInOwnFolder } from "./host/handoff-files.ts"; import { conversationAttachments } from "./conversation-attachments.ts";
 import { createWebhookRoomPost } from "./host/webhook-room-deps.ts";
-import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
+import { createRoomJobs, mirrorRoomLineToLane, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode } from "./host/live-approval.ts";
@@ -5475,6 +5475,9 @@ bus.subscribe((event: RuntimeEvent) => {
     if (routedBy) routedRoomReplies.delete(event.threadId);
     const message = store.appendMessage(event.threadId, group && m.role === "bot" ? { ...m, from: speaker, ...(routedBy ? { routedBy } : {}) }
       : proven ? { ...m, requestMessageId: owner.messageId } : m);
+    if (group && speaker && message.role === "bot" && message.kind === "text" && message.text) {
+      mirrorRoomLineToLane(store, { botId: speaker.botId, roomThreadId: event.threadId, text: message.text, from: message.from ?? speaker });
+    }
     return message;
   };
   // A client abort sometimes arrives as assistant text or runtime.error: one stopped row, no half reply (a person's Stop keeps what was said). One turn can emit both.
@@ -10171,6 +10174,13 @@ function openResourceLane(botId: string, roomThreadId: string): TaskRecord | und
   const task = store.createTask(botId, `${room.name} · ${ask ? ask.replace(/\s+/g, " ") : serverLine(language, "server.rooms.resourceLane")}`, true, undefined,
     { botId, name: bot.name, threadId: roomThreadId, kind: "work", roomLane: true, at: Date.now() },
     undefined, undefined, store.pinGroupCwd(room.id, roomThreadId) ?? undefined) ?? undefined;
+  // The bot usually says what it is about to do just before the browser call that opens this conversation: it opens with
+  // that line, so the person sees the intent and not an empty thread.
+  const liveTurn = liveTurnByThread.get(roomThreadId);
+  if (task && liveTurn !== undefined) {
+    const spoken = [...store.activePath(roomThreadId)].reverse().find((row) => row.role === "bot" && row.kind === "text" && row.text?.trim() && row.turnId === liveTurn);
+    if (spoken?.text) mirrorRoomLineToLane(store, { botId, roomThreadId, text: spoken.text, ...(spoken.from ? { from: spoken.from } : {}) });
+  }
   // The sidebar names it after the work, not the browser it uses: the room's ask, summarized while the title is still ours.
   const gate = ask ? threadTitleGate(bot) : null;
   if (task && ask && gate?.ok) {

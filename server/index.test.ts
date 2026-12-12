@@ -163,6 +163,8 @@ let fakeClaudeDump: string;
 let fakeClaudePrompts: string;
 /** While this file exists, the hanging fake engine ends its turn normally: a finished turn, never a Stop. */
 let fakeClaudeRelease: string;
+/** While this file exists, a hanging fake engine first says its text, as a bot narrating before its tool call. */
+let fakeClaudeHangSay: string;
 let oneShotTextFile: string;
 let oneShotTextDump: string;
 let setupAnswersFile: string;
@@ -406,6 +408,7 @@ beforeAll(async () => {
   fakeClaudeDump = join(home, "fake-claude-dump.json");
   fakeClaudePrompts = join(home, "fake-claude-prompts.jsonl");
   fakeClaudeRelease = join(home, "fake-claude-release");
+  fakeClaudeHangSay = join(home, "fake-claude-hang-say");
   oneShotTextFile = join(home, "fake-claude-one-shot.txt");
   oneShotTextDump = join(home, "fake-claude-one-shot-dump.json");
   setupAnswersFile = join(home, "fake-claude-setup-answers.txt");
@@ -1293,6 +1296,7 @@ beforeAll(async () => {
       FAKE_CLAUDE_DUMP: fakeClaudeDump,
       FAKE_CLAUDE_PROMPTS: fakeClaudePrompts,
       FAKE_CLAUDE_RELEASE: fakeClaudeRelease,
+      FAKE_CLAUDE_HANG_SAY: fakeClaudeHangSay,
       // The one-shot text helper fails until a test writes its reply file, and its dump never overwrites a turn's.
       FAKE_CLAUDE_TEXT_FILE: oneShotTextFile,
       FAKE_CLAUDE_TEXT_DUMP: oneShotTextDump,
@@ -10559,6 +10563,67 @@ describe("harness HTTP API", () => {
       const second = await lanes();
       expect(second.lanes.map((task: { threadId: string }) => task.threadId)).toEqual([first.lanes[0].threadId]);
     } finally {
+      if (room) await api("POST", `/api/groups/${room.id}/interrupt`, {}).catch(() => undefined);
+      await api("PATCH", "/api/config", { features: { browser: false } }).catch(() => undefined);
+      if (room) await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);
+      await api("DELETE", `/api/bots/${bot.id}`).catch(() => undefined);
+    }
+  }, 60_000);
+
+  it("keeps the bot's own room lines in its conversation for that room, and never the person's", async () => {
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    let room: any;
+    try {
+      expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
+      expect((await api("PATCH", `/api/bots/${bot.id}`, {
+        approvalMode: "auto",
+        modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
+      })).status).toBe(200);
+      room = (await api("POST", "/api/groups", { name: "Mirror desk", memberIds: [bot.id] })).body.group;
+      expect((await api("PATCH", `/api/groups/${room.id}/setup`, { action: "skip" })).status).toBe(200);
+
+      rmSync(fakeClaudeDump, { force: true });
+      const openingLine = "我先打开 12306 的余票页看一眼登录页。";
+      writeFileSync(fakeClaudeHangSay, openingLine);
+      expect((await api("POST", `/api/groups/${room.id}/messages`, { text: "Check the trains." })).status).toBe(202);
+      await expect.poll(async () => (await api("GET", `/api/threads/${room.threadId}/messages`)).body.messages
+        .some((message: { role: string; text?: string }) => message.role === "bot" && message.text === openingLine),
+      { timeout: 10_000 }).toBe(true);
+      const dump = z.object({
+        mcpConfig: z.object({
+          mcpServers: z.object({ browser: z.object({ env: z.record(z.string(), z.string()) }) }),
+        }),
+      }).parse(await readJsonFileWhenReady(fakeClaudeDump));
+      const browserCall = await fetch(`${BASE}/api/internal/browser/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${dump.mcpConfig.mcpServers.browser.env.OMB_MCP_TOKEN_BROWSER}`,
+        },
+        body: JSON.stringify({ method: "tools/call", params: { name: "agent_browser_upload", arguments: { files: [] } } }),
+      });
+      expect(browserCall.status).toBe(200);
+      const laneOf = async () => (await api("GET", "/api/bots?messages=0")).body.bots
+        .find((candidate: { id: string }) => candidate.id === bot.id)?.tasks
+        ?.find((task: { openedBy?: { roomLane?: boolean; threadId?: string } }) =>
+          task.openedBy?.roomLane === true && task.openedBy.threadId === room.threadId);
+      await expect.poll(laneOf, { timeout: 10_000 }).toBeTruthy();
+      const lane = await laneOf();
+      // The conversation opens with the bot's own line about what it is about to do, not an empty thread.
+      expect((await api("GET", `/api/threads/${lane.threadId}/messages`)).body.messages)
+        .toContainEqual(expect.objectContaining({ role: "bot", kind: "text", text: openingLine, from: expect.objectContaining({ botId: bot.id }) }));
+
+      await releaseTurn(bot.id);
+      await expect.poll(async () => (await api("GET", `/api/threads/${room.threadId}/messages`)).body.messages
+        .some((message: { role: string; kind: string; text?: string }) => message.role === "bot" && message.kind === "text" && message.text === "released"),
+      { timeout: 10_000 }).toBe(true);
+      const laneRows = (await api("GET", `/api/threads/${lane.threadId}/messages`)).body.messages;
+      expect(laneRows.map((message: { role: string; kind: string; text?: string }) => ({ role: message.role, kind: message.kind, text: message.text })))
+        .toEqual([{ role: "bot", kind: "text", text: openingLine }, { role: "bot", kind: "text", text: "released" }]);
+      expect(laneRows.some((message: { role: string }) => message.role === "user")).toBe(false);
+      expect(JSON.stringify(laneRows)).not.toContain("Check the trains.");
+    } finally {
+      rmSync(fakeClaudeHangSay, { force: true });
       if (room) await api("POST", `/api/groups/${room.id}/interrupt`, {}).catch(() => undefined);
       await api("PATCH", "/api/config", { features: { browser: false } }).catch(() => undefined);
       if (room) await api("DELETE", `/api/groups/${room.id}`).catch(() => undefined);

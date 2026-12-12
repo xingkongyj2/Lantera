@@ -3,10 +3,27 @@ import type { Coordinator, HandoffView } from "../coordinator.ts";
 import { peerDeliveryReceipt, type PeerDeliveryReceipt } from "../peer-delivery.ts";
 import { peerName } from "../peer-roster.ts";
 import { queuedJobDetail, roomQueue, sequentialRoomNotice, type RoomLineItem } from "../room-queue.ts";
-import type { GroupRecord, Store } from "../store.ts";
+import type { GroupRecord, Message, Store } from "../store.ts";
 import type { RoomQueueEntry } from "../../shared/wire.ts";
 
 export interface RoomRoundLine { current?: string; pending: string[] }
+
+/** A lane is the bot's own conversation for a room thread: the person opened it to watch the bot work, so the bot's own
+ * lines from that room are kept there too. The person's lines stay in the room; a lane line never starts a turn. */
+export function mirrorRoomLineToLane(
+  store: Pick<Store, "tasks" | "appendMessage">,
+  line: { botId: string; roomThreadId: string; text: string; from?: Message["from"] },
+): number {
+  if (!line.text.trim()) return 0;
+  let mirrored = 0;
+  for (const task of store.tasks(line.botId)) {
+    if (task.archivedAt !== undefined || task.threadId === line.roomThreadId) continue;
+    if (task.openedBy?.roomLane !== true || task.openedBy.threadId !== line.roomThreadId) continue;
+    store.appendMessage(task.threadId, { role: "bot", kind: "text", text: line.text, ...(line.from ? { from: line.from } : {}) });
+    mirrored += 1;
+  }
+  return mirrored;
+}
 
 export interface RoomJobsDeps {
   store: Store;

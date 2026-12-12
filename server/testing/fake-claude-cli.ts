@@ -12,6 +12,7 @@
 //   FAKE_CLAUDE_MCP_FAILED  comma list of MCP servers init reports as failed (`mcp_servers`)
 //   FAKE_CLAUDE_ANSWER_MODEL  the `model` of its assistant frames, as when the CLI answers with another model than asked
 //   FAKE_CLAUDE_RELEASE  with hang: the turn ends normally once this file exists; a scripted call's `hold` ends then too
+//   FAKE_CLAUDE_HANG_SAY  path: a hang turn first says the file's text, as a bot narrating before its tool call
 //   FAKE_CLAUDE_DUMP  path for the latest turn's {argv, env, cwd, prompt, systemPrompt, mcpConfig}
 //   FAKE_CLAUDE_ELICIT  JSON request body: a "hang" turn (or a failing FAKE_CLAUDE_TRANSIENTS launch) first asks it
 //     as control_request "elicit-1"
@@ -1073,6 +1074,8 @@ const playTurn = (prompt: JsonValue, late = false) => {
     if (process.env.FAKE_CLAUDE_ELICIT) {
       out({ type: "control_request", request_id: "elicit-1", request: { subtype: "elicitation", ...JSON.parse(process.env.FAKE_CLAUDE_ELICIT) } });
     }
+    const say = process.env.FAKE_CLAUDE_HANG_SAY;
+    if (say && existsSync(say)) out({ type: "assistant", message: { content: [{ type: "text", text: readFileSync(say, "utf8") }] } });
     const release = process.env.FAKE_CLAUDE_RELEASE;
     const finishGate = process.env.FAKE_CLAUDE_FINISH_GATE;
     const held = setInterval(() => {

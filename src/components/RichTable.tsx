@@ -83,10 +83,10 @@ export function RichTable({ columns, rows, name = t("table.title"), expanded = f
   };
   const status = copyState !== "idle" && <span role={copyState === "failed" ? "alert" : "status"} className="sr-only">{t(copyState === "failed" ? "table.copyFailed" : "table.copied")}</span>;
   const search = (className: string) => (
-    <label className={className}>
-      <Search size={13} aria-hidden="true" />
+    <label className={cn("flex h-7 min-w-0 items-center gap-2 rounded-lg bg-inset px-2 text-ink-tertiary ring-[0.5px] ring-ink/[0.08] transition-shadow focus-within:ring-accent/60", className)}>
+      <Search size={13} aria-hidden="true" className="shrink-0" />
       <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("table.search")}
-        placeholder={t("table.search")} className="w-full min-w-0 bg-transparent py-1 text-xs text-ink outline-none placeholder:text-ink-tertiary focus-visible:ring-1 focus-visible:ring-accent" />
+        placeholder={t("table.search")} className="h-full w-full min-w-0 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-tertiary" />
     </label>
   );
   const sortBy = (column: number) => setSort(sort?.column !== column ? { column, descending: false } : !sort.descending ? { column, descending: true } : null);
@@ -98,8 +98,8 @@ export function RichTable({ columns, rows, name = t("table.title"), expanded = f
         <button type="button" className="table-action !rounded-full" aria-label={t("table.expand")} title={t("table.expand")} onClick={(event) => { trigger.current = event.currentTarget; setOpen(true); }}><Maximize2 size={14} /></button>
       </div>
       {rows.length > SMALL_TABLE_ROWS && (
-        <div className="flex items-center gap-2 px-4 pb-1.5 text-ink-tertiary">
-          {search("flex min-w-24 flex-1 items-center gap-2")}
+        <div className="flex items-center gap-2.5 px-4 pb-2 pt-3 text-ink-tertiary">
+          {search("flex-1")}
           <span role="status" className="shrink-0 text-[12px] tabular-nums">{t("table.count", { shown: order.length.toLocaleString(), total: rows.length.toLocaleString(), columns: columns.length })}</span>
         </div>
       )}
@@ -119,7 +119,7 @@ export function RichTable({ columns, rows, name = t("table.title"), expanded = f
     return (
     <div className="rich-table w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-[16px] bg-composer text-ink ring-[0.5px] ring-ink/10" dir="ltr">
       {!small && <div className="flex flex-wrap items-center gap-1 border-b border-ink/[0.07] px-2.5 py-1.5">
-        {search("flex min-w-24 flex-1 items-center gap-2 px-1 text-ink-secondary")}
+        {search("min-w-24 flex-1 text-ink-secondary")}
         {actions}
       </div>}
       <TableViewport columns={columns} rows={rows} order={order} name={name} wrap={wrap} large={large} sort={sort} direction={direction} headless={headless}
@@ -191,10 +191,10 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
       {!fit && <colgroup>{widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
       <thead ref={heading} hidden={headless} className={cn("sticky top-0 z-10", look === "card" ? "bg-card" : "bg-composer")}><tr aria-rowindex={1}>
         {columns.map((column, index) => <th key={index} scope="col" aria-sort={sort?.column === index ? sort.descending ? "descending" : "ascending" : "none"}
-          className={card ? "px-4 py-2.5 align-bottom font-semibold" : "h-10 border-b border-ink/[0.08] px-3.5 py-2 font-semibold"} style={{ textAlign: alignment(column, index) }}>
-          <div className="break-words [overflow-wrap:anywhere]" style={fit ? { minWidth: minimums[index] } : undefined}>
+          className={cn("whitespace-nowrap text-center", card ? "px-4 py-2.5 align-middle font-semibold" : "h-10 border-b border-ink/[0.08] px-3.5 py-2 font-semibold")}>
+          <div className="flex items-center justify-center gap-1 whitespace-nowrap" style={fit ? { minWidth: minimums[index] } : undefined}>
             {card ? (
-              <button type="button" className="group/th inline-flex max-w-full items-center gap-1 align-top text-start font-semibold [text-align:inherit] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60" aria-label={sortLabel(column, index)} title={sortLabel(column, index)} onClick={() => onSort(index)}>
+              <button type="button" className="group/th inline-flex max-w-full items-center gap-1 align-middle font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60" aria-label={sortLabel(column, index)} title={sortLabel(column, index)} onClick={() => onSort(index)}>
                 {alignment(column, index) === "right" && cardArrow(index)}
                 <span dir="auto">{header(column, index)}</span>
                 {alignment(column, index) !== "right" && cardArrow(index)}
