@@ -539,6 +539,7 @@ export function BrowserExpandIcon({ size = 17, active = false, className }: Plac
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
+      data-icon="browser-expand"
       className={cn("shrink-0", className)}
     >
       <rect
@@ -571,6 +572,7 @@ export function BrowserRestoreIcon({ size = 17, active = false, className }: Pla
       viewBox="0 0 24 24"
       fill="none"
       aria-hidden="true"
+      data-icon="browser-restore"
       className={cn("shrink-0", className)}
     >
       <rect
@@ -588,6 +590,265 @@ export function BrowserRestoreIcon({ size = 17, active = false, className }: Pla
         d="M16.2 10.6h-2.9V7.7M16.7 7.3l-3.3 3.3M7.8 13.4h2.9v2.9M7.3 16.7l3.3-3.3"
         stroke="currentColor"
         strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function BrowserBackIcon({ size = 15, active = false, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <rect
+        x="3.2"
+        y="3.2"
+        width="17.6"
+        height="17.6"
+        rx="5.5"
+        fill="currentColor"
+        fillOpacity={active ? 0.14 : 0.08}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <path
+        d="M15.4 12H8.8M11.8 8.8 8.6 12l3.2 3.2"
+        stroke="currentColor"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function BrowserForwardIcon({ size = 15, active = false, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <rect
+        x="3.2"
+        y="3.2"
+        width="17.6"
+        height="17.6"
+        rx="5.5"
+        fill="currentColor"
+        fillOpacity={active ? 0.14 : 0.08}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <path
+        d="M8.6 12h6.6M12.2 8.8 15.4 12l-3.2 3.2"
+        stroke="currentColor"
+        strokeWidth="1.65"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function BrowserReloadIcon({ size = 15, active = false, spinning = false, className }: PlaceIconProps & { spinning?: boolean }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <rect
+        x="3.2"
+        y="3.2"
+        width="17.6"
+        height="17.6"
+        rx="5.5"
+        fill="currentColor"
+        fillOpacity={active ? 0.14 : 0.08}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <g className={spinning ? "origin-center motion-safe:animate-spin" : undefined}>
+        <path
+          d="M15.4 10.1a4 4 0 1 0 .55 3.1"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
+        <path
+          d="M15.8 7.5v2.7h-2.7"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+    </svg>
+  );
+}
+
+export function BrowserExtensionsIcon({ size = 15, active = false, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <rect
+        x="3.2"
+        y="3.2"
+        width="17.6"
+        height="17.6"
+        rx="5.5"
+        fill="currentColor"
+        fillOpacity={active ? 0.14 : 0.08}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <rect
+        x="7.4"
+        y="7.4"
+        width="3.8"
+        height="3.8"
+        rx="1.1"
+        fill="currentColor"
+        fillOpacity="0.24"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <rect
+        x="7.4"
+        y="12.8"
+        width="3.8"
+        height="3.8"
+        rx="1.1"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <rect
+        x="12.8"
+        y="12.8"
+        width="3.8"
+        height="3.8"
+        rx="1.1"
+        fill="currentColor"
+        fillOpacity="0.24"
+        stroke="currentColor"
+        strokeWidth="1.4"
+      />
+      <path
+        d="M14.7 6.9 15.6 8.4 17.1 9.3 15.6 10.2 14.7 11.7 13.8 10.2 12.3 9.3 13.8 8.4Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+export function BrowserMoreIcon({ size = 15, active = false, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <rect
+        x="3.2"
+        y="3.2"
+        width="17.6"
+        height="17.6"
+        rx="5.5"
+        fill="currentColor"
+        fillOpacity={active ? 0.14 : 0.08}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <circle cx="12" cy="8.3" r="1.2" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" />
+      <circle cx="12" cy="15.7" r="1.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function BrowserHandIcon({ size = 17, active = false, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <rect
+        x="3.2"
+        y="3.2"
+        width="17.6"
+        height="17.6"
+        rx="5.5"
+        fill="currentColor"
+        fillOpacity={active ? 0.14 : 0.08}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <path
+        d="M8.7 11.8h6.6v1.7a3.3 3.3 0 0 1-6.6 0Z"
+        fill="currentColor"
+        fillOpacity={active ? 0.26 : 0.2}
+      />
+      <path
+        d="M8.7 10.3v3.2a3.3 3.3 0 0 0 6.6 0V9.3M10.9 11.8V7.9M13.1 11.8V7.4"
+        stroke="currentColor"
+        strokeWidth="1.55"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function HandoffHandBackIcon({ size = 14, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="8.2"
+        fill="currentColor"
+        fillOpacity="0.14"
+        stroke="currentColor"
+        strokeWidth="1.75"
+      />
+      <path
+        d="M10.2 8.9 7.8 11.3l2.4 2.4M8.3 11.3h5a2.6 2.6 0 0 1 0 5.2h-1.8"
+        stroke="currentColor"
+        strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
       />

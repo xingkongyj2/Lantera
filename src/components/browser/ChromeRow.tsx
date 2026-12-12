@@ -1,9 +1,20 @@
 // The tab strip and address bar above a bot's browser. The address bar follows pingdotgg/t3code@00cdceb1
 // apps/web/src/components/preview/PreviewChromeRow.tsx, MIT License, Copyright (c) 2026 T3 Tools Inc. (full text in
 // third_party/t3-code/LICENSE); modified: Lantera's tabs, control pill and profile button.
-import { ArrowLeft, ArrowRight, Hand, Loader2, Plus, RotateCw, X } from "lucide-react";
+import { Loader2, Plus, X } from "lucide-react";
 import { forwardRef, useState, type ReactNode } from "react";
-import { BrowserExpandIcon, BrowserProfileIcon, BrowserRestoreIcon, BrowserWindowIcon } from "../PlaceIcons";
+import {
+  BrowserBackIcon,
+  BrowserExpandIcon,
+  BrowserForwardIcon,
+  BrowserHandIcon,
+  BrowserProfileIcon,
+  BrowserReloadIcon,
+  BrowserRestoreIcon,
+  BrowserWindowIcon,
+  HandoffHandBackIcon,
+  HandoffTakeOverIcon,
+} from "../PlaceIcons";
 
 import type { PreviewStreamControl } from "@/lib/browser-stream-client";
 import type { BrowserTakeStatus } from "@/lib/browser-control";
@@ -25,8 +36,8 @@ export interface BrowserNav {
   canGoForward: boolean;
 }
 
-const iconButtonBase = "inline-flex h-7 w-7 shrink-0 items-center justify-center text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
-const button = `${iconButtonBase} rounded-lg`;
+const iconButtonBase = "inline-flex h-[26px] w-[26px] shrink-0 items-center justify-center text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
+const button = `${iconButtonBase} rounded-[7px]`;
 const tabCloseButton = "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.07] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
 
 export type PillState = "connecting" | "watching" | "bot" | "yours" | "held" | "elsewhere" | "taking" | "waiting";
@@ -95,11 +106,11 @@ export function BrowserControlPill({
       >
         <span className="flex min-w-0 items-center gap-2 text-[12.5px]">
           {busy ? (
-            <Loader2 size={14} className="shrink-0 animate-spin text-ink-secondary" aria-hidden="true" />
+            <Loader2 size={15} className="shrink-0 animate-spin text-ink-secondary" aria-hidden="true" />
           ) : handsBack ? (
             <span className="size-2 shrink-0 rounded-full bg-success" aria-hidden="true" />
           ) : (
-            <Hand size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
+            <BrowserHandIcon size={17} className="shrink-0 text-ink-secondary" />
           )}
           <span className="truncate font-medium text-ink">{PILL_TEXT[pill](botName)}</span>
         </span>
@@ -112,12 +123,19 @@ export function BrowserControlPill({
           disabled={disabled}
           onClick={handsBack ? onHandBack : onTake}
           data-pill={pill}
-          className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-[background-color,box-shadow,opacity,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-[background-color,box-shadow,opacity,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${
             handsBack
               ? "computer-screen-cta"
               : "computer-action-primary"
           }`}
         >
+          {busy ? (
+            <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden="true" />
+          ) : handsBack ? (
+            <HandoffHandBackIcon size={14} />
+          ) : (
+            <HandoffTakeOverIcon size={14} />
+          )}
           {buttonLabel}
         </button>
       </div>
@@ -136,7 +154,7 @@ export function BrowserControlPill({
       className={`flex max-w-56 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-medium disabled:cursor-default ${handsBack ? "computer-action-primary" : "computer-screen-cta"}`}
       data-pill={pill}
     >
-      {busy ? <Loader2 size={12} className="shrink-0 animate-spin" aria-hidden="true" /> : <Hand size={12} className="shrink-0" aria-hidden="true" />}
+      {busy ? <Loader2 size={12} className="shrink-0 animate-spin" aria-hidden="true" /> : <BrowserHandIcon size={14} className="shrink-0" />}
       <span className="truncate">{PILL_TEXT[pill](botName)}</span>
       {canTake ? <span className="shrink-0">· {t("browser.control.take")}</span> : handsBack ? <span className="shrink-0">· {t("browser.control.handBack")}</span> : null}
     </button>
@@ -187,10 +205,10 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
       <div
         data-browser-tab-row=""
         {...(props.maximized ? dragProps : undefined)}
-        className={cn("flex h-10 items-center gap-1 px-2", macInset && "pl-[86px]", winInset && "pr-[140px]")}
+        className={cn("flex h-9 items-center gap-1 px-2", macInset && "pl-[86px]", winInset && "pr-[140px]")}
       >
         <div
-          className="flex h-7 min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex h-[26px] min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           role="tablist"
           aria-label={t("browser.panel.tabs")}
           onWheel={(event) => {
@@ -200,13 +218,13 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           }}
         >
           {tabs.length ? tabs.map((tab) => (
-            <div key={tab.tabId} className={`flex h-7 max-w-52 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] ${tab.active ? "computer-browser-tab-active font-medium text-ink" : "text-ink-secondary hover:bg-ink/[0.04]"}`}>
+            <div key={tab.tabId} className={`flex h-[26px] max-w-52 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] ${tab.active ? "computer-browser-tab-active font-medium text-ink" : "text-ink-secondary hover:bg-ink/[0.04]"}`}>
               <BrowserWindowIcon size={13} className="shrink-0 opacity-65" />
               <button type="button" role="tab" aria-selected={tab.active} className="truncate px-1 leading-none text-left disabled:cursor-default" disabled={!tabSwitchReady} onClick={() => props.onCommand({ type: "tabSelect", tabId: tab.tabId })} title={tab.title || tab.url}>{tab.title || t("browser.panel.newTab")}</button>
               <button type="button" className={tabCloseButton} aria-label={t("browser.panel.closeTab", { title: tab.title || t("browser.panel.tab") })} disabled={!commandsReady} onClick={() => props.onCommand({ type: "tabClose", tabId: tab.tabId })}><X size={13} /></button>
             </div>
-          )) : <div className="computer-browser-tab-active flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] text-ink-secondary"><BrowserWindowIcon size={13} className="opacity-70" />{t("browser.panel.newTab")}</div>}
-          <button type="button" className={button} disabled={!addressReady} aria-label={t("browser.panel.newTab")} title={t("browser.panel.newTab")} onClick={() => props.onCommand({ type: "tabNew" })}><Plus size={16} /></button>
+          )) : <div className="computer-browser-tab-active flex h-[26px] items-center gap-1.5 rounded-lg px-2.5 text-[12px] text-ink-secondary"><BrowserWindowIcon size={13} className="opacity-70" />{t("browser.panel.newTab")}</div>}
+          <button type="button" className={button} disabled={!addressReady} aria-label={t("browser.panel.newTab")} title={t("browser.panel.newTab")} onClick={() => props.onCommand({ type: "tabNew" })}><Plus size={15} /></button>
         </div>
         {!props.pillBelow && (
           <BrowserControlPill
@@ -219,22 +237,22 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
             onHandBack={props.onHandBack}
           />
         )}
-        <button type="button" className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <BrowserRestoreIcon size={17} /> : <BrowserExpandIcon size={17} />}</button>
-        <button type="button" className={button} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><BrowserProfileIcon size={17} /></button>
+        <button type="button" className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <BrowserRestoreIcon size={16} /> : <BrowserExpandIcon size={16} />}</button>
+        <button type="button" className={button} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><BrowserProfileIcon size={16} /></button>
       </div>
       <form
-        className="relative flex h-10 items-center gap-1 px-2"
+        className="relative flex h-[34px] items-center gap-1 px-2"
         onSubmit={(event) => {
           event.preventDefault();
           props.onAddress(draft);
           (addressRef && typeof addressRef === "object" ? addressRef.current : null)?.blur();
         }}
       >
-        <div className="flex shrink-0 items-center" role="group" aria-label={t("browser.panel.navigation")}>
-          <button type="button" className={button} disabled={!commandsReady || !nav.canGoBack} aria-label={t("browser.panel.back")} title={t("browser.panel.back")} onClick={() => props.onCommand({ type: "history", delta: -1 })}><ArrowLeft size={16} /></button>
-          <button type="button" className={button} disabled={!commandsReady || !nav.canGoForward} aria-label={t("browser.panel.forward")} title={t("browser.panel.forward")} onClick={() => props.onCommand({ type: "history", delta: 1 })}><ArrowRight size={16} /></button>
+        <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label={t("browser.panel.navigation")}>
+          <button type="button" className={button} disabled={!commandsReady || !nav.canGoBack} aria-label={t("browser.panel.back")} title={t("browser.panel.back")} onClick={() => props.onCommand({ type: "history", delta: -1 })}><BrowserBackIcon size={15} /></button>
+          <button type="button" className={button} disabled={!commandsReady || !nav.canGoForward} aria-label={t("browser.panel.forward")} title={t("browser.panel.forward")} onClick={() => props.onCommand({ type: "history", delta: 1 })}><BrowserForwardIcon size={15} /></button>
           <button type="button" className={button} disabled={!commandsReady} aria-label={t(nav.loading ? "browser.panel.loadingReload" : "browser.panel.reload")} title={t("browser.panel.reloadShort")} onClick={() => props.onCommand({ type: "reload" })}>
-            {nav.loading ? <Loader2 size={16} className="animate-spin" /> : <RotateCw size={16} />}
+            <BrowserReloadIcon size={15} spinning={nav.loading} />
           </button>
         </div>
         <input
@@ -257,7 +275,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           }}
           placeholder={t(connected || blankReady ? "browser.panel.searchOrAddress" : "browser.panel.connecting")}
           spellCheck={false}
-          className="computer-browser-address mx-1 min-w-0 flex-1 rounded-lg px-2.5 py-1.5 text-left text-[12px] outline-none placeholder:text-ink-tertiary"
+          className="computer-browser-address mx-0.5 h-[26px] min-w-0 flex-1 rounded-lg px-2.5 text-left text-[11.5px] leading-none outline-none placeholder:text-ink-tertiary"
         />
         {props.menu}
         <div aria-hidden="true" data-loading={nav.loading} className={`pointer-events-none absolute bottom-0 left-0 h-0.5 bg-ink transition-[width,opacity] duration-500 ${nav.loading ? "w-2/3 opacity-100" : "w-full opacity-0"}`} />

@@ -46,7 +46,7 @@ export default function AiControlEffect({
   pillOnly = false,
   title = "",
   subtitle = "",
-  stopLabel = "接管控制",
+  stopLabel = "接管",
   stopDisabled = false,
   showStopButton = true,
   onStop,

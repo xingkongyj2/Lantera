@@ -1,9 +1,9 @@
 // The browser panel's Extensions menu: the extensions installed in this bot's browser, each opening its own page for the
 // person holding the browser. The server picks the page from the extension's id; chrome:// pages never open from here.
-import { Puzzle } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { t } from "@/lib/i18n";
+import { BrowserExtensionsIcon } from "../PlaceIcons";
 
 export interface BrowserExtension {
   id: string;
@@ -34,7 +34,7 @@ export function ExtensionsMenu({ ready, extensions, onList, onOpen }: {
   useEffect(() => { if (ready && menu.current?.open) onList(); }, [ready]);
   return (
     <details ref={menu} className="relative shrink-0" onToggle={(event) => { if (event.currentTarget.open && ready) onList(); }}>
-      <summary className="list-none cursor-pointer rounded-md p-1.5 text-ink-secondary hover:bg-inset hover:text-ink [&::-webkit-details-marker]:hidden" aria-label={t("browser.extensions.title")} title={t("browser.extensions.title")}><Puzzle size={16} /></summary>
+      <summary className="inline-flex h-[26px] w-[26px] list-none cursor-pointer items-center justify-center rounded-[7px] text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink [&::-webkit-details-marker]:hidden" aria-label={t("browser.extensions.title")} title={t("browser.extensions.title")}><BrowserExtensionsIcon size={15} /></summary>
       <div className="absolute right-0 top-full z-40 mt-2 flex max-h-80 w-56 flex-col overflow-y-auto rounded-xl border border-hairline/50 bg-card p-1 text-[12px] text-ink shadow-xl" role="menu">
         <div className="px-3 pb-1 pt-1.5 text-[11px] text-ink-tertiary">{t("browser.extensions.title")}</div>
         {!ready ? <div className="px-3 py-1.5 text-ink-secondary">{t("browser.extensions.takeControl")}</div>

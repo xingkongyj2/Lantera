@@ -96,9 +96,8 @@ describe("the browser panel's Maximize", () => {
 
   it("exposes a single app-window maximize control without a redundant display full-screen button", () => {
     const fullscreen = host.querySelector<HTMLButtonElement>('[aria-label="Full screen"], [aria-label="Exit full screen"]');
-    const icon = (button: HTMLButtonElement | null) => button?.querySelector("svg")?.getAttribute("class");
     expect(fullscreen).toBeNull();
-    expect(icon(maximizeButton())).toContain("lucide-maximize-2");
+    expect(maximizeButton()?.querySelector("svg")?.getAttribute("data-icon")).toBe("browser-expand");
     expect(maximizeButton()?.title).toBe("Maximize (fill the app window)");
   });
 

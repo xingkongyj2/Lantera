@@ -32,7 +32,7 @@ const DEFAULT_STATE: OverlayState = {
   variant: "ai",
   title: "AI 正在控制",
   subtitle: "",
-  stopLabel: "接管控制",
+  stopLabel: "接管",
   stopDisabled: false,
 };
 

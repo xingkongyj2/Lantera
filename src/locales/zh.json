@@ -2632,7 +2632,7 @@
   "browser.control.waiting": "正在等待{name}完成…",
   "browser.control.stale": "{name}正忙，因此未发送。请重试。",
   "browser.control.keptHint": "{name}的浏览器工具会暂停，直到你交还控制。无输入 5 分钟后，或你关闭浏览器 2 分钟后，控制权会自动回到{name}。",
-  "browser.control.take": "接管控制",
+  "browser.control.take": "接管",
   "browser.control.handBack": "交还控制",
   "browser.aiEffect.title": "{name}控制中",
   "browser.aiEffect.stop": "停止控制",
