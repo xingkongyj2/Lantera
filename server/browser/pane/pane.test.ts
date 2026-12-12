@@ -379,6 +379,38 @@ describe("what a held pane lets the bot do", () => {
     expect(main.toMain.filter((message) => message.op === "front").map((message) => (message as { tab: string }).tab).at(-1)).toBe("p1");
     await viewer.close();
   });
+
+  it("carries the person's hold onto a sign-in popup and restores the opener tab when the popup closes itself", async () => {
+    const { main, service, target, call } = setup({ quietMs: 0 });
+    await call("agent_browser_open", { url: "https://passport.ctrip.com/" });
+    const run = service.profiles()[0]!.run!;
+    const control = run.opened.personControl!;
+    const opener = run.browser.pages()[0]!;
+    const viewer = await service.attachViewer(target, {
+      owner: "local-owner", person: "person", canOperate: true, frames: false, quality: 80, maxWidth: 1280, maxHeight: 800, threadId: null, authPrompts: false,
+    }, () => {});
+    await viewer.input({ type: "takeControl" });
+    control.hold(opener.targetId, true);
+    main.toMain.length = 0;
+
+    await main.popup("p1", "https://open.weixin.qq.com/connect/qrconnect");
+    await sleep(10);
+    const popup = run.browser.pages()[1]!;
+    expect(popup).toBeDefined();
+    expect(control.held(popup.targetId)).toBe(true);
+    expect(control.held(opener.targetId)).toBe(false);
+    expect(run.browser.activePage).toBe(popup);
+    expect(main.toMain.filter((message) => message.op === "front").map((message) => (message as { tab: string }).tab).at(-1)).toBe("p2");
+
+    // Simulate the OAuth callback closing the popup via window.close().
+    main.post({ op: "tab-gone", browser: "bot:a", tab: "p2" });
+    await sleep(10);
+    expect(run.browser.pages()).toEqual([opener]);
+    expect(control.held(opener.targetId)).toBe(true);
+    expect(run.browser.activePage).toBe(opener);
+    expect(main.toMain.filter((message) => message.op === "front").map((message) => (message as { tab: string }).tab).at(-1)).toBe("p1");
+    await viewer.close();
+  });
 });
 
 describe("the pane's downloads", () => {
@@ -637,5 +669,22 @@ describe("the pane endpoint", () => {
     expect(page.detached).toBe(true);
     endpoint.closed("the app window closed");
     expect(connection.closed).toBe(true);
+  });
+
+  it("returns the person's hold to the opener tab when a held popup closes", () => {
+    const fronts: string[] = [];
+    const base = channel([]);
+    const endpoint = new PaneEndpoint({ ...base, front: (tab) => fronts.push(tab) }, [
+      { tab: "p1", target: "F1", url: "https://ctrip.example/", title: "Ctrip" },
+    ]);
+    endpoint.hold("F1", true);
+    endpoint.tabOpened({ tab: "p2", target: "F2", url: "https://open.weixin.qq.com/", title: "WeChat", opener: "p1" });
+    endpoint.front("F2");
+    expect(endpoint.held("F2")).toBe(true);
+    expect(endpoint.held("F1")).toBe(false);
+    expect(fronts).toEqual(["p2"]);
+
+    endpoint.tabGone("p2");
+    expect(endpoint.held("F1")).toBe(true);
   });
 });

@@ -23,7 +23,7 @@ const KIND_ZH: Readonly<Record<string, string>> = {
 const mapKind = (raw: string): string => KIND_ZH[raw.toLowerCase()] ?? raw;
 
 const SPECIFIC_BUTTONS = "我已完成|接管控制|接管操作|使用我浏览器中的登录状态|保存并继续|保存登录信息|添加备注";
-const SHORT_BUTTONS = "跳过|取消|重试|继续|打开|关闭|完成";
+const SHORT_BUTTONS = "跳过|取消|重试|继续|打开|关闭|完成|接管";
 const CLICK_PREFIX = /(点击(?:下方|右下角|左下角|卡片中)?的?|点按|轻点|按下|按一下|(?<![a-zA-Z0-9\u4e00-\u9fff])点(?![击赞评头])|(?<![a-zA-Z0-9\u4e00-\u9fff])按(?![照钮时下]))(\s*)/;
 
 const SPECIFIC_BUTTON_RE = new RegExp(`${CLICK_PREFIX.source}(?!「)(${SPECIFIC_BUTTONS})(?!」)`, "g");
@@ -40,8 +40,9 @@ function rewriteZhProse(segment: string, doneLabel: string): string {
     .replace(/「\s*Screen\s*(panel|面板|界面)?\s*」/gi, (_m, kind?: string) => (kind ? `「屏幕」${mapKind(kind)}` : "「屏幕」"))
     .replace(/「\s*Browser\s*(tabs?|panels?|标签页?|页签|面板)?\s*」/gi, (_m, kind?: string) => (kind ? `「浏览器」${mapKind(kind)}` : "「浏览器」"))
     .replace(/「\s*Computer\s*(tabs?|panels?|标签页?|页签|面板)?\s*」/gi, (_m, kind?: string) => (kind ? `「电脑」${mapKind(kind)}` : "「电脑」"))
-    .replace(/「\s*(?:Take\s+over|Take\s+control)\s*」/gi, "「接管控制」")
-    .replace(/「\s*I['’]m\s+done\s*」/gi, "「我已完成」")
+    .replace(/「\s*Take\s+over\s*」/gi, "「接管」")
+    .replace(/「\s*Take\s+control\s*」/gi, "「接管控制」")
+    .replace(/「\s*I['’]m\s+done\s*」/gi, `「${doneLabel}」`)
     .replace(/「\s*Add\s+a\s+note\s*」/gi, "「添加备注」")
     .replace(/「\s*Skip\s*」/gi, "「跳过」");
 
@@ -57,8 +58,9 @@ function rewriteZhProse(segment: string, doneLabel: string): string {
   // Standalone English button names inside CJK prose.
   if (CJK_CHAR.test(out)) {
     out = out
-      .replace(/(?<![A-Za-z0-9_「-])(?:Take\s+over|Take\s+control)(?![A-Za-z0-9_」-])/g, "「接管控制」")
-      .replace(/(?<![A-Za-z0-9_「-])I['’]m\s+done(?![A-Za-z0-9_」-])/g, "「我已完成」")
+      .replace(/(?<![A-Za-z0-9_「-])Take\s+over(?![A-Za-z0-9_」-])/g, "「接管」")
+      .replace(/(?<![A-Za-z0-9_「-])Take\s+control(?![A-Za-z0-9_」-])/g, "「接管控制」")
+      .replace(/(?<![A-Za-z0-9_「-])I['’]m\s+done(?![A-Za-z0-9_」-])/g, `「${doneLabel}」`)
       .replace(/(?<![A-Za-z0-9_「-])Add\s+a\s+note(?![A-Za-z0-9_」-])/g, "「添加备注」")
       .replace(/(?<=[\u4e00-\u9fff\s“"（(/、或及与]|^)Skip(?=[\u4e00-\u9fff\s”"）)，。、；：!！？?]|$)/g, "「跳过」");
   }

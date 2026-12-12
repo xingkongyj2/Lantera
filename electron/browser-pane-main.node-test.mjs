@@ -2087,3 +2087,95 @@ test("serializes concurrent Page.captureScreenshot calls per tab, uses capturePa
     assert.ok(view.webContents.debugger.sent.some((c) => c.method === "Page.screencastFrameAck" && c.params?.sessionId === 91));
   }
 });
+
+test("macOS fullscreen opens person-triggered sign-in popups as in-panel tabs and returns to the opener on window.close()", async () => {
+  const { panes, send, posted, electron, advance } = await opened({ platform: "darwin" });
+  electron.window.isFullScreen = () => true;
+  const showing = panes.show({ botId: "a", threadId: null, bounds: { x: 400, y: 80, width: 640, height: 480 }, visible: true, interactive: true });
+  send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+  await showing;
+
+  // Add a second unrelated tab so closing the popup must restore the opener (p1), not the last tab (p2).
+  send({ op: "create", browser: "bot:a", req: 20, url: "https://other.example/", background: true });
+  await tick();
+  assert.equal(electron.views.length, 2);
+
+  advance(5_000);
+  const opener = electron.views[0].webContents;
+  opener.emit("input-event", {}, { type: "mouseDown" });
+  opener.debugger.emit("message", {}, "Page.windowOpen", { url: "https://open.weixin.qq.com/connect/qrconnect", windowName: "wx", windowFeatures: [], userGesture: true }, "");
+  const answer = opener.openHandler({ url: "https://open.weixin.qq.com/connect/qrconnect", disposition: "new-window" });
+  assert.equal(answer.action, "allow");
+  const guest = new EventEmitter();
+  assert.equal(answer.createWindow({ webContents: guest, webPreferences: {} }), guest);
+  await tick();
+
+  // No separate BrowserWindow popup was spawned while macOS host is fullscreen.
+  assert.equal(electron.popups.length, 0);
+  assert.equal(electron.views.length, 3);
+  const popupView = electron.views[2];
+  assert.equal(popupView.options.webContents, guest);
+  assert.equal(popupView.visible, true);
+  assert.equal(electron.views[0].visible, false);
+  const popupTab = posted.filter((message) => message.op === "tab").at(-1);
+  assert.deepEqual({ tab: popupTab.tab, opener: popupTab.opener }, { tab: "p3", opener: "p1" });
+
+  // Simulate WeChat OAuth callback calling window.close(): debugger detaches, popup view removes, opener p1 comes back.
+  popupView.webContents.debugger.emit("detach", {}, "target closed");
+  await tick();
+  assert.equal(posted.filter((message) => message.op === "tab-gone").at(-1).tab, "p3");
+  assert.equal(electron.views[0].visible, true);
+  assert.equal(electron.views[1].visible, false);
+});
+
+test("windowed sign-in popups disable fullscreenable, keep the opener visible on front, and exit macOS fullscreen before closing", async () => {
+  const { panes, send, posted, electron, advance } = await opened({ platform: "darwin" });
+  electron.window.isFullScreen = () => false;
+  const showing = panes.show({ botId: "a", threadId: null, bounds: { x: 400, y: 80, width: 640, height: 480 }, visible: true, interactive: true });
+  send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+  await showing;
+
+  advance(5_000);
+  const opener = electron.views[0].webContents;
+  opener.emit("input-event", {}, { type: "mouseDown" });
+  opener.debugger.emit("message", {}, "Page.windowOpen", { url: "https://open.weixin.qq.com/connect/qrconnect", windowName: "wx", windowFeatures: [], userGesture: true }, "");
+  const answer = opener.openHandler({ url: "https://open.weixin.qq.com/connect/qrconnect", disposition: "new-window" });
+  const guest = new EventEmitter();
+  answer.createWindow({ webContents: guest, webPreferences: {} });
+  await tick();
+
+  assert.equal(electron.popups.length, 1);
+  const [popup] = electron.popups;
+  assert.equal(popup.options.fullscreenable, false);
+
+  // Fronting the popup tab focuses the popup window without hiding the opener WebContentsView.
+  send({ op: "front", browser: "bot:a", tab: "p2" });
+  assert.equal(popup.focused, 1);
+  assert.equal(electron.views[0].visible, true);
+
+  // Defense-in-depth: if a popup is somehow in macOS fullscreen when window.close() detaches it,
+  // exit fullscreen before closing the BrowserWindow and its webContents.
+  let fullScreen = true;
+  const setFullScreenCalls = [];
+  let closeCalls = 0;
+  popup.isFullScreen = () => fullScreen;
+  popup.setFullScreen = (value) => {
+    setFullScreenCalls.push(value);
+    fullScreen = value;
+  };
+  popup.close = () => {
+    closeCalls += 1;
+    popup.destroyed = true;
+    popup.emit("closed");
+  };
+
+  popup.webContents.debugger.emit("detach", {}, "target closed");
+  assert.deepEqual(setFullScreenCalls, [false]);
+  assert.equal(closeCalls, 0);
+  assert.equal(popup.webContents.closed, false);
+
+  popup.emit("leave-full-screen");
+  assert.equal(closeCalls, 1);
+  assert.equal(popup.destroyed, true);
+  assert.equal(popup.webContents.closed, true);
+});

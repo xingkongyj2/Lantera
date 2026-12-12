@@ -292,6 +292,7 @@ export class BrowserService {
       run.offs.push(page.fileChoosers.onChange(() => void profile.hub.offerFileChooser()));
       if (opener && profile.control.owner !== null) {
         if (threadId) profile.setActive(threadId, tab);
+        run.opened.personControl?.front?.(tab.page.targetId);
         profile.hub.popup(tab);
         void browser.bringToFront(page).then(() => profile.hub.tabsChanged(threadId), () => undefined);
       }
@@ -301,8 +302,18 @@ export class BrowserService {
     run.offs.push(browser.onPageClosed((page) => {
       const removed = profile.tabs.remove(page.targetId);
       if (removed) {
+        const opener = removed.openerTabId ? profile.tabs.get(removed.openerTabId) : undefined;
+        const restoreOpener = Boolean(opener && (!removed.threadId || opener.threadId === removed.threadId));
+        const wasActive = removed.threadId
+          ? profile.activeByThread.get(removed.threadId) === removed.id
+          : browser.activePage === null;
         if (removed.threadId && profile.activeByThread.get(removed.threadId) === removed.id) {
-          profile.activeByThread.delete(removed.threadId);
+          if (restoreOpener && opener) profile.setActive(removed.threadId, opener);
+          else profile.activeByThread.delete(removed.threadId);
+        }
+        if (restoreOpener && opener && wasActive) {
+          run.opened.personControl?.front?.(opener.page.targetId);
+          void browser.bringToFront(opener.page).catch(() => undefined);
         }
         profile.hub.tabsChanged(removed.threadId);
       }

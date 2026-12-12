@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Check, Globe, Hand, KeyRound, Loader2, LockKeyhole, Monitor, RefreshCw } from "lucide-react";
+import { KeyRound, Loader2, LockKeyhole, RefreshCw } from "lucide-react";
 
 import { HANDOFF_NOTE_MAX } from "../../shared/sign-in-request";
 import type { Surface } from "../../shared/wire";
@@ -18,8 +18,14 @@ import { ELEVATED_CARD } from "./elevated";
 import { CookieImportDialog } from "./browser/cookie-import";
 import { HandoffPreview } from "./HandoffPreview";
 import { useSignInImport } from "./HandoffSuggestion";
+import { BrowserWindowIcon, CloudDesktopIcon, HandoffDoneIcon, HandoffSkipIcon, HandoffTakeOverIcon, LocalMacIcon } from "./PlaceIcons";
 
-export const placeIcon = (place: Surface) => place === "browser" ? <Globe /> : <Monitor />;
+export const placeIcon = (place: Surface) =>
+  place === "browser"
+    ? <BrowserWindowIcon size={15} active />
+    : place === "cloud"
+      ? <CloudDesktopIcon size={15} active />
+      : <LocalMacIcon size={15} active />;
 
 /** The handed-off step once it ended: one row with the place, how it ended and the step. */
 export function HandoffSettledRow({ place, summary, action, error }: { place: Surface; summary: string; action?: ReactNode; error?: string }) {
@@ -27,7 +33,7 @@ export function HandoffSettledRow({ place, summary, action, error }: { place: Su
     <div role="group" aria-label={handoffPlaceLabel(place)} data-ask-card="settled" data-look="handoff" data-chat-card="ask"
       className={cn(CHAT_CARD_WIDTH, "rounded-[18px] px-4 py-3 text-start", ELEVATED_CARD)}>
       <div className="flex min-w-0 items-center gap-2 text-[13px] leading-5">
-        <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-md bg-ink/[0.06] text-ink-secondary ring-[0.5px] ring-inset ring-ink/[0.06] [&>svg]:size-3">
+        <span aria-hidden="true" className="flex size-[22px] shrink-0 items-center justify-center rounded-[7px] bg-ink/[0.05] text-ink/85 ring-[0.5px] ring-inset ring-ink/[0.08] [&>svg]:size-[14px]">
           {placeIcon(place)}
         </span>
         <span className="shrink-0 font-medium text-ink">{handoffPlaceLabel(place)}</span>
@@ -123,15 +129,15 @@ export function HandoffCard({ botId, botName, color: _color, threadId, message, 
           )}
           <button type="button" onClick={() => void answer("cancel")} disabled={pending !== null} aria-busy={pending === "cancel" || undefined}
             title={t("handoff.skipHint", { name: botName })} className={ASK_SECONDARY_BUTTON}>
-            {pending === "cancel" && <Loader2 size={14} className="motion-safe:animate-spin" />}
+            {pending === "cancel" ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <HandoffSkipIcon size={15} />}
             {t("handoff.skip")}
           </button>
           <button type="button" onClick={() => void answer("done")} disabled={pending !== null} aria-busy={pending === "done" || undefined} className={ASK_SECONDARY_BUTTON}>
-            {pending === "done" ? <Loader2 size={14} className="motion-safe:animate-spin" /> : <Check size={14} />}
+            {pending === "done" ? <Loader2 size={15} className="motion-safe:animate-spin" /> : <HandoffDoneIcon size={15} />}
             {t("handoff.done")}
           </button>
           <button type="button" onClick={takeOver} disabled={pending !== null} className={ASK_DARK_PRIMARY}>
-            <Hand size={14} />
+            <HandoffTakeOverIcon size={15} />
             {t("handoff.takeOver")}
           </button>
         </>}

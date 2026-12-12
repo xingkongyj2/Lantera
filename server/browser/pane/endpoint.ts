@@ -168,6 +168,10 @@ export class PaneEndpoint implements CdpTransport {
     const state = this.#tabs.get(tab);
     if (!state) return;
     this.#tabs.delete(tab);
+    if (state.held) {
+      const opener = state.opener ? this.#tabs.get(state.opener) : undefined;
+      if (opener && !opener.held) this.#setHeld(opener, true);
+    }
     if (crashed) this.#event("Target.targetCrashed", { targetId: state.target, status: "crashed", errorCode: 0 });
     for (const sessionId of [...state.viewers, ...(state.announced ? [pageSession(tab)] : [])]) {
       this.#event("Target.detachedFromTarget", { sessionId, targetId: state.target });

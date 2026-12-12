@@ -37,8 +37,8 @@ const DEFAULT_QUALITY = 92;
 const MAX_SOCKET_BUFFER_BYTES = 8 * 1024 * 1024;
 const MAX_UNACKNOWLEDGED_FRAMES = 64;
 const MAX_MESSAGE_BYTES = 64 * 1024;
-const VIEWERS_PER_PROFILE = 4;
-const VIEWERS_TOTAL = 16;
+const VIEWERS_PER_PROFILE = 6;
+const VIEWERS_TOTAL = 24;
 const RECHECK_MS = 5_000;
 /** A client that does not answer the server's close frame is cut off this long after it was sent. */
 const CLOSE_GRACE_MS = 2_000;

@@ -785,13 +785,50 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
       && now() - entry.personAt < GESTURE_MS && !entry.echoes.inFlight && now() - entry.botInputAt >= GESTURE_MS;
   }
 
+  function canWindowPopup(win) {
+    if (!createPopup) return false;
+    // macOS Electron opens child BrowserWindows of a fullscreen parent in fullscreen (electron#39612),
+    // and closing a fullscreen popup via window.close() leaves an empty black Space.
+    return !(isMac && (win?.isFullScreen?.() || win?.isSimpleFullScreen?.()));
+  }
+
+  function closePopupWindow(popup, contents) {
+    const closeContents = () => {
+      try { if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false }); } catch {}
+    };
+    if (popup.isDestroyed()) {
+      closeContents();
+      return;
+    }
+    if (isMac && popup.isFullScreen?.()) {
+      let finished = false;
+      let fallback = null;
+      const finish = () => {
+        if (finished) return;
+        finished = true;
+        if (fallback) clearTimeout(fallback);
+        try { if (!popup.isDestroyed()) popup.close(); } catch {}
+        closeContents();
+      };
+      popup.once("leave-full-screen", finish);
+      popup.once("closed", finish);
+      fallback = setTimeout(finish, 1_500);
+      fallback.unref?.();
+      try { popup.setFullScreen?.(false); } catch { finish(); }
+      return;
+    }
+    try { popup.close(); } catch {}
+    closeContents();
+  }
+
   /**
-   * A popup the person opened becomes a real child window on the pane's session, the page's own child so its opener
-   * stays; one per opener. Anything else (the bot's clicks, a late open) becomes a tab, its opener kept as well.
+   * A popup the person opened becomes a real child window on the pane's session (except while the macOS host window is
+   * in fullscreen, where it opens as an in-panel tab to avoid macOS fullscreen child-window black Spaces), its opener
+   * kept; one windowed popup per opener. Anything else becomes a tab, its opener kept as well.
    */
   function openPopup(key, entry, details) {
     if (tabRefusal(key)) return { action: "deny" };
-    if (createPopup && personOpened(entry, details.url)) {
+    if (canWindowPopup(host()) && personOpened(entry, details.url)) {
       const open = entry.popupChild && browsers.get(key)?.tabs.get(entry.popupChild);
       if (open && !open.popup.isDestroyed()) {
         open.popup.focus();
@@ -827,7 +864,7 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     let initialBg = null;
     if (windowed) {
       popup = createPopup({
-        parent: win, modal: false, show: true, autoHideMenuBar: true, ...POPUP_SIZE,
+        parent: win, modal: false, show: true, autoHideMenuBar: true, fullscreenable: false, ...POPUP_SIZE,
         webPreferences: webPreferences(browser), ...(adopt ? { webContents: adopt } : {}),
       });
     } else {
@@ -908,6 +945,19 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         event.preventDefault();
         popup.setTitle(originOf(contents.getURL()));
       });
+      if (isMac) {
+        let closingAfterFullScreen = false;
+        popup.on("close", (event) => {
+          if (closingAfterFullScreen || !popup.isFullScreen?.()) return;
+          event.preventDefault();
+          closingAfterFullScreen = true;
+          const finish = () => {
+            if (!popup.isDestroyed()) popup.close();
+          };
+          popup.once("leave-full-screen", finish);
+          try { popup.setFullScreen?.(false); } catch { finish(); }
+        });
+      }
       popup.on("closed", () => removeTab(key, entry.tab));
     } else {
       const initial = targetLayout(key);
@@ -927,16 +977,25 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
     if (!entry) return;
     cancelTransitions(entry);
     browser.tabs.delete(tab);
-    if (browser.active === tab) browser.active = [...browser.tabs.keys()].at(-1) ?? null;
-    if (entry.popup) {
-      try { if (!entry.popup.isDestroyed()) entry.popup.close(); } catch {}
-    } else {
-      try { entry.view.setVisible(false); } catch {}
-      try { if (!entry.window.isDestroyed()) entry.window.contentView.removeChildView(entry.view); } catch {}
+    if (entry.opener) {
+      const opener = browser.tabs.get(entry.opener);
+      if (opener?.popupChild === tab) opener.popupChild = null;
+    }
+    if (browser.active === tab) {
+      const opener = entry.opener ? browser.tabs.get(entry.opener) : null;
+      browser.active = opener && !opener.popup
+        ? entry.opener
+        : ([...browser.tabs.entries()].reverse().find(([, candidate]) => !candidate.popup)?.[0] ?? null);
     }
     try { entry.dialogs.dispose(); } catch {}
     try { if (entry.contents.debugger.isAttached()) entry.contents.debugger.detach(); } catch {}
-    try { if (!entry.contents.isDestroyed()) entry.contents.close({ waitForBeforeUnload: false }); } catch {}
+    if (entry.popup) {
+      closePopupWindow(entry.popup, entry.contents);
+    } else {
+      try { entry.view.setVisible(false); } catch {}
+      try { if (!entry.window.isDestroyed()) entry.window.contentView.removeChildView(entry.view); } catch {}
+      try { if (!entry.contents.isDestroyed()) entry.contents.close({ waitForBeforeUnload: false }); } catch {}
+    }
     post({ op: "tab-gone", browser: key, tab, ...(crashed ? { crashed: true } : {}) });
     layout();
   }
@@ -1186,6 +1245,10 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
         const browser = browsers.get(message.browser);
         if (!browser?.tabs.has(message.tab)) return;
         const entry = browser.tabs.get(message.tab);
+        if (entry.popup) {
+          try { if (!entry.popup.isDestroyed()) entry.popup.focus(); } catch {}
+          return;
+        }
         const alreadyActive = browser.active === message.tab;
         const needsShow = panel.wanted && panel.browser === message.browser && !entry.visible;
         if (alreadyActive && !needsShow) return;

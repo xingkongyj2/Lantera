@@ -397,3 +397,136 @@ export function OfflineSignalIcon({ size = 14, className }: PlaceIconProps) {
     </svg>
   );
 }
+
+export function HandoffSkipIcon({ size = 15, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <path
+        d="M5.6 7.4Q5.6 5.8 7 6.7L13.6 11Q15 12 13.6 13L7 17.3Q5.6 18.2 5.6 16.6Z"
+        fill="currentColor"
+        fillOpacity="0.16"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M18.2 6.6v10.8"
+        stroke="currentColor"
+        strokeWidth="1.85"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function HandoffDoneIcon({ size = 15, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <circle
+        cx="12"
+        cy="12"
+        r="8.2"
+        fill="currentColor"
+        fillOpacity="0.15"
+        stroke="currentColor"
+        strokeWidth="1.75"
+      />
+      <path
+        d="m8.6 12.2 2.25 2.25 4.75-4.9"
+        stroke="currentColor"
+        strokeWidth="1.85"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function HandoffTakeOverIcon({ size = 15, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <path
+        d="M9 8.6 11.7 18.9 14.2 14.6 19.3 12Z"
+        fill="currentColor"
+        fillOpacity="0.18"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M5.1 4.8 6.7 6.4M9.6 4 9.3 5.8M4.4 9.2 6.2 8.9"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+export function BrowserProfileIcon({ size = 17, active = false, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <rect
+        x="3.2"
+        y="3.2"
+        width="17.6"
+        height="17.6"
+        rx="5.5"
+        fill="currentColor"
+        fillOpacity={active ? 0.14 : 0.08}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <circle
+        cx="12"
+        cy="9.6"
+        r="2.75"
+        fill="currentColor"
+        fillOpacity={active ? 0.28 : 0.22}
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <path
+        d="M7.1 17.8c.8-2.2 2.55-3.35 4.9-3.35s4.1 1.15 4.9 3.35c-1.5.55-3.15.8-4.9.8s-3.4-.25-4.9-.8Z"
+        fill="currentColor"
+        fillOpacity={active ? 0.22 : 0.16}
+      />
+      <path
+        d="M7.1 17.8c.8-2.2 2.55-3.35 4.9-3.35s4.1 1.15 4.9 3.35"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}

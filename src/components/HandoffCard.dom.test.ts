@@ -140,13 +140,19 @@ describe("a step the bot handed to the person", () => {
     expect(container.textContent).toContain("notion.so");
   });
 
-  it("localizes mixed Screen/Browser copy and brackets button references in zh locale", async () => {
+  it("localizes mixed Screen/Browser copy and brackets button references in zh locale with unified action icons", async () => {
     setLocale("zh");
     await show([row("m1", handoff({ need: "sign_in", instruction: "请打开 Screen 面板的 Browser 标签页，使用手机 QQ 扫描页面上的二维码完成登录（登录成功后点击完成）。" }))]);
     const card = container.querySelector('[data-shell="kicker"]')!;
-    expect(card.textContent).toContain("请打开「屏幕」面板的「浏览器」标签页，使用手机 QQ 扫描页面上的二维码完成登录（登录成功后点击「我已完成」）。");
+    expect(card.textContent).toContain("请打开「屏幕」面板的「浏览器」标签页，使用手机 QQ 扫描页面上的二维码完成登录（登录成功后点击「完成」）。");
     expect(card.textContent).not.toContain("Screen");
     expect(card.textContent).not.toContain("Browser");
+    const footerButtons = [...card.querySelectorAll("button")].slice(-3);
+    expect(footerButtons.map((one) => one.textContent?.trim())).toEqual(["跳过", "完成", "接管"]);
+    for (const one of footerButtons) {
+      expect(one.querySelector("svg")).not.toBeNull();
+    }
+    expect(card.querySelector('[data-ask-kicker=""] svg')).not.toBeNull();
   });
 });
 

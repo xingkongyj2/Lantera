@@ -34,7 +34,7 @@ export type AskKicker = { icon: ReactNode; label: string; meta?: ReactNode };
 export function AskKickerRow({ kicker }: { kicker: AskKicker }) {
   return (
     <div data-ask-kicker="" className="flex min-w-0 items-center gap-2 text-[13px] leading-5">
-      <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-md bg-ink/[0.06] text-ink-secondary ring-[0.5px] ring-inset ring-ink/[0.06] [&>svg]:size-3">
+      <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-ink/[0.05] text-ink/85 ring-[0.5px] ring-inset ring-ink/[0.08] [&>svg]:size-[15px]">
         {kicker.icon}
       </span>
       <span dir="auto" className="min-w-0 truncate font-medium text-ink">{kicker.label}</span>

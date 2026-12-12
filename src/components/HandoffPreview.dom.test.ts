@@ -34,6 +34,7 @@ vi.mock("@/lib/browser-stream-v1", async (original) => ({
 }));
 
 import { closeInbox, openInbox, setInboxView } from "@/state/inbox";
+import { browserPaneSnapshotKey, clearAllBrowserPaneSnapshots, recordBrowserLiveCanvas } from "@/lib/browser-pane-snapshot";
 import { setLocale, t } from "@/lib/i18n";
 import { initialState, StoreContext, type AppState, type Bot } from "@/state/store";
 import { HandoffPreview } from "./HandoffPreview";
@@ -47,7 +48,7 @@ beforeEach(() => {
   streams.started = 0; streams.stopped = 0; streams.v1Started = 0; streams.v1Stopped = 0; streams.scope = null; streams.v1Scope = null; streams.paint = null;
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
-afterEach(async () => { await act(async () => root.unmount()); setLocale("en"); closeInbox(); setInboxView(null); container.remove(); vi.unstubAllGlobals(); });
+afterEach(async () => { await act(async () => root.unmount()); clearAllBrowserPaneSnapshots(); setLocale("en"); closeInbox(); setInboxView(null); container.remove(); vi.unstubAllGlobals(); });
 
 const bot = { id: "scout", name: "Scout", threadId: "t1", messages: [], tasks: [] } as unknown as Bot;
 async function show(state: Partial<AppState>, resourceThread?: string) {
@@ -70,15 +71,14 @@ it("streams the bot's own conversation where its browser works, for a card asked
   expect(streams.v1Scope).toBe("lane-1");
 });
 
-it("opens no second stream while the Browser panel shows this bot, and stops its own when the panel opens", async () => {
+it("keeps streaming live webpage content even while the Browser panel shows this bot", async () => {
   await show({ computerOpen: true, selectedId: "scout" });
-  expect(streams.started).toBe(0);
-  expect(container.textContent).toContain("Showing in the Browser panel");
+  expect(streams.started).toBe(1);
+  expect(container.textContent).not.toContain("Showing in the Browser panel");
+  expect(container.querySelector("canvas")).not.toBeNull();
   await show({});
   expect(streams.started).toBe(1);
-  await show({ computerOpen: true, selectedId: "scout" });
-  expect(streams.stopped).toBe(1);
-  expect(container.querySelector("canvas")).not.toBeNull();
+  expect(streams.stopped).toBe(0);
 });
 
 it("streams live frames on agent-browser and keeps previewing when Inbox hides the right panel", async () => {
@@ -94,14 +94,15 @@ it("streams live frames on agent-browser and keeps previewing when Inbox hides t
   expect(button.style.aspectRatio).toBe("1440 / 900");
 });
 
-it("renders Chinese handoff preview and action copy under zh locale", async () => {
+it("renders Chinese handoff preview and concise action copy under zh locale", async () => {
   setLocale("zh");
   await show({ computerOpen: true, selectedId: "scout" });
-  expect(container.textContent).toContain("已在「浏览器」面板中显示");
-  expect(container.textContent).toContain("接管控制");
+  expect(container.textContent).not.toContain("已在「浏览器」面板中显示");
+  expect(container.textContent).toContain("接管");
   expect(t("handoff.title.signIn")).toBe("需要登录");
   expect(t("handoff.noPicture")).toBe("暂无画面");
-  expect(t("handoff.done")).toBe("我已完成");
+  expect(t("handoff.done")).toBe("完成");
+  expect(t("handoff.takeOver")).toBe("接管");
   expect(t("handoff.skip")).toBe("跳过");
   expect(t("handoff.addNote")).toBe("添加备注");
 });
@@ -113,7 +114,7 @@ it("never opens preview streams when external browser mode is active", async () 
   expect(container.querySelector("canvas")).toBeNull();
 });
 
-it("keeps a captured screen frame unobstructed when the right panel is open instead of overlapping panel fallback text", async () => {
+it("keeps a captured screen frame unobstructed while connecting with the right panel open", async () => {
   setLocale("zh");
   const botWithScreen = {
     ...bot,
@@ -122,5 +123,25 @@ it("keeps a captured screen frame unobstructed when the right panel is open inst
   await show({ bots: [botWithScreen], computerOpen: true, selectedId: "scout" });
   expect(container.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
   expect(container.textContent).not.toContain("已在「浏览器」面板中显示");
-  expect(container.textContent).toContain("接管控制");
+  expect(container.textContent).toContain("接管");
+});
+
+it("primes Frame 0 from the cached browser pane snapshot immediately when available", async () => {
+  const source = document.createElement("canvas");
+  source.width = 1280;
+  source.height = 800;
+  const key = browserPaneSnapshotKey("scout", "t1", null);
+  recordBrowserLiveCanvas(key, source, Date.now(), "https://flights.ctrip.com/");
+  const drawImage = vi.fn();
+  const clearRect = vi.fn();
+  const origGetContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ drawImage, clearRect })) as unknown as typeof HTMLCanvasElement.prototype.getContext;
+  try {
+    await show({ computerOpen: true, selectedId: "scout" });
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('[data-preview-phase="live"]')).not.toBeNull();
+    expect((container.querySelector("button") as HTMLButtonElement).style.aspectRatio).toBe("1280 / 800");
+  } finally {
+    HTMLCanvasElement.prototype.getContext = origGetContext;
+  }
 });

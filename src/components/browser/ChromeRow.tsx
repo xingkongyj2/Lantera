@@ -1,9 +1,9 @@
 // The tab strip and address bar above a bot's browser. The address bar follows pingdotgg/t3code@00cdceb1
 // apps/web/src/components/preview/PreviewChromeRow.tsx, MIT License, Copyright (c) 2026 T3 Tools Inc. (full text in
 // third_party/t3-code/LICENSE); modified: Lantera's tabs, control pill and profile button.
-import { ArrowLeft, ArrowRight, Hand, Loader2, Maximize2, Minimize2, Plus, RotateCw, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Hand, Loader2, Maximize2, Minimize2, Plus, RotateCw, X } from "lucide-react";
 import { forwardRef, useState, type ReactNode } from "react";
-import { BrowserWindowIcon } from "../PlaceIcons";
+import { BrowserProfileIcon, BrowserWindowIcon } from "../PlaceIcons";
 
 import type { PreviewStreamControl } from "@/lib/browser-stream-client";
 import type { BrowserTakeStatus } from "@/lib/browser-control";
@@ -27,7 +27,6 @@ export interface BrowserNav {
 
 const iconButtonBase = "inline-flex h-7 w-7 shrink-0 items-center justify-center text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
 const button = `${iconButtonBase} rounded-lg`;
-const profileButton = `${iconButtonBase} rounded-lg bg-ink/[0.045]`;
 const tabCloseButton = "inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.07] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40";
 
 export type PillState = "connecting" | "watching" | "bot" | "yours" | "held" | "elsewhere" | "taking" | "waiting";
@@ -221,7 +220,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
           />
         )}
         <button type="button" className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
-        <button type="button" className={profileButton} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><UserRound size={15} /></button>
+        <button type="button" className={button} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><BrowserProfileIcon size={17} /></button>
       </div>
       <form
         className="relative flex h-10 items-center gap-1 px-2"
