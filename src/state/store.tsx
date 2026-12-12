@@ -2273,7 +2273,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (action.type !== "send") return undefined;
         return botBeforeSend ? openOnboardingCard(botBeforeSend) : undefined;
       })();
-      const threadOf = (s: AppState) => { const bot = s.bots.find((b) => b.id === s.selectedId); return s.groups.find((g) => g.id === s.selectedId)?.threadId ?? bot?.switchingTo ?? bot?.threadId; }, previousOpened = threadOf(store.getState());
+      const stateBeforeAction = stateRef.current;
+      const threadOf = (s: AppState) => { const bot = s.bots.find((b) => b.id === s.selectedId); return s.groups.find((g) => g.id === s.selectedId)?.threadId ?? bot?.switchingTo ?? bot?.threadId; }, previousOpened = threadOf(stateBeforeAction);
       if (action.type === "notice" && action.notice?.threadId !== undefined && action.notice.threadId !== previousOpened) return;
       if (
         action.type !== "cancelQueued" &&
@@ -2572,13 +2573,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         case "openDataResult":
         case "select": {
           const id = action.type === "select" ? action.id : action.botId;
-          const bot = stateRef.current.bots.find((b) => b.id === id);
-          const group = stateRef.current.groups.find((g) => g.id === id);
-          if (bot?.unread) {
+          // Read pre-dispatch state: rawDispatch synchronously clears unread in store and stateRef.
+          const bot = stateBeforeAction.bots.find((b) => b.id === id);
+          const group = stateBeforeAction.groups.find((g) => g.id === id);
+          if (bot && (bot.tasks?.find((task) => task.threadId === bot.threadId)?.unread ?? bot.unread)) {
             api(`/api/bots/${id}/read`, { method: "POST", body: JSON.stringify({ threadId: bot.threadId }) })
               .then(() => syncInboxRead(bot.threadId))
               .catch(() => {});
-          } else if (group && !roomFeedShows(stateRef.current.config, group) && (group.tasks?.find((task) => task.threadId === group.threadId)?.unread ?? group.unread)) {
+          } else if (group && !roomFeedShows(stateBeforeAction.config, group) && (group.tasks?.find((task) => task.threadId === group.threadId)?.unread ?? group.unread)) {
             api(`/api/groups/${id}/read`, { method: "POST", body: JSON.stringify({ threadId: group.threadId }) })
               .then(() => syncInboxRead(group.threadId))
               .catch(() => {});
@@ -2589,6 +2591,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           const targetBot = store.getState().bots.find((candidate) => candidate.id === action.botId);
           if (action.threadId && targetBot && targetBot.threadId !== action.threadId && targetBot.tasks?.some((task) => task.threadId === action.threadId)) {
             wrapped({ type: "switchTask", botId: action.botId, threadId: action.threadId });
+          } else {
+            const botBefore = stateBeforeAction.bots.find((candidate) => candidate.id === action.botId);
+            if (botBefore && (botBefore.tasks?.find((task) => task.threadId === botBefore.threadId)?.unread ?? botBefore.unread)) {
+              api(`/api/bots/${action.botId}/read`, { method: "POST", body: JSON.stringify({ threadId: botBefore.threadId }) })
+                .then(() => syncInboxRead(botBefore.threadId))
+                .catch(() => {});
+            }
           }
           break;
         }
