@@ -5,8 +5,8 @@
  */
 
 const MAX_SNAPSHOTS = 12;
-const MAX_STORED_WIDTH = 1280;
-const MAX_STORED_HEIGHT = 800;
+const MAX_STORED_WIDTH = 2560;
+const MAX_STORED_HEIGHT = 1600;
 
 interface SnapshotRecord {
   canvas: HTMLCanvasElement;
@@ -15,9 +15,19 @@ interface SnapshotRecord {
   url?: string;
 }
 
+interface PaneSnapshotRecord {
+  canvas: HTMLCanvasElement;
+  updatedAt: number;
+  url?: string;
+  cssWidth?: number;
+  cssHeight?: number;
+  screenFramesSince: number;
+}
+
 type SnapshotListener = (canvas: HTMLCanvasElement, updatedAt: number, url?: string) => void;
 
 const snapshots = new Map<string, SnapshotRecord>();
+const paneSnapshots = new Map<string, PaneSnapshotRecord>();
 const listeners = new Map<string, Set<SnapshotListener>>();
 
 export function browserPaneSnapshotKey(botId: string, threadId?: string | null, profile?: string | null): string {
@@ -29,6 +39,18 @@ function notify(key: string, record: SnapshotRecord): void {
   if (!subs) return;
   for (const listener of subs) {
     try { listener(record.canvas, record.updatedAt, record.url); } catch {}
+  }
+}
+
+function storePane(key: string, record: PaneSnapshotRecord): void {
+  const existing = paneSnapshots.get(key);
+  if (existing && existing.updatedAt > record.updatedAt) return;
+  paneSnapshots.delete(key);
+  paneSnapshots.set(key, record);
+  while (paneSnapshots.size > MAX_SNAPSHOTS) {
+    const oldest = paneSnapshots.keys().next().value;
+    if (oldest === undefined) break;
+    paneSnapshots.delete(oldest);
   }
 }
 
@@ -61,9 +83,31 @@ function cloneCanvas(source: HTMLCanvasElement): HTMLCanvasElement | null {
   return copy;
 }
 
+const UNCOVER_SETTLE_MS = 600;
+const UNCOVER_SETTLE_FRAMES = 2;
+
 /** Points the cache at an already-painted live canvas (zero per-frame pixel copy). */
-export function recordBrowserLiveCanvas(key: string, canvas: HTMLCanvasElement | null, now = Date.now(), url?: string): void {
+export function recordBrowserLiveCanvas(
+  key: string,
+  canvas: HTMLCanvasElement | null,
+  now = Date.now(),
+  url?: string,
+  activeWork = false,
+): void {
   if (!canvas || canvas.width < 1 || canvas.height < 1) return;
+  const pane = paneSnapshots.get(key);
+  if (pane) {
+    const urlChanged = Boolean(url && pane.url && url !== pane.url);
+    if (activeWork || urlChanged) {
+      paneSnapshots.delete(key);
+    } else if (now > pane.updatedAt) {
+      // Allow the initial uncover burst (startScreencast + pushStill) right after Browser -> Screen so returning
+      // to an unchanged idle Browser tab reuses the pixel-identical native pane snapshot; any later frame invalidates it.
+      const withinUncover = now - pane.updatedAt <= UNCOVER_SETTLE_MS && pane.screenFramesSince < UNCOVER_SETTLE_FRAMES;
+      if (withinUncover) pane.screenFramesSince += 1;
+      else paneSnapshots.delete(key);
+    }
+  }
   store(key, { canvas, updatedAt: now, owned: false, ...(url ? { url } : {}) });
 }
 
@@ -76,8 +120,14 @@ export function detachBrowserLiveCanvas(key: string, canvas: HTMLCanvasElement |
   else snapshots.delete(key);
 }
 
-/** Pre-decodes a JPEG/PNG data URL captured from the native WebContentsView into a synchronous-draw canvas. */
-export function recordBrowserDataUrlSnapshot(key: string, dataUrl: string, capturedAt = Date.now(), url?: string): void {
+/** Pre-decodes a PNG/JPEG data URL captured from the native WebContentsView into a synchronous-draw canvas. */
+export function recordBrowserDataUrlSnapshot(
+  key: string,
+  dataUrl: string,
+  capturedAt = Date.now(),
+  url?: string,
+  cssSize?: { width: number; height: number } | null,
+): void {
   if (!dataUrl || typeof document === "undefined" || typeof Image === "undefined") return;
   const image = new Image();
   image.onload = () => {
@@ -93,6 +143,13 @@ export function recordBrowserDataUrlSnapshot(key: string, dataUrl: string, captu
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    storePane(key, {
+      canvas,
+      updatedAt: capturedAt,
+      screenFramesSince: 0,
+      ...(url ? { url } : {}),
+      ...(cssSize && cssSize.width >= 1 && cssSize.height >= 1 ? { cssWidth: cssSize.width, cssHeight: cssSize.height } : {}),
+    });
     store(key, { canvas, updatedAt: capturedAt, owned: true, ...(url ? { url } : {}) });
   };
   image.src = dataUrl;
@@ -102,6 +159,27 @@ export function getBrowserPaneSnapshot(key: string): HTMLCanvasElement | null {
   const record = snapshots.get(key);
   if (!record || record.canvas.width < 1 || record.canvas.height < 1) return null;
   return record.canvas;
+}
+
+/**
+ * Selects the best Frame-0 poster for BrowserPanel: prefers the lossless native pane snapshot when the page
+ * has not changed or been driven while hidden and the container size matches (0% pixel diff on handoff),
+ * otherwise falls back to the newest Screen frame.
+ */
+export function getBrowserPosterSnapshot(
+  key: string,
+  target?: { url?: string; width?: number; height?: number; activeWork?: boolean },
+): HTMLCanvasElement | null {
+  if (!target?.activeWork) {
+    const pane = paneSnapshots.get(key);
+    if (pane && pane.canvas.width >= 1 && pane.canvas.height >= 1) {
+      const urlOk = !target?.url || !pane.url || pane.url === target.url;
+      const sizeOk = !(target?.width && target?.height && pane.cssWidth && pane.cssHeight)
+        || (Math.abs(pane.cssWidth - target.width) <= 1 && Math.abs(pane.cssHeight - target.height) <= 1);
+      if (urlOk && sizeOk) return pane.canvas;
+    }
+  }
+  return getBrowserPaneSnapshot(key);
 }
 
 export function getBrowserPaneSnapshotRecord(key: string): { canvas: HTMLCanvasElement; updatedAt: number; url?: string } | null {
@@ -127,10 +205,12 @@ export function subscribeBrowserPaneSnapshot(key: string, listener: SnapshotList
 
 export function clearBrowserPaneSnapshot(key: string): void {
   snapshots.delete(key);
+  paneSnapshots.delete(key);
 }
 
 export function clearAllBrowserPaneSnapshots(): void {
   snapshots.clear();
+  paneSnapshots.clear();
   listeners.clear();
 }
 

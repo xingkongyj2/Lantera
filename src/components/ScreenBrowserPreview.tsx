@@ -69,6 +69,7 @@ export function useScreenBrowserPreview({
   const lastPaintedAtRef = useRef(0);
   const activeUrlRef = useRef("");
   const lastPaintedUrlRef = useRef("");
+  const agentWorkingRef = useRef(false);
 
   const [hasFrame, setHasFrame] = useState(false);
   const [pageState, setPageState] = useState<PageState>("unknown");
@@ -142,7 +143,7 @@ export function useScreenBrowserPreview({
       const paintedAt = Date.now();
       lastPaintedAtRef.current = paintedAt;
       lastPaintedUrlRef.current = activeUrlRef.current;
-      recordBrowserLiveCanvas(snapshotKey, target, paintedAt, activeUrlRef.current || undefined);
+      recordBrowserLiveCanvas(snapshotKey, target, paintedAt, activeUrlRef.current || undefined, agentWorkingRef.current || liveToolActiveRef.current);
       setHasFrame(true);
     });
 
@@ -161,6 +162,7 @@ export function useScreenBrowserPreview({
             : "ai";
         setControlHolder(holder);
         setAiHasControl(holder === "ai");
+        agentWorkingRef.current = next.controller === "agent";
         setAgentWorking(next.controller === "agent");
       },
       onUnauthorized: markUnavailable,

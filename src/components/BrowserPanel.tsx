@@ -22,7 +22,7 @@ import { createBrowserControl, startsInteraction, streamTransport, type BrowserC
 import { resolveAddressBarInput } from "@/lib/browser-address";
 import { closeBrowserPictureInPicture, openBrowserPictureInPicture, supportsBrowserPictureInPicture, useBrowserPictureInPicture } from "@/lib/browser-pip";
 import { browserStreamAccess, createPreviewStreamClient, type PreviewStreamClient, type PreviewStreamControl, type PreviewStreamInput, type PreviewViewportSetting } from "@/lib/browser-stream-client";
-import { browserPaneSnapshotKey, clearBrowserPaneSnapshot, getBrowserPaneSnapshot, paintBrowserPoster, recordBrowserDataUrlSnapshot } from "@/lib/browser-pane-snapshot";
+import { browserPaneSnapshotKey, clearBrowserPaneSnapshot, getBrowserPosterSnapshot, paintBrowserPoster, recordBrowserDataUrlSnapshot } from "@/lib/browser-pane-snapshot";
 import { createLiveStreamClient, type LiveResume, type LiveStreamClient } from "@/lib/browser-stream-v1";
 import { BROWSER_HELD_ELSEWHERE } from "../../shared/browser-held";
 import { passkeyWallAt } from "../../shared/passkey-wall";
@@ -532,7 +532,15 @@ export function LiveBrowser({
   const conversationActive = !isBlankChat && (browserConversationActive(bot, state.groups, state.bots) || control?.controller === "agent");
   const aiControlling = aiHasControl && conversationActive && hasPageContent && !asleep && !gone && !starting;
   const showAsleepOverlay = Boolean(asleep) && !silentSleep;
-  const posterSource = paneMode && active && !isBlankChat ? getBrowserPaneSnapshot(snapshotKey) : null;
+  const posterBounds = paneMode && active && !isBlankChat ? measureEdgeAlignedBounds(pageArea.current) : null;
+  const posterSource = paneMode && active && !isBlankChat
+    ? getBrowserPosterSnapshot(snapshotKey, {
+      url: activeTabUrl || undefined,
+      width: posterBounds?.width,
+      height: posterBounds?.height,
+      activeWork: aiControlling || conversationActive,
+    })
+    : null;
   const hasPoster = Boolean(posterSource && !posterConnectTimedOut);
   const statusOverlayShown = isBlankChat
     ? startingBlank
@@ -616,8 +624,31 @@ export function LiveBrowser({
   useLayoutEffect(() => {
     if (!posterShown || !posterCanvasRef.current || !posterSource) return;
     const repaint = () => {
-      if (!posterCanvasRef.current) return;
-      paintBrowserPoster(posterCanvasRef.current, posterSource, measureEdgeAlignedBounds(pageArea.current));
+      const canvas = posterCanvasRef.current;
+      const area = pageArea.current;
+      if (!canvas) return;
+      const rect = area?.getBoundingClientRect();
+      const measured = measureEdgeAlignedBounds(area);
+      if (rect && measured) {
+        // Align poster canvas to the exact integer DIP box passed to WebContentsView.setBounds so subpixel CSS layout
+        // never causes a 0.5-1px shift when the native view lands.
+        canvas.style.left = `${measured.x - rect.left}px`;
+        canvas.style.top = `${measured.y - rect.top}px`;
+        canvas.style.width = `${measured.width}px`;
+        canvas.style.height = `${measured.height}px`;
+      } else {
+        canvas.style.left = "0px";
+        canvas.style.top = "0px";
+        canvas.style.width = "100%";
+        canvas.style.height = "100%";
+      }
+      const effectiveSource = getBrowserPosterSnapshot(snapshotKey, {
+        url: activeTabUrl || undefined,
+        width: measured?.width,
+        height: measured?.height,
+        activeWork: aiControlling || conversationActive,
+      }) ?? posterSource;
+      paintBrowserPoster(canvas, effectiveSource, measured);
     };
     repaint();
     const area = pageArea.current;
@@ -625,7 +656,7 @@ export function LiveBrowser({
     const observer = new ResizeObserver(repaint);
     observer.observe(area);
     return () => observer.disconnect();
-  }, [posterShown, posterSource, expanded, active]);
+  }, [posterShown, posterSource, snapshotKey, activeTabUrl, aiControlling, conversationActive, expanded, active]);
   const shownConnected = isBlankChat ? !startingBlank : connected;
   const shownControl = isBlankChat ? (startingBlank ? null : BLANK_CONTROL) : control;
   const shownTakeStatus: BrowserTakeStatus = isBlankChat ? (startingBlank ? "pending" : "") : takeStatus;
@@ -650,12 +681,15 @@ export function LiveBrowser({
     const profile = bot.browserProfile ?? null;
     let placed = 0;
     let wasVisibleSent = false;
+    let lastVisibleSize: { width: number; height: number } | null = null;
     const place = () => {
       const measured = measureEdgeAlignedBounds(pageArea.current);
       const current = paneStateRef.current;
       const visible = current.visible && measured !== null;
       const bounds = visible ? measured : null;
       const captureSnapshot = !visible && wasVisibleSent;
+      const capturedSize = captureSnapshot ? lastVisibleSize : null;
+      if (visible && measured) lastVisibleSize = { width: measured.width, height: measured.height };
       wasVisibleSent = visible;
       const asked = ++placed;
       const payload = visible
@@ -673,7 +707,7 @@ export function LiveBrowser({
         : { botId: bot.id, threadId, profile, bounds: null, visible: false, ...(captureSnapshot ? { captureSnapshot: true } : {}) };
       const capturedUrl = pageNow.current || undefined;
       void bridge.show(payload).then((answer) => {
-        if (answer?.snapshot) recordBrowserDataUrlSnapshot(snapshotKey, answer.snapshot, Date.now(), capturedUrl);
+        if (answer?.snapshot) recordBrowserDataUrlSnapshot(snapshotKey, answer.snapshot, Date.now(), capturedUrl, capturedSize);
         if (asked !== placed) return;
         const up = visible && answer?.shown === true;
         setPaneUp(up);
@@ -841,7 +875,7 @@ export function LiveBrowser({
             ref={posterCanvasRef}
             data-browser-pane-poster
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 h-full w-full"
+            className="pointer-events-none absolute left-0 top-0 h-full w-full"
           />
         ) : null}
         {shown && desktopView && connected && !starting && !asleep && !gone && !heldElsewhere ? (

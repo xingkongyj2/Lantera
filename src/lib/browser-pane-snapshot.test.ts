@@ -8,7 +8,9 @@ import {
   detachBrowserLiveCanvas,
   getBrowserPaneSnapshot,
   getBrowserPaneSnapshotRecord,
+  getBrowserPosterSnapshot,
   paintBrowserPoster,
+  recordBrowserDataUrlSnapshot,
   recordBrowserLiveCanvas,
   subscribeBrowserPaneSnapshot,
 } from "./browser-pane-snapshot";
@@ -126,5 +128,54 @@ describe("browser-pane-snapshot", () => {
     const { canvas: afterUnsub } = fakeCanvas(1024, 640);
     recordBrowserLiveCanvas(key, afterUnsub, 400);
     expect(seen).toHaveLength(2);
+  });
+
+  it("retains the lossless native pane snapshot across idle Screen uncover frames, and falls back to Screen on resize, URL change, or activity", () => {
+    const key = browserPaneSnapshotKey("bot-3", "thread-3", null);
+    const origCreate = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
+      const el = origCreate(tag);
+      if (tag === "canvas") {
+        vi.spyOn(el as HTMLCanvasElement, "getContext").mockReturnValue({
+          drawImage: vi.fn(),
+          clearRect: vi.fn(),
+          imageSmoothingEnabled: true,
+          imageSmoothingQuality: "high",
+        } as unknown as CanvasRenderingContext2D);
+      }
+      return el;
+    });
+    class FakeImage {
+      naturalWidth = 738;
+      naturalHeight = 462;
+      width = 738;
+      height = 462;
+      onload: (() => void) | null = null;
+      set src(_value: string) {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+
+    recordBrowserDataUrlSnapshot(key, "data:image/png;base64,abc", 1000, "https://github.com/login", { width: 369, height: 231 });
+    const paneCanvas = getBrowserPosterSnapshot(key, { url: "https://github.com/login", width: 369, height: 231 });
+    expect(paneCanvas).not.toBeNull();
+    expect(paneCanvas?.width).toBe(738);
+    expect(paneCanvas?.height).toBe(462);
+
+    // Initial uncover burst from Screen (2 frames within 600ms, same URL, idle): Browser still gets its lossless pane snapshot.
+    const { canvas: screenCanvas } = fakeCanvas(2560, 1600);
+    recordBrowserLiveCanvas(key, screenCanvas, 1150, "https://github.com/login", false);
+    recordBrowserLiveCanvas(key, screenCanvas, 1280, "https://github.com/login", false);
+    expect(getBrowserPosterSnapshot(key, { url: "https://github.com/login", width: 369, height: 231 })).toBe(paneCanvas);
+
+    // Different container size (e.g. maximized or resized): falls back to Screen's high-res canvas.
+    expect(getBrowserPosterSnapshot(key, { url: "https://github.com/login", width: 1100, height: 700 })).toBe(screenCanvas);
+
+    // Active work or later live update invalidates the pane snapshot so Browser never shows stale pixels.
+    recordBrowserLiveCanvas(key, screenCanvas, 2000, "https://github.com/login", false);
+    expect(getBrowserPosterSnapshot(key, { url: "https://github.com/login", width: 369, height: 231 })).toBe(screenCanvas);
+
+    vi.unstubAllGlobals();
   });
 });

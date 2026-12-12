@@ -1387,8 +1387,13 @@ export function createBrowserPanes({ createView, createPopup = null, createParki
             new Promise((resolve) => setTimeout(() => resolve(null), 50)),
           ]);
           if (captured && !captured.isEmpty?.()) {
-            const bytes = captured.toJPEG?.(86);
-            if (bytes && bytes.length > 0) snapshot = `data:image/jpeg;base64,${bytes.toString("base64")}`;
+            const png = captured.toPNG?.();
+            if (png && png.length > 0) {
+              snapshot = `data:image/png;base64,${png.toString("base64")}`;
+            } else {
+              const jpeg = captured.toJPEG?.(95);
+              if (jpeg && jpeg.length > 0) snapshot = `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+            }
           }
         } catch {}
         if (gen !== showGeneration) {
