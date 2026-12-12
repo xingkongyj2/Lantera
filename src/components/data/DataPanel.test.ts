@@ -38,7 +38,6 @@ const page: DataPage = { columns: [{ name: "n", type: "BIGINT" }], rows: [["1"],
 
 let host: HTMLDivElement;
 let root: Root;
-let fullscreenElement: Element | null;
 const settle = async () => { for (let turn = 0; turn < 8; turn++) await new Promise((resolve) => setTimeout(resolve, 0)); };
 const render = (requestedCard?: { id: string; requestId: number }) => flushSync(() => root.render(createElement(DataPanel, { bot, requestedCard })));
 const click = (label: string) => flushSync(() => [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === label)!.click());
@@ -59,16 +58,6 @@ beforeEach(() => {
   fixture.embedLoaded = false;
   fixture.embed.mockResolvedValue({ view: { resize: () => ({ runAsync: async () => undefined }) }, finalize: vi.fn() });
   fixture.api.mockReset().mockResolvedValue(page);
-  fullscreenElement = null;
-  Object.defineProperty(document, "fullscreenElement", { configurable: true, get: () => fullscreenElement });
-  Object.defineProperty(HTMLElement.prototype, "requestFullscreen", { configurable: true, value: vi.fn(async () => {
-    fullscreenElement = host.querySelector('[data-testid="data-panel"]');
-    document.dispatchEvent(new Event("fullscreenchange"));
-  }) });
-  Object.defineProperty(document, "exitFullscreen", { configurable: true, value: vi.fn(async () => {
-    fullscreenElement = null;
-    document.dispatchEvent(new Event("fullscreenchange"));
-  }) });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -237,37 +226,35 @@ describe("DataPanel", () => {
     expect(error.textContent).toContain("Line 1");
   });
 
-  it("keeps the grid intact while entering and leaving fullscreen", async () => {
+  it("keeps the grid intact while entering and leaving in-window fullscreen, including Escape", async () => {
     fixture.sheets = { pepper: sheet([card("orders", {})]) };
     render();
     await settle();
     const grid = host.querySelector('[role="region"]');
+    const panel = host.querySelector('[data-testid="data-panel"]')!;
+    expect(panel.className).toContain("bg-transparent");
     toggleFullscreen("Enter fullscreen");
     await settle();
-    expect(fullscreenElement).toBe(host.querySelector('[data-testid="data-panel"]'));
+    expect(panel.getAttribute("data-fullscreen")).toBe("true");
+    expect(panel.className).toContain("fixed");
+    expect(panel.className).toContain("bg-panel");
+    expect(panel.className).not.toContain("bg-transparent");
     expect(host.querySelector('[role="region"]')).toBe(grid);
     toggleFullscreen("Exit fullscreen");
     await settle();
-    expect(fullscreenElement).toBeNull();
+    expect(panel.getAttribute("data-fullscreen")).toBeNull();
+    expect(panel.className).toContain("bg-transparent");
     expect(host.querySelector('[role="region"]')).toBe(grid);
     toggleFullscreen("Enter fullscreen");
     await settle();
-    fullscreenElement = null;
-    flushSync(() => document.dispatchEvent(new Event("fullscreenchange")));
+    const history = host.querySelector<HTMLDetailsElement>('[data-testid="data-history"]')!;
+    history.open = true;
+    flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })));
+    expect(history.open).toBe(false);
+    expect(panel.getAttribute("data-fullscreen")).toBe("true");
+    flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true })));
+    expect(panel.getAttribute("data-fullscreen")).toBeNull();
     expect(host.querySelector('button[aria-label="Enter fullscreen"]')).not.toBeNull();
-  });
-
-  it("reports fullscreen failure cleanly without unmounting the grid", async () => {
-    fixture.sheets = { pepper: sheet([card("orders", {})]) };
-    render();
-    await settle();
-    const grid = host.querySelector('[role="region"]');
-    vi.mocked(HTMLElement.prototype.requestFullscreen).mockRejectedValueOnce(new Error("Unavailable"));
-    toggleFullscreen("Enter fullscreen");
-    await settle();
-    const error = host.querySelector('[data-testid="data-panel-error"]');
-    expect(host.querySelector('[role="alert"]')).toBe(error);
-    expect(error?.textContent).not.toBe("");
     expect(host.querySelector('[role="region"]')).toBe(grid);
   });
 

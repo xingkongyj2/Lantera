@@ -4486,7 +4486,8 @@ button:disabled.bg-danger {
 :is([role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"], [role="tooltip"]),
 .fixed:has(> :is([role="dialog"], [role="alertdialog"], [aria-modal="true"])),
 [data-browser-transport],
-[data-live-desktop][data-expanded] {
+[data-live-desktop][data-expanded],
+[data-testid="data-panel"][data-fullscreen] {
   -webkit-app-region: no-drag;
 }
 

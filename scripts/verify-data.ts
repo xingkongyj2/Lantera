@@ -161,7 +161,7 @@ try {
   const layout = () => evaluate(`(() => {
     const rect = (element) => { if (!element) return null; const { top, bottom, left, width, height } = element.getBoundingClientRect(); return { top, bottom, left, width, height }; };
     const panel = document.querySelector('[data-testid=data-panel]');
-    return { panel: rect(panel), result: rect(document.querySelector('[data-testid=data-result]')), grid: rect(document.querySelector('.data-grid')), viewport: { width: innerWidth, height: innerHeight }, fullscreen: document.fullscreenElement === panel };
+    return { panel: rect(panel), result: rect(document.querySelector('[data-testid=data-result]')), grid: rect(document.querySelector('.data-grid')), viewport: { width: innerWidth, height: innerHeight }, fullscreen: panel?.getAttribute('data-fullscreen') === 'true' };
   })()`);
   const measureChart = () => evaluate(`(() => { const box = document.querySelector('[data-testid=data-panel] [data-testid=data-chart]').getBoundingClientRect(); const result = document.querySelector('[data-testid=data-result]').getBoundingClientRect(); const toolbar = document.querySelector('[data-testid=data-result-toolbar]').getBoundingClientRect(); const chart = (${visibleChart}).getBoundingClientRect(); return { width: chart.width, height: chart.height, availableWidth: box.width, availableHeight: box.height, top: chart.top, bottom: chart.bottom, visibleTop: toolbar.bottom, visibleBottom: result.bottom }; })()`);
   const assertFullLayout = (measurement: Awaited<ReturnType<typeof layout>>) => {
@@ -242,7 +242,9 @@ try {
     assert(initialRows > 0 && initialRows < 100, `Expected bounded rows, received ${initialRows}`);
     await ui("screenshot", "--out", logPath + ".data-grid.png");
     await click("Enter fullscreen");
-    await until(async () => await evaluate("document.fullscreenElement === document.querySelector('[data-testid=data-panel]')"), "Data workspace did not enter native fullscreen");
+    await until(async () => await evaluate("document.querySelector('[data-testid=data-panel]')?.getAttribute('data-fullscreen') === 'true'"), "Data workspace did not enter fullscreen");
+    const fullscreenBg = await evaluate("getComputedStyle(document.querySelector('[data-testid=data-panel]')).backgroundColor") as string;
+    assert(fullscreenBg !== "rgba(0, 0, 0, 0)" && fullscreenBg !== "rgb(0, 0, 0)", `Fullscreen background should match the light theme, got ${fullscreenBg}`);
     const fullscreenLayout = await layout();
     assert(fullscreenLayout.panel.width >= fullscreenLayout.viewport.width - 4 && fullscreenLayout.panel.height >= fullscreenLayout.viewport.height - 4, "Fullscreen workspace should fill the viewport");
     assert(fullscreenLayout.panel.width > normalLayout.panel.width + 100, "Fullscreen should expand the result workspace");
@@ -250,7 +252,7 @@ try {
     assert.equal(await evaluate(gridCount), "100000");
     await ui("screenshot", "--out", logPath + ".data-fullscreen.png");
     await click("Exit fullscreen");
-    await until(async () => await evaluate("document.fullscreenElement === null"), "Data workspace did not exit native fullscreen");
+    await until(async () => await evaluate("document.querySelector('[data-testid=data-panel]')?.getAttribute('data-fullscreen') === null"), "Data workspace did not exit fullscreen");
     await until(async () => Math.abs((await layout()).panel.width - normalLayout.panel.width) < 2, "Exiting fullscreen did not restore the panel width");
     await evaluate("(() => { const grid = document.querySelector('.data-grid .ag-grid-viewport'); grid.scrollTop = grid.scrollHeight; return true; })()");
     await until(async () => await evaluate("document.querySelector('.data-grid .ag-row[row-index=\"99999\"] .ag-cell[col-id=order_id]')?.textContent === '100000'"), "Scrolling did not fetch the final row");
@@ -271,12 +273,12 @@ try {
     assert.equal(await evaluate(`${active}[0].querySelector('header, h1, h2, h3') === null`), true, "Chart should not display a title header");
     await ui("screenshot", "--out", logPath + ".data-chart.png");
     await click("Enter fullscreen");
-    await until(async () => await evaluate("document.fullscreenElement === document.querySelector('[data-testid=data-panel]')") && (await measureChart()).width > chartLayout.width + 100, "Chart did not resize for native fullscreen");
+    await until(async () => await evaluate("document.querySelector('[data-testid=data-panel]')?.getAttribute('data-fullscreen') === 'true'") && (await measureChart()).width > chartLayout.width + 100, "Chart did not resize for fullscreen");
     const chartFullscreen = await measureChart();
     assert(chartFullscreen.top >= chartFullscreen.visibleTop && chartFullscreen.bottom <= chartFullscreen.visibleBottom + 1 && chartFullscreen.height >= chartLayout.height, "Fullscreen chart should fit the larger result area");
     await ui("screenshot", "--out", logPath + ".data-chart-fullscreen.png");
     await click("Exit fullscreen");
-    await until(async () => await evaluate("document.fullscreenElement === null") && Math.abs((await measureChart()).width - chartLayout.width) < 2, "Chart did not resize back after fullscreen");
+    await until(async () => await evaluate("document.querySelector('[data-testid=data-panel]')?.getAttribute('data-fullscreen') === null") && Math.abs((await measureChart()).width - chartLayout.width) < 2, "Chart did not resize back after fullscreen");
     await chooseHistory("Latest result");
     await until(async () => await evaluate(`${gridCount} === '100000'`), "Latest result did not restore the 100k table");
     // A new result arrives over the real event stream and replaces the viewer.
@@ -357,7 +359,7 @@ try {
       await setFilter("");
       await until(async () => await evaluate(`${gridCount} === '100000' && ${cell(0, "order.id")}?.textContent === '1' && !document.querySelector('.data-grid [role=alert]')`), "Changing filter did not recover from the failed page");
       await click("Enter fullscreen");
-      await until(async () => await evaluate(`document.fullscreenElement !== null && !!${cell(0, "label []")}`), "Fullscreen did not reveal typed columns");
+      await until(async () => await evaluate(`document.querySelector('[data-testid=data-panel]')?.getAttribute('data-fullscreen') === 'true' && !!${cell(0, "label []")}`), "Fullscreen did not reveal typed columns");
       assert.equal(await evaluate(`${cell(0, "big id")}.textContent`), "9007199254740993", "BIGINT display lost precision");
       assert.equal(await evaluate(`${cell(0, "is active?")}.textContent`), "true");
       assert.equal(await evaluate(`${cell(1, "is active?")}.textContent`), "false");
@@ -375,7 +377,7 @@ try {
       const markdown = await evaluate("window.__gridCopied") as string;
       assert(markdown.includes("9007199254740993") && markdown.split("\n").length > 3 && markdown.split("\n").length < 103, "Markdown copy should preserve values and contain only a bounded visible page");
       await click("Exit fullscreen");
-      await until(async () => await evaluate("document.fullscreenElement === null"), "Typed-value check did not exit fullscreen");
+      await until(async () => await evaluate("document.querySelector('[data-testid=data-panel]')?.getAttribute('data-fullscreen') === null"), "Typed-value check did not exit fullscreen");
       const columnsBefore = await evaluate("document.querySelectorAll('.data-grid .ag-header-cell').length");
       assert(columnsBefore > 0 && columnsBefore < 20, "Wide grid should virtualize columns");
       await evaluate("(() => { const viewport = document.querySelector('.data-grid .ag-body-horizontal-scroll-viewport'); viewport.scrollLeft = viewport.scrollWidth; return true; })()");

@@ -1,16 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronDown, History, Loader2, Maximize2, Minimize2, Pin } from "lucide-react";
 import { DATA_ROUTES } from "../../../shared/data-surface";
 import { isNewChatThread } from "@/state/new-chat";
 import { api, useStore, type Bot } from "@/state/store";
 import { t } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
 import { useColorScheme } from "@/lib/color-scheme";
+import { useCaptionChrome, useDesktopCapabilities, useWindowFullScreen } from "../DesktopCapabilities";
 import { DataWorkspaceIcon } from "../PlaceIcons";
+import { WindowCaptionButtons } from "../WindowCaptionButtons";
 import { DataCard } from "./DataCard";
 import { DataResultToolbar } from "./DataGrid";
 import { cardsLatestFirst } from "./data-format";
 
 const reason = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
+// Electron collects -webkit-app-region from layout boxes and ignores z-index, so fullscreen must opt out explicitly.
+const noDragStyle = { WebkitAppRegion: "no-drag" } as CSSProperties;
 
 export function DataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: string; requestId: number } }) {
   return <BotDataPanel key={`${bot.id}:${bot.threadId}`} bot={bot} requestedCard={requestedCard} />;
@@ -18,6 +23,12 @@ export function DataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { 
 
 function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: string; requestId: number } }) {
   const { state, dispatch } = useStore();
+  const { capabilities } = useDesktopCapabilities();
+  const { dragProps } = useCaptionChrome();
+  const windowFullScreen = useWindowFullScreen(capabilities.windowFullScreen);
+  const macInset = capabilities.windowChrome === "mac-inset" && !windowFullScreen;
+  const winInset = capabilities.windowChrome === "win-caption";
+  const topChromeInset = macInset || winInset;
   const blankChat = isNewChatThread(bot.threadId);
   const sheet = state.dataSheets[bot.id];
   const theme = useColorScheme();
@@ -25,7 +36,6 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
   const [actionError, setActionError] = useState<string | null>(null);
   const [selection, setSelection] = useState<{ cardId: string } | null>(() => !blankChat && requestedCard ? { cardId: requestedCard.id } : null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [fullscreenError, setFullscreenError] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const requested = useRef<string | null | undefined>(undefined);
   const previousConnection = useRef(state.connected);
@@ -34,18 +44,22 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
     if (!blankChat && requestedCard) setSelection({ cardId: requestedCard.id });
   }, [blankChat, requestedCard?.id, requestedCard?.requestId]);
   useEffect(() => {
-    const update = () => setFullscreen(Boolean(panel.current) && document.fullscreenElement === panel.current);
-    document.addEventListener("fullscreenchange", update);
-    return () => document.removeEventListener("fullscreenchange", update);
-  }, []);
-  const toggleFullscreen = async () => {
-    if (!panel.current) return;
-    try {
-      if (document.fullscreenElement === panel.current) await document.exitFullscreen();
-      else await panel.current.requestFullscreen();
-      setFullscreenError(false);
-    } catch { setFullscreenError(true); }
-  };
+    if (!fullscreen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const openMenu = panel.current?.querySelector("details[open]");
+      if (openMenu) {
+        openMenu.removeAttribute("open");
+        event.preventDefault();
+        return;
+      }
+      event.preventDefault();
+      setFullscreen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [fullscreen]);
+  const toggleFullscreen = () => setFullscreen((current) => !current);
 
   useEffect(() => {
     if (blankChat) return;
@@ -120,14 +134,18 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
             })}
           </div>
         </details>
-        <button type="button" className="inline-flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.06] active:bg-ink/[0.08] hover:text-ink" aria-label={t(fullscreen ? "desktopViewer.exitFullscreen" : "desktopViewer.fullscreen")} title={t(fullscreen ? "desktopViewer.exitFullscreen" : "desktopViewer.fullscreen")} onClick={() => void toggleFullscreen()}>
-          {fullscreen ? <Minimize2 size={14} aria-hidden="true" /> : <Maximize2 size={14} aria-hidden="true" />}
+        <button type="button" style={fullscreen ? noDragStyle : undefined} className={fullscreen ? control : "inline-flex size-7 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-ink/[0.06] active:bg-ink/[0.08] hover:text-ink"} aria-label={t(fullscreen ? "desktopViewer.exitFullscreen" : "desktopViewer.fullscreen")} title={t(fullscreen ? "desktopViewer.exitFullscreen" : "desktopViewer.fullscreen")} onClick={toggleFullscreen}>
+          {fullscreen ? <><Minimize2 size={14} aria-hidden="true" /><span className="hidden @min-[520px]/data:inline">{t("desktopViewer.exitFullscreen")}</span></> : <Maximize2 size={14} aria-hidden="true" />}
         </button>
   </>;
-  const panelError = actionError ?? (fullscreenError ? t("desktopViewer.fullscreenFailed") : null);
 
   return (
-    <div ref={panel} className="@container/data flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-transparent text-ink fullscreen:h-full fullscreen:w-full fullscreen:bg-app fullscreen:pt-2" data-testid="data-panel">
+    <div ref={panel} data-fullscreen={fullscreen ? "true" : undefined} style={fullscreen ? noDragStyle : undefined} className={cn("@container/data flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden text-ink", fullscreen ? cn("fixed inset-0 z-[65] bg-panel", !topChromeInset && "pt-3") : "bg-transparent")} data-testid="data-panel">
+      {fullscreen && topChromeInset && (
+        <div {...dragProps} className="relative h-[38px] shrink-0">
+          <WindowCaptionButtons visible={winInset} tall />
+        </div>
+      )}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden [container-type:size]" data-testid="data-result">
         {!card && !empty && sheet && <DataResultToolbar controls={controls} />}
         {!blankChat && !sheet && !loadError && (
@@ -136,7 +154,7 @@ function BotDataPanel({ bot, requestedCard }: { bot: Bot; requestedCard?: { id: 
           </p>
         )}
         {loadError && <p role="alert" className="mx-4 mt-1 mb-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">{t("data.loadFailed", { reason: loadError })}</p>}
-        {panelError && <p role="alert" className="mx-4 mt-1 mb-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger" data-testid="data-panel-error">{panelError}</p>}
+        {actionError && <p role="alert" className="mx-4 mt-1 mb-2 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger" data-testid="data-panel-error">{actionError}</p>}
         {unavailable && <p role="status" className="px-4 py-8 text-center text-[13px] text-ink-secondary">{t("data.resultUnavailable")}</p>}
         {empty && (
           <div className="flex flex-1 flex-col px-4 pt-1 pb-3" data-testid="data-empty">
