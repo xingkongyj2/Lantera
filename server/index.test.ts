@@ -10570,7 +10570,7 @@ describe("harness HTTP API", () => {
     }
   }, 60_000);
 
-  it("keeps the bot's own room lines in its conversation for that room, and never the person's", async () => {
+  it("never copies the room's lines into the bot's own conversation for that room", async () => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     let room: any;
     try {
@@ -10609,19 +10609,22 @@ describe("harness HTTP API", () => {
           task.openedBy?.roomLane === true && task.openedBy.threadId === room.threadId);
       await expect.poll(laneOf, { timeout: 10_000 }).toBeTruthy();
       const lane = await laneOf();
-      // The conversation opens with the bot's own line about what it is about to do, not an empty thread.
-      expect((await api("GET", `/api/threads/${lane.threadId}/messages`)).body.messages)
-        .toContainEqual(expect.objectContaining({ role: "bot", kind: "text", text: openingLine, from: expect.objectContaining({ botId: bot.id }) }));
+      const laneRows = async () =>
+        (await api("GET", `/api/threads/${lane.threadId}/messages`)).body.messages as Array<{ role: string; kind: string; text?: string }>;
+      const holdsNoRoomLine = (rows: Array<{ role: string }>) => {
+        expect(rows.every((message) => message.role === "bot")).toBe(true);
+        expect(JSON.stringify(rows)).not.toContain("Check the trains.");
+        expect(JSON.stringify(rows)).not.toContain(openingLine);
+      };
+      holdsNoRoomLine(await laneRows());
 
       await releaseTurn(bot.id);
       await expect.poll(async () => (await api("GET", `/api/threads/${room.threadId}/messages`)).body.messages
         .some((message: { role: string; kind: string; text?: string }) => message.role === "bot" && message.kind === "text" && message.text === "released"),
       { timeout: 10_000 }).toBe(true);
-      const laneRows = (await api("GET", `/api/threads/${lane.threadId}/messages`)).body.messages;
-      expect(laneRows.map((message: { role: string; kind: string; text?: string }) => ({ role: message.role, kind: message.kind, text: message.text })))
-        .toEqual([{ role: "bot", kind: "text", text: openingLine }, { role: "bot", kind: "text", text: "released" }]);
-      expect(laneRows.some((message: { role: string }) => message.role === "user")).toBe(false);
-      expect(JSON.stringify(laneRows)).not.toContain("Check the trains.");
+      const settled = await laneRows();
+      holdsNoRoomLine(settled);
+      expect(JSON.stringify(settled)).not.toContain("released");
     } finally {
       rmSync(fakeClaudeHangSay, { force: true });
       if (room) await api("POST", `/api/groups/${room.id}/interrupt`, {}).catch(() => undefined);

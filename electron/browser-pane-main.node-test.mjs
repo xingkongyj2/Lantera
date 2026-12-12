@@ -1392,3 +1392,378 @@ test("Windows Screen tab flushes hidden 1280x800 layout before metrics, screenca
     }
   }
 });
+
+test("macOS anti-flicker: uses capturePage for visible clipped screenshots, waits for zoom+bounds on show/hide, and drops transitional screencast frames", async () => {
+  const { send, panes, posted, last, electron } = setup({ platform: "darwin" });
+  send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+  await tick();
+  send({ op: "create", browser: "bot:a", req: 1, url: "https://wx.mail.qq.com/home/in" });
+  await tick();
+  const [view] = electron.views;
+  const panelBounds = { x: 960, y: 180, width: 420, height: 262 };
+  const panelZoom = Math.min(1, panelBounds.width / 1280, panelBounds.height / 800);
+
+  // Track simulated renderer layout metrics: lags behind setBounds/setZoomFactor until invalidated.
+  let layout = { cssWidth: 1280, cssHeight: 800, zoom: 1 };
+  let pendingLayout = null;
+  let metricsCalls = 0;
+  let rafCalls = 0;
+  const origSetBounds = view.setBounds.bind(view);
+  const origSetZoom = view.webContents.setZoomFactor.bind(view.webContents);
+  const visibleBoundsOverPanel = [];
+  view.setBounds = (b) => {
+    origSetBounds(b);
+    if (view.visible && b.x === panelBounds.x && b.y === panelBounds.y) {
+      visibleBoundsOverPanel.push({ ...layout });
+    }
+    if (view.visible) {
+      pendingLayout = { cssWidth: Math.round(b.width / view.webContents.zoomFactor), cssHeight: Math.round(b.height / view.webContents.zoomFactor), zoom: view.webContents.zoomFactor };
+    }
+  };
+  view.webContents.setZoomFactor = (z) => {
+    origSetZoom(z);
+    if (view.visible && view.bounds) {
+      pendingLayout = { cssWidth: Math.round(view.bounds.width / z), cssHeight: Math.round(view.bounds.height / z), zoom: z };
+    }
+  };
+  view.webContents.invalidate = () => {
+    if (pendingLayout) {
+      layout = pendingLayout;
+      pendingLayout = null;
+    }
+  };
+  const makeFakeImage = (w, h) => ({
+    isEmpty: () => false,
+    getSize: () => ({ width: w, height: h }),
+    resize: ({ width, height }) => makeFakeImage(width, height),
+    toPNG: () => Buffer.from(`png:${w}x${h}`),
+    toJPEG: () => Buffer.from(`jpeg:${w}x${h}`),
+  });
+  view.webContents.capturePage = async (rect) => {
+    view.webContents.captured++;
+    return makeFakeImage(rect?.width ?? Math.round(layout.cssWidth * layout.zoom), rect?.height ?? Math.round(layout.cssHeight * layout.zoom));
+  };
+  const origSendCmd = view.webContents.debugger.sendCommand.bind(view.webContents.debugger);
+  view.webContents.debugger.sendCommand = async (method, params, sessionId) => {
+    if (method === "Page.getLayoutMetrics") {
+      metricsCalls += 1;
+      return {
+        cssVisualViewport: { pageX: 0, pageY: 0, clientWidth: layout.cssWidth, clientHeight: layout.cssHeight, zoom: layout.zoom },
+        visualViewport: { clientWidth: layout.cssWidth * layout.zoom, clientHeight: layout.cssHeight * layout.zoom },
+      };
+    }
+    if (method === "Runtime.evaluate") {
+      if (String(params?.expression ?? "").includes("requestAnimationFrame")) {
+        rafCalls += 1;
+        return { result: { value: 1 } };
+      }
+      return { result: { value: layout.zoom } };
+    }
+    return origSendCmd(method, params, sessionId);
+  };
+
+  // Show on macOS: must NOT land over panelBounds while renderer is still at 1280x800 @ zoom=1!
+  const showing = panes.show({ botId: "a", threadId: null, bounds: panelBounds, visible: true });
+  send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+  await showing;
+  assert.equal(view.visible, true);
+  assert.deepEqual(view.bounds, panelBounds);
+  assert.ok(metricsCalls >= 2, `expected primeShow to wait past stale zoom=1 metrics, got ${metricsCalls}`);
+  assert.ok(rafCalls >= 1, "expected primeShow to wait for compositor frame commit before landing");
+  assert.equal(visibleBoundsOverPanel.length, 1);
+  assert.ok(Math.abs(visibleBoundsOverPanel[0].zoom - panelZoom) < 0.001, `pane landed over panel at wrong zoom: ${JSON.stringify(visibleBoundsOverPanel[0])}`);
+
+  // Visible clipped screenshot on macOS must use capturePage readback instead of CDP Page.captureScreenshot (no zoom flash).
+  const cdpShotsBefore = view.webContents.debugger.sent.filter((c) => c.method === "Page.captureScreenshot").length;
+  const capturedBefore = view.webContents.captured;
+  send({
+    op: "cdp",
+    browser: "bot:a",
+    req: 95,
+    tab: "p1",
+    method: "Page.captureScreenshot",
+    params: { format: "jpeg", quality: 92, clip: { x: 0, y: 0, width: panelBounds.width, height: panelBounds.height, scale: 1 / panelZoom } },
+  });
+  await tick();
+  await tick();
+  assert.equal(last("answer")?.req, 95);
+  assert.equal(view.webContents.captured, capturedBefore + 1);
+  assert.equal(view.webContents.debugger.sent.filter((c) => c.method === "Page.captureScreenshot").length, cdpShotsBefore);
+
+  // Hiding on macOS (Browser -> Screen): parks at 1px corner, drops/acks transitional screencast frames, settles 1280x800 @ zoom=1 before hiding, and holds captureScreenshot until settled.
+  layout = { cssWidth: 420, cssHeight: 262, zoom: 1 }; // Simulate zoomed-in mid-transition state before invalidate!
+  const hiding = panes.show({ botId: "a", threadId: null, bounds: null, visible: false });
+  // Emit a stale 420x262 screencast frame mid-transition: it must be acked and NOT forwarded to viewers.
+  const eventsBefore = posted.filter((m) => m.op === "event" && m.method === "Page.screencastFrame").length;
+  view.webContents.debugger.emit("message", {}, "Page.screencastFrame", {
+    sessionId: 77,
+    data: "stale",
+    metadata: { deviceWidth: 420, deviceHeight: 262, offsetTop: 0, pageScaleFactor: 1, scrollOffsetX: 0, scrollOffsetY: 0 },
+  });
+  // Request layout metrics mid-hide: must wait until primeHide finishes settling 1280x800 @ zoom=1.
+  send({ op: "cdp", browser: "bot:a", req: 96, tab: "p1", method: "Page.getLayoutMetrics", params: {} });
+  await hiding;
+  await tick();
+  assert.equal(view.visible, false);
+  assert.deepEqual(view.bounds, { x: 0, y: 0, width: 1280, height: 800 });
+  assert.equal(posted.filter((m) => m.op === "event" && m.method === "Page.screencastFrame").length, eventsBefore);
+  assert.ok(view.webContents.debugger.sent.some((c) => c.method === "Page.screencastFrameAck" && c.params?.sessionId === 77));
+  const settledMetrics = posted.findLast((m) => m.op === "answer" && m.req === 96)?.result?.cssVisualViewport;
+  assert.equal(settledMetrics?.clientWidth, 1280);
+  assert.equal(settledMetrics?.clientHeight, 800);
+  assert.equal(settledMetrics?.zoom, 1);
+
+  // Even after hiding finishes, any stray stale 420x262 screencast frame while hidden target is 1280x800 @ zoom=1 is dropped and acked.
+  view.webContents.debugger.emit("message", {}, "Page.screencastFrame", {
+    sessionId: 78,
+    data: "stale2",
+    metadata: { deviceWidth: 420, deviceHeight: 262, offsetTop: 0, pageScaleFactor: 1, scrollOffsetX: 0, scrollOffsetY: 0 },
+  });
+  assert.equal(posted.filter((m) => m.op === "event" && m.method === "Page.screencastFrame").length, eventsBefore);
+  assert.ok(view.webContents.debugger.sent.some((c) => c.method === "Page.screencastFrameAck" && c.params?.sessionId === 78));
+});
+
+test("Windows primeShow stages strictly off-window until zoom+bounds settle, handles zoom-only hide, and drops transitional frames during hidden flush", async () => {
+  const { send, panes, posted, electron } = setup({ platform: "win32" });
+  send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+  await tick();
+  send({ op: "create", browser: "bot:a", req: 1, url: "https://mail.qq.com/" });
+  await tick();
+  const [view] = electron.views;
+  const panelBounds = { x: 960, y: 180, width: 420, height: 262 };
+  const panelZoom = Math.min(1, panelBounds.width / 1280, panelBounds.height / 800);
+
+  let layout = { cssWidth: 1280, cssHeight: 800, zoom: 1 };
+  let pendingLayout = null;
+  let metricsCalls = 0;
+  let rafCalls = 0;
+  const visibleStageBounds = [];
+  const visibleBoundsOverPanel = [];
+  const ops = [];
+  const origSetBounds = view.setBounds.bind(view);
+  const origSetVisible = view.setVisible.bind(view);
+  const origSetZoom = view.webContents.setZoomFactor.bind(view.webContents);
+
+  view.setVisible = (v) => {
+    ops.push(["visible", v]);
+    origSetVisible(v);
+    if (v && view.bounds && !(view.bounds.x === panelBounds.x && view.bounds.y === panelBounds.y)) {
+      visibleStageBounds.push({ ...view.bounds });
+    }
+  };
+  view.setBounds = (b) => {
+    ops.push(["bounds", { ...b }]);
+    origSetBounds(b);
+    if (view.visible) {
+      if (b.x === panelBounds.x && b.y === panelBounds.y) {
+        visibleBoundsOverPanel.push({ ...layout });
+      } else {
+        visibleStageBounds.push({ ...b });
+      }
+      pendingLayout = { cssWidth: Math.round(b.width / view.webContents.zoomFactor), cssHeight: Math.round(b.height / view.webContents.zoomFactor), zoom: view.webContents.zoomFactor };
+    }
+  };
+  view.webContents.setZoomFactor = (z) => {
+    ops.push(["zoom", z]);
+    origSetZoom(z);
+    if (view.visible && view.bounds) {
+      pendingLayout = { cssWidth: Math.round(view.bounds.width / z), cssHeight: Math.round(view.bounds.height / z), zoom: z };
+    }
+  };
+  view.webContents.invalidate = () => {
+    if (pendingLayout) {
+      layout = pendingLayout;
+      pendingLayout = null;
+    }
+  };
+  view.webContents.capturePage = async () => {
+    view.webContents.captured++;
+    return {
+      isEmpty: () => false,
+      getSize: () => ({ width: Math.round(layout.cssWidth * layout.zoom), height: Math.round(layout.cssHeight * layout.zoom) }),
+      resize: ({ width, height }) => ({
+        isEmpty: () => false,
+        getSize: () => ({ width, height }),
+        toPNG: () => Buffer.from(`${width}x${height}`),
+        toJPEG: () => Buffer.from(`${width}x${height}`),
+      }),
+      toPNG: () => Buffer.from(`${layout.cssWidth}x${layout.cssHeight}`),
+      toJPEG: () => Buffer.from(`${layout.cssWidth}x${layout.cssHeight}`),
+    };
+  };
+  const origSendCmd = view.webContents.debugger.sendCommand.bind(view.webContents.debugger);
+  view.webContents.debugger.sendCommand = async (method, params, sessionId) => {
+    if (method === "Page.getLayoutMetrics") {
+      metricsCalls += 1;
+      return {
+        cssVisualViewport: { pageX: 0, pageY: 0, clientWidth: layout.cssWidth, clientHeight: layout.cssHeight, zoom: layout.zoom },
+        visualViewport: { clientWidth: layout.cssWidth * layout.zoom, clientHeight: layout.cssHeight * layout.zoom },
+      };
+    }
+    if (method === "Runtime.evaluate") {
+      if (String(params?.expression ?? "").includes("requestAnimationFrame")) {
+        rafCalls += 1;
+        return { result: { value: 1 } };
+      }
+      return { result: { value: layout.zoom } };
+    }
+    return origSendCmd(method, params, sessionId);
+  };
+
+  // 1. primeShow on Windows stages strictly off-window (0px overlap) and lands on panelBounds only after zoom+rAF settle.
+  const showing = panes.show({ botId: "a", threadId: null, bounds: panelBounds, visible: true });
+  send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+  await tick();
+  const eventsBefore = posted.filter((m) => m.op === "event" && m.method === "Page.screencastFrame").length;
+  view.webContents.debugger.emit("message", {}, "Page.screencastFrame", {
+    sessionId: 81,
+    data: "priming-frame",
+    metadata: { deviceWidth: 1280, deviceHeight: 800, offsetTop: 0, pageScaleFactor: 1, scrollOffsetX: 0, scrollOffsetY: 0 },
+  });
+  await showing;
+  assert.equal(view.visible, true);
+  assert.deepEqual(view.bounds, panelBounds);
+  assert.ok(metricsCalls >= 2, `expected Windows primeShow to wait past stale zoom=1 metrics, got ${metricsCalls}`);
+  assert.ok(rafCalls >= 1, "expected Windows primeShow to wait for compositor frame commit");
+  assert.equal(visibleBoundsOverPanel.length, 1);
+  assert.ok(Math.abs(visibleBoundsOverPanel[0].zoom - panelZoom) < 0.001, `Windows pane landed at wrong zoom: ${JSON.stringify(visibleBoundsOverPanel[0])}`);
+  assert.ok(visibleStageBounds.length >= 1, "expected off-window staging bounds on Windows");
+  for (const b of visibleStageBounds) {
+    assert.ok(b.x >= 1400 && b.y >= 900, `expected zero overlap with 1400x900 window during Windows primeShow, got ${JSON.stringify(b)}`);
+  }
+  assert.equal(posted.filter((m) => m.op === "event" && m.method === "Page.screencastFrame").length, eventsBefore);
+  assert.ok(view.webContents.debugger.sent.some((c) => c.method === "Page.screencastFrameAck" && c.params?.sessionId === 81));
+
+  // 2. Switching Browser -> Screen on Windows hides first, then hidden flush settles 1280x800 @ zoom=1 off-window, drops transitional frames, and commits rAF.
+  visibleStageBounds.length = 0;
+  const rafBeforeFlush = rafCalls;
+  await panes.show({ botId: "a", threadId: null, bounds: null, visible: false });
+  assert.equal(view.visible, false);
+  // Simulate Aura holding the old zoomed layout while hidden until the off-window visible flush runs.
+  layout = { cssWidth: 420, cssHeight: 262, zoom: 1 };
+  send({ op: "cdp", browser: "bot:a", req: 101, tab: "p1", method: "Page.getLayoutMetrics", params: {} });
+  await tick();
+  view.webContents.debugger.emit("message", {}, "Page.screencastFrame", {
+    sessionId: 82,
+    data: "flush-frame",
+    metadata: { deviceWidth: 420, deviceHeight: 262, offsetTop: 0, pageScaleFactor: 1, scrollOffsetX: 0, scrollOffsetY: 0 },
+  });
+  await new Promise((r) => setTimeout(r, 260));
+  const flushedMetrics = posted.findLast((m) => m.op === "answer" && m.req === 101)?.result?.cssVisualViewport;
+  assert.equal(flushedMetrics?.clientWidth, 1280);
+  assert.equal(flushedMetrics?.clientHeight, 800);
+  assert.equal(flushedMetrics?.zoom, 1);
+  assert.ok(rafCalls > rafBeforeFlush, "expected Windows hidden flush to commit compositor frame before returning");
+  assert.equal(posted.filter((m) => m.op === "event" && m.method === "Page.screencastFrame").length, eventsBefore);
+  assert.ok(view.webContents.debugger.sent.some((c) => c.method === "Page.screencastFrameAck" && c.params?.sessionId === 82));
+  for (const b of visibleStageBounds) {
+    assert.ok(b.x >= 1400 && b.y >= 900, `expected zero overlap with 1400x900 window during Windows hidden flush, got ${JSON.stringify(b)}`);
+  }
+
+  // 3. Zoom-only hide on Windows (same 1280x800 size, custom zoom 1.5 -> 1) hides BEFORE re-zooming and marks boundsDirty.
+  const fullBounds = { x: 0, y: 0, width: 1280, height: 800 };
+  await panes.show({ botId: "a", threadId: null, bounds: fullBounds, visible: true, zoom: 1.5 });
+  assert.equal(view.webContents.zoomFactor, 1.5);
+  ops.length = 0;
+  await panes.show({ botId: "a", threadId: null, bounds: null, visible: false });
+  const hideIdx = ops.findIndex(([kind, val]) => kind === "visible" && val === false);
+  const rezoomIdx = ops.findIndex(([kind, val]) => kind === "zoom" && val === 1);
+  assert.ok(hideIdx >= 0 && rezoomIdx > hideIdx, `expected hide before re-zoom on zoom-only hide, got ${JSON.stringify(ops)}`);
+  send({ op: "cdp", browser: "bot:a", req: 102, tab: "p1", method: "Page.getLayoutMetrics", params: {} });
+  await new Promise((r) => setTimeout(r, 260));
+  const postZoomHideMetrics = posted.findLast((m) => m.op === "answer" && m.req === 102)?.result?.cssVisualViewport;
+  assert.equal(postZoomHideMetrics?.clientWidth, 1280);
+  assert.equal(postZoomHideMetrics?.clientHeight, 800);
+  assert.equal(postZoomHideMetrics?.zoom, 1);
+});
+
+test("primeShow waits through a slow heavy-SPA Page.getLayoutMetrics response (>80ms) and hidden navigation marks boundsDirty", async () => {
+  for (const platform of ["darwin", "win32"]) {
+    const { send, panes, posted, electron } = setup({ platform });
+    send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+    await tick();
+    send({ op: "create", browser: "bot:a", req: 1, url: "https://v.qq.com/biu/u/history/" });
+    await tick();
+    const [view] = electron.views;
+    const panelBounds = { x: 960, y: 180, width: 420, height: 262 };
+    const panelZoom = Math.min(1, panelBounds.width / 1280, panelBounds.height / 800);
+
+    let metricsDelayMs = 110;
+    let rafCompleted = false;
+    let landedAfterRaf = false;
+    let layout = { cssWidth: 1280, cssHeight: 800, zoom: 1 };
+    const origSetBounds = view.setBounds.bind(view);
+    view.setBounds = (b) => {
+      origSetBounds(b);
+      if (view.visible && b.x === panelBounds.x && b.y === panelBounds.y) {
+        landedAfterRaf = rafCompleted;
+      }
+      if (view.visible) {
+        layout = { cssWidth: Math.round(b.width / view.webContents.zoomFactor), cssHeight: Math.round(b.height / view.webContents.zoomFactor), zoom: view.webContents.zoomFactor };
+      }
+    };
+    const origSendCmd = view.webContents.debugger.sendCommand.bind(view.webContents.debugger);
+    view.webContents.debugger.sendCommand = async (method, params, sessionId) => {
+      if (method === "Page.getLayoutMetrics") {
+        if (metricsDelayMs > 0) await new Promise((r) => setTimeout(r, metricsDelayMs));
+        return {
+          cssVisualViewport: { pageX: 0, pageY: 0, clientWidth: layout.cssWidth, clientHeight: layout.cssHeight, zoom: layout.zoom },
+          visualViewport: { clientWidth: layout.cssWidth * layout.zoom, clientHeight: layout.cssHeight * layout.zoom },
+        };
+      }
+      if (method === "Runtime.evaluate" && String(params?.expression ?? "").includes("requestAnimationFrame")) {
+        await new Promise((r) => setTimeout(r, 70));
+        rafCompleted = true;
+        return { result: { value: 1 } };
+      }
+      return origSendCmd(method, params, sessionId);
+    };
+
+    const showing = panes.show({ botId: "a", threadId: null, bounds: panelBounds, visible: true });
+    send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+    await showing;
+    assert.equal(landedAfterRaf, true, `expected ${platform} primeShow to wait through 110ms metrics and 70ms rAF before landing`);
+    assert.ok(Math.abs(layout.zoom - panelZoom) < 0.001);
+
+    // Hide cleanly, then simulate a hidden cross-origin navigation inheriting stale 420x262 @ zoom=1 bounds.
+    metricsDelayMs = 0;
+    await panes.show({ botId: "a", threadId: null, bounds: null, visible: false });
+    layout = { cssWidth: 420, cssHeight: 262, zoom: 1 };
+    view.webContents.emit("did-navigate");
+    send({ op: "cdp", browser: "bot:a", req: 201, tab: "p1", method: "Page.getLayoutMetrics", params: {} });
+    await new Promise((r) => setTimeout(r, 260));
+    const afterNav = posted.findLast((m) => m.op === "answer" && m.req === 201)?.result?.cssVisualViewport;
+    assert.equal(afterNav?.clientWidth, 1280, `expected ${platform} hidden did-navigate to flush 1280x800`);
+    assert.equal(afterNav?.clientHeight, 800, `expected ${platform} hidden did-navigate to flush 1280x800`);
+    assert.equal(afterNav?.zoom, 1);
+  }
+});
+
+test("show({ visible: false, captureSnapshot: true }) returns a JPEG data URL captured before hiding without changing default return shape", async () => {
+  const { send, panes, posted, electron } = setup({ platform: "darwin" });
+  send({ op: "open", browser: "bot:a", partition: PARTITION, egress: 41000, downloads: DOWNLOADS, identity: "native" });
+  await tick();
+  send({ op: "create", browser: "bot:a", req: 1, url: "https://v.qq.com/" });
+  await tick();
+  const [view] = electron.views;
+  let capturedWhileVisible = false;
+  view.webContents.capturePage = async () => {
+    capturedWhileVisible = view.visible === true;
+    return {
+      isEmpty: () => false,
+      toJPEG: () => Buffer.from("fake-jpeg"),
+    };
+  };
+
+  const showing = panes.show({ botId: "a", threadId: null, bounds: { x: 800, y: 120, width: 420, height: 262 }, visible: true });
+  send({ op: "resolved", req: posted.find((m) => m.op === "which").req, browser: "bot:a" });
+  await showing;
+
+  const hidden = await panes.show({ botId: "a", threadId: null, bounds: null, visible: false, captureSnapshot: true });
+  assert.equal(capturedWhileVisible, true);
+  assert.equal(hidden.shown, false);
+  assert.equal(hidden.snapshot, `data:image/jpeg;base64,${Buffer.from("fake-jpeg").toString("base64")}`);
+
+  // Calling hide again without captureSnapshot keeps the exact { shown: false } return object.
+  assert.deepEqual(await panes.show({ botId: "a", threadId: null, bounds: null, visible: false }), { shown: false });
+});

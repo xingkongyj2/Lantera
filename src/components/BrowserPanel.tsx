@@ -1,10 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AlertTriangle, Download, Hand, Loader2, LockKeyhole, Moon, RefreshCw, X } from "lucide-react";
 import { BrowserWindowIcon } from "./PlaceIcons";
 import { browserUnavailableReason } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
 import { isRealBrowserPageUrl } from "@/lib/place";
+import { browserConversationActive } from "@/lib/room-threads";
 import type { ExternalBrowserProbe, ExternalProfileImportResult } from "@/state/config-status";
 import { api, useStore, type Bot, type ConfigStatus } from "@/state/store";
 import { isNewChatThread } from "@/state/new-chat";
@@ -21,6 +22,7 @@ import { createBrowserControl, startsInteraction, streamTransport, type BrowserC
 import { resolveAddressBarInput } from "@/lib/browser-address";
 import { closeBrowserPictureInPicture, openBrowserPictureInPicture, supportsBrowserPictureInPicture, useBrowserPictureInPicture } from "@/lib/browser-pip";
 import { browserStreamAccess, createPreviewStreamClient, type PreviewStreamClient, type PreviewStreamControl, type PreviewStreamInput, type PreviewViewportSetting } from "@/lib/browser-stream-client";
+import { browserPaneSnapshotKey, clearBrowserPaneSnapshot, getBrowserPaneSnapshot, paintBrowserPoster, recordBrowserDataUrlSnapshot } from "@/lib/browser-pane-snapshot";
 import { createLiveStreamClient, type LiveResume, type LiveStreamClient } from "@/lib/browser-stream-v1";
 import { BROWSER_HELD_ELSEWHERE } from "../../shared/browser-held";
 import { passkeyWallAt } from "../../shared/passkey-wall";
@@ -66,11 +68,14 @@ export function LiveBrowser({
   bot,
   signIn,
   page,
+  active = true,
   onMaterializeNewChat,
 }: {
   bot: Bot;
   signIn?: BrowserSignIn;
   page?: BrowserPage;
+  /** False while its panel tab is hidden: its stream keeps running, its native pane does not. */
+  active?: boolean;
   onMaterializeNewChat?: () => void;
 }) {
   const { state, dispatch } = useStore();
@@ -138,11 +143,17 @@ export function LiveBrowser({
   const rawSignInHelp = state.computerControl?.[bot.id]?.help;
   const signInOpen = !isBlankChat && rawSignInHelp?.place === "browser" && (rawSignInHelp.botId !== bot.id || rawSignInHelp.threadId === bot.threadId);
   const scopedThread = isBlankChat ? undefined : (bot.threadId?.trim() || undefined);
+  const snapshotKey = browserPaneSnapshotKey(bot.id, scopedThread ?? null, bot.browserProfile ?? null);
+  const posterCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [tabsReceived, setTabsReceived] = useState(false);
+  const [posterConnectTimedOut, setPosterConnectTimedOut] = useState(false);
   const threadResetKey = bot.threadId?.trim() || "";
   const [activeThread, setActiveThread] = useState(threadResetKey);
   if (activeThread !== threadResetKey) {
     setActiveThread(threadResetKey);
     setTabs([]);
+    setTabsReceived(false);
+    setPosterConnectTimedOut(false);
     setExtensions(null);
     setNav(stream ? NO_NAV : { ...NO_NAV, canGoBack: true, canGoForward: true });
     setControl(null);
@@ -188,6 +199,8 @@ export function LiveBrowser({
   }, [bot.id, scopedThread]);
   useEffect(() => {
     setTabs([]);
+    setTabsReceived(false);
+    setPosterConnectTimedOut(false);
     setExtensions(null);
     setNav(stream ? NO_NAV : { ...NO_NAV, canGoBack: true, canGoForward: true });
     setControl(null);
@@ -203,10 +216,12 @@ export function LiveBrowser({
     pageNow.current = null;
   }, [bot.id, bot.browserProfile, scopedThread, attempt, stream, controlMode]);
 
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const connect = useCallback<SurfaceConnect>((target, events) => {
     const scope: Record<string, string> = scopedThread ? { threadId: scopedThread } : {};
     // The desktop view shows the page, so the stream beside it carries no pictures.
-    if (stream) return createPreviewStreamClient({ access: browserStreamAccess(bot.id, window.location, desktopView ? { ...scope, frames: "0" } : scope), ...target }, events);
+    if (stream) return createPreviewStreamClient({ access: browserStreamAccess(bot.id, window.location, desktopView ? { ...scope, frames: "0" } : scope), ...(!activeRef.current ? { covered: true } : {}), ...target }, events);
     const key = `${bot.id}\n${bot.browserProfile ?? ""}${scopedThread ? `\n${scopedThread}` : ""}`;
     if (resume.current.key !== key) resume.current = { key, viewer: "" };
     const actionQuery = scopedThread ? `?threadId=${encodeURIComponent(scopedThread)}` : "";
@@ -227,6 +242,7 @@ export function LiveBrowser({
 
   const onClient = useCallback((client: PreviewStreamClient | null) => {
     clientRef.current = client;
+    coveredSent.current = false;
     browserControl.current?.close();
     browserControl.current = null;
     if (!client) return;
@@ -264,6 +280,7 @@ export function LiveBrowser({
     if (message.type === "tabs") {
       const next = tabsOf(message.tabs);
       setTabs(next);
+      setTabsReceived(true);
       if (pageNotFromFrames.current) setStarting(false);
       const active = next.find((tab) => tab.active);
       if (active) {
@@ -275,10 +292,12 @@ export function LiveBrowser({
         pageNow.current = null;
       }
     } else if (message.type === "nav" && typeof message.url === "string") {
+      setTabsReceived(true);
       setNav({ url: message.url, loading: message.loading === true, canGoBack: message.canGoBack === true, canGoForward: message.canGoForward === true });
       pageNow.current = message.url;
       latest.current.openSignInPage();
     } else if (message.type === "url" && typeof message.url === "string") {
+      setTabsReceived(true);
       setNav((current) => ({ ...current, url: message.url as string }));
       pageNow.current = message.url;
       latest.current.openSignInPage();
@@ -445,10 +464,12 @@ export function LiveBrowser({
   const toggleMaximize = () => {
     setMaximized((value) => !value);
   };
+  const expanded = maximized && active;
+  useEffect(() => { if (!active) setMaximized(false); }, [active]);
   // The maximized panel swallows its Escape (defaultPrevented) so the same press cannot close a dialog beneath.
   // Capture: listeners registered before this panel must see the key already refused.
   useEffect(() => {
-    if (!maximized) return;
+    if (!expanded) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
@@ -456,7 +477,7 @@ export function LiveBrowser({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [maximized]);
+  }, [expanded]);
 
   const restart = () => {
     if (!window.confirm(t("browser.panel.confirmRestart"))) return;
@@ -491,11 +512,14 @@ export function LiveBrowser({
   const blankPage = !isBlankChat && connected && !asleep && !heldElsewhere && !gone && !starting && !hasPageContent;
   const userControlling = !isBlankChat && (you || control?.owned === true || (paneMode && paneHold.held));
   const aiHasControl = !isBlankChat && connected && control !== null && !userControlling && !heldElsewhere;
-  const conversationActive = !isBlankChat && ((bot.busy === true && bot.activity !== "waiting-on-you") || control?.controller === "agent");
+  const conversationActive = !isBlankChat && (browserConversationActive(bot, state.groups, state.bots) || control?.controller === "agent");
   const aiControlling = aiHasControl && conversationActive && hasPageContent && !asleep && !gone && !starting;
-  const expanded = maximized;
   const showAsleepOverlay = Boolean(asleep) && !silentSleep;
-  const statusOverlayShown = isBlankChat ? startingBlank : Boolean(showAsleepOverlay || heldElsewhere || gone || !connected || starting);
+  const posterSource = paneMode && active && !isBlankChat ? getBrowserPaneSnapshot(snapshotKey) : null;
+  const hasPoster = Boolean(posterSource && !posterConnectTimedOut);
+  const statusOverlayShown = isBlankChat
+    ? startingBlank
+    : Boolean(showAsleepOverlay || heldElsewhere || gone || starting || (!connected && !hasPoster));
   const takingControl = takeStatus === "pending" || takeStatus === "slow" || startingBlank;
   const showFloatingPill = !isBlankChat && expanded && connected && control !== null && !asleep && !heldElsewhere && !gone && !starting;
   const floatingVariant: "ai" | "user" = userControlling ? "user" : "ai";
@@ -511,7 +535,7 @@ export function LiveBrowser({
   const handleFloatingAction = userControlling ? handBack : takeControl;
   // Electron 43 renders about:blank as #121212 when macOS uses Dark Mode regardless of view.setBackgroundColor,
   // so keep the native pane hidden until a real page URL is active and show the empty browser scene instead.
-  const paneVisible = !isBlankChat && paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog && hasPageContent;
+  const paneVisible = active && !isBlankChat && paneMode && shown && connected && !asleep && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog && hasPageContent;
   const paneOverlay = aiControlling || showFloatingPill
     ? {
       active: true,
@@ -548,18 +572,37 @@ export function LiveBrowser({
   const placePane = useRef<() => void>(() => {});
   // While the app shows the pane, the stream underneath sends no frames; it resumes as soon as the pane hides.
   const [paneUp, setPaneUp] = useState(false);
+  const [paneFailed, setPaneFailed] = useState(false);
   const covered = paneVisible && paneUp;
-  const showingBlankEmpty = (isBlankChat && !startingBlank) || (blankPage && !covered && !aiControlling);
-  const hideSurfaceCanvas = showingBlankEmpty || statusOverlayShown || (silentSleep && Boolean(asleep));
+  const posterShown = paneMode && active && !isBlankChat && !paneFailed && !showAsleepOverlay && !heldElsewhere && !gone && !starting && !obscured && !control?.dialog && hasPoster && (hasPageContent || !tabsReceived);
+  const showingBlankEmpty = (isBlankChat && !startingBlank) || (blankPage && !covered && !aiControlling && !(hasPoster && !tabsReceived));
+  const hideSurfaceCanvas = showingBlankEmpty || statusOverlayShown || (silentSleep && Boolean(asleep)) || (paneVisible && !paneFailed) || posterShown;
+  useEffect(() => {
+    if (!hasPoster || connected) {
+      setPosterConnectTimedOut(false);
+      return;
+    }
+    const timer = setTimeout(() => setPosterConnectTimedOut(true), 2_000);
+    return () => clearTimeout(timer);
+  }, [hasPoster, connected]);
+  useEffect(() => {
+    if (asleep || (tabsReceived && blankPage)) clearBrowserPaneSnapshot(snapshotKey);
+  }, [asleep, tabsReceived, blankPage, snapshotKey]);
+  useLayoutEffect(() => {
+    if (!posterShown || !posterCanvasRef.current || !posterSource) return;
+    paintBrowserPoster(posterCanvasRef.current, posterSource, pageArea.current?.getBoundingClientRect());
+  }, [posterShown, posterSource, expanded, active]);
   const shownConnected = isBlankChat ? !startingBlank : connected;
   const shownControl = isBlankChat ? (startingBlank ? null : BLANK_CONTROL) : control;
   const shownTakeStatus: BrowserTakeStatus = isBlankChat ? (startingBlank ? "pending" : "") : takeStatus;
   const coveredSent = useRef(false);
+  const holdCovered = paneVisible && !paneFailed && coveredSent.current;
+  const streamCovered = covered || !active || holdCovered;
   useEffect(() => {
-    if (!stream || (!covered && !coveredSent.current)) return;
-    clientRef.current?.send({ type: "covered", covered });
-    coveredSent.current = covered;
-  }, [stream, covered, connected]);
+    if (!stream || (!streamCovered && !coveredSent.current) || !clientRef.current) return;
+    clientRef.current.send({ type: "covered", covered: streamCovered });
+    coveredSent.current = streamCovered;
+  }, [stream, streamCovered, connected]);
   useEffect(() => {
     if (!paneMode) return;
     return window.ogb?.browserPane?.onOverlayStop?.(() => {
@@ -572,6 +615,7 @@ export function LiveBrowser({
     const threadId = scopedThread ?? null;
     const profile = bot.browserProfile ?? null;
     let placed = 0;
+    let wasVisibleSent = false;
     const place = () => {
       const rect = pageArea.current?.getBoundingClientRect();
       const measured = rect && rect.width >= 1 && rect.height >= 1
@@ -579,6 +623,8 @@ export function LiveBrowser({
       const current = paneStateRef.current;
       const visible = current.visible && measured !== null;
       const bounds = visible ? measured : null;
+      const captureSnapshot = !visible && wasVisibleSent;
+      wasVisibleSent = visible;
       const asked = ++placed;
       const payload = visible
         ? {
@@ -591,8 +637,18 @@ export function LiveBrowser({
           borderRadius: current.borderRadius,
           overlay: current.overlay,
         }
-        : { botId: bot.id, threadId, profile, bounds: null, visible: false };
-      void bridge.show(payload).then((answer) => { if (asked === placed) setPaneUp(visible && answer?.shown === true); }, () => { if (asked === placed) setPaneUp(false); });
+        : { botId: bot.id, threadId, profile, bounds: null, visible: false, ...(captureSnapshot ? { captureSnapshot: true } : {}) };
+      void bridge.show(payload).then((answer) => {
+        if (answer?.snapshot) recordBrowserDataUrlSnapshot(snapshotKey, answer.snapshot);
+        if (asked !== placed) return;
+        const up = visible && answer?.shown === true;
+        setPaneUp(up);
+        setPaneFailed(visible && !up);
+      }, () => {
+        if (asked !== placed) return;
+        setPaneUp(false);
+        setPaneFailed(visible);
+      });
     };
     placePane.current = place;
     const stop = pageArea.current ? followBounds(pageArea.current, place) : () => {};
@@ -600,9 +656,10 @@ export function LiveBrowser({
       placePane.current = () => {};
       stop();
       setPaneUp(false);
+      setPaneFailed(false);
       void bridge.show({ botId: bot.id, threadId, profile, bounds: null, visible: false }).catch(() => undefined);
     };
-  }, [paneMode, bot.id, bot.browserProfile, scopedThread, isBlankChat]);
+  }, [paneMode, bot.id, bot.browserProfile, scopedThread, isBlankChat, snapshotKey]);
   // A pane the app makes after the panel asked (as after a server restart) is shown once its tab is listed.
   const activeTabId = tabs.find((tab) => tab.active)?.tabId ?? "";
   useEffect(() => { placePane.current(); }, [paneVisible, paneMode, bot.id, bot.browserProfile, scopedThread, activeTabId, tabs.length, zoom, expanded, aiControlling, showFloatingPill, floatingVariant, floatingTitle, floatingActionLabel, floatingActionDisabled]);
@@ -748,6 +805,14 @@ export function LiveBrowser({
               onLeave={() => address.current?.focus()}
             />
           </div>
+        ) : null}
+        {posterShown ? (
+          <canvas
+            ref={posterCanvasRef}
+            data-browser-pane-poster
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full"
+          />
         ) : null}
         {shown && desktopView && connected && !starting && !asleep && !gone && !heldElsewhere ? (
           <div className={showingBlankEmpty ? "pointer-events-none absolute inset-0 opacity-0" : "contents"}>
@@ -1041,11 +1106,13 @@ export function BrowserPanel({
   bot,
   signIn,
   page,
+  active = true,
   onMaterializeNewChat,
 }: {
   bot: Bot;
   signIn?: BrowserSignIn;
   page?: BrowserPage;
+  active?: boolean;
   onMaterializeNewChat?: () => void;
 }) {
   const { state } = useStore();
@@ -1063,7 +1130,7 @@ export function BrowserPanel({
   };
   if (bot.browser === false) return <div className="p-5 text-[13px] text-ink-secondary">{t("browser.panel.enableBot")}</div>;
   if (engine?.mode === "external") return <ExternalBrowserModePanel />;
-  if (engine?.kind === "engine" && !installing && !engine.installError) return <LiveBrowser key={bot.id} bot={bot} signIn={signIn} page={page} onMaterializeNewChat={onMaterializeNewChat} />;
+  if (engine?.kind === "engine" && !installing && !engine.installError) return <LiveBrowser key={bot.id} bot={bot} signIn={signIn} page={page} active={active} onMaterializeNewChat={onMaterializeNewChat} />;
   return <div className="computer-surface-card flex min-h-0 flex-1 flex-col items-start justify-center gap-3 rounded-xl p-5">
     <div className="text-[14px] font-semibold text-ink">{engine?.kind === "engine" ? t("browser.panel.installIncomplete") : t("browser.panel.engineNotInstalled")}</div>
     <p className="text-[12.5px] leading-relaxed text-ink-secondary">{engine?.kind === "engine" ? t("browser.panel.installIncompleteHelp") : engine?.installable && admin !== false ? t("browser.panel.engineNotInstalledHelp", { name: bot.name }) : browserUnavailableReason(state.config)}</p>

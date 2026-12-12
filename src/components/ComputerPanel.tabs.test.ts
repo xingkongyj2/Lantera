@@ -310,6 +310,31 @@ describe("Computer panel tab", () => {
     }
   });
 
+    it("keeps both preview surfaces mounted across a Browser/Screen switch, hiding the one not shown", async () => {
+    fixture.browser = true;
+    fixture.browserLive = true;
+    try {
+      await open(makeBot({ computer: "browser" }));
+      const frame = document.querySelector("[data-screen-frame]")!;
+      const screenPanel = frame.closest('[role="tabpanel"]')!;
+      flushSync(() => tab("Browser").click());
+      await settle();
+      expect(selected()).toBe("Browser");
+      expect(document.querySelector("[data-screen-frame]")).toBe(frame);
+      expect(screenPanel.className).toContain("invisible");
+      const browserPanel = document.getElementById(tab("Browser").getAttribute("aria-controls")!)!;
+      expect(browserPanel.className).not.toContain("invisible");
+
+      flushSync(() => tab("Screen").click());
+      await settle();
+      expect(document.querySelector("[data-screen-frame]")).toBe(frame);
+      expect(document.querySelector('[data-screen-browser-preview="live"]')).not.toBeNull();
+      expect(browserPanel.className).toContain("invisible");
+    } finally {
+      fixture.browserLive = false;
+    }
+  });
+
   it("keeps the tab row static while a matching tool is actively running", async () => {
     fixture.browser = true;
     await open(makeBot({

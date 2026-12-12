@@ -250,7 +250,7 @@ import { peerDeliveryReceipt, refusalsOnlyInstructions, type PeerDeliveryReceipt
 import { createRoomAccess, PRIVATE_CHAT_ROOM_WRITE } from "./host/room-access.ts";
 import { outsideRoomNote, sentRow, teammateResultRow, WAIT_CARD_CLOSED_REASON } from "./host/handoff-sent.ts"; import { createHandoffFiles, handoffFilesSchema, inboxRead, turnsRunInOwnFolder } from "./host/handoff-files.ts"; import { conversationAttachments } from "./conversation-attachments.ts";
 import { createWebhookRoomPost } from "./host/webhook-room-deps.ts";
-import { createRoomJobs, mirrorRoomLineToLane, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
+import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
 import { createLiveApprovalMode } from "./host/live-approval.ts";
@@ -281,7 +281,7 @@ import { TurnStops, logFailedTurn, outwardActions, stoppedTurnOutcome, turnEvide
 import { buildRecoveryText, buildTurnContext, replaysNatively } from "./turn-context.ts"; import { resumePlan } from "./resume-plan.ts";
 import { Handoffs, isContextMessage, recordHanded, renderUnseen, sessionStart, withUnseenMessages, type ContextMessage } from "./delta-context.ts"; import { isFreshStart, sinceFreshStart } from "./fresh-start.ts";
 import { extractReplayImages, extractTurnImages, nativeClips, turnMedia, videoFramesWithin } from "./turn-images.ts";
-import { generateThreadTitle } from "./thread-title-generate.ts"; import { createHandedThreadTitle } from "./host/handed-thread-title.ts"; import { handedMainThread, postHandedLine, writeHandedLine, type HandedLineDeps } from "./host/handed-line.ts";
+import { generateThreadTitle } from "./thread-title-generate.ts"; import { generateLaneOpening } from "./lane-opening.ts"; import { createHandedThreadTitle } from "./host/handed-thread-title.ts"; import { handedMainThread, postHandedLine, writeHandedLine, type HandedLineDeps } from "./host/handed-line.ts";
 import { engineCommandCpuMs, engineProcessExited, engineProcessGone, ENGINE_EXIT_STALL_MS, stallLimitMs, stallNotice, TurnWatchdog } from "./turn-watchdog.ts"; import { createIdleThreads } from "./host/idle-threads.ts"; import { createDispatchClaims } from "./host/dispatch-claims.ts";
 import { TurnResources, type TurnOwner } from "./turn-resources.ts";
 import { createPhoneHold } from "./phone-screen/hold.ts"; import { createPhoneGate } from "./routes/phone-gate.ts";
@@ -5475,9 +5475,6 @@ bus.subscribe((event: RuntimeEvent) => {
     if (routedBy) routedRoomReplies.delete(event.threadId);
     const message = store.appendMessage(event.threadId, group && m.role === "bot" ? { ...m, from: speaker, ...(routedBy ? { routedBy } : {}) }
       : proven ? { ...m, requestMessageId: owner.messageId } : m);
-    if (group && speaker && message.role === "bot" && message.kind === "text" && message.text) {
-      mirrorRoomLineToLane(store, { botId: speaker.botId, roomThreadId: event.threadId, text: message.text, from: message.from ?? speaker });
-    }
     return message;
   };
   // A client abort sometimes arrives as assistant text or runtime.error: one stopped row, no half reply (a person's Stop keeps what was said). One turn can emit both.
@@ -10174,17 +10171,18 @@ function openResourceLane(botId: string, roomThreadId: string): TaskRecord | und
   const task = store.createTask(botId, `${room.name} · ${ask ? ask.replace(/\s+/g, " ") : serverLine(language, "server.rooms.resourceLane")}`, true, undefined,
     { botId, name: bot.name, threadId: roomThreadId, kind: "work", roomLane: true, at: Date.now() },
     undefined, undefined, store.pinGroupCwd(room.id, roomThreadId) ?? undefined) ?? undefined;
-  // The bot usually says what it is about to do just before the browser call that opens this conversation: it opens with
-  // that line, so the person sees the intent and not an empty thread.
-  const liveTurn = liveTurnByThread.get(roomThreadId);
-  if (task && liveTurn !== undefined) {
-    const spoken = [...store.activePath(roomThreadId)].reverse().find((row) => row.role === "bot" && row.kind === "text" && row.text?.trim() && row.turnId === liveTurn);
-    if (spoken?.text) mirrorRoomLineToLane(store, { botId, roomThreadId, text: spoken.text, ...(spoken.from ? { from: spoken.from } : {}) });
-  }
-  // The sidebar names it after the work, not the browser it uses: the room's ask, summarized while the title is still ours.
+  // It opens with the bot saying where things stand; the room's lines are not copied into it. The sidebar names it after
+  // the work, not the browser it uses: the room's ask, summarized while the title is still ours.
   const gate = ask ? threadTitleGate(bot) : null;
   if (task && ask && gate?.ok) {
-    void generateThreadTitle(gate.instance, ask, "first-message", undefined, language ?? personLanguages.forPlace())
+    const personLanguage = language ?? personLanguages.forPlace();
+    void generateLaneOpening(gate.instance, { ask, botName: bot.name, language: personLanguage })
+      .then((line) => {
+        if (!line || !store.taskByThread(botId, task.threadId)) return;
+        store.appendMessage(task.threadId, { role: "bot", kind: "text", text: line, from: { botId, name: bot.name, color: bot.color } });
+      })
+      .catch(() => undefined);
+    void generateThreadTitle(gate.instance, ask, "first-message", undefined, personLanguage)
       .then((named) => { if (named) store.retitleTask(botId, task.threadId, task.title, `${room.name} · ${named}`); })
       .catch(() => undefined);
   }

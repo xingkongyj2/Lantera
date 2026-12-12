@@ -11,6 +11,7 @@ import { setAdvancedMode, useAdvancedMode } from "@/lib/interface-mode";
 import { SIMPLE_ONLY } from "@/lib/simple-only";
 import { ComputerFilesPane } from "./ComputerFilesPane";
 import { effectivePlace, isComputerPlace, latestBrowserActivityKey, personPin, placeLabelKey, placeOffered, resolveActiveScreenSurface } from "@/lib/place";
+import { browserConversationActive } from "@/lib/room-threads";
 import type { CloudBackend } from "../../shared/wire";
 import { KeyRow } from "./keys/KeyRow"; import { openKeySettings } from "./keys/key-focus";
 import { cn } from "@/lib/cn";
@@ -249,6 +250,13 @@ export function ComputerPanel({
   const browserAvailableHere = browserAvailable(state.config);
   const browserEnabled = builtInBrowserEnabled(state.config) && bot.browser !== false
     && (browserAvailableHere || state.config?.browserEngine?.installable === true);
+  // Once its tab was opened, the Browser panel stays mounted (hidden on other tabs): its stream and the page size it
+  // negotiates survive the switch, so neither surface reloads or reflows when the person moves between them.
+  const [browserTabSeen, setBrowserTabSeen] = useState(false);
+  useEffect(() => {
+    if (panelView === "browser" && browserEnabled) setBrowserTabSeen(true);
+  }, [panelView, browserEnabled]);
+  const browserTabKept = browserEnabled && (browserTabSeen || panelView === "browser");
   const [retry, setRetry] = useState(0);
   const [boatKeyShown, setBoatKeyShown] = useState(false);
   // Auto is the server's decision: never guess host-vs-cloud from desktop capabilities.
@@ -301,6 +309,7 @@ export function ComputerPanel({
     setDataRequest(undefined);
     setSignInRequest(undefined);
     setPageRequest(undefined);
+    setBrowserTabSeen(false);
     setPanelView(previous === null ? readComputerPanelView(bot.id) : "computer");
   }, [panelTargetKey, bot.id, profileBot.id, profileBot.threadId, profileBot.busy, isBlankChat]);
 
@@ -705,13 +714,16 @@ export function ComputerPanel({
     liveDesktopHeld: liveHere,
   });
   const externalBrowserMode = state.config?.browserEngine?.mode === "external";
-  const browserPreviewWanted = !externalBrowserMode && !isBlankChat && panelView === "computer" && browserEnabled && !liveHere
+  // The Screen tab's preview stays attached across tab switches, so returning to it shows the frame it already had.
+  const browserPreviewWanted = !externalBrowserMode && !isBlankChat && browserEnabled && !liveHere
     && (activeScreenTarget === "browser" || (!hasDesktopSurface && bot.computer !== "off"));
   const browserActivityKey = latestBrowserActivityKey(bot.messages, signInHelp?.place ?? null);
   const browserPreview = useScreenBrowserPreview({
     botId: bot.id,
     threadId: bot.threadId,
+    profile: bot.browserProfile ?? null,
     active: browserPreviewWanted,
+    visible: panelView === "computer",
     activityKey: browserActivityKey,
   });
   const showingLiveBrowser = browserPreviewWanted && browserPreview.visible;
@@ -1143,525 +1155,531 @@ export function ComputerPanel({
         </div>
       </div>
 
-      {panelView === "routines" ? (
-        <div {...tabPanelProps("routines")} className={cn("min-h-0 flex-1 overflow-y-auto px-4 pb-4", TAB_PANEL_FOCUS)}>
-          <RoutinesSection key={bot.id} bot={bot} routines={botRoutines} runs={state.routineRuns} defaultRunOn={cloudRoutineReady ? "cloud" : "maus"} />
-        </div>
-      ) : panelView === "browser" && browserEnabled ? (
-        <div {...tabPanelProps("browser")} className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2.5", TAB_PANEL_FOCUS)}>
-          {browserSwitchRow}
-          {signInHelp?.place === "browser" && <div className="-mt-1 mb-3">{signInBanner()}</div>}
-          <BrowserPanel bot={bot} signIn={signInRequest} page={pageRequest} onMaterializeNewChat={() => { preserveBlankView.current = true; }} />
-          {errorText && (
-            <div role="alert" className="mt-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
-              {errorText}
-            </div>
-          )}
-        </div>
-      ) : panelView === "browser" ? (
-        <div {...tabPanelProps("browser")} className={cn("flex-1 overflow-y-auto px-4 pb-5 pt-2.5", TAB_PANEL_FOCUS)} data-testid="browser-off">
-          {browserSwitchRow}
-          <div className="computer-screen-frame mt-2 flex flex-col items-center gap-3 rounded-xl px-6 py-8 text-center" data-screen-empty="true">
-            <BrowserWindowIcon size={24} className="text-ink-secondary" />
-            <div className="text-[14px] font-medium text-ink">{t("computer.browserOff.title")}</div>
-            <p className="text-[12px] leading-5 text-ink-secondary">
-              {browserCanTurnOn ? t("computer.browserOff.body", { name: bot.name }) : browserUnavailableReason(state.config)}
-            </p>
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1">
+        {panelView === "routines" && (
+          <div {...tabPanelProps("routines")} className={cn("col-start-1 row-start-1 min-w-0 min-h-0 overflow-y-auto px-4 pb-4", TAB_PANEL_FOCUS)}>
+            <RoutinesSection key={bot.id} bot={bot} routines={botRoutines} runs={state.routineRuns} defaultRunOn={cloudRoutineReady ? "cloud" : "maus"} />
+          </div>
+        )}
+        {browserTabKept && (
+          <div {...tabPanelProps("browser")} className={cn("col-start-1 row-start-1 min-w-0 flex min-h-0 flex-col overflow-y-auto px-4 pb-4 pt-2.5", TAB_PANEL_FOCUS, panelView !== "browser" && "invisible")}>
+            {browserSwitchRow}
+            {signInHelp?.place === "browser" && <div className="-mt-1 mb-3">{signInBanner()}</div>}
+            <BrowserPanel bot={bot} signIn={signInRequest} page={pageRequest} active={panelView === "browser"} onMaterializeNewChat={() => { preserveBlankView.current = true; }} />
             {errorText && (
-              <div role="alert" className="w-full rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
+              <div role="alert" className="mt-2 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
                 {errorText}
               </div>
             )}
           </div>
-        </div>
-      ) : panelView === "data" ? (
-        <div {...tabPanelProps("data")} className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", TAB_PANEL_FOCUS)}>
-          <Suspense fallback={<div className="flex flex-1 items-center justify-center text-[13px] text-ink-secondary" role="status">{t("data.loading")}</div>}>
-            <DataPanel key={bot.id} bot={bot} requestedCard={dataRequest} />
-          </Suspense>
-        </div>
-      ) : panelView === "files" ? (
-        <div {...tabPanelProps("files")} className={cn("flex min-h-0 flex-1 flex-col", TAB_PANEL_FOCUS)}>
-          <ComputerFilesPane bot={bot} />
-        </div>
-      ) : panelView === "android" && androidConnected ? (
-        <div {...tabPanelProps("android")} className={cn("flex-1 overflow-y-auto px-4 pt-2", TAB_PANEL_FOCUS)}>
-          <AndroidDevicePanel status={androidStatus} serverPhones={usbPhoneTakeoverEnabled(state.config)} />
-        </div>
-      ) : (
-      <div {...tabPanelProps("computer")} className={cn("flex-1 overflow-y-auto px-4 pb-5 pt-1", TAB_PANEL_FOCUS)}>
-          <div className="mb-2 mt-1 flex items-center justify-between gap-2 px-0.5">
-            <div className={SECTION_TITLE}>{t("computer.screenOf", { name: bot.name })}</div>
-            {!isEmptyScreen && (
-              <div className="flex items-center gap-1.5 text-[11px] text-ink-secondary">
-                {showingLiveBrowser ? (
-                  <span data-screen-active-badge="browser" className={cn("flex items-center gap-1.5 font-medium", browserHolder !== "ai" ? "text-warning" : "text-ink-secondary")}>
-                    <span className={cn("size-1.5 rounded-full", browserHolder !== "ai" ? "bg-warning animate-pulse" : "bg-success")} aria-hidden="true" />
-                    {browserHolder === "you"
-                      ? `${t("vm.dest.browser")} · ${t("browser.control.badgeYou")}`
-                      : browserHolder === "elsewhere"
-                        ? `${t("vm.dest.browser")} · ${t("browser.control.elsewhere")}`
-                        : t("vm.dest.browser")}
-                  </span>
-                ) : (
-                  <>
-                    {currentTeamComputer && <span>{autoView.short}</span>}
-                    {phase === "local" && <span>{t("computer.badge.local")}</span>}
-                    {liveHere && <span className="flex items-center gap-1.5 font-medium text-ink"><span className="size-1.5 rounded-full bg-success" />{t("computer.inControl")}</span>}
-                    {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
-                      <span>{t("computer.badge.autoBoat")}</span>
-                    )}
-                    {computerStatusCurrent && bot.computer === "cloud" && cloudBackend === "vps" && (phase === "ready" || phase === "starting") && !liveHere && <span>{t("computer.badge.vps")}</span>}
-                  </>
-                )}
-              </div>
-            )}
+        )}
+        {panelView === "browser" && !browserEnabled && (
+          <div {...tabPanelProps("browser")} className={cn("col-start-1 row-start-1 min-w-0 overflow-y-auto px-4 pb-5 pt-2.5", TAB_PANEL_FOCUS)} data-testid="browser-off">
+            {browserSwitchRow}
+            <div className="computer-screen-frame mt-2 flex flex-col items-center gap-3 rounded-xl px-6 py-8 text-center" data-screen-empty="true">
+              <BrowserWindowIcon size={24} className="text-ink-secondary" />
+              <div className="text-[14px] font-medium text-ink">{t("computer.browserOff.title")}</div>
+              <p className="text-[12px] leading-5 text-ink-secondary">
+                {browserCanTurnOn ? t("computer.browserOff.body", { name: bot.name }) : browserUnavailableReason(state.config)}
+              </p>
+              {errorText && (
+                <div role="alert" className="w-full rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
+                  {errorText}
+                </div>
+              )}
+            </div>
           </div>
-        <div
-          data-screen-frame
-          data-screen-empty={isEmptyScreen ? "true" : undefined}
-          className={cn(
-            "computer-screen-frame relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-xl",
-            liveHere && "ring-2 ring-ink/80",
-          )}
-        >
-          {isEmptyScreen && (
-            <span
-              data-screen-status-pill
-              className="computer-status-pill absolute start-3 top-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-            >
-              <span
-                className={cn(
-                  "size-1.5 rounded-full",
-                  screenStatus.active ? "bg-success" : "bg-ink-tertiary/45",
-                )}
-                aria-hidden="true"
-              />
-              {screenStatus.label}
-            </span>
-          )}
-          {browserPreviewWanted && (
-            <ScreenBrowserPreview
-              canvasRef={browserPreview.canvasRef}
-              visible={showingLiveBrowser}
-              botName={bot.name}
-              aiControlling={showingLiveBrowser && browserPreview.aiHasControl && ((bot.busy === true && bot.activity !== "waiting-on-you") || browserPreview.agentWorking)}
-              onOpen={() => selectPanelView("browser")}
-            />
-          )}
-          {!showingLiveBrowser && (liveHere && liveTarget ? (
-            <Suspense fallback={<Loader2 size={18} className="animate-spin text-ink-secondary" />}>
-              <LiveDesktop
-                target={liveTarget} threadId={bot.threadId} name={bot.name} poster={frameSrc} botId={bot.id}
-                expanded={takeover.expanded} onExpandedChange={takeover.setExpanded}
-                onHandBack={() => void handBack()} handingBack={takeover.handingBack}
-                onUnreachable={() => { takeover.leave(); setError(new LocalizedPanelError("computer.err.openDesktop")); }}
-              />
+        )}
+        {panelView === "data" && (
+          <div {...tabPanelProps("data")} className={cn("col-start-1 row-start-1 min-w-0 flex min-h-0 flex-col overflow-hidden", TAB_PANEL_FOCUS)}>
+            <Suspense fallback={<div className="flex flex-1 items-center justify-center text-[13px] text-ink-secondary" role="status">{t("data.loading")}</div>}>
+              <DataPanel key={bot.id} bot={bot} requestedCard={dataRequest} />
             </Suspense>
-          ) : cloudPreviewReady || (bot.computer === "cloud" && phase === "starting") ? (
-            <CloudScreenPreview
-              key={`${bot.id}:${bot.threadId}:${bot.computer}:${cloudBackend}`}
-              src={frameSrc}
-              name={bot.name}
-              error={panelErrorText(previewError)}
-              refreshing={previewRefreshing}
-              retry={previewRetry}
-              starting={phase === "starting"}
-              opening={pending === "join"}
-              disabled={controlPending}
-              onOpen={() => void takeControl()}
-              onRetry={(discardFrame) => {
-                lastLiveAt.current = 0;
-                if (discardFrame) setPolledFrame(null);
-                setPreviewError(null);
-                setPreviewRefreshing(true);
-                setPreviewRetry((n) => n + 1);
-              }}
-            />
-          ) : frameSrc && previewOpensDesktop ? (
-            <button
-              type="button"
-              onClick={() => void takeControl()}
-              disabled={controlPending || pending === "join"}
-              className="group relative flex h-full w-full cursor-pointer items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-wait"
-              aria-label={t("computer.openLiveDesktopAria", { name: bot.name })}
-              title={t("computer.openLiveDesktop")}
-            >
+          </div>
+        )}
+        {panelView === "files" && (
+          <div {...tabPanelProps("files")} className={cn("col-start-1 row-start-1 min-w-0 flex min-h-0 flex-col", TAB_PANEL_FOCUS)}>
+            <ComputerFilesPane bot={bot} />
+          </div>
+        )}
+        {panelView === "android" && androidConnected && (
+          <div {...tabPanelProps("android")} className={cn("col-start-1 row-start-1 min-w-0 overflow-y-auto px-4 pt-2", TAB_PANEL_FOCUS)}>
+            <AndroidDevicePanel status={androidStatus} serverPhones={usbPhoneTakeoverEnabled(state.config)} />
+          </div>
+        )}
+        <div {...tabPanelProps("computer")} className={cn("col-start-1 row-start-1 min-w-0 min-h-0 overflow-y-auto px-4 pb-5 pt-1", TAB_PANEL_FOCUS, panelView !== "computer" && "invisible")}>
+            <div className="mb-2 mt-1 flex items-center justify-between gap-2 px-0.5">
+              <div className={SECTION_TITLE}>{t("computer.screenOf", { name: bot.name })}</div>
+              {!isEmptyScreen && (
+                <div className="flex items-center gap-1.5 text-[11px] text-ink-secondary">
+                  {showingLiveBrowser ? (
+                    <span data-screen-active-badge="browser" className={cn("flex items-center gap-1.5 font-medium", browserHolder !== "ai" ? "text-warning" : "text-ink-secondary")}>
+                      <span className={cn("size-1.5 rounded-full", browserHolder !== "ai" ? "bg-warning animate-pulse" : "bg-success")} aria-hidden="true" />
+                      {browserHolder === "you"
+                        ? `${t("vm.dest.browser")} · ${t("browser.control.badgeYou")}`
+                        : browserHolder === "elsewhere"
+                          ? `${t("vm.dest.browser")} · ${t("browser.control.elsewhere")}`
+                          : t("vm.dest.browser")}
+                    </span>
+                  ) : (
+                    <>
+                      {currentTeamComputer && <span>{autoView.short}</span>}
+                      {phase === "local" && <span>{t("computer.badge.local")}</span>}
+                      {liveHere && <span className="flex items-center gap-1.5 font-medium text-ink"><span className="size-1.5 rounded-full bg-success" />{t("computer.inControl")}</span>}
+                      {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
+                        <span>{t("computer.badge.autoBoat")}</span>
+                      )}
+                      {computerStatusCurrent && bot.computer === "cloud" && cloudBackend === "vps" && (phase === "ready" || phase === "starting") && !liveHere && <span>{t("computer.badge.vps")}</span>}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          <div
+            data-screen-frame
+            data-screen-empty={isEmptyScreen ? "true" : undefined}
+            className={cn(
+              "computer-screen-frame relative flex aspect-[16/10] w-full items-center justify-center overflow-hidden rounded-xl",
+              liveHere && "ring-2 ring-ink/80",
+            )}
+          >
+            {isEmptyScreen && (
+              <span
+                data-screen-status-pill
+                className="computer-status-pill absolute start-3 top-2.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+              >
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    screenStatus.active ? "bg-success" : "bg-ink-tertiary/45",
+                  )}
+                  aria-hidden="true"
+                />
+                {screenStatus.label}
+              </span>
+            )}
+            {browserPreviewWanted && (
+              <ScreenBrowserPreview
+                canvasRef={browserPreview.canvasRef}
+                visible={showingLiveBrowser}
+                botName={bot.name}
+                aiControlling={showingLiveBrowser && browserPreview.aiHasControl && (browserConversationActive(bot, state.groups, state.bots) || browserPreview.agentWorking)}
+                onOpen={() => selectPanelView("browser")}
+              />
+            )}
+            {!showingLiveBrowser && (liveHere && liveTarget ? (
+              <Suspense fallback={<Loader2 size={18} className="animate-spin text-ink-secondary" />}>
+                <LiveDesktop
+                  target={liveTarget} threadId={bot.threadId} name={bot.name} poster={frameSrc} botId={bot.id}
+                  expanded={takeover.expanded} onExpandedChange={takeover.setExpanded}
+                  onHandBack={() => void handBack()} handingBack={takeover.handingBack}
+                  onUnreachable={() => { takeover.leave(); setError(new LocalizedPanelError("computer.err.openDesktop")); }}
+                />
+              </Suspense>
+            ) : cloudPreviewReady || (bot.computer === "cloud" && phase === "starting") ? (
+              <CloudScreenPreview
+                key={`${bot.id}:${bot.threadId}:${bot.computer}:${cloudBackend}`}
+                src={frameSrc}
+                name={bot.name}
+                error={panelErrorText(previewError)}
+                refreshing={previewRefreshing}
+                retry={previewRetry}
+                starting={phase === "starting"}
+                opening={pending === "join"}
+                disabled={controlPending}
+                onOpen={() => void takeControl()}
+                onRetry={(discardFrame) => {
+                  lastLiveAt.current = 0;
+                  if (discardFrame) setPolledFrame(null);
+                  setPreviewError(null);
+                  setPreviewRefreshing(true);
+                  setPreviewRetry((n) => n + 1);
+                }}
+              />
+            ) : frameSrc && previewOpensDesktop ? (
+              <button
+                type="button"
+                onClick={() => void takeControl()}
+                disabled={controlPending || pending === "join"}
+                className="group relative flex h-full w-full cursor-pointer items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-wait"
+                aria-label={t("computer.openLiveDesktopAria", { name: bot.name })}
+                title={t("computer.openLiveDesktop")}
+              >
+                <img
+                  src={frameSrc}
+                  alt={t("computer.screenOf", { name: bot.name })}
+                  className="h-full w-full object-contain transition group-hover:brightness-75 group-focus-visible:brightness-75"
+                />
+                <span className="pointer-events-none absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-medium text-white opacity-80 shadow-sm backdrop-blur-xs transition group-hover:opacity-100 group-focus-visible:opacity-100 touch:opacity-100">
+                  {pending === "join" ? <Loader2 size={12} className="animate-spin" /> : <Maximize2 size={12} />}
+                  {t("computer.open")}
+                </span>
+              </button>
+            ) : frameSrc ? (
               <img
                 src={frameSrc}
                 alt={t("computer.screenOf", { name: bot.name })}
-                className="h-full w-full object-contain transition group-hover:brightness-75 group-focus-visible:brightness-75"
+                className="h-full w-full object-contain"
               />
-              <span className="pointer-events-none absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-medium text-white opacity-80 shadow-sm backdrop-blur-xs transition group-hover:opacity-100 group-focus-visible:opacity-100 touch:opacity-100">
-                {pending === "join" ? <Loader2 size={12} className="animate-spin" /> : <Maximize2 size={12} />}
-                {t("computer.open")}
-              </span>
-            </button>
-          ) : frameSrc ? (
-            <img
-              src={frameSrc}
-              alt={t("computer.screenOf", { name: bot.name })}
-              className="h-full w-full object-contain"
-            />
-          ) : (
-            <div className="flex flex-col items-center gap-2.5 px-6 pt-3 text-center text-ink-secondary">
-              {renderEmptyScreenIcon()}
-              <span className="sr-only">
-                {currentTeamComputer
-                  ? autoView.line
-                  : cloudPreviewReady
-                  ? t("computer.waitingFrame")
-                  : phase === "ready"
-                    ? t("computer.autoChooseCloudOpen")
-                  : phase === "local"
-                    ? isLinux
-                      ? t("computer.linuxReady")
-                      : isMac && localMisses >= 3
-                      ? t("computer.needsScreenPerm")
-                      : t("computer.capturingLocal")
-                    : emptyState[phase]}
-              </span>
-              {currentTeamComputer && placeActionButton(autoView)}
-              {bot.computer === "cloud" && (phase === "unconfigured" || phase === "error") && cloudView.action?.id !== "add-boat-key" && placeActionButton(cloudView)}
-              <ResetCloudComputerButton botId={bot.id} botName={bot.name} onReset={() => { setError(null); setRetry((n) => n + 1); }} view={{ computer: bot.computer, cloudBackend, canManage: canManageCloud, busy: profileBot.busy === true, pending: pending !== null, phase, boatState, refusal: cloudRefused?.state }} />
-              {phase === "local" && isMac && localMisses >= 3 && (
-                <button
-                  onClick={() => window.ogb?.permOpenSettings?.("screen")}
-                  className={SCREEN_CTA_CLS}
-                >
-                  {t("computer.openSettings")}
-                </button>
-              )}
-              {phase === "browser" && browserEnabled && (
-                <button
-                  onClick={() => selectPanelView("browser")}
-                  className={SCREEN_CTA_CLS}
-                >
-                  {t("computer.openBrowserTab")}
-                  <ChevronRight size={13} className="opacity-65 rtl:-scale-x-100" aria-hidden="true" />
-                </button>
-              )}
-              {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
-                <button
-                  type="button"
-                  onClick={() => updateComputerSelection({ computer: "cloud" })}
-                  className={SCREEN_CTA_CLS}
-                >
-                  {phase === "show-sleeping-boat"
-                    ? t("computer.chooseCloudWake")
-                    : phase === "show-ready-boat"
-                      ? t("computer.chooseCloudOpen")
-                      : t("computer.chooseCloudManage")}
-                </button>
-              )}
-              {pending === null && (phase === "cloud-new" || phase === "cloud-asleep") && placeActionButton(cloudView)}
-              {!advanced && vpsPhase && (
-                <>
-                  <p className="text-[12px]">{t("computer.simple.needsSetup", { name: bot.name })}</p>
-                  {!canProvisionVps && !canReplaceVps && <button type="button"
-                    onClick={SIMPLE_ONLY ? openConnectionSettings : () => setAdvancedMode(true)}
+            ) : (
+              <div className="flex flex-col items-center gap-2.5 px-6 pt-3 text-center text-ink-secondary">
+                {renderEmptyScreenIcon()}
+                <span className="sr-only">
+                  {currentTeamComputer
+                    ? autoView.line
+                    : cloudPreviewReady
+                    ? t("computer.waitingFrame")
+                    : phase === "ready"
+                      ? t("computer.autoChooseCloudOpen")
+                    : phase === "local"
+                      ? isLinux
+                        ? t("computer.linuxReady")
+                        : isMac && localMisses >= 3
+                        ? t("computer.needsScreenPerm")
+                        : t("computer.capturingLocal")
+                      : emptyState[phase]}
+                </span>
+                {currentTeamComputer && placeActionButton(autoView)}
+                {bot.computer === "cloud" && (phase === "unconfigured" || phase === "error") && cloudView.action?.id !== "add-boat-key" && placeActionButton(cloudView)}
+                <ResetCloudComputerButton botId={bot.id} botName={bot.name} onReset={() => { setError(null); setRetry((n) => n + 1); }} view={{ computer: bot.computer, cloudBackend, canManage: canManageCloud, busy: profileBot.busy === true, pending: pending !== null, phase, boatState, refusal: cloudRefused?.state }} />
+                {phase === "local" && isMac && localMisses >= 3 && (
+                  <button
+                    onClick={() => window.ogb?.permOpenSettings?.("screen")}
                     className={SCREEN_CTA_CLS}
                   >
-                    {t(SIMPLE_ONLY ? "computer.openVpsSettings" : "computer.simple.showAdvanced")}
-                  </button>}
-                </>
-              )}
-              {advanced && computerStatusCurrent && (phase === "vps-unconfigured" || phase === "vps-stopped") && (
-                <button
-                  onClick={openConnectionSettings}
-                  className={SCREEN_CTA_CLS}
-                >
-                  {t("computer.openVpsSettings")}
-                </button>
-              )}
-              {canProvisionVps && (
-                <button
-                  onClick={() => run("provision")}
-                  disabled={pending === "provision"}
-                  className={SCREEN_CTA_CLS}
-                >
-                  {pending === "provision" && <Loader2 size={13} className="me-1 inline animate-spin" />}
-                  {phase === "vps-stopped" ? t("computer.startVps") : t("computer.prepareVps")}
-                </button>
-              )}
-              {canReplaceVps && (
-                <button
-                  onClick={() => void replaceVpsComputer()}
-                  disabled={pending === "vps-replace"}
-                  className="computer-action-primary mt-2 inline-flex h-[30px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium disabled:opacity-50"
-                >
-                  {pending === "vps-replace" && <Loader2 size={13} className="animate-spin" />}
-                  {t("computer.replaceVps")}
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {errorText && !cloudRefused && (
-          <div className="mt-2.5 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
-            {errorText}
-          </div>
-        )}
-        {(boatKeyShown || (phase === "unconfigured" && cloudView.action?.id === "add-boat-key")) && (
-          <div data-boat-key className="computer-surface-card mt-3 rounded-xl">
-            <KeyRow id="box" via="computer_panel" compact className="p-3.5"
-              onSaved={(configured) => { setBoatKeyShown(true); if (configured) setRetry((n) => n + 1); }}
-            />
-          </div>
-        )}
-        {advanced && phase === "vps-unconfigured" && (
-          <div className="computer-surface-card mt-3 rounded-xl p-4">
-            <div className="mb-3 text-[13px] text-ink-secondary">
-              {t("computer.vpsAliasHint")}
-            </div>
-            <button
-              onClick={openConnectionSettings}
-              className={PANEL_ACTION_BTN_CLS}
-            >
-              {t("computer.openVpsSettings")}
-            </button>
-          </div>
-        )}
-
-        {showingLiveBrowser && browserHolder !== "ai" && (
-          <ScreenBrowserControlBanner botId={bot.id} threadId={bot.threadId} botName={bot.name} holder={browserHolder} onOpenBrowser={() => selectPanelView("browser")} />
-        )}
-        {signInHelp && signInHelp.place !== "browser" && signInBanner(bannerTakesControl && !control.held
-          ? () => cloudPreviewReady ? void takeControl() : void controlAction("take")
-          : undefined)}
-        {(cloudPreviewReady || currentTeamComputer) && control.held && (
-          <div className="computer-surface-card mt-3 rounded-xl p-3.5">
-            <div className="text-[13px] leading-relaxed text-ink">
-              {t("computer.youHaveWheel")}
-              {cloudPreviewReady && !liveTarget && ` ${t(advanced ? "computer.useOpenDesktop" : "computer.simple.useFullScreen")}`}
-            </div>
-            <button
-              onClick={() => void handBack()}
-              disabled={controlPending || takeover.handingBack}
-              className={cn(PANEL_PRIMARY_BTN_CLS, "mt-2.5 w-full")}
-            >
-              <Hand size={14} />
-              {t("computer.handBack")}
-            </button>
-          </div>
-        )}
-        {!advanced && cloudPreviewReady && (
-          <div className="mt-3 flex flex-wrap gap-2" data-testid="computer-actions">
-            {!control.held && !bannerTakesControl && (
-              <button
-                type="button"
-                onClick={() => void takeControl()}
-                disabled={controlPending || takeBlocked}
-                className={PANEL_PRIMARY_BTN_CLS}
-                title={t("computer.takeControlTitle")}
-              >
-                {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
-                {t("computer.takeControl")}
-              </button>
-            )}
-            <FullScreenButton
-              held={control.held} frame={frameSrc} name={bot.name} onTakeControl={(expand) => void takeControl(expand)}
-              disabled={control.held && takeBlocked} takeDisabled={controlPending || takeBlocked} error={errorText}
-            />
-            {cloudPreviewReady && canManageCloud && (cloudBackend === "vps" || boatState !== "archived") && (
-              <button
-                type="button"
-                onClick={() => run("sleep")}
-                disabled={pending === "sleep" || profileBot.busy}
-                className={PANEL_ACTION_BTN_CLS}
-                title={t("computer.sleepTitle")}
-              >
-                {pending === "sleep" ? <Loader2 size={14} className="animate-spin" /> : <Moon size={14} />}
-                {t("vm.cloud.sleep")}
-              </button>
-            )}
-          </div>
-        )}
-        {advanced && cloudPreviewReady && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {!control.held && !bannerTakesControl && (
-              <button
-                onClick={() => void takeControl()}
-                disabled={controlPending || pending === "join"}
-                className={PANEL_PRIMARY_BTN_CLS}
-                title={t("computer.takeControlTitle")}
-              >
-                {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
-                {t("computer.takeControl")}
-              </button>
-            )}
-            {control.held && (
-              <button
-                onClick={() => void takeControl(true)}
-                disabled={pending === "join"}
-                className={PANEL_ACTION_BTN_CLS}
-              >
-                {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : liveTarget ? <Maximize2 size={14} /> : <CloudDesktopIcon size={14} />}
-                {t(liveTarget ? "computer.fullScreen" : "computer.openLiveDesktop")}
-              </button>
-            )}
-            {canManageCloud && (cloudBackend === "vps" || boatState !== "archived") && (
-              <button
-                onClick={() => run("sleep")}
-                disabled={pending === "sleep" || profileBot.busy}
-                className={PANEL_ACTION_BTN_CLS}
-                title={t("computer.sleepTitle")}
-              >
-                {pending === "sleep" ? <Loader2 size={14} className="animate-spin" /> : <Moon size={14} />}
-                {t("vm.cloud.sleep")}
-              </button>
-            )}
-          </div>
-        )}
-        {canManageCloud && cloudBackend !== "vps" && phase !== "unconfigured" && phase !== "team-boat" && teamComputer?.botId !== bot.id && <CloudComputerRecoveryRow botId={bot.id} name={bot.name} always={advanced} />}
-        {shouldShowLocalHostControls({ computer: profileBot.computer, livePlace, phase }) && <>
-          <LocalScreenPreview />
-          <LinuxLocalControl />
-          <MacLocalControl /><WindowsLocalControl />
-        </>}
-
-        {advanced ? <>
-          <div className="mt-5">
-            <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
-              <div className={SECTION_TITLE}>{t("computer.worksOn")}</div>
-              <span className="text-[11.5px] text-ink-tertiary">{selectedPlaceLabel}</span>
-            </div>
-            <p className="px-0.5 text-[12px] leading-5 text-ink-secondary">
-              {t(worksOnHintKey(state.config, capabilities))}
-            </p>
-            <WorksOnGrid options={placeOptions} onSelect={selectPlace} />
-            {livePin && (
-              <p className="mt-2.5 px-1 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
-                {t("place.pinnedNote", { place: t(placeLabelKey(livePin)) })}
-              </p>
-            )}
-            {placeActionButton(worksOnView, "computer-screen-cta mt-2.5 inline-flex h-[30px] items-center rounded-full px-3.5 text-[12px] font-medium")}
-            {profileBot.computer === "cloud" && (
-              <div className="mt-2.5">
-                <CloudBackendPicker
-                  compact
-                  value={cloudBackend}
-                  onChange={(backend) => updateComputerSelection({ cloudBackend: backend })}
-                />
-              </div>
-            )}
-          </div>
-
-        <button type="button" onClick={() => selectPanelView("routines")} className="computer-surface-card computer-card-interactive mt-4 flex w-full items-start gap-3 rounded-xl p-3.5 text-start">
-          <CalendarClock size={17} className="mt-0.5 shrink-0 text-ink-secondary" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[13.5px] font-medium text-ink">{t("computer.tab.routines")} <span className="ms-1 text-[11px] text-ink-tertiary">{botRoutines.length}</span></span>
-            <span className={cn("mt-0.5 block truncate text-[12px]", activeRoutineRun ? routineRunTone(activeRoutineRun) : "text-ink-secondary")}>{activeRoutineRun ? `${activeRoutineRun.routineName} · ${routineRunLabel(activeRoutineRun)}` : t("computer.routines.openTitle")}</span>
-          </span>
-          <ChevronRight size={14} className="mt-0.5 shrink-0 text-ink-tertiary rtl:-scale-x-100" aria-hidden="true" />
-        </button>
-        </> : (
-          <div className="mt-5" data-testid="where-works">
-            <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
-              <div className={SECTION_TITLE}>{t("computer.simple.whereWorks", { name: bot.name })}</div>
-              <span className="text-[11.5px] text-ink-tertiary">{selectedPlaceLabel}</span>
-            </div>
-            <div role="group" aria-label={t("computer.destinationAria")} className="grid grid-cols-2 gap-2">
-              {placeOptions.map(({ mode, descriptionKey, Icon, selected, disabled, unavailableTitle, simpleLabel, issue, view }, index) => {
-                const isAuto = mode === null;
-                const isSoloTrailing = !isAuto && nonAutoPlaceCount % 2 === 1 && index === placeOptions.length - 1;
-                const fullWidth = isAuto || isSoloTrailing;
-                const subtitle = issue ? view.short : t(descriptionKey);
-
-                return (
-                  <button
-                    key={mode ?? "auto"}
-                    type="button"
-                    disabled={disabled}
-                    title={unavailableTitle}
-                    aria-pressed={selected}
-                    data-place-card
-                    data-place-mode={mode ?? "auto"}
-                    data-selected={selected ? "true" : undefined}
-                    onClick={() => selectPlace(mode)}
-                    className={cn(
-                      "computer-place-card min-w-0 rounded-xl text-start transition-[background-color,box-shadow,color,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-app",
-                      fullWidth ? "col-span-2 flex items-center gap-3 px-3.5 py-3" : "flex flex-col items-start gap-2.5 px-3.5 py-3",
-                      disabled && "cursor-not-allowed opacity-50",
-                    )}
-                  >
-                    {fullWidth ? (
-                      <>
-                        <span className="computer-place-icon-box flex size-9 shrink-0 items-center justify-center rounded-lg">
-                          <Icon size={20} active={selected} />
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex items-center gap-1.5">
-                            <span data-place-label className="truncate text-[13px] font-medium leading-4">
-                              {simpleLabel}
-                            </span>
-                            {isAuto && (
-                              <span className="computer-place-tag shrink-0 rounded-full px-1.5 py-[1px] text-[10px] font-medium leading-4">
-                                {t("computer.dest.recommended")}
-                              </span>
-                            )}
-                          </span>
-                          <span data-place-desc className="computer-place-desc mt-0.5 block truncate text-[11px] leading-4">
-                            {subtitle}
-                          </span>
-                        </span>
-                        <span className="computer-place-indicator flex size-[18px] shrink-0 items-center justify-center rounded-full" aria-hidden="true">
-                          {selected && <Check size={11} strokeWidth={2.7} />}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="flex w-full items-center justify-between">
-                          <span className="computer-place-icon shrink-0">
-                            <Icon size={19} active={selected} />
-                          </span>
-                          <span className="computer-place-indicator flex size-4 shrink-0 items-center justify-center rounded-full" aria-hidden="true">
-                            {selected && <Check size={10} strokeWidth={2.8} />}
-                          </span>
-                        </span>
-                        <span className="min-w-0 w-full">
-                          <span data-place-label className="block truncate text-[13px] font-medium leading-4">
-                            {simpleLabel}
-                          </span>
-                          <span data-place-desc className="computer-place-desc mt-1 block truncate text-[11px] leading-4">
-                            {subtitle}
-                          </span>
-                        </span>
-                      </>
-                    )}
+                    {t("computer.openSettings")}
                   </button>
-                );
-              })}
+                )}
+                {phase === "browser" && browserEnabled && (
+                  <button
+                    onClick={() => selectPanelView("browser")}
+                    className={SCREEN_CTA_CLS}
+                  >
+                    {t("computer.openBrowserTab")}
+                    <ChevronRight size={13} className="opacity-65 rtl:-scale-x-100" aria-hidden="true" />
+                  </button>
+                )}
+                {(phase === "show-ready-boat" || phase === "show-sleeping-boat" || phase === "show-pending-boat") && (
+                  <button
+                    type="button"
+                    onClick={() => updateComputerSelection({ computer: "cloud" })}
+                    className={SCREEN_CTA_CLS}
+                  >
+                    {phase === "show-sleeping-boat"
+                      ? t("computer.chooseCloudWake")
+                      : phase === "show-ready-boat"
+                        ? t("computer.chooseCloudOpen")
+                        : t("computer.chooseCloudManage")}
+                  </button>
+                )}
+                {pending === null && (phase === "cloud-new" || phase === "cloud-asleep") && placeActionButton(cloudView)}
+                {!advanced && vpsPhase && (
+                  <>
+                    <p className="text-[12px]">{t("computer.simple.needsSetup", { name: bot.name })}</p>
+                    {!canProvisionVps && !canReplaceVps && <button type="button"
+                      onClick={SIMPLE_ONLY ? openConnectionSettings : () => setAdvancedMode(true)}
+                      className={SCREEN_CTA_CLS}
+                    >
+                      {t(SIMPLE_ONLY ? "computer.openVpsSettings" : "computer.simple.showAdvanced")}
+                    </button>}
+                  </>
+                )}
+                {advanced && computerStatusCurrent && (phase === "vps-unconfigured" || phase === "vps-stopped") && (
+                  <button
+                    onClick={openConnectionSettings}
+                    className={SCREEN_CTA_CLS}
+                  >
+                    {t("computer.openVpsSettings")}
+                  </button>
+                )}
+                {canProvisionVps && (
+                  <button
+                    onClick={() => run("provision")}
+                    disabled={pending === "provision"}
+                    className={SCREEN_CTA_CLS}
+                  >
+                    {pending === "provision" && <Loader2 size={13} className="me-1 inline animate-spin" />}
+                    {phase === "vps-stopped" ? t("computer.startVps") : t("computer.prepareVps")}
+                  </button>
+                )}
+                {canReplaceVps && (
+                  <button
+                    onClick={() => void replaceVpsComputer()}
+                    disabled={pending === "vps-replace"}
+                    className="computer-action-primary mt-2 inline-flex h-[30px] items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium disabled:opacity-50"
+                  >
+                    {pending === "vps-replace" && <Loader2 size={13} className="animate-spin" />}
+                    {t("computer.replaceVps")}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          {errorText && !cloudRefused && (
+            <div className="mt-2.5 rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-[12px] text-danger">
+              {errorText}
             </div>
-            {placeActionButton(worksOnView, "computer-screen-cta mt-2.5 inline-flex h-[30px] items-center rounded-full px-3.5 text-[12px] font-medium")}
-            {heldPin && (
-              <div className="mt-2 flex items-center gap-2 px-1">
-                <p className="min-w-0 flex-1 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
-                  {t("place.pinnedNoteSimple", {
-                    place: placeOptions.find(({ mode }) => mode === heldPin)?.simpleLabel ?? t(placeLabelKey(heldPin)),
-                  })}
-                </p>
+          )}
+          {(boatKeyShown || (phase === "unconfigured" && cloudView.action?.id === "add-boat-key")) && (
+            <div data-boat-key className="computer-surface-card mt-3 rounded-xl">
+              <KeyRow id="box" via="computer_panel" compact className="p-3.5"
+                onSaved={(configured) => { setBoatKeyShown(true); if (configured) setRetry((n) => n + 1); }}
+              />
+            </div>
+          )}
+          {advanced && phase === "vps-unconfigured" && (
+            <div className="computer-surface-card mt-3 rounded-xl p-4">
+              <div className="mb-3 text-[13px] text-ink-secondary">
+                {t("computer.vpsAliasHint")}
+              </div>
+              <button
+                onClick={openConnectionSettings}
+                className={PANEL_ACTION_BTN_CLS}
+              >
+                {t("computer.openVpsSettings")}
+              </button>
+            </div>
+          )}
+
+          {showingLiveBrowser && browserHolder !== "ai" && (
+            <ScreenBrowserControlBanner botId={bot.id} threadId={bot.threadId} botName={bot.name} holder={browserHolder} onOpenBrowser={() => selectPanelView("browser")} />
+          )}
+          {signInHelp && signInHelp.place !== "browser" && signInBanner(bannerTakesControl && !control.held
+            ? () => cloudPreviewReady ? void takeControl() : void controlAction("take")
+            : undefined)}
+          {(cloudPreviewReady || currentTeamComputer) && control.held && (
+            <div className="computer-surface-card mt-3 rounded-xl p-3.5">
+              <div className="text-[13px] leading-relaxed text-ink">
+                {t("computer.youHaveWheel")}
+                {cloudPreviewReady && !liveTarget && ` ${t(advanced ? "computer.useOpenDesktop" : "computer.simple.useFullScreen")}`}
+              </div>
+              <button
+                onClick={() => void handBack()}
+                disabled={controlPending || takeover.handingBack}
+                className={cn(PANEL_PRIMARY_BTN_CLS, "mt-2.5 w-full")}
+              >
+                <Hand size={14} />
+                {t("computer.handBack")}
+              </button>
+            </div>
+          )}
+          {!advanced && cloudPreviewReady && (
+            <div className="mt-3 flex flex-wrap gap-2" data-testid="computer-actions">
+              {!control.held && !bannerTakesControl && (
                 <button
                   type="button"
-                  disabled={Boolean(bot.busy)}
-                  title={bot.busy ? t("place.busy") : undefined}
-                  onClick={unpinToWorksOn}
-                  className="computer-screen-cta shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium leading-5 disabled:cursor-not-allowed disabled:opacity-45"
-                  data-testid="place-unpin"
+                  onClick={() => void takeControl()}
+                  disabled={controlPending || takeBlocked}
+                  className={PANEL_PRIMARY_BTN_CLS}
+                  title={t("computer.takeControlTitle")}
                 >
-                  {t("place.unpinSimple", {
-                    place: placeOptions.find(({ selected }) => selected)?.simpleLabel ?? t(placeLabelKey(profileBot.computer ?? "auto")),
-                  })}
+                  {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
+                  {t("computer.takeControl")}
                 </button>
+              )}
+              <FullScreenButton
+                held={control.held} frame={frameSrc} name={bot.name} onTakeControl={(expand) => void takeControl(expand)}
+                disabled={control.held && takeBlocked} takeDisabled={controlPending || takeBlocked} error={errorText}
+              />
+              {cloudPreviewReady && canManageCloud && (cloudBackend === "vps" || boatState !== "archived") && (
+                <button
+                  type="button"
+                  onClick={() => run("sleep")}
+                  disabled={pending === "sleep" || profileBot.busy}
+                  className={PANEL_ACTION_BTN_CLS}
+                  title={t("computer.sleepTitle")}
+                >
+                  {pending === "sleep" ? <Loader2 size={14} className="animate-spin" /> : <Moon size={14} />}
+                  {t("vm.cloud.sleep")}
+                </button>
+              )}
+            </div>
+          )}
+          {advanced && cloudPreviewReady && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {!control.held && !bannerTakesControl && (
+                <button
+                  onClick={() => void takeControl()}
+                  disabled={controlPending || pending === "join"}
+                  className={PANEL_PRIMARY_BTN_CLS}
+                  title={t("computer.takeControlTitle")}
+                >
+                  {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : <Hand size={14} />}
+                  {t("computer.takeControl")}
+                </button>
+              )}
+              {control.held && (
+                <button
+                  onClick={() => void takeControl(true)}
+                  disabled={pending === "join"}
+                  className={PANEL_ACTION_BTN_CLS}
+                >
+                  {pending === "join" ? <Loader2 size={14} className="animate-spin" /> : liveTarget ? <Maximize2 size={14} /> : <CloudDesktopIcon size={14} />}
+                  {t(liveTarget ? "computer.fullScreen" : "computer.openLiveDesktop")}
+                </button>
+              )}
+              {canManageCloud && (cloudBackend === "vps" || boatState !== "archived") && (
+                <button
+                  onClick={() => run("sleep")}
+                  disabled={pending === "sleep" || profileBot.busy}
+                  className={PANEL_ACTION_BTN_CLS}
+                  title={t("computer.sleepTitle")}
+                >
+                  {pending === "sleep" ? <Loader2 size={14} className="animate-spin" /> : <Moon size={14} />}
+                  {t("vm.cloud.sleep")}
+                </button>
+              )}
+            </div>
+          )}
+          {canManageCloud && cloudBackend !== "vps" && phase !== "unconfigured" && phase !== "team-boat" && teamComputer?.botId !== bot.id && <CloudComputerRecoveryRow botId={bot.id} name={bot.name} always={advanced} />}
+          {shouldShowLocalHostControls({ computer: profileBot.computer, livePlace, phase }) && <>
+            <LocalScreenPreview />
+            <LinuxLocalControl />
+            <MacLocalControl /><WindowsLocalControl />
+          </>}
+
+          {advanced ? <>
+            <div className="mt-5">
+              <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
+                <div className={SECTION_TITLE}>{t("computer.worksOn")}</div>
+                <span className="text-[11.5px] text-ink-tertiary">{selectedPlaceLabel}</span>
               </div>
-            )}
-            {vpsPhase && <SimpleVpsChoices bot={bot} backend={cloudBackend} onBackend={(backend) => updateComputerSelection({ cloudBackend: backend })}
-              onAutoStart={() => dispatch({ type: "updateBot", botId: bot.id, patch: { autoStartVps: !bot.autoStartVps } })} />}
-          </div>
-        )}
+              <p className="px-0.5 text-[12px] leading-5 text-ink-secondary">
+                {t(worksOnHintKey(state.config, capabilities))}
+              </p>
+              <WorksOnGrid options={placeOptions} onSelect={selectPlace} />
+              {livePin && (
+                <p className="mt-2.5 px-1 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
+                  {t("place.pinnedNote", { place: t(placeLabelKey(livePin)) })}
+                </p>
+              )}
+              {placeActionButton(worksOnView, "computer-screen-cta mt-2.5 inline-flex h-[30px] items-center rounded-full px-3.5 text-[12px] font-medium")}
+              {profileBot.computer === "cloud" && (
+                <div className="mt-2.5">
+                  <CloudBackendPicker
+                    compact
+                    value={cloudBackend}
+                    onChange={(backend) => updateComputerSelection({ cloudBackend: backend })}
+                  />
+                </div>
+              )}
+            </div>
+
+          <button type="button" onClick={() => selectPanelView("routines")} className="computer-surface-card computer-card-interactive mt-4 flex w-full items-start gap-3 rounded-xl p-3.5 text-start">
+            <CalendarClock size={17} className="mt-0.5 shrink-0 text-ink-secondary" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13.5px] font-medium text-ink">{t("computer.tab.routines")} <span className="ms-1 text-[11px] text-ink-tertiary">{botRoutines.length}</span></span>
+              <span className={cn("mt-0.5 block truncate text-[12px]", activeRoutineRun ? routineRunTone(activeRoutineRun) : "text-ink-secondary")}>{activeRoutineRun ? `${activeRoutineRun.routineName} · ${routineRunLabel(activeRoutineRun)}` : t("computer.routines.openTitle")}</span>
+            </span>
+            <ChevronRight size={14} className="mt-0.5 shrink-0 text-ink-tertiary rtl:-scale-x-100" aria-hidden="true" />
+          </button>
+          </> : (
+            <div className="mt-5" data-testid="where-works">
+              <div className="mb-2.5 flex items-center justify-between gap-2 px-0.5">
+                <div className={SECTION_TITLE}>{t("computer.simple.whereWorks", { name: bot.name })}</div>
+                <span className="text-[11.5px] text-ink-tertiary">{selectedPlaceLabel}</span>
+              </div>
+              <div role="group" aria-label={t("computer.destinationAria")} className="grid grid-cols-2 gap-2">
+                {placeOptions.map(({ mode, descriptionKey, Icon, selected, disabled, unavailableTitle, simpleLabel, issue, view }, index) => {
+                  const isAuto = mode === null;
+                  const isSoloTrailing = !isAuto && nonAutoPlaceCount % 2 === 1 && index === placeOptions.length - 1;
+                  const fullWidth = isAuto || isSoloTrailing;
+                  const subtitle = issue ? view.short : t(descriptionKey);
+
+                  return (
+                    <button
+                      key={mode ?? "auto"}
+                      type="button"
+                      disabled={disabled}
+                      title={unavailableTitle}
+                      aria-pressed={selected}
+                      data-place-card
+                      data-place-mode={mode ?? "auto"}
+                      data-selected={selected ? "true" : undefined}
+                      onClick={() => selectPlace(mode)}
+                      className={cn(
+                        "computer-place-card min-w-0 rounded-xl text-start transition-[background-color,box-shadow,color,transform] duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-app",
+                        fullWidth ? "col-span-2 flex items-center gap-3 px-3.5 py-3" : "flex flex-col items-start gap-2.5 px-3.5 py-3",
+                        disabled && "cursor-not-allowed opacity-50",
+                      )}
+                    >
+                      {fullWidth ? (
+                        <>
+                          <span className="computer-place-icon-box flex size-9 shrink-0 items-center justify-center rounded-lg">
+                            <Icon size={20} active={selected} />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="flex items-center gap-1.5">
+                              <span data-place-label className="truncate text-[13px] font-medium leading-4">
+                                {simpleLabel}
+                              </span>
+                              {isAuto && (
+                                <span className="computer-place-tag shrink-0 rounded-full px-1.5 py-[1px] text-[10px] font-medium leading-4">
+                                  {t("computer.dest.recommended")}
+                                </span>
+                              )}
+                            </span>
+                            <span data-place-desc className="computer-place-desc mt-0.5 block truncate text-[11px] leading-4">
+                              {subtitle}
+                            </span>
+                          </span>
+                          <span className="computer-place-indicator flex size-[18px] shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                            {selected && <Check size={11} strokeWidth={2.7} />}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="flex w-full items-center justify-between">
+                            <span className="computer-place-icon shrink-0">
+                              <Icon size={19} active={selected} />
+                            </span>
+                            <span className="computer-place-indicator flex size-4 shrink-0 items-center justify-center rounded-full" aria-hidden="true">
+                              {selected && <Check size={10} strokeWidth={2.8} />}
+                            </span>
+                          </span>
+                          <span className="min-w-0 w-full">
+                            <span data-place-label className="block truncate text-[13px] font-medium leading-4">
+                              {simpleLabel}
+                            </span>
+                            <span data-place-desc className="computer-place-desc mt-1 block truncate text-[11px] leading-4">
+                              {subtitle}
+                            </span>
+                          </span>
+                        </>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              {placeActionButton(worksOnView, "computer-screen-cta mt-2.5 inline-flex h-[30px] items-center rounded-full px-3.5 text-[12px] font-medium")}
+              {heldPin && (
+                <div className="mt-2 flex items-center gap-2 px-1">
+                  <p className="min-w-0 flex-1 text-[12px] leading-5 text-ink-secondary" data-testid="place-pinned-note">
+                    {t("place.pinnedNoteSimple", {
+                      place: placeOptions.find(({ mode }) => mode === heldPin)?.simpleLabel ?? t(placeLabelKey(heldPin)),
+                    })}
+                  </p>
+                  <button
+                    type="button"
+                    disabled={Boolean(bot.busy)}
+                    title={bot.busy ? t("place.busy") : undefined}
+                    onClick={unpinToWorksOn}
+                    className="computer-screen-cta shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium leading-5 disabled:cursor-not-allowed disabled:opacity-45"
+                    data-testid="place-unpin"
+                  >
+                    {t("place.unpinSimple", {
+                      place: placeOptions.find(({ selected }) => selected)?.simpleLabel ?? t(placeLabelKey(profileBot.computer ?? "auto")),
+                    })}
+                  </button>
+                </div>
+              )}
+              {vpsPhase && <SimpleVpsChoices bot={bot} backend={cloudBackend} onBackend={(backend) => updateComputerSelection({ cloudBackend: backend })}
+                onAutoStart={() => dispatch({ type: "updateBot", botId: bot.id, patch: { autoStartVps: !bot.autoStartVps } })} />}
+            </div>
+          )}
+        </div>
       </div>
-      )}
 
     </aside>
     <LocalComputerAutoWarning

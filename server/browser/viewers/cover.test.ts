@@ -91,4 +91,31 @@ describe("a view the desktop app covers with its native view", () => {
     expect(sent("Page.startScreencast")).toBe(starts + 1);
     expect(covered(phone.viewer)).toBe(false);
   });
+
+  it("starts a passive viewer covered without running a screencast until uncovered, and broadcasts agent control during tool calls", async () => {
+    const { service, sent } = await setup();
+    const starts = sent("Page.startScreencast");
+    const shots = sent("Page.captureScreenshot");
+    const outputs: ViewerOutput[] = [];
+    const viewer = await service.attachViewer(
+      { session: "bot-a", key: "bot:a" },
+      { owner: "screen-peek", canOperate: false, maxWidth: 1280, maxHeight: 800, covered: true },
+      (output) => {
+        outputs.push(output);
+        if (output.type === "frame") output.ack();
+      },
+    );
+    expect(covered(viewer)).toBe(true);
+    expect(sent("Page.startScreencast")).toBe(starts);
+    expect(sent("Page.captureScreenshot")).toBe(shots);
+
+    await service.agentRpc({ session: "bot-a", key: "bot:a" }, "tools/call", { name: "agent_browser_navigate", arguments: { url: "https://example.com/active" } });
+    const controllers = outputs.filter((output): output is Extract<ViewerOutput, { type: "control" }> => output.type === "control").map((c) => c.controller);
+    expect(controllers).toContain("agent");
+    expect(controllers.at(-1)).toBe("unclaimed");
+
+    await coverView(viewer, false, false);
+    expect(sent("Page.startScreencast")).toBeGreaterThan(starts);
+    expect(sent("Page.captureScreenshot")).toBeGreaterThan(shots);
+  });
 });

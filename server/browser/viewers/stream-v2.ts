@@ -172,8 +172,9 @@ class StreamSession {
       return;
     }
     // Ownership serializes actions in the service. Keep reading so dialog replies and takeover can unblock an action
-    // already waiting on the page.
-    if (!this.request.canOperate || this.closing) return;
+    // already waiting on the page. Passive views may still pause or resume their own frames via `covered`.
+    const type = (message as { type?: unknown } | null)?.type;
+    if (this.closing || (!this.request.canOperate && type !== "covered")) return;
     // Security: every message is checked as every v1 action is, so a person signed out or no longer allowed to see the
     // bot never acts on its browser again.
     if (!this.request.isCurrent()) {
@@ -329,6 +330,7 @@ export class StreamV2 {
       pagePopups: true,
       // The panel shows this browser's window on a remote desktop instead: the stream still carries its hold and tabs.
       ...(params.get("frames") === "0" ? { frames: false } : {}),
+      ...(params.get("covered") === "1" ? { covered: true } : {}),
       ...(size && canOperate ? { size } : {}),
     };
     try {

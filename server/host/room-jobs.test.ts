@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AppConfig } from "../config.ts";
 import type { HandoffView } from "../coordinator.ts";
 import type { Store } from "../store.ts";
-import { createRoomJobs, mirrorRoomLineToLane, parallelRoomJobsEnabled } from "./room-jobs.ts";
+import { createRoomJobs, parallelRoomJobsEnabled } from "./room-jobs.ts";
 
 // Room members work side by side unless the server opts out.
 describe("parallelRoomJobsEnabled", () => {
@@ -34,54 +34,6 @@ describe("laneBulletin", () => {
   it("adds nothing for other threads or a room without a bulletin", () => {
     expect(laneBulletin({ botId: "b", threadId: "work" })).toBe("");
     expect(laneBulletin({ botId: "b", threadId: "quiet-lane" })).toBe("");
-  });
-});
-
-describe("mirrorRoomLineToLane", () => {
-  type Row = { threadId: string; title: string; archivedAt?: number; openedBy?: Record<string, unknown> };
-  const lane = (threadId: string, extra: Partial<Row> & { openedBy?: Record<string, unknown> } = {}): Row => ({
-    threadId,
-    title: threadId,
-    ...extra,
-    openedBy: { botId: "bot-1", name: "Ada", threadId: "room-thread", kind: "work", roomLane: true, at: 1, ...extra.openedBy },
-  });
-  const from = { botId: "bot-1", name: "Ada", color: "#c0ffee" };
-  const line = { botId: "bot-1", roomThreadId: "room-thread", text: "我先打开 12306 看一眼登录页。", from };
-
-  function storeWith(tasks: Row[]) {
-    const appended: Array<{ threadId: string; message: Record<string, unknown> }> = [];
-    const store = {
-      tasks: () => tasks,
-      appendMessage: (threadId: string, message: Record<string, unknown>) => {
-        appended.push({ threadId, message });
-        return { id: "m-1", at: 1, ...message };
-      },
-    } as unknown as Pick<Store, "tasks" | "appendMessage">;
-    return { store, appended };
-  }
-
-  it("keeps the bot's own room line in its conversation for that room, in the bot's name", () => {
-    const { store, appended } = storeWith([lane("lane-1")]);
-    expect(mirrorRoomLineToLane(store, line)).toBe(1);
-    expect(appended).toEqual([{ threadId: "lane-1", message: { role: "bot", kind: "text", text: line.text, from } }]);
-  });
-
-  it("writes nothing into a task that is not an open lane of this bot for this room", () => {
-    const { store, appended } = storeWith([
-      lane("lane-1", { openedBy: { threadId: "other-room" } }),
-      lane("lane-2", { archivedAt: 2 }),
-      lane("lane-3", { openedBy: { roomLane: false } }),
-      { threadId: "room-thread", title: "the room itself", openedBy: { threadId: "room-thread", roomLane: true } },
-      { threadId: "own-chat", title: "Own chat" },
-    ]);
-    expect(mirrorRoomLineToLane(store, line)).toBe(0);
-    expect(appended).toEqual([]);
-  });
-
-  it("adds no row for an empty line", () => {
-    const { store, appended } = storeWith([lane("lane-1")]);
-    expect(mirrorRoomLineToLane(store, { ...line, text: " \n " })).toBe(0);
-    expect(appended).toEqual([]);
   });
 });
 

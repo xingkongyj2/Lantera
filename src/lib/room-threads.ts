@@ -133,3 +133,31 @@ export function roomWorkingPreview(group: RoomThreads & Pick<Group, "queue">, na
   if (queued[0]) return t("room.queue.member", { name: nameOf(queued[0].botId) ?? t("sidebar.preview.aBot"), status: roomQueueLabel(queued[0], nameOf) });
   return undefined;
 }
+
+type BrowserActiveBot = Pick<Bot, "id" | "threadId" | "busy" | "activity" | "tasks">;
+type BrowserActiveGroup = Pick<Group, "id" | "threadId" | "working" | "busyBotId" | "tasks" | "queue">;
+
+/** True while the conversation owning this browser is actively running a turn (including a room turn driving its resource lane). */
+export function browserConversationActive(
+  bot: BrowserActiveBot,
+  groups: readonly BrowserActiveGroup[],
+  bots: readonly Pick<Bot, "id" | "activity">[] = [],
+): boolean {
+  if (bot.busy === true && bot.activity !== "waiting-on-you") return true;
+  const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
+  const opener = task?.openedBy;
+  if (!opener?.roomLane || !opener.threadId || opener.botId !== bot.id) return false;
+  const roomThreadId = opener.threadId;
+  const room = groups.find(
+    (candidate) => candidate.threadId === roomThreadId || candidate.tasks?.some((item) => item.threadId === roomThreadId),
+  );
+  if (!room) return false;
+  const roomTask = room.tasks?.find((item) => item.threadId === roomThreadId);
+  if (roomTask?.activity === "waiting-on-you") return false;
+  const profileActivity = bots.find((candidate) => candidate.id === bot.id)?.activity;
+  if (profileActivity === "waiting-on-you" && !(bot.tasks ?? []).some((item) => item.activity === "waiting-on-you")) {
+    return false;
+  }
+  if (roomThreadSpeakerId(room, roomThreadId) === bot.id) return true;
+  return Boolean(room.queue?.some((entry) => entry.threadId === roomThreadId && entry.botId === bot.id && entry.state === "running"));
+}

@@ -25,7 +25,7 @@ import type { HoldLimits } from "../hold.ts";
 import type { Tab } from "../tabs.ts";
 import { ACCEPT_OF, chooseOption, cursorAt, editableAt, selectAt, type SelectPopup } from "./popups.ts";
 import { DrawnView, type FrameMetadata } from "./drawn-view.ts";
-import { ViewerHold } from "./hold.ts"; import { covered } from "./cover.ts";
+import { ViewerHold } from "./hold.ts"; import { covered, coverView } from "./cover.ts";
 import { fitsScreen, MIN_WINDOW_WIDTH, requestedSize, VIEWPORT_PRESETS, viewportFor, ZOOM_LIMITS, zoomedLayout, type ViewportSetting } from "./viewport.ts";
 
 /** Chromium keeps three frames unacknowledged, so acking 100 ms after arrival caps a viewer near 30 fps. */
@@ -96,6 +96,8 @@ export interface ViewerOptions {
   /** The viewer draws the agent's pointer, which the agent's actions wait for; false for the v1 view, which draws none. */
   pointer?: boolean;
   frames?: boolean; // false: its person sees the browser's window another way, on a remote desktop, so no screencast runs
+  /** Start covered (paused screencast/stills) until the caller sends `{ type: "covered", covered: false }`. */
+  covered?: boolean;
 }
 
 /** What a hub needs from the browser service. */
@@ -177,6 +179,7 @@ export class Viewer {
       authPrompts: options.authPrompts === true,
       pagePopups: options.pagePopups === true,
       pointer: options.pointer !== false, frames: options.frames !== false,
+      covered: options.covered === true,
     };
   }
 
@@ -454,6 +457,13 @@ export class ViewerHub {
   constructor(host: HubHost) {
     this.host = host;
     this.#hold = new ViewerHold(host, this.viewers, () => this.broadcastControl());
+    let agentsActive = host.control.agents > 0;
+    host.control.onChange(() => {
+      const next = host.control.agents > 0;
+      if (next === agentsActive) return;
+      agentsActive = next;
+      this.broadcastControl();
+    });
   }
 
   handBack(): Promise<void> { return this.#hold.handBack(); }
@@ -571,7 +581,8 @@ export class ViewerHub {
         }
       }
       await this.#hold.carryOn(viewer);
-      await viewer.hide(this.#hold.hides(viewer) || covered(viewer));
+      if (viewer.options.covered) await coverView(viewer, true, this.#hold.hides(viewer));
+      else await viewer.hide(this.#hold.hides(viewer) || covered(viewer));
       void this.#resizeForViewers().catch(() => undefined);
       viewer.push(this.controlFor(viewer));
       viewer.push({ type: "viewport", ...(this.#shown ?? { ...zoomedLayout(this.viewport(), this.zoom), zoom: this.zoom }), setting: this.setting });

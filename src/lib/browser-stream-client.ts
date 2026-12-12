@@ -247,6 +247,8 @@ export interface PreviewStreamTarget {
   readonly height?: number;
   /** Passive viewers reduce their own access, including automatic control grants. */
   readonly interactive?: boolean;
+  /** Start covered (screencast/stills paused) until uncovered via `{ type: "covered", covered: false }`. */
+  readonly covered?: boolean;
 }
 
 export interface PreviewStreamEvents {
@@ -299,7 +301,7 @@ export function createPreviewStreamClient(
 ): PreviewStreamClient {
   let cap = { width: target.maxWidth, height: target.maxHeight };
   let size = target.width !== undefined && target.height !== undefined ? { width: target.width, height: target.height } : null;
-  let covered = false;
+  let covered = target.covered === true;
   const streamUrl = () => {
     const query = new URLSearchParams({
       maxWidth: String(Math.max(1, Math.round(cap.width))),
@@ -310,6 +312,7 @@ export function createPreviewStreamClient(
       query.set("height", String(Math.round(size.height)));
     }
     if (target.interactive === false) query.set("interactive", "false");
+    if (covered) query.set("covered", "1");
     return withAccessQuery(`${target.access.wsBase}/stream?${query.toString()}`, target.access);
   };
   let stopped = false;
@@ -324,7 +327,7 @@ export function createPreviewStreamClient(
 
   const connect = () => {
     if (stopped) return;
-    const opening = { cap, size };
+    const opening = { cap, size, covered };
     const ws = new WebSocket(streamUrl());
     ws.binaryType = "arraybuffer";
     socket = ws;
@@ -449,8 +452,8 @@ export function createPreviewStreamClient(
         // A size or cap the viewer asked for while this socket was opening reaches the server now.
         if (first && canOperate && cap !== opening.cap) ws.send(JSON.stringify({ type: "frameCap", maxWidth: cap.width, maxHeight: cap.height }));
         if (first && canOperate && size && size !== opening.size) ws.send(JSON.stringify({ type: "resize", ...size }));
-        // Each socket is a new view on the server, which starts uncovered.
-        if (first && canOperate && covered) ws.send(JSON.stringify({ type: "covered", covered: true }));
+        // Each socket is a new view on the server; sync cover state on reconnect or if it changed while connecting.
+        if (first && (covered || covered !== opening.covered)) ws.send(JSON.stringify({ type: "covered", covered }));
         events.onControl?.(nextControl);
       } else if (typeof type === "string") {
         events.onMessage?.(message as Record<string, unknown>);
@@ -494,6 +497,11 @@ export function createPreviewStreamClient(
       else if (input.type === "frameCap") cap = { width: input.maxWidth, height: input.maxHeight };
       else if (input.type === "covered") covered = input.covered;
       if (socket?.readyState !== WebSocket.OPEN) return false;
+      if (input.type === "covered") {
+        if (!control) return false;
+        socket.send(JSON.stringify(input));
+        return true;
+      }
       if (!control?.canOperate) return false;
       if (!allowed(input, control)) return false;
       socket.send(JSON.stringify(input));

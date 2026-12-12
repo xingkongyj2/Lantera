@@ -63,6 +63,7 @@ export class ProfileControl<T extends ControlledTab = ControlledTab> {
     if (this.owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);
     if (this.closing) throw new Error("The browser is closing. Try again shortly.");
     this.agents++;
+    if (this.agents === 1) this.changed();
     try {
       const result = tab ? await tab.control.agent(AGENT, run) : await run();
       if (this.owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);

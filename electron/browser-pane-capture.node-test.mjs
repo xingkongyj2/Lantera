@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { captureUndrawn, captureVisible, windowDraws } from "./browser-pane-capture.mjs";
+import { captureUndrawn, captureVisible, viewportFitsLayout, windowDraws } from "./browser-pane-capture.mjs";
 
 function fakeImage(width, height, label, calls) {
   return {
@@ -168,4 +168,72 @@ test("reads layout metrics after waking an undrawn full-viewport pane so pending
     assert.deepEqual(resizedTo, [], `delayedSettle=${delayedSettle} should not resize 1280x800 down to stale 380x238`);
     assert.equal(Buffer.from(out.data, "base64").toString(), "1280x800");
   }
+});
+
+test("viewportFitsLayout checks both CSS layout dimensions and DIP zoom factor", () => {
+  const panelSize = { width: 420, height: 262 };
+  const panelZoom = 420 / 1280;
+  // Stale 1280x800 @ zoom=1 has matching CSS width/height but wrong DIP width/zoom.
+  assert.equal(
+    viewportFitsLayout({ cssVisualViewport: { clientWidth: 1280, clientHeight: 800, zoom: 1 } }, panelSize, panelZoom),
+    "mismatch",
+  );
+  // Mid-reflow 420x262 @ zoom=1 has matching DIP width/height but wrong CSS layout width (zoomed-in flash).
+  assert.equal(
+    viewportFitsLayout({ cssVisualViewport: { clientWidth: 420, clientHeight: 262, zoom: 1 } }, panelSize, panelZoom),
+    "mismatch",
+  );
+  // Target settled layout: 1280x800 CSS at panelZoom (420x262 DIP).
+  assert.equal(
+    viewportFitsLayout({ cssVisualViewport: { clientWidth: 1280, clientHeight: 798.5, zoom: panelZoom } }, panelSize, panelZoom),
+    "match",
+  );
+});
+
+test("captureUndrawn settles a mismatched hidden layout even when params.clip is provided", async () => {
+  let woken = false;
+  let settled = false;
+  let metricsReads = 0;
+  const captureRects = [];
+  const makeImage = (w, h) => ({
+    isEmpty: () => false,
+    getSize: () => ({ width: w, height: h }),
+    resize: ({ width, height }) => makeImage(width, height),
+    toPNG: () => Buffer.from(`${w}x${h}`),
+    toJPEG: () => Buffer.from(`${w}x${h}`),
+  });
+  const contents = {
+    capturePage: async (rect) => {
+      captureRects.push(rect ? { ...rect } : null);
+      if (!woken) woken = true;
+      return settled ? makeImage(1280, 800) : makeImage(380, 238);
+    },
+    invalidate: () => {
+      if (woken) settled = true;
+    },
+    debugger: {
+      sendCommand: async (method) => {
+        if (method === "Runtime.evaluate") return { result: { value: 1 } };
+        if (method === "Page.getLayoutMetrics") {
+          metricsReads += 1;
+          const ready = settled && metricsReads >= 2;
+          return {
+            cssVisualViewport: ready
+              ? { clientWidth: 1280, clientHeight: 800, zoom: 1, pageX: 0, pageY: 0 }
+              : { clientWidth: 380, clientHeight: 238, zoom: 1, pageX: 120, pageY: 40 },
+            visualViewport: ready ? { clientWidth: 1280 } : { clientWidth: 380 },
+          };
+        }
+        return {};
+      },
+    },
+  };
+  const out = await captureUndrawn(
+    contents,
+    { format: "jpeg", quality: 90, clip: { x: 0, y: 0, width: 1280, height: 800, scale: 1 } },
+    { wait: async () => {}, targetSize: { width: 1280, height: 800 }, targetZoom: 1 },
+  );
+  assert.ok(metricsReads >= 2, `expected metrics to be re-read after wake/invalidate, got ${metricsReads}`);
+  assert.deepEqual(captureRects.at(-1), { x: 0, y: 0, width: 1280, height: 800 });
+  assert.equal(Buffer.from(out.data, "base64").toString(), "1280x800");
 });

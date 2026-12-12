@@ -7,12 +7,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import { newChatThreadId } from "@/state/new-chat";
+import { browserPaneSnapshotKey, clearAllBrowserPaneSnapshots, recordBrowserLiveCanvas } from "@/lib/browser-pane-snapshot";
 
 const engine: { engine: string; kind: string; pane?: true } = { engine: "chrome", kind: "engine" };
+const storeFixture = vi.hoisted(() => ({ groups: [] as unknown[], bots: [] as unknown[] }));
 const dispatch = vi.hoisted(() => vi.fn());
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
-  return { ...original, useStore: () => ({ state: { ...original.initialState, config: { browserEngine: engine } }, dispatch }) };
+  return { ...original, useStore: () => ({ state: { ...original.initialState, groups: storeFixture.groups, bots: storeFixture.bots, config: { browserEngine: engine } }, dispatch }) };
 });
 vi.mock("@/lib/page-visible", () => ({ usePageVisible: () => true }));
 vi.mock("@/lib/browser-pip", () => ({ supportsBrowserPictureInPicture: () => false, useBrowserPictureInPicture: () => "" }));
@@ -55,6 +57,8 @@ const pageArea = () => host.querySelector("[data-native-view-host]");
 
 beforeEach(() => {
   dispatch.mockReset();
+  storeFixture.groups = [];
+  storeFixture.bots = [];
   surface.props = null;
   show = vi.fn(async () => ({ shown: true }));
   overlayStopListener = null;
@@ -73,6 +77,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  clearAllBrowserPaneSnapshots();
   flushSync(() => root.unmount());
   host.remove();
   delete engine.pane;
@@ -405,5 +410,125 @@ describe("the browser panel's native pane", () => {
     await settle();
     expect(show.mock.calls.length).toBeGreaterThan(callsBefore);
     expect(streamed).toContainEqual({ type: "covered", covered: true });
+  });
+
+  it("shows the AI control particle overlay in a room resource lane while the room speaker is active, and keeps the stream covered across Browser/Screen switches", async () => {
+    engine.pane = true;
+    streamed.length = 0;
+    const laneBot: Bot = {
+      ...bot,
+      threadId: "lane-room-1",
+      busy: false,
+      activity: "idle",
+      tasks: [{
+        threadId: "lane-room-1",
+        title: "Ops Room · QQ Mail",
+        createdAt: 1,
+        busy: false,
+        activity: "idle",
+        openedBy: { botId: bot.id, name: bot.name, threadId: "room-thread-1", kind: "work", roomLane: true, at: 1 },
+      }],
+    };
+    storeFixture.groups = [{
+      id: "room-1",
+      threadId: "room-thread-1",
+      working: true,
+      busyBotId: bot.id,
+      tasks: [{ threadId: "room-thread-1", title: "Ops Room", createdAt: 1, working: true, busyBotId: bot.id }],
+    }];
+    storeFixture.bots = [{ id: bot.id, activity: "working" }];
+
+    flushSync(() => root.render(createElement(LiveBrowser, { bot: laneBot, active: true })));
+    await settle();
+    await act(async () => {
+      surface.props!.onControl?.({ canOperate: true, controller: "unclaimed", owned: false, dialog: null });
+      surface.props!.onMessage?.(REAL_TABS);
+    });
+    await settle();
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({
+      visible: true,
+      overlay: {
+        active: true,
+        showParticles: true,
+        variant: "ai",
+      },
+    });
+
+    // Switching away to Screen and back to Browser keeps the hidden Browser stream covered with no spurious uncover.
+    streamed.length = 0;
+    flushSync(() => root.render(createElement(LiveBrowser, { bot: laneBot, active: false })));
+    await settle();
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: false, bounds: null });
+    expect(streamed.some((message) => (message as { type?: string; covered?: boolean }).type === "covered" && (message as { covered: boolean }).covered === false)).toBe(false);
+
+    // Switching back to Browser keeps the fallback StreamSurface canvas hidden (opacity-0) while bridge.show primes.
+    let resolveShow!: (value: { shown: boolean }) => void;
+    show.mockImplementation(() => new Promise((resolve) => { resolveShow = resolve; }));
+    flushSync(() => root.render(createElement(LiveBrowser, { bot: laneBot, active: true })));
+    await settle();
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: true });
+    expect(host.querySelector("[data-browser-page-area] > div")?.className).toContain("opacity-0");
+    expect(streamed.some((message) => (message as { type?: string; covered?: boolean }).type === "covered" && (message as { covered: boolean }).covered === false)).toBe(false);
+
+    show.mockImplementation(async () => ({ shown: true }));
+    await act(async () => { resolveShow({ shown: true }); });
+    await settle();
+    expect(host.querySelector("[data-browser-page-area] > div")?.className).toContain("opacity-0");
+
+    // Once the room turn finishes, the particle overlay turns off.
+    storeFixture.groups = [{
+      id: "room-1",
+      threadId: "room-thread-1",
+      working: false,
+      busyBotId: null,
+      tasks: [{ threadId: "room-thread-1", title: "Ops Room", createdAt: 1, working: false, busyBotId: null }],
+    }];
+    flushSync(() => root.render(createElement(LiveBrowser, { bot: { ...laneBot }, active: true })));
+    await settle();
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: true, overlay: null });
+
+    // If the native pane fails to show, the fallback StreamSurface canvas becomes visible again.
+    show.mockImplementation(async () => ({ shown: false }));
+    flushSync(() => root.render(createElement(LiveBrowser, { bot: { ...laneBot }, active: false })));
+    await settle();
+    flushSync(() => root.render(createElement(LiveBrowser, { bot: { ...laneBot }, active: true })));
+    await settle();
+    expect(host.querySelector("[data-browser-page-area] > div")?.className).not.toContain("opacity-0");
+  });
+
+  it("renders a synchronous Frame-0 poster canvas from the Screen preview while connecting and priming, and requests captureSnapshot when hiding", async () => {
+    engine.pane = true;
+    const snapKey = browserPaneSnapshotKey(bot.id, bot.threadId, bot.browserProfile ?? null);
+    const liveCanvas = document.createElement("canvas");
+    liveCanvas.width = 1280;
+    liveCanvas.height = 800;
+    recordBrowserLiveCanvas(snapKey, liveCanvas);
+
+    // Hold bridge.show pending so we observe the exact priming window on switching into Browser.
+    let resolveShow!: (value: { shown: boolean }) => void;
+    show.mockImplementation(() => new Promise((resolve) => { resolveShow = resolve; }));
+
+    // Before tabs arrive, the poster canvas suppresses the white connecting overlay and empty scene.
+    flushSync(() => root.render(createElement(LiveBrowser, { bot, active: true })));
+    expect(host.querySelector("[data-browser-pane-poster]")).not.toBeNull();
+    expect(host.querySelector(".computer-browser-overlay")).toBeNull();
+    expect(host.querySelector("[data-browser-empty]")).toBeNull();
+
+    // Once real tabs arrive, the poster stays visible while bridge.show primes off-panel.
+    await act(async () => {
+      surface.props!.onMessage?.(REAL_TABS);
+    });
+    await settle();
+    expect(host.querySelector("[data-browser-pane-poster]")).not.toBeNull();
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: true });
+
+    show.mockImplementation(async () => ({ shown: true }));
+    await act(async () => { resolveShow({ shown: true }); });
+    await settle();
+
+    // Switching away from a shown Browser pane requests captureSnapshot: true so returning later avoids a white screen.
+    flushSync(() => root.render(createElement(LiveBrowser, { bot, active: false })));
+    await settle();
+    expect(show.mock.calls.at(-1)?.[0]).toMatchObject({ visible: false, bounds: null, captureSnapshot: true });
   });
 });

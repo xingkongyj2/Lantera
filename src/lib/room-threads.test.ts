@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { busyPlaceOf, roomQueueLabel, roomSpeakerIds, roomThreadAttention, roomThreadOfSpeaker, roomThreadQueue, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
+import { browserConversationActive, busyPlaceOf, roomQueueLabel, roomSpeakerIds, roomThreadAttention, roomThreadOfSpeaker, roomThreadQueue, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
 import type { Group } from "@/state/store";
 
 type Room = Pick<Group, "threadId" | "working" | "busyBotId" | "tasks">;
@@ -143,5 +143,54 @@ describe("the room thread a bot speaks in", () => {
   it("ignores an archived thread even while it still names the bot", () => {
     const archived = [{ id: "salon", threadId: "salon-open", tasks: [{ threadId: "salon-work", title: "Old", createdAt: 9, busyBotId: "coder", archivedAt: 10 }] }];
     expect(roomThreadOfSpeaker(archived, "coder")).toBeNull();
+  });
+});
+
+describe("browserConversationActive", () => {
+  const laneTask = {
+    threadId: "lane-1",
+    title: "Room · Check QQ Mail",
+    createdAt: 10,
+    busy: false,
+    activity: "idle" as const,
+    openedBy: { botId: "tianshu", name: "天枢", threadId: "room-t1", kind: "work" as const, roomLane: true as const, at: 10 },
+  };
+  const room = (patch: Partial<Group> = {}) => ({
+    id: "room-1",
+    threadId: "room-t1",
+    working: true,
+    busyBotId: "tianshu",
+    tasks: [{ threadId: "room-t1", title: "Room", createdAt: 1, working: true, busyBotId: "tianshu" }],
+    ...patch,
+  });
+
+  it("is true for a room resource lane while the bot is speaking in its room thread", () => {
+    const bot = { id: "tianshu", threadId: "lane-1", busy: false, activity: "idle" as const, tasks: [laneTask] };
+    expect(browserConversationActive(bot, [room()], [{ id: "tianshu", activity: "working" }])).toBe(true);
+    // Stops once the room turn finishes or another bot takes over.
+    expect(browserConversationActive(bot, [room({ working: false, busyBotId: null, tasks: [{ threadId: "room-t1", title: "Room", createdAt: 1, working: false, busyBotId: null }] })])).toBe(false);
+    expect(browserConversationActive(bot, [room({ busyBotId: "other", tasks: [{ threadId: "room-t1", title: "Room", createdAt: 1, working: true, busyBotId: "other" }] })])).toBe(false);
+  });
+
+  it("is false when the room turn is waiting on the user or for a delegated parallel job whose own turn ended", () => {
+    const bot = { id: "tianshu", threadId: "lane-1", busy: false, activity: "idle" as const, tasks: [laneTask] };
+    expect(browserConversationActive(
+      bot,
+      [room({ tasks: [{ threadId: "room-t1", title: "Room", createdAt: 1, working: true, busyBotId: "tianshu", activity: "waiting-on-you" }] })],
+      [{ id: "tianshu", activity: "waiting-on-you" }],
+    )).toBe(false);
+    expect(browserConversationActive(bot, [room()], [{ id: "tianshu", activity: "waiting-on-you" }])).toBe(false);
+    // An unrelated direct chat waiting on the user does not suppress an active room turn's lane.
+    expect(browserConversationActive(
+      { ...bot, tasks: [laneTask, { threadId: "other-chat", title: "Other", createdAt: 2, activity: "waiting-on-you" }] },
+      [room()],
+      [{ id: "tianshu", activity: "waiting-on-you" }],
+    )).toBe(true);
+    // Delegated parallel job opened by another bot relies on its own task.busy instead of the room speaker.
+    const delegated = {
+      ...bot,
+      tasks: [{ ...laneTask, openedBy: { ...laneTask.openedBy, botId: "lead" } }],
+    };
+    expect(browserConversationActive(delegated, [room()])).toBe(false);
   });
 });

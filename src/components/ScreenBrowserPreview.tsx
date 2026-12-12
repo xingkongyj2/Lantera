@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Hand, Loader2, Maximize2 } from "lucide-react";
 
-import { browserStreamAccess, createPreviewFramePainter, createPreviewStreamClient } from "@/lib/browser-stream-client";
+import { browserStreamAccess, createPreviewFramePainter, createPreviewStreamClient, type PreviewStreamClient } from "@/lib/browser-stream-client";
+import { browserPaneSnapshotKey, clearBrowserPaneSnapshot, detachBrowserLiveCanvas, getBrowserPaneSnapshot, paintBrowserPoster, recordBrowserLiveCanvas } from "@/lib/browser-pane-snapshot";
 import { createLiveStreamClient } from "@/lib/browser-stream-v1";
 import { t } from "@/lib/i18n";
 import { usePageVisible } from "@/lib/page-visible";
@@ -34,12 +35,17 @@ export async function handBackBrowserControl(botId: string, threadId?: string): 
 export function useScreenBrowserPreview({
   botId,
   threadId,
+  profile = null,
   active,
+  visible = true,
   activityKey,
 }: {
   botId: string;
   threadId?: string;
+  profile?: string | null;
   active: boolean;
+  /** False while another panel tab (such as Browser) hides Screen: keeps the stream and last frame alive without pulling frames. */
+  visible?: boolean;
   activityKey: string;
 }): ScreenBrowserPreviewState {
   const pageVisible = usePageVisible();
@@ -51,6 +57,9 @@ export function useScreenBrowserPreview({
     && (browserEngine?.kind === "engine" || browserEngine?.engine === "agent-browser" || (!browserEngine && featuresBrowser));
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const clientRef = useRef<PreviewStreamClient | null>(null);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const connectedRef = useRef(false);
   const asleepRef = useRef(false);
   const liveRetriesRef = useRef(0);
@@ -66,6 +75,7 @@ export function useScreenBrowserPreview({
   const [peekNonce, setPeekNonce] = useState(0);
 
   const scopedThread = threadId?.trim() || undefined;
+  const snapshotKey = browserPaneSnapshotKey(botId, scopedThread ?? null, profile);
   const shouldConnect = active && pageVisible && (streams || liveV1);
 
   useEffect(() => {
@@ -123,6 +133,7 @@ export function useScreenBrowserPreview({
       connectedRef.current = true;
       asleepRef.current = false;
       liveRetriesRef.current = 0;
+      recordBrowserLiveCanvas(snapshotKey, target);
       setHasFrame(true);
     });
 
@@ -147,22 +158,28 @@ export function useScreenBrowserPreview({
       onGone: markUnavailable,
       onMessage: (message: Readonly<Record<string, unknown>>) => {
         if (message.type === "asleep") {
+          clearBrowserPaneSnapshot(snapshotKey);
           markUnavailable();
           return;
         }
         if ((message.type === "url" || message.type === "nav") && typeof message.url === "string") {
-          setPageState(isRealBrowserPageUrl(message.url) ? "real" : "blank");
+          const real = isRealBrowserPageUrl(message.url);
+          if (!real) clearBrowserPaneSnapshot(snapshotKey);
+          setPageState(real ? "real" : "blank");
           return;
         }
         if (message.type === "tabs" && Array.isArray(message.tabs)) {
           const tabs = message.tabs as Array<{ url?: unknown; active?: unknown }>;
           if (tabs.length === 0) {
+            clearBrowserPaneSnapshot(snapshotKey);
             setPageState("blank");
             return;
           }
           const activeTab = tabs.find((tab) => tab.active === true) ?? tabs[0];
           const activeUrl = typeof activeTab?.url === "string" ? activeTab.url : "";
-          setPageState(isRealBrowserPageUrl(activeUrl) ? "real" : "blank");
+          const real = isRealBrowserPageUrl(activeUrl);
+          if (!real) clearBrowserPaneSnapshot(snapshotKey);
+          setPageState(real ? "real" : "blank");
         }
       },
     };
@@ -172,7 +189,7 @@ export function useScreenBrowserPreview({
     const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
     const client = streams
       ? createPreviewStreamClient(
-          { access: browserStreamAccess(botId, window.location, peekScope), maxWidth: Math.round(1280 * dpr), maxHeight: Math.round(800 * dpr), interactive: false },
+          { access: browserStreamAccess(botId, window.location, peekScope), maxWidth: Math.round(1280 * dpr), maxHeight: Math.round(800 * dpr), interactive: false, covered: !visibleRef.current },
           events,
         )
       : createLiveStreamClient(
@@ -187,14 +204,28 @@ export function useScreenBrowserPreview({
           peekScope,
           null,
         );
+    clientRef.current = client;
 
     return () => {
+      detachBrowserLiveCanvas(snapshotKey, target);
       if (retryTimer) clearTimeout(retryTimer);
       connectedRef.current = false;
+      if (clientRef.current === client) clientRef.current = null;
       client.stop();
       painter.stop();
     };
-  }, [botId, scopedThread, shouldConnect, streams, liveV1, peekNonce]);
+  }, [botId, scopedThread, snapshotKey, shouldConnect, streams, liveV1, peekNonce]);
+
+  useEffect(() => {
+    if (!streams) return;
+    clientRef.current?.send({ type: "covered", covered: !visible });
+    if (visible && !hasFrame && pageState !== "blank" && canvasRef.current) {
+      const cached = getBrowserPaneSnapshot(snapshotKey);
+      if (cached && cached !== canvasRef.current && paintBrowserPoster(canvasRef.current, cached)) {
+        setHasFrame(true);
+      }
+    }
+  }, [streams, visible, hasFrame, pageState, snapshotKey]);
 
   return {
     canvasRef,

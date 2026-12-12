@@ -324,4 +324,16 @@ describe("preview stream downloads, uploads and messages", () => {
     expect(Object.fromEntries(new URL(FakeSocket.current.url).searchParams)).toEqual({ maxWidth: "3024", maxHeight: "1800", width: "1200", height: "900" });
     vi.useRealTimers();
   });
+
+  it("allows passive viewers to start covered and toggle cover state without operation rights", () => {
+    const client = createPreviewStreamClient({ ...target, interactive: false, covered: true }, events());
+    const first = FakeSocket.current;
+    expect(new URL(first.url).searchParams.get("covered")).toBe("1");
+    first.control({ ...agent, canOperate: false });
+    expect(client.send({ type: "covered", covered: false })).toBe(true);
+    expect(first.sent).toContain(JSON.stringify({ type: "covered", covered: false }));
+    expect(client.send({ type: "takeControl" })).toBe(false);
+    expect(client.send({ type: "covered", covered: true })).toBe(true);
+    expect(first.sent).toContain(JSON.stringify({ type: "covered", covered: true }));
+  });
 });
