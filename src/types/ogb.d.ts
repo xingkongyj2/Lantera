@@ -305,6 +305,7 @@ declare global {
           visible: boolean;
           zoom?: number;
           borderRadius?: number;
+          captureSnapshot?: boolean;
           overlay?: {
             active: boolean;
             showParticles?: boolean;
@@ -315,7 +316,7 @@ declare global {
             stopLabel?: string;
             stopDisabled?: boolean;
           } | null;
-        }): Promise<{ shown: boolean }>;
+        }): Promise<{ shown: boolean; snapshot?: string }>;
         hold(input: { botId: string; threadId: string | null; held: boolean }): Promise<{ held: boolean }>;
         onOverlayStop?(cb: () => void): () => void;
       };
