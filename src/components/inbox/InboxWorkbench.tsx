@@ -380,6 +380,7 @@ export function InboxWorkbench({
     || visibleActiveThreads.length > 0
     || visibleFinishedThreads.length > 0
     || visibleDoneRows.length > 0;
+  const hasSideRail = ownerBuckets.length > 0 || visiblePinnedThreads.length > 0;
 
   const clearFilters = () => {
     setFilter({});
@@ -442,96 +443,109 @@ export function InboxWorkbench({
                     />
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div role="tablist" aria-label={t("inbox.filter.status")} className="inline-flex items-center gap-1 rounded-xl bg-ink/[0.045] p-1">
-                      {SCOPE_TABS.map((tab) => {
-                        const active = scope === tab.id;
-                        const badgeCount = tab.id === "waiting"
-                          ? totalWaiting
-                          : tab.id === "working"
-                            ? totalWorking
-                            : 0;
-                        return (
+                  <div
+                    className={cn(
+                      "flex flex-wrap items-center justify-between gap-2",
+                      hasSideRail && "lg:grid lg:grid-cols-[minmax(0,1fr)_240px] lg:items-center lg:gap-6",
+                    )}
+                  >
+                    <div className="flex grow flex-wrap items-center justify-between gap-2">
+                      <div role="tablist" aria-label={t("inbox.filter.status")} className="inline-flex items-center gap-1 rounded-xl bg-ink/[0.045] p-1">
+                        {SCOPE_TABS.map((tab) => {
+                          const active = scope === tab.id;
+                          const badgeCount = tab.id === "waiting"
+                            ? totalWaiting
+                            : tab.id === "working"
+                              ? totalWorking
+                              : 0;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              role="tab"
+                              data-workbench-scope={tab.id}
+                              aria-selected={active}
+                              onClick={() => setScope(tab.id)}
+                              className={cn(
+                                "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+                                active ? "bg-menu text-ink shadow-xs" : "text-ink-secondary hover:text-ink",
+                              )}
+                            >
+                              <span>{t(tab.labelKey)}</span>
+                              {badgeCount > 0 && (
+                                <span
+                                  data-inbox-tab-count={tab.id === "waiting" && waitingHeaderCount > 0 ? "" : undefined}
+                                  className="rounded-full bg-ink/[0.07] px-1.5 py-px text-[11px] tabular-nums text-ink-secondary"
+                                >
+                                  {badgeCount}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {ownerBuckets.length > 0 && (
+                          <div className="lg:hidden">
+                            <Select
+                              variant="quiet"
+                              size="sm"
+                              data-inbox-filter-owner
+                              aria-label={t("inbox.filter.owner")}
+                              value={filter.owner?.key ?? ""}
+                              onChange={(event) => {
+                                const picked = ownerBuckets.find((bucket) => bucket.key === event.target.value);
+                                setFilter({ owner: picked ? { key: picked.key, name: picked.name } : undefined });
+                              }}
+                            >
+                              <option value="">{t("inbox.filter.allOwners")}</option>
+                              {ownerBuckets.map((bucket) => (
+                                <option key={bucket.key} value={bucket.key}>{bucket.name}</option>
+                              ))}
+                            </Select>
+                          </div>
+                        )}
+                        {hasUnread && (
                           <button
-                            key={tab.id}
                             type="button"
-                            role="tab"
-                            data-workbench-scope={tab.id}
-                            aria-selected={active}
-                            onClick={() => setScope(tab.id)}
-                            className={cn(
-                              "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors",
-                              active ? "bg-menu text-ink shadow-xs" : "text-ink-secondary hover:text-ink",
-                            )}
+                            data-inbox-mark-all
+                            onClick={onMarkAllRead}
+                            disabled={markingAll}
+                            className="shrink-0 cursor-pointer rounded-full bg-ink/[0.06] px-3.5 py-2 text-[12.5px] font-medium text-ink transition-colors hover:bg-ink/[0.1] disabled:opacity-50"
                           >
-                            <span>{t(tab.labelKey)}</span>
-                            {badgeCount > 0 && (
-                              <span
-                                data-inbox-tab-count={tab.id === "waiting" && waitingHeaderCount > 0 ? "" : undefined}
-                                className="rounded-full bg-ink/[0.07] px-1.5 py-px text-[11px] tabular-nums text-ink-secondary"
-                              >
-                                {badgeCount}
-                              </span>
-                            )}
+                            {t("inbox.markAllRead")}
                           </button>
-                        );
-                      })}
+                        )}
+                        <InboxFilterMenu
+                          readFilter={readFilter}
+                          unreadCount={totalUnread}
+                          onReadFilterChange={setReadFilter}
+                          onReset={() => setReadFilter("all")}
+                        />
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      {ownerBuckets.length > 0 && (
-                        <div className="lg:hidden">
-                          <Select
-                            variant="quiet"
-                            size="sm"
-                            data-inbox-filter-owner
-                            aria-label={t("inbox.filter.owner")}
-                            value={filter.owner?.key ?? ""}
-                            onChange={(event) => {
-                              const picked = ownerBuckets.find((bucket) => bucket.key === event.target.value);
-                              setFilter({ owner: picked ? { key: picked.key, name: picked.name } : undefined });
-                            }}
-                          >
-                            <option value="">{t("inbox.filter.allOwners")}</option>
-                            {ownerBuckets.map((bucket) => (
-                              <option key={bucket.key} value={bucket.key}>{bucket.name}</option>
-                            ))}
-                          </Select>
-                        </div>
+                    <label
+                      className={cn(
+                        "flex h-9 w-full items-center gap-2 rounded-xl bg-ink/[0.045] px-3 text-ink-secondary transition-colors focus-within:bg-composer focus-within:shadow-(--shadow-float) sm:w-64",
+                        hasSideRail && "lg:w-full",
                       )}
-                      {hasUnread && (
-                        <button
-                          type="button"
-                          data-inbox-mark-all
-                          onClick={onMarkAllRead}
-                          disabled={markingAll}
-                          className="shrink-0 cursor-pointer rounded-full bg-ink/[0.06] px-3.5 py-2 text-[12.5px] font-medium text-ink transition-colors hover:bg-ink/[0.1] disabled:opacity-50"
-                        >
-                          {t("inbox.markAllRead")}
-                        </button>
-                      )}
-                      <InboxFilterMenu
-                        readFilter={readFilter}
-                        unreadCount={totalUnread}
-                        onReadFilterChange={setReadFilter}
-                        onReset={() => setReadFilter("all")}
+                    >
+                      <Search size={14} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
+                      <input
+                        type="search"
+                        data-workbench-search
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        placeholder={t("inbox.search")}
+                        aria-label={t("inbox.search")}
+                        className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-tertiary [&::-webkit-search-cancel-button]:hidden"
                       />
-                      <label className="flex h-9 w-full items-center gap-2 rounded-xl bg-ink/[0.045] px-3 text-ink-secondary transition-colors focus-within:bg-composer focus-within:shadow-(--shadow-float) sm:w-64">
-                        <Search size={14} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
-                        <input
-                          type="search"
-                          data-workbench-search
-                          value={query}
-                          onChange={(event) => setQuery(event.target.value)}
-                          placeholder={t("inbox.search")}
-                          aria-label={t("inbox.search")}
-                          className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-tertiary [&::-webkit-search-cancel-button]:hidden"
-                        />
-                      </label>
-                    </div>
+                    </label>
                   </div>
 
-                  <div className={cn("grid grid-cols-1 gap-6", (ownerBuckets.length > 0 || visiblePinnedThreads.length > 0) && "lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start")}>
+                  <div className={cn("grid grid-cols-1 gap-6", hasSideRail && "lg:grid-cols-[minmax(0,1fr)_240px] lg:items-start")}>
                     <div className="flex min-w-0 flex-col gap-5">
                       {visibleInboxRows.length > 0 && (
                         <section data-inbox-list className="overflow-hidden rounded-2xl bg-menu shadow-(--shadow-float)">
@@ -669,7 +683,7 @@ export function InboxWorkbench({
                       )}
                     </div>
 
-                    {(visiblePinnedThreads.length > 0 || ownerBuckets.length > 0) && (
+                    {hasSideRail && (
                       <div role="complementary" aria-label={t("inbox.workbench.bySource")} className="flex flex-col gap-4 lg:sticky lg:top-6">
                         {visiblePinnedThreads.length > 0 && (
                           <section data-inbox-pinned aria-label={t("sidebar.pinnedThreads.title")} className="overflow-hidden rounded-2xl bg-menu p-2 shadow-(--shadow-float)">
