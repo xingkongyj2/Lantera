@@ -81,6 +81,8 @@ describe("Simple mode's table card", () => {
     expect(html).toContain('aria-label="Copy table"');
     expect(html).toContain('aria-label="Download results as CSV"');
     expect(html).toContain('aria-label="Expand table"');
+    expect(html).toMatch(/<th[^>]*class="[^"]*whitespace-nowrap[^"]*"[^>]*style="text-align:center"/);
+    expect(html).toContain('<div class="whitespace-nowrap"');
     expect(html).toMatch(/<button type="button" class="group\/th [^"]*" aria-label="Sort by Sender"[^>]*><span dir="auto">Sender<\/span>/);
     expect(html).toContain("border-t-[0.5px] border-ink/[0.07]");
     expect(html).not.toContain("<footer");

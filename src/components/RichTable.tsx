@@ -83,7 +83,7 @@ export function RichTable({ columns, rows, name = t("table.title"), expanded = f
   };
   const status = copyState !== "idle" && <span role={copyState === "failed" ? "alert" : "status"} className="sr-only">{t(copyState === "failed" ? "table.copyFailed" : "table.copied")}</span>;
   const search = (className: string) => (
-    <label className={cn("flex h-7 min-w-0 items-center gap-2 rounded-lg bg-inset px-2 text-ink-tertiary ring-[0.5px] ring-ink/[0.08] transition-shadow focus-within:ring-accent/60", className)}>
+    <label className={cn("flex h-7 min-w-0 items-center gap-2 rounded-lg border border-hairline/70 bg-inset px-2 text-ink-tertiary transition-colors touch:h-10 focus-within:border-focus", className)}>
       <Search size={13} aria-hidden="true" className="shrink-0" />
       <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("table.search")}
         placeholder={t("table.search")} className="h-full w-full min-w-0 bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-tertiary" />
@@ -157,13 +157,19 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   const virtual = order.length > 80;
   const minimums = useMemo(() => columnMinimums(columns.map((column) => column.text), rows.map((row) => row.map((cell) => cell.text))), [columns, rows]);
   const [available, setAvailable] = useState<number | null>(null);
+  const [overflowing, setOverflowing] = useState(false);
   useEffect(() => {
     const element = scroll.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setAvailable(element.clientWidth || null));
+    const measure = () => {
+      setAvailable(element.clientWidth || null);
+      setOverflowing(element.scrollWidth > element.clientWidth + 1);
+    };
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
+    measure();
     return () => observer.disconnect();
-  }, []);
+  }, [order, rows, wrap]);
   const fit = fitsColumns({ wrap, virtual, minimums, available });
   const widths = useMemo(() => columns.map((column, index) => column.width ?? Math.min(320, Math.max(140,
     Math.max(column.text.length, ...rows.slice(0, 100).map((row) => Math.min(40, row[index]?.text.length ?? 0))) * 7 + 40,
@@ -185,14 +191,15 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   const arrow = (index: number, className?: string) => sort?.column === index && sort.descending ? <ArrowDown size={12} className={className} /> : <ArrowUp size={12} className={cn(className, sort?.column !== index && !card && "opacity-35")} />;
   const cardArrow = (index: number) => arrow(index, cn("shrink-0 text-ink-tertiary transition-opacity", sort?.column === index ? "opacity-100" : "opacity-0 group-hover/th:opacity-100 group-focus-within/th:opacity-100 touch:opacity-100"));
   return <div ref={scroll} tabIndex={0} role="region" aria-label={name}
-    className={cn("overflow-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60", card && !fit && "[mask-image:linear-gradient(90deg,#000_calc(100%-40px),transparent)]")}
+    className={cn("overflow-auto overscroll-x-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60", card && overflowing && "[mask-image:linear-gradient(90deg,#000_calc(100%-40px),transparent)]")}
     style={{ maxHeight: large ? "65dvh" : virtual || !wrap ? 400 : undefined }} data-fit={fit || undefined}>
     <table dir={direction} aria-label={name} aria-rowcount={order.length + 1} className={cn("w-full border-separate border-spacing-0 text-[14px]", fit ? "table-auto" : "table-fixed", card && "leading-5")} style={fit ? undefined : { minWidth: widths.reduce((a, b) => a + b, 0) }}>
       {!fit && <colgroup>{widths.map((width, index) => <col key={index} style={{ width }} />)}</colgroup>}
       <thead ref={heading} hidden={headless} className={cn("sticky top-0 z-10", look === "card" ? "bg-card" : "bg-composer")}><tr aria-rowindex={1}>
         {columns.map((column, index) => <th key={index} scope="col" aria-sort={sort?.column === index ? sort.descending ? "descending" : "ascending" : "none"}
-          className={cn("whitespace-nowrap text-center", card ? "px-4 py-2.5 align-middle font-semibold" : "h-10 border-b border-ink/[0.08] px-3.5 py-2 font-semibold")}>
-          <div className="flex items-center justify-center gap-1 whitespace-nowrap" style={fit ? { minWidth: minimums[index] } : undefined}>
+          className={cn("whitespace-nowrap", card ? "px-4 py-2.5 align-middle font-semibold" : "h-10 border-b border-ink/[0.08] px-3.5 py-2 font-semibold")}
+          style={{ textAlign: column.align ?? "center" }}>
+          <div className="whitespace-nowrap" style={fit ? { minWidth: minimums[index] } : undefined}>
             {card ? (
               <button type="button" className="group/th inline-flex max-w-full items-center gap-1 align-middle font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60" aria-label={sortLabel(column, index)} title={sortLabel(column, index)} onClick={() => onSort(index)}>
                 {alignment(column, index) === "right" && cardArrow(index)}

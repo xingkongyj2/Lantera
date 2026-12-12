@@ -36,6 +36,7 @@ describe("a table in a reply", () => {
     expect(viewport.dataset.fit).toBe("true");
     expect(viewport.getAttribute("style") ?? "").not.toContain("max-height");
     expect(doc.querySelectorAll("th")).toHaveLength(7);
+    for (const cell of doc.querySelectorAll("th")) expect(cell.className).toContain("whitespace-nowrap");
     const floors = [...doc.querySelectorAll<HTMLElement>("th > div")].map((cell) => Number.parseFloat(cell.style.minWidth));
     expect(floors).toEqual(columnMinimums(header, [row]));
     expect(floors.reduce((sum, width) => sum + width, 0) + 7 * 24).toBeLessThan(704);
