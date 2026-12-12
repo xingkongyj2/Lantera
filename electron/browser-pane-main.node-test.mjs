@@ -312,6 +312,7 @@ test("shows the bot's tab in front over the panel's rectangle and hides it under
   assert.equal(electron.window.children.at(-1), front);
 
   send({ op: "front", browser: "bot:a", tab: "p2" });
+  await tick();
   assert.equal(front.visible, false);
   assert.equal(back.visible, true);
 
