@@ -4,6 +4,7 @@ import { LICENSE_FILES } from "./cua-linux-release.mjs";
 import { fileURLToPath } from "node:url";
 import { verifyBrowserBundle } from "./prepare-browser.mjs";
 import { pinnedDuckdbVersion, pinnedResvgVersion, verifyDuckdbTree } from "./prepare-duckdb.mjs";
+import { verifyBundledNpm } from "./prepare-npm.mjs";
 import { LIPO_ARCH, isMachO, writeThinMachO } from "./mac-thin.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -85,6 +86,17 @@ async function validateDuckdb(resources, platform, arch, required) {
   await verifyDuckdbTree(duckdb, platform, arch, pinnedDuckdbVersion(root), pinnedResvgVersion(root));
 }
 
+async function validateBundledNpm(resources, platform, required) {
+  const npm = path.join(resources, "npm");
+  const present = await lstat(npm).then(() => true, (error) => {
+    if (error?.code === "ENOENT") return false;
+    throw error;
+  });
+  if (!present && !required) return;
+  await requireRealDirectory(npm, platform === "win32" ? undefined : 0o755);
+  verifyBundledNpm(npm);
+}
+
 // Google ships macOS Platform Tools universal, so keep only this app's slice
 // before electron-builder signs the nested code.
 async function thinMacPlatformTools(resources, arch) {
@@ -127,6 +139,7 @@ export default async function afterPack(context) {
     await verifyBrowserBundle(browserRoot, `${context.electronPlatformName}-${arch}`);
   }
   await validateDuckdb(resources, context.electronPlatformName, arch, Boolean(context.packager));
+  await validateBundledNpm(resources, context.electronPlatformName, Boolean(context.packager));
   if (context.electronPlatformName === "darwin") await thinMacPlatformTools(resources, arch);
 
   if (context.electronPlatformName !== "linux") return;

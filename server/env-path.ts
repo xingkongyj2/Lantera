@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, delimiter, dirname, extname, join } from "node:path";
+import { basename, delimiter, dirname, extname, join, sep } from "node:path";
 import { homeProgramsDistrusted, serverMayRunFrom } from "./bot-box/program-trust.ts";
 
 function nvmBinDirs(home: string): string[] {
@@ -303,17 +303,54 @@ export function harnessHome(name: string, env: Record<string, string | undefined
   return join(userHome(env), `.${name}`);
 }
 
+const DEFAULT_WIN_PATHEXT = [".COM", ".EXE", ".BAT", ".CMD"];
+
+function windowsPathExts(env: NodeJS.ProcessEnv = process.env): string[] {
+  const raw = env.PATHEXT ?? Object.entries(env).findLast(([key]) => key.toUpperCase() === "PATHEXT")?.[1];
+  const exts = (raw ?? "").split(";").map((ext) => ext.trim()).filter(Boolean);
+  return exts.length > 0 ? exts : DEFAULT_WIN_PATHEXT;
+}
+
+/** Windows process.env uses mixed-case keys like `Path`; spreading `{ ...process.env, PATH }` creates case-colliding
+ * entries that libuv sorts non-deterministically into the child environment block. */
+export function dedupeWindowsEnv(
+  env: NodeJS.ProcessEnv | undefined,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv | undefined {
+  if (!env || env === process.env || platform !== "win32") return env;
+  const out: NodeJS.ProcessEnv = {};
+  const byUpper = new Map<string, string>();
+  for (const [key, value] of Object.entries(env)) {
+    const upper = key.toUpperCase();
+    const prior = byUpper.get(upper);
+    if (prior !== undefined && prior !== key) delete out[prior];
+    byUpper.set(upper, key);
+    if (value === undefined) delete out[key];
+    else out[key] = value;
+  }
+  return out;
+}
+
+function normalizeDir(dir: string, platform: NodeJS.Platform = process.platform): string {
+  const normalized = dir.replace(/[\\/]+/g, "/").replace(/\/+$/, "");
+  return platform === "win32" ? normalized.toLowerCase() : normalized;
+}
+
+export function sameDir(a: string, b: string, platform: NodeJS.Platform = process.platform): boolean {
+  return normalizeDir(a, platform) === normalizeDir(b, platform);
+}
+
 /** Every copy of `name` on `path` (the app's PATH unless given), in the order a lookup would find them. */
 export function findCliCandidates(name: string, path: string = augmentedPath()): string[] {
   if (!name || /[\n\r]/.test(name)) return [];
   if (/[/\\]/.test(name) || /^[a-zA-Z]:/.test(name)) return [name];
-  const exts = process.platform === "win32" ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean) : [""];
+  const exts = process.platform === "win32" ? windowsPathExts() : [""];
   const out: string[] = [];
   for (const dir of path.split(delimiter)) {
     if (!dir) continue;
     for (const ext of exts) {
       const p = join(dir, name + ext);
-      if (existsSync(p)) {
+      if (isFile(p)) {
         out.push(p);
         break;
       }
@@ -364,14 +401,14 @@ function isFile(p: string): boolean {
 }
 
 export function whichWin(cli: string, env?: NodeJS.ProcessEnv): string | null {
-  const exts = ((env ?? process.env).PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+  const exts = windowsPathExts(env ?? process.env);
   // npm installs both `claude` (a sh script) and `claude.cmd`; an extensionless name is not runnable on Windows.
   const probe = (base: string) => {
     const order = extname(base) ? [base, ...exts.map((e) => base + e)] : [...exts.map((e) => base + e), base];
     return order.find(isFile) ?? null;
   };
   if (/[\\/]/.test(cli) || /^[a-zA-Z]:/.test(cli)) return probe(cli);
-  const path = env ? (env.PATH ?? env.Path ?? "") : augmentedPath();
+  const path = env ? (Object.entries(env).findLast(([key]) => key.toUpperCase() === "PATH")?.[1] ?? "") : augmentedPath();
   for (const dir of path.split(delimiter)) {
     if (!dir) continue;
     const hit = probe(join(dir, cli));
@@ -386,17 +423,25 @@ function appNodeSpawn(env?: NodeJS.ProcessEnv): ResolvedSpawn | null {
   return executable && isFile(executable) ? { command: executable, args: [], env: { ELECTRON_RUN_AS_NODE: "1" } } : null;
 }
 
+function parentDir(path: string): string {
+  const clean = path.replace(/[\\/]+$/, "");
+  const cut = Math.max(clean.lastIndexOf("/"), clean.lastIndexOf("\\"));
+  return cut > 0 ? clean.slice(0, cut) : dirname(clean);
+}
+
 function underDir(path: string, dir: string): boolean {
-  const a = path.toLowerCase();
-  const b = dir.toLowerCase();
-  return a === b || a.startsWith(`${b}\\`) || a.startsWith(`${b}/`);
+  const a = normalizeDir(path, "win32");
+  const b = normalizeDir(dir, "win32");
+  return a === b || a.startsWith(`${b}/`);
 }
 
 /** A folder the app installs engines into, its own npm prefix and the staging prefixes beside it, where an older node
  * on the machine's PATH must not run the CLI. */
 function appManagedDir(dir: string): boolean {
   return registeredDirs.some((registered) => {
-    const tools = basename(registered) === "npm" ? dirname(registered) : dirname(dirname(registered));
+    const clean = registered.replace(/[\\/]+$/, "");
+    const leaf = clean.split(/[\\/]/).at(-1)?.toLowerCase();
+    const tools = leaf === "npm" ? parentDir(clean) : parentDir(parentDir(clean));
     return underDir(dir, tools);
   });
 }
@@ -411,6 +456,8 @@ function nodeExe(near: string, env?: NodeJS.ProcessEnv): ResolvedSpawn | null {
   }
   const onPath = whichWin("node.exe", env);
   if (onPath && extname(onPath).toLowerCase() === ".exe") return { command: onPath, args: [] };
+  const app = appNodeSpawn(env);
+  if (app) return app;
   return (process.versions as Record<string, string | undefined>).electron ? null : { command: process.execPath, args: [] };
 }
 
@@ -511,7 +558,7 @@ function parseCmdShim(shim: string, env?: NodeJS.ProcessEnv): ResolvedSpawn | nu
   // npm's own npm.cmd/npx.cmd name their entry as SET "NPX_CLI_JS=%~dp0\…"; a launcher switch to a global npm is not followed.
   const npmEntry = /^SET "NP[MX]_CLI_JS=%~dp0\\([^"]+)"/im.exec(text);
   const targets = [...(npmEntry ? [npmEntry] : []), ...text.matchAll(/"%~?dp0%?\\?([^"]+)"/g)]
-    .map((m) => join(dir, m[1]))
+    .map((m) => join(dir, m[1].replace(/[\\/]+/g, sep)))
     .filter((p) => isFile(p) && basename(p).toLowerCase() !== "node.exe");
   const script = targets.find((p) => /\.[cm]?js$/i.test(p));
   if (script) {

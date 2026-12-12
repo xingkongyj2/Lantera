@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   augmentedPath,
+  dedupeWindowsEnv,
   findCliCandidates,
   harnessHome,
   loginShellEnv,
@@ -13,6 +14,7 @@ import {
   registerPathDir,
   resetPathCache,
   resetPathCacheForTests,
+  sameDir,
   splitCliString,
   unregisterPathDir,
   userHome,
@@ -610,6 +612,75 @@ describe("node choice for Windows shims", () => {
     const resolved = resolveCli(join(staging, "kimi-fixture"), ["--version"]);
     expect(resolved.command).toBe(electron);
     expect(resolved.args).toEqual([join(staging, "kimi-fixture"), "--version"]);
+  });
+
+  it("parses real npm .cmd shims (kimi .mjs, qwen .js, claude .exe) on Windows and runs app-installed scripts on the app's Node", () => {
+    const kimiMain = join(prefix, "node_modules", "@moonshot-ai", "kimi-code", "dist", "main.mjs");
+    const qwenEntry = join(prefix, "node_modules", "@qwen-code", "qwen-code", "cli-entry.js");
+    const claudeExe = join(prefix, "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
+    mkdirSync(dirname(kimiMain), { recursive: true });
+    mkdirSync(dirname(qwenEntry), { recursive: true });
+    mkdirSync(dirname(claudeExe), { recursive: true });
+    writeFileSync(kimiMain, "export {};\n");
+    writeFileSync(qwenEntry, "export {};\n");
+    writeFileSync(claudeExe, "MZ");
+    writeFileSync(
+      join(prefix, "kimi.cmd"),
+      `@ECHO off\r\nSETLOCAL\r\nIF EXIST "%dp0%\\node.exe" (SET "_prog=%dp0%\\node.exe") ELSE (SET "_prog=node")\r\nendLocal & "%_prog%" "%dp0%\\node_modules\\@moonshot-ai\\kimi-code\\dist\\main.mjs" %*\r\n`,
+    );
+    writeFileSync(
+      join(prefix, "qwen.cmd"),
+      `@ECHO off\r\nSETLOCAL\r\nIF EXIST "%dp0%\\node.exe" (SET "_prog=%dp0%\\node.exe") ELSE (SET "_prog=node")\r\nendLocal & "%_prog%" "%dp0%\\node_modules\\@qwen-code\\qwen-code\\cli-entry.js" %*\r\n`,
+    );
+    writeFileSync(
+      join(prefix, "claude.cmd"),
+      `@ECHO off\r\nSETLOCAL\r\n"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe" %*\r\n`,
+    );
+    registerPathDir(prefix);
+    resetPathCache();
+
+    const kimi = resolveCli("kimi", ["--version"]);
+    expect(kimi.command).toBe(electron);
+    expect(kimi.env).toEqual({ ELECTRON_RUN_AS_NODE: "1" });
+    expect(kimi.args).toEqual([kimiMain, "--version"]);
+
+    const qwen = resolveCli("qwen", ["--version"]);
+    expect(qwen.command).toBe(electron);
+    expect(qwen.env).toEqual({ ELECTRON_RUN_AS_NODE: "1" });
+    expect(qwen.args).toEqual([qwenEntry, "--version"]);
+
+    const claude = resolveCli("claude", ["--version"]);
+    expect(claude.command).toBe(claudeExe);
+    expect(claude.args).toEqual(["--version"]);
+  });
+
+  it("falls back to the app's Node when a Windows machine has no system node.exe at all", () => {
+    const own = join(scratch, "own-bin");
+    writeShim(own, "kimi-fixture");
+    process.env.PATH = own;
+    resetPathCache();
+    const resolved = resolveCli("kimi-fixture", ["--version"]);
+    expect(resolved.command).toBe(electron);
+    expect(resolved.env).toEqual({ ELECTRON_RUN_AS_NODE: "1" });
+    expect(resolved.args).toEqual([join(own, "kimi-fixture"), "--version"]);
+  });
+
+  it("finds Windows shims even when PATHEXT is empty and skips directories matching the command name", () => {
+    const dir = join(scratch, "win-pathext");
+    mkdirSync(join(dir, "qwen.EXE"), { recursive: true });
+    writeFileSync(join(dir, "qwen.CMD"), "@echo off\r\n");
+    process.env.PATHEXT = "";
+    process.env.PATH = dir;
+    resetPathCache();
+    expect(findCliCandidates("qwen")).toEqual([join(dir, "qwen.CMD")]);
+  });
+
+  it("deduplicates Windows case-colliding env vars and compares Windows dirs case-insensitively", () => {
+    expect(dedupeWindowsEnv({ Path: "C:\\old", PATH: "C:\\new", electron_run_as_node: "0", ELECTRON_RUN_AS_NODE: "1" }, "win32"))
+      .toEqual({ PATH: "C:\\new", ELECTRON_RUN_AS_NODE: "1" });
+    expect(dedupeWindowsEnv({ Path: "old", PATH: "new" }, "linux")).toEqual({ Path: "old", PATH: "new" });
+    expect(sameDir("c:\\Users\\Alice\\.lantera\\tools\\npm\\", "C:/Users/Alice/.lantera/tools/npm", "win32")).toBe(true);
+    expect(sameDir("/tmp/Npm", "/tmp/npm", "linux")).toBe(false);
   });
 });
 

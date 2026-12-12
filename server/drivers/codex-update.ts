@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { dirname } from "node:path";
 import type { ProviderSnapshot } from "../contracts.ts";
 import { enginesBinDir, enginesPrefix, npmInstallArgs } from "../engine-install.ts";
-import { findCliCandidates, splitCliString } from "../env-path.ts";
+import { findCliCandidates, sameDir, splitCliString } from "../env-path.ts";
 import { pinnedNpmVersion } from "../engine-versions.ts";
 import { codexVersionBehind, readLatestCodexRelease } from "./codex-release.ts";
 
@@ -34,7 +34,7 @@ export function codexAppCopyUpdateCommand(version: string, prefix = enginesPrefi
 function runsAppCopy(cli: string): boolean {
   if (cli !== "codex") return false;
   const found = findCliCandidates(cli)[0];
-  return found !== undefined && dirname(found) === enginesBinDir();
+  return found !== undefined && sameDir(dirname(found), enginesBinDir());
 }
 
 export async function codexReleaseUpdate(version: string, cli: string, onCloud = false): Promise<ProviderSnapshot["update"] | undefined> {

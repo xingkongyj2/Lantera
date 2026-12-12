@@ -1,14 +1,14 @@
 // No sudo, no shell, no terminal: the package name comes from the driver's own install descriptor, never a request, and
 // npm runs with a fixed argument list as this process's user into an app-owned prefix.
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import type { EngineInstall, StandaloneRelease } from "./contracts.ts";
 import { DATA_DIR, PROVIDER_CREDENTIAL_ENV, stripWorkspaceCredentialEnv } from "./config.ts";
 import { npmEnginesPrefix } from "./engine-roots.ts";
 import { registerStandaloneBinDirs, standaloneAssetFor, standaloneRunEnv } from "./engine-standalone.ts";
 import { STANDALONE_RELEASES } from "./standalone-releases.ts";
-import { augmentedPath, findCliCandidates, registerFallbackPathDir, registerPathDir, resetPathCache } from "./env-path.ts";
+import { augmentedPath, findCliCandidates, registerFallbackPathDir, registerPathDir, resetPathCache, sameDir } from "./env-path.ts";
 import { botBox } from "./bot-box/box.ts";
 import { orderImageEngines } from "./image-engines.ts";
 import { execCli, killCliTree, spawnCli } from "./procs.ts";
@@ -92,8 +92,10 @@ export function npmPackageOf(install: EngineInstall | undefined): string | null 
  * read from this process even when a caller hands over an env with them stripped. */
 export function bundledNpmCli(env: NodeJS.ProcessEnv = process.env): string | null {
   const resources = env.OMB_RESOURCES_PATH ?? process.env.OMB_RESOURCES_PATH;
-  const cli = resources ? join(resources, "npm", "bin", "npm-cli.js") : null;
-  return cli && existsSync(cli) ? cli : null;
+  if (!resources) return null;
+  const npmDir = join(resources, "npm");
+  const cli = join(npmDir, "bin", "npm-cli.js");
+  return existsSync(cli) && existsSync(join(npmDir, "node_modules")) ? cli : null;
 }
 
 /** The Electron executable, which runs as Plain Node under ELECTRON_RUN_AS_NODE. */
@@ -115,7 +117,7 @@ export function ensureNodeShim(baseDir = DATA_DIR, env: NodeJS.ProcessEnv = proc
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (process.platform === "win32") {
     const file = join(dir, "node.cmd");
-    const body = `@set ELECTRON_RUN_AS_NODE=1\r\n@"${executable}" %*\r\n`;
+    const body = `@setlocal\r\n@set "ELECTRON_RUN_AS_NODE=1"\r\n@"${executable}" %*\r\n`;
     if (!existsSync(file) || readFileSync(file, "utf8") !== body) writeFileSync(file, body);
   } else {
     const file = join(dir, "node");
@@ -201,15 +203,24 @@ export function npmServerHome(baseDir = DATA_DIR): { home: string; userconfig: s
  * registry or a cached package a bot left would otherwise run, or be installed, outside the box. */
 export function npmEnvironment(base: NodeJS.ProcessEnv = process.env, path: string = augmentedPath(), boxed = botBox.enabled(), baseDir = DATA_DIR): NodeJS.ProcessEnv {
   const nodeShim = ensureNodeShim(baseDir, base);
-  const env: NodeJS.ProcessEnv = {
-    ...base,
+  const env: NodeJS.ProcessEnv = { ...base };
+  for (const name of Object.keys(env)) {
+    if (
+      (process.platform === "win32" && /^path$/i.test(name))
+      || /^npm_config_(?:registry|update_notifier|fund|audit|bin_links|omit|ignore_scripts|prefix)$/i.test(name)
+    ) {
+      delete env[name];
+    }
+  }
+  Object.assign(env, {
     PATH: nodeShim ? `${nodeShim}${delimiter}${path}` : path,
     NO_COLOR: "1",
     npm_config_registry: NPM_REGISTRY,
     npm_config_update_notifier: "false",
     npm_config_fund: "false",
     npm_config_audit: "false",
-  };
+    npm_config_bin_links: "true",
+  });
   // Workspace and provider credentials are not npm's to see: an install script runs vendor code.
   const record = env as Record<string, string | undefined>;
   stripWorkspaceCredentialEnv(record);
@@ -251,18 +262,19 @@ async function installOnce(pkg: string, options: InstallOptions): Promise<void> 
   const binDir = enginesBinDir(options.baseDir);
   registerPathDir(binDir);
   // The CLI's `#!/usr/bin/env node` finds the app's Node even before the next boot registers the shim.
-  const nodeShim = ensureNodeShim(options.baseDir);
+  const nodeShim = ensureNodeShim(options.baseDir, options.env);
   if (nodeShim) registerFallbackPathDir(nodeShim);
   orderImageEngines(options.baseDir ?? DATA_DIR);
   resetPathCache();
   if (!options.cli) return;
-  let installed = findCliCandidates(options.cli).find((path) => path.startsWith(binDir));
+  const inBinDir = (candidate: string) => sameDir(dirname(candidate), binDir);
+  let installed = findCliCandidates(options.cli).find(inBinDir);
   if (!installed) {
     // npm calls a half-extracted tree up to date and skips shims whose target is missing; only a fresh extraction relinks them.
     rmSync(join(npmModulesIn(prefix), ...pkg.split("/")), { recursive: true, force: true });
     await runInstall(pkg, args, env, prefix, timeoutMs);
     resetPathCache();
-    installed = findCliCandidates(options.cli).find((path) => path.startsWith(binDir));
+    installed = findCliCandidates(options.cli).find(inBinDir);
   }
   if (!installed) {
     throw new Error(`${pkg} installed, but it did not provide a \`${options.cli}\` command. Check the package name in this engine's install descriptor.`);
@@ -285,8 +297,13 @@ async function runInstall(pkg: string, args: string[], env: NodeJS.ProcessEnv, p
 
 /** A throwing Node launcher prints its source line first, so its `Error:` line is the one worth showing. */
 function probeCli(cli: string, env: NodeJS.ProcessEnv): Promise<string | null> {
+  const probeEnv: NodeJS.ProcessEnv = { ...env };
+  if (process.platform === "win32") {
+    for (const key of Object.keys(probeEnv)) if (/^path$/i.test(key)) delete probeEnv[key];
+  }
+  probeEnv.PATH = augmentedPath();
   return new Promise((resolveProbe) => {
-    execCli(cli, ["--version"], { env: { ...env, PATH: augmentedPath() }, timeout: PROBE_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT }, (error, stdout, stderr) => {
+    execCli(cli, ["--version"], { env: probeEnv, timeout: PROBE_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: MAX_OUTPUT }, (error, stdout, stderr) => {
       if (!error) return resolveProbe(null);
       const lines = stripVTControlCharacters(`${stderr ?? ""}\n${stdout}`).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
       const said = lines.find((line) => /^\w*Error: /.test(line)) ?? lines[0] ?? error.message;
@@ -314,9 +331,12 @@ export function runNpm(args: string[], env: NodeJS.ProcessEnv, cwd: string, time
   return new Promise((resolveRun, rejectRun) => {
     const { command, argv } = npmProcess(args, env);
     const ownNpm = command !== "npm";
+    // The embedded server runs inside utilityProcess without ELECTRON_RUN_AS_NODE, so spawning Electron
+    // directly would hit the single-instance lock and exit 0 without running npm.
+    const spawnEnv = ownNpm ? { ...env, ELECTRON_RUN_AS_NODE: "1" } : env;
     let child: ReturnType<typeof spawnCli>;
     try {
-      child = spawnCli(command, argv, { env, cwd, stdio: ["pipe", "pipe", "pipe"] });
+      child = spawnCli(command, argv, { env: spawnEnv, cwd, stdio: ["pipe", "pipe", "pipe"] });
     } catch {
       rejectRun(new Error(ownNpm
         ? "The app's own npm could not start. Reinstall Lantera, then try again."

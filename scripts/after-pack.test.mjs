@@ -92,6 +92,42 @@ describe("desktop browser package gate", () => {
   });
 });
 
+describe("bundled npm package gate", () => {
+  function stageNpm(resources, { withNodeModules = true, withCli = true } = {}) {
+    const npm = path.join(resources, "npm");
+    fs.mkdirSync(path.join(npm, "bin"), { recursive: true });
+    fs.mkdirSync(path.join(npm, "lib"), { recursive: true });
+    if (withCli) fs.writeFileSync(path.join(npm, "bin", "npm-cli.js"), "");
+    fs.writeFileSync(path.join(npm, "lib", "cli.js"), "");
+    fs.writeFileSync(path.join(npm, "package.json"), "{}");
+    if (withNodeModules) {
+      for (const mod of [path.join("@npmcli", "config"), "cmd-shim", "pacote"]) {
+        fs.mkdirSync(path.join(npm, "node_modules", mod), { recursive: true });
+      }
+    }
+  }
+
+  it("accepts a complete bundled npm tree with node_modules", async () => {
+    const { appOutDir, resources } = fixture();
+    stageNpm(resources);
+    await expect(afterPack({ electronPlatformName: "win32", arch: 1, appOutDir })).resolves.toBeUndefined();
+  });
+
+  it("fails closed when electron-builder dropped resources/npm/node_modules", async () => {
+    const { appOutDir, resources } = fixture();
+    stageNpm(resources, { withNodeModules: false });
+    await expect(afterPack({ electronPlatformName: "win32", arch: 1, appOutDir }))
+      .rejects.toThrow(/Bundled npm node_modules is missing/);
+  });
+
+  it("fails closed when resources/npm/bin/npm-cli.js is missing", async () => {
+    const { appOutDir, resources } = fixture();
+    stageNpm(resources, { withCli: false });
+    await expect(afterPack({ electronPlatformName: "win32", arch: 1, appOutDir }))
+      .rejects.toThrow(/Bundled npm resource is missing/);
+  });
+});
+
 // Real Mach-O fixtures: /usr/bin binaries are arm64e, not arm64, so compile.
 const canBuildMachO = process.platform === "darwin" && fs.existsSync("/usr/bin/lipo") &&
   spawnSync("cc", ["--version"]).status === 0;

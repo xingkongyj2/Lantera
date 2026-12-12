@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StandaloneRelease } from "./contracts.ts";
-import { bundledNpmCli, enginesBinDir, enginesPrefix, ensureNodeShim, installNpmEngine, nodeShimDir, npmPackageOf, npmProcess, registerEnginesBinDir, serverInstallFor, standaloneEnginePath } from "./engine-install.ts";
+import { bundledNpmCli, enginesBinDir, enginesPrefix, ensureNodeShim, installNpmEngine, nodeShimDir, npmEnvironment, npmPackageOf, npmProcess, registerEnginesBinDir, serverInstallFor, standaloneEnginePath } from "./engine-install.ts";
 import { standaloneEngineDir, standalonePlatformKey } from "./engine-standalone.ts";
 import { sweepNpmLeftovers } from "./engine-npm-update.ts";
 import { augmentedPath, findCliCandidates, registerPathDir, resetPathCacheForTests } from "./env-path.ts";
@@ -184,10 +184,12 @@ describe.skipIf(process.platform === "win32")("installing with npm", () => {
     const resources = join(ctx.scratch, "resources");
     const cli = join(resources, "npm", "bin", "npm-cli.js");
     mkdirSync(dirname(cli), { recursive: true });
+    mkdirSync(join(resources, "npm", "node_modules"), { recursive: true });
     writeFileSync(cli, FAKE_NPM);
     const ran = join(ctx.scratch, "app-node-ran");
     const electron = join(ctx.scratch, "electron-node");
-    writeFileSync(electron, `#!/bin/sh\necho ran > "${ran}"\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
+    // Mirrors Electron's single-instance lock: without ELECTRON_RUN_AS_NODE=1, spawning the app binary exits 0 without running npm.
+    writeFileSync(electron, `#!/bin/sh\nif [ "$ELECTRON_RUN_AS_NODE" != "1" ]; then exit 0; fi\necho ran > "${ran}"\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
     process.env.OMB_RESOURCES_PATH = resources;
     process.env.OMB_ELECTRON_PATH = electron;
     try {
@@ -327,19 +329,22 @@ describe("the npm the app ships", () => {
     await removeTempDir(scratch);
   });
   const resources = () => join(scratch, "resources");
-  const stage = () => {
+  const stage = (withModules = true) => {
     const cli = join(resources(), "npm", "bin", "npm-cli.js");
     mkdirSync(dirname(cli), { recursive: true });
+    if (withModules) mkdirSync(join(resources(), "npm", "node_modules"), { recursive: true });
     writeFileSync(cli, "");
     const electron = join(scratch, "electron");
     writeFileSync(electron, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     return { cli, electron };
   };
 
-  it("finds it in the app's resources, and only there", () => {
+  it("finds it in the app's resources, and only when its bundled node_modules are intact", () => {
     expect(bundledNpmCli({})).toBeNull();
     expect(bundledNpmCli({ OMB_RESOURCES_PATH: resources() })).toBeNull();
-    const { cli } = stage();
+    stage(false);
+    expect(bundledNpmCli({ OMB_RESOURCES_PATH: resources() })).toBeNull();
+    const { cli } = stage(true);
     expect(bundledNpmCli({ OMB_RESOURCES_PATH: resources() })).toBe(cli);
   });
 
@@ -369,6 +374,42 @@ describe("the npm the app ships", () => {
     const body = readFileSync(join(dir!, process.platform === "win32" ? "node.cmd" : "node"), "utf8");
     expect(body).toContain("ELECTRON_RUN_AS_NODE=1");
     expect(body).toContain(electron);
+  });
+
+  it("clears Windows Path and NPM_CONFIG_* case-colliding overrides in npmEnvironment", () => {
+    const realPlatform = process.platform;
+    const base = join(scratch, "data");
+    const { electron } = stage();
+    try {
+      Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+      const env = npmEnvironment(
+        {
+          Path: "C:\\old-node",
+          NPM_CONFIG_REGISTRY: "https://registry.npmjs.org",
+          NPM_CONFIG_BIN_LINKS: "false",
+          NPM_CONFIG_OMIT: "optional",
+          NPM_CONFIG_PREFIX: "C:\\wrong-prefix",
+          OMB_RESOURCES_PATH: resources(),
+          OMB_ELECTRON_PATH: electron,
+        },
+        "C:\\Windows\\System32",
+        false,
+        base,
+      );
+      expect(env).not.toHaveProperty("Path");
+      expect(env).not.toHaveProperty("NPM_CONFIG_REGISTRY");
+      expect(env).not.toHaveProperty("NPM_CONFIG_BIN_LINKS");
+      expect(env).not.toHaveProperty("NPM_CONFIG_OMIT");
+      expect(env).not.toHaveProperty("NPM_CONFIG_PREFIX");
+      expect(env.PATH?.startsWith(`${nodeShimDir(base)}${delimiter}`)).toBe(true);
+      expect(env.npm_config_registry).toBe("https://registry.npmmirror.com");
+      expect(env.npm_config_bin_links).toBe("true");
+      const cmdBody = readFileSync(join(nodeShimDir(base), "node.cmd"), "utf8");
+      expect(cmdBody).toContain("@setlocal");
+      expect(cmdBody).toContain('ELECTRON_RUN_AS_NODE=1');
+    } finally {
+      Object.defineProperty(process, "platform", { value: realPlatform, configurable: true });
+    }
   });
 });
 

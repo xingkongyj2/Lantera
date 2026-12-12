@@ -16,6 +16,7 @@ export const ENGINE_VERSIONS: Readonly<Record<string, EngineVersionPin>> = {
   claudeAgent: { target: LATEST, minimum: "2.1.267" },
   codex: { target: "0.167.0", minimum: "0.146.0" },
   kimiAgent: { target: "2.5.2", minimum: "2.4.1", acp: ["acp"] },
+  qwenAgent: { target: LATEST, minimum: "0.24.0", acp: ["--acp"] },
   antigravityAgent: { target: ANTIGRAVITY_RELEASE_VERSION, minimum: ANTIGRAVITY_RELEASE_VERSION },
 };
 

@@ -2,7 +2,7 @@ import type { ExecFileOptions } from "node:child_process";
 import { dirname } from "node:path";
 
 import { enginesBinDir, installNpmEngine } from "./engine-install.ts";
-import { findCliCandidates } from "./env-path.ts";
+import { findCliCandidates, sameDir } from "./env-path.ts";
 import { describeSpawnFailure, execCli } from "./procs.ts";
 
 type ExecCli = (
@@ -21,7 +21,7 @@ export const CLAUDE_CODE_PACKAGE = "@anthropic-ai/claude-code";
  * Claude's updater reinstalls through the first npm it finds. A configured path or wrapper is never the app's copy. */
 export function isAppInstalledClaude(cli: string, binDir: string = enginesBinDir()): boolean {
   const resolved = findCliCandidates(cli)[0];
-  return resolved !== undefined && dirname(resolved) === binDir;
+  return resolved !== undefined && sameDir(dirname(resolved), binDir);
 }
 
 export interface AppCopy {
