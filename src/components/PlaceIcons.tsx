@@ -530,3 +530,67 @@ export function BrowserProfileIcon({ size = 17, active = false, className }: Pla
     </svg>
   );
 }
+
+export function BrowserExpandIcon({ size = 17, active = false, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <rect
+        x="3.2"
+        y="3.2"
+        width="17.6"
+        height="17.6"
+        rx="5.5"
+        fill="currentColor"
+        fillOpacity={active ? 0.14 : 0.08}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <path
+        d="M13.5 7.5h3v3M16.4 7.6 13.2 10.8M10.5 16.5h-3v-3M7.6 16.4l3.2-3.2"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export function BrowserRestoreIcon({ size = 17, active = false, className }: PlaceIconProps) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className={cn("shrink-0", className)}
+    >
+      <rect
+        x="3.2"
+        y="3.2"
+        width="17.6"
+        height="17.6"
+        rx="5.5"
+        fill="currentColor"
+        fillOpacity={active ? 0.14 : 0.08}
+        stroke="currentColor"
+        strokeWidth="1.65"
+      />
+      <path
+        d="M16.2 10.6h-2.9V7.7M16.7 7.3l-3.3 3.3M7.8 13.4h2.9v2.9M7.3 16.7l3.3-3.3"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

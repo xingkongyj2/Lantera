@@ -1,9 +1,9 @@
 // The tab strip and address bar above a bot's browser. The address bar follows pingdotgg/t3code@00cdceb1
 // apps/web/src/components/preview/PreviewChromeRow.tsx, MIT License, Copyright (c) 2026 T3 Tools Inc. (full text in
 // third_party/t3-code/LICENSE); modified: Lantera's tabs, control pill and profile button.
-import { ArrowLeft, ArrowRight, Hand, Loader2, Maximize2, Minimize2, Plus, RotateCw, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Hand, Loader2, Plus, RotateCw, X } from "lucide-react";
 import { forwardRef, useState, type ReactNode } from "react";
-import { BrowserProfileIcon, BrowserWindowIcon } from "../PlaceIcons";
+import { BrowserExpandIcon, BrowserProfileIcon, BrowserRestoreIcon, BrowserWindowIcon } from "../PlaceIcons";
 
 import type { PreviewStreamControl } from "@/lib/browser-stream-client";
 import type { BrowserTakeStatus } from "@/lib/browser-control";
@@ -219,7 +219,7 @@ export const ChromeRow = forwardRef<HTMLInputElement, {
             onHandBack={props.onHandBack}
           />
         )}
-        <button type="button" className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}</button>
+        <button type="button" className={button} title={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximizeHint")} aria-label={t(props.maximized ? "browser.panel.restore" : "browser.panel.maximize")} onClick={props.onMaximize}>{props.maximized ? <BrowserRestoreIcon size={17} /> : <BrowserExpandIcon size={17} />}</button>
         <button type="button" className={button} title={t("browser.panel.profileTitle", { name: props.profileName })} aria-label={t("browser.panel.profiles")} onClick={props.onProfiles}><BrowserProfileIcon size={17} /></button>
       </div>
       <form
