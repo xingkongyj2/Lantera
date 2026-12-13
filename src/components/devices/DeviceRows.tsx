@@ -309,16 +309,12 @@ export function HereSection({ device, mark, network, lan, pending = false, opene
 }
 
 /**
- * What needs the person, by name, as one quiet row in its own card while anything does: each device's name opens its row,
- * and the private network's opens the network row.
+ * What needs the person, by name, as one quiet row in its own card while any device does: each device's name opens its row.
  */
-export function DevicesAttention({ needing, network, now, onOpen, onNetwork }: {
-  needing: readonly Device[]; network: PrivateNetwork | null; now: number; onOpen: (id: string) => void; onNetwork: () => void;
+export function DevicesAttention({ needing, now, onOpen }: {
+  needing: readonly Device[]; now: number; onOpen: (id: string) => void;
 }) {
-  const items = [
-    ...(networkNeedsPerson(network) ? [{ key: "network", name: t("devicesPage.network.title"), status: networkShort(network), open: onNetwork }] : []),
-    ...needing.map((device) => ({ key: device.id, name: device.name, status: statusText(device, now), open: () => onOpen(device.id) })),
-  ];
+  const items = needing.map((device) => ({ key: device.id, name: device.name, status: statusText(device, now), open: () => onOpen(device.id) }));
   if (items.length === 0) return null;
   return (
     <section data-settings-block="attention" className="flex scroll-mt-4 flex-col">

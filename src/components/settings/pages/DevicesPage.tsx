@@ -274,12 +274,6 @@ export function DevicesPage() {
   const mark = place.kind === "computer" ? <SettingsMark><Laptop /></SettingsMark> : <PlaceBadge place={place} size={28} />;
   const now = Date.now();
   const onAction = (device: Device, action: DeviceAction) => void act(device, action);
-  const openNetwork = () => window.requestAnimationFrame(() => {
-    const row = document.querySelector<HTMLElement>("[data-private-network]");
-    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    row?.scrollIntoView?.({ block: "center", behavior: still ? "auto" : "smooth" });
-    (row?.querySelector<HTMLElement>("a[href], button:not([disabled])") ?? row)?.focus({ preventScroll: true });
-  });
   const secondary = network && networkAction?.href
     ? <button type="button" className="settings-quiet cursor-pointer" disabled={c.busy} onClick={() => void check()}>{c.busy ? t("common.checking") : t("remote.checkAgain")}</button> : null;
   const jdxbOn = companion?.routes?.jdxb?.on === true;
@@ -310,7 +304,7 @@ export function DevicesPage() {
     {error && <p role="alert" className="px-4 text-[13px] leading-[18px] text-danger">{error}</p>}
     {notice && !notice.group && noticeLine}
     {!setHeaderAction && addButton}
-    <DevicesAttention needing={needing} network={network} now={now} onOpen={openRow} onNetwork={openNetwork} />
+    <DevicesAttention needing={needing} now={now} onOpen={openRow} />
     {mapShown && <DeviceMap devices={devices} mark={mark} network={network} loaded={loaded} onOpen={openRow} now={now} />}
     <HereSection device={here} mark={mark} opened={opened} onAction={onAction} now={now} titled={!mapShown}
       network={network && { network, line: networkLine(network) || null, action: network.state === "ready" ? null : networkAction, secondary, toggle: networkToggle, addressConfig }} lan={lan} pending={ctx.here}

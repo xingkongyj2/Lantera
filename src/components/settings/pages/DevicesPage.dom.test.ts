@@ -1262,17 +1262,13 @@ describe("the top of the page", () => {
     expect($("[data-settings-block=add] [data-add-device]")).not.toBeNull();
   });
 
-  it("names a private network problem first, as the private network, and its name goes to the network row", async () => {
+  it("does not repeat private network status in the top attention banner when the network row already shows it", async () => {
     install("not-installed");
     vpsState = "connected";
     await render();
     await click("[data-network-action]");
-    const item = $("[data-attention-device=network]")!;
-    expect(item.textContent).toBe("Private network: Not installed");
-    expect($("[data-devices-attention] [data-attention-device]")).toBe(item);
-    await click("[data-attention-device=network] button");
-    await wait(20);
-    expect(document.activeElement?.closest("[data-private-network]")).not.toBeNull();
+    expect($("[data-devices-attention]")).toBeNull();
+    expect($("[data-private-network]")?.textContent).toContain("Not installed");
   });
 
   it("tells the nav to mark Devices amber while anything needs the person, and green while a phone is connected and nothing does", async () => {
