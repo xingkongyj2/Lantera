@@ -158,6 +158,7 @@ describe("chat width", () => {
       "CheckBackLine",
       "DigestChip",
       "CancelledTurnRow",
+      "StatusActivityRow",
       "SavedStepsChip",
       "HelperIntro",
       "SimpleHelperIntro",

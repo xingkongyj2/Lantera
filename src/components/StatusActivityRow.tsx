@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import { useStore, type Message } from "@/state/store";
 import { CancelledTurnRow } from "./CancelledTurnRow";
 import { FirstReplyRescueRow } from "./FirstReplyRescueRow";
-import { CHAT_CARD_BTN_SECONDARY, CHAT_CARD_QUIET_SURFACE } from "./chat-card";
+import { CHAT_CARD_BTN_SECONDARY, CHAT_CARD_QUIET_SURFACE, CHAT_REPLY_FIT } from "./chat-card";
 
 export function StatusActivityRow({ message }: { message: Message }) {
   const { dispatch } = useStore();
@@ -14,7 +14,7 @@ export function StatusActivityRow({ message }: { message: Message }) {
   if (!status) return null;
   if (status.kind === "stopped") return <CancelledTurnRow name={message.tool?.name} stoppedBy={message.stoppedBy} />;
   if (isSavedToThreadLine(message)) {
-    return <div role="status" data-saved-to-thread="" className="flex w-fit items-center gap-1.5 px-1 text-[12px] leading-4 text-ink-tertiary"><Brain size={14} aria-hidden="true" />{status.text}</div>;
+    return <div role="status" data-saved-to-thread="" className={cn(CHAT_REPLY_FIT, "flex w-fit items-center gap-1.5 text-[12px] leading-4 text-ink-tertiary")}><Brain size={14} aria-hidden="true" />{status.text}</div>;
   }
   if (message.tool?.rescue) return <FirstReplyRescueRow rescue={message.tool.rescue} text={status.text} at={message.at} />;
   const Icon = status.kind === "recovery" ? RefreshCw : Info;
